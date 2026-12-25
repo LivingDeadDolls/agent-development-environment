@@ -63,8 +63,10 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     let update = || place.does(|hand| hand.update(true));
     let resolve = |path: &str, take: Take| place.does(|hand| hand.resolve(path, take));
     assert_eq!(update(), Err(ChangeError::Conflicted));
+    fs::set_permissions(place.at("a"), PermissionsExt::from_mode(0o755)).unwrap();
     resolve("a", Take::Both).unwrap();
     assert_eq!(read(&place, "a"), "1\nfix\nmain\n3\n");
+    assert_eq!(place.at("a").metadata().unwrap().permissions().mode() & 0o777, 0o755);
     assert_eq!(resolve("b", Take::Both), Err(ChangeError::Binary), "消した側には、中身が無い");
     // 手で直したものを、やめるときに控える
     place.write("a", "by hand\n");

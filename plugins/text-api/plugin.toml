@@ -16,8 +16,9 @@ choices_run = "./choices.pl"
 [[settings]]
 key = "url"
 title = "URL"
-detail = { ja = "接続先が「ほかの URL」のときに使います。OpenAI と同じ形の API を使えます。例: http://localhost:1234/v1", en = "Used when the service is “Another URL”. Any API compatible with OpenAI works, e.g. http://localhost:1234/v1" }
+detail = { ja = "OpenAI と同じ形の API を使えます。例: http://localhost:1234/v1", en = "Any API compatible with OpenAI works, e.g. http://localhost:1234/v1" }
 default = ""
+when = { service = "other" }
 
 [[settings]]
 key = "api_key"

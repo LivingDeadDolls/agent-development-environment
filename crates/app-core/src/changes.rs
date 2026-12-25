@@ -187,10 +187,12 @@ impl Core {
     /// 頼まれたことをする。フックや通信で、長くかかることがある。返すものは `Act` の説明にある。
     pub fn change(&self, task: TaskId, act: &Act) -> Result<Option<String>, Message> {
         let folder = self.managed_folder(task)?;
-        let repository = Repository::find(&folder).map_err(change_error)?;
         let stop = Stop::default();
         let stopping = stop.clone();
-        let run = || repository.by(self.base(task).as_deref(), &self.shell_environment(&folder), &stop).run(act);
+        let run = || {
+            let env = self.shell_environment(&folder);
+            Repository::find(&folder)?.by(self.base(task).as_deref(), &env, &stop).run(act)
+        };
         self.acting.during(task, move || stopping.stop(), run).map_err(change_error)
     }
 

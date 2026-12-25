@@ -59,6 +59,9 @@ pub enum Act {
         from: Option<String>,
         /// 作った後に、切り替える
         switch: bool,
+        /// 見ていたブランチ。変わっていたら断る
+        #[serde(default)]
+        on: Option<String>,
     },
     /// コミットを取り出す（どのブランチにもいない状態になる）
     Detach {

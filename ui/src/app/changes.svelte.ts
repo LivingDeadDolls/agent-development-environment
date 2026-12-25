@@ -211,24 +211,26 @@ export class TaskChanges {
 
   /**
    * コミットして、push する。メッセージが空なら、先に書いてもらう。branch は、先に作って切り替えるブランチ（空なら、メッセージから名前を付ける。null なら、今のブランチのまま）。
+   * from は、押したときに見ていたブランチ。待っている間に、ほかの人（エージェントなど）が切り替えていたら、コミットも push もしない。
    * 途中でやめるか失敗したら、そこで止まる（済んだものは残る）。全部できたら true。待っている間に、欄に打ち始めたときも止まる。
    */
-  async ship(branch: string | null): Promise<boolean> {
+  async ship(branch: string | null, from: string): Promise<boolean> {
     this.#halted = false;
-    // 待っている間に、ほかの人（エージェントなど）が切り替えたブランチには、コミットも push もしない
-    let on = this.now?.branch ?? null;
-    if (!this.message.trim() && !(await this.write())) return false;
+    const still = (on: string) => {
+      if (this.#halted) return false;
+      if (this.now?.branch !== on) this.failure = { key: 'error-change-moved' };
+      return this.now?.branch === on;
+    };
+    if (!still(from) || (!this.message.trim() && !(await this.write()))) return false;
     const { message } = this;
+    let on = from;
     if (branch !== null) {
-      on = branch || (await this.#ask('name', () => this.port.branchName(this.task, message.trim().split('\n', 1)[0]!)));
-      if (this.#halted || !on || (await this.act({ do: 'branch', name: on, from: null, switch: true })) === false) return false;
+      const name = branch || (await this.#ask('name', () => this.port.branchName(this.task, message.trim().split('\n', 1)[0]!)));
+      if (!name || !still(from) || (await this.act({ do: 'branch', name, from: null, switch: true, on: from })) === false) return false;
+      on = name;
     }
-    if (this.#halted || !on || this.message !== message) return false;
-    if (this.now?.branch !== on) {
-      this.failure = { key: 'error-change-moved' };
-      return false;
-    }
-    return (await this.commit()) && !this.#halted && (await this.act({ do: 'push', on })) !== false;
+    if (!still(on) || this.message !== message) return false;
+    return (await this.commit()) && !this.#halted && (await this.act({ do: 'push', on })) !== false && !this.#halted;
   }
 
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */

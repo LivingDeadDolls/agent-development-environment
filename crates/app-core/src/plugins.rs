@@ -28,6 +28,8 @@ impl Secret {
             Value::String(text) => text.replace(char::is_whitespace, "_"),
             other => other.to_string(),
         };
+        // 使っていない項目（接続先が決まっているときの URL など）は、変わっても同じ組とみなす
+        let text = |one: &Setting| if in_use(config, plugin, settings, one) { text(one) } else { "-".into() };
         let values = setting.secret_for.iter().filter_map(|key| settings.iter().find(|one| one.key == *key)).map(text);
         let kept = shared(config, plugin, setting).as_str().unwrap_or_default().to_owned();
         Self { name: format!("{plugin}.{}", setting.key), of: values.collect::<Vec<_>>().join(","), kept }
@@ -165,6 +167,15 @@ pub(crate) fn shared(config: &Config, plugin: &str, setting: &Setting) -> Value 
     stored(&config.plugins.settings, plugin, setting).unwrap_or(&setting.default).clone()
 }
 
+/// 今の設定で、使う項目か（宣言の `when`）。
+pub(crate) fn in_use(config: &Config, plugin: &str, settings: &[Setting], setting: &Setting) -> bool {
+    let is = |(key, value): (&String, &String)| {
+        let other = settings.iter().find(|one| one.key == *key).map(|other| shared(config, plugin, other));
+        other.is_some_and(|other| other.as_str().map_or_else(|| other.to_string(), str::to_owned) == *value)
+    };
+    setting.when.iter().all(is)
+}
+
 /// プロジェクト（フォルダのパス）だけの値。決めていなければ None。
 pub(crate) fn own(config: &Config, project: &str, plugin: &str, setting: &Setting) -> Option<Value> {
     let settings = &config.projects.get(project).filter(|_| setting.project)?.plugins;
@@ -196,7 +207,7 @@ mod tests {
 
     #[test]
     fn a_secret_belongs_to_the_values_it_was_kept_for() {
-        let toml = "id = 'x'\n[[settings]]\nkey = 'to'\ntitle = ''\ndefault = 'a'\n[[settings]]\nkey = 'url'\ntitle = ''\ndefault = ''\n\
+        let toml = "id = 'x'\n[[settings]]\nkey = 'to'\ntitle = ''\ndefault = 'a'\n[[settings]]\nkey = 'url'\ntitle = ''\ndefault = ''\nwhen = { to = 'b' }\n\
             [[settings]]\nkey = 'key'\ntitle = ''\ndefault = ''\nsecret = true\nsecret_for = ['to', 'url']\n\
             [[settings]]\nkey = 'plain'\ntitle = ''\ndefault = ''\nsecret = true";
         let settings = plugin::read(toml, "x", &[]).unwrap().settings;
@@ -210,14 +221,19 @@ mod tests {
         set(&mut config, "to", "b");
         let second = secret(&config, 2);
         assert!(!second.is_kept(), "接続先を変えたら、前の鍵は渡さない");
-        assert_eq!(second.after(true), "keychain a,- b,-");
+        assert_eq!((second.place().as_str(), second.after(true).as_str()), ("x.key.b,-", "keychain a,- b,-"));
         set(&mut config, "key", &second.after(true));
         assert!(secret(&config, 2).is_kept());
         assert_eq!(secret(&config, 2).after(false), "keychain a,-");
         set(&mut config, "to", "a");
         assert!(secret(&config, 2).is_kept(), "戻せば、前のものを使う");
         set(&mut config, "url", "http://x y");
-        assert_eq!((secret(&config, 2).is_kept(), secret(&config, 2).place().as_str()), (false, "x.key.a,http://x_y"));
+        assert!(secret(&config, 2).is_kept(), "使っていない項目は、変わっても同じ");
+        set(&mut config, "to", "b");
+        assert_eq!((secret(&config, 2).is_kept(), secret(&config, 2).place().as_str()), (false, "x.key.b,http://x_y"));
+        assert_eq!([0, 1, 2].map(|at| in_use(&config, "x", &settings, &settings[at])), [true; 3]);
+        set(&mut config, "to", "a");
+        assert!(!in_use(&config, "x", &settings, &settings[1]));
 
         let plain = secret(&config, 3);
         assert_eq!(
@@ -227,7 +243,12 @@ mod tests {
         set(&mut config, "plain", "keychain");
         assert!(secret(&config, 3).is_kept());
         assert_eq!(secret(&config, 3).after(false), "");
-        for wrong in ["secret_for = ['to']", "secret = true\nsecret_for = ['none']"] {
+        for wrong in [
+            "secret_for = ['to']",
+            "secret = true\nsecret_for = ['none']",
+            "when = { none = 'a' }",
+            "when = { w = 'a' }",
+        ] {
             let toml = format!("{toml}\n[[settings]]\nkey = 'w'\ntitle = ''\ndefault = ''\n{wrong}");
             assert!(plugin::read(&toml, "x", &[]).is_err(), "{wrong}");
         }

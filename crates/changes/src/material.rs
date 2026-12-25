@@ -57,74 +57,37 @@ fn line(file: &File) -> String {
 fn secret(path: &str) -> bool {
     let path = path.to_lowercase();
     let (folder, name) = path.rsplit_once('/').unwrap_or(("", &path));
-    let extension = name.trim_start_matches('.').rsplit_once('.').map_or("", |(_, extension)| extension);
-    let starts = [
-        ".env",
-        ".netrc",
-        "_netrc",
-        ".npmrc",
-        ".pypirc",
-        ".pgpass",
-        ".my.cnf",
-        ".htpasswd",
-        ".dockercfg",
-        "kubeconfig",
-    ];
-    let starts = starts.iter().chain(&["id_rsa", "id_dsa", "id_ecdsa", "id_ed25519"]);
-    let keys = ["env", "pem", "key", "p8", "p12", "pfx", "ppk", "jks", "keystore", "kdbx", "tfvars", "tfstate"];
-    // プログラム（secret_store.rs など）は、中身を渡す
-    let data = [
-        "",
-        "json",
-        "yaml",
-        "yml",
-        "toml",
-        "ini",
-        "cfg",
-        "conf",
-        "txt",
-        "properties",
-        "xml",
-        "plist",
-        "csv",
-        "bak",
-        "backup",
-        "old",
-    ];
-    let words = [
-        "secret",
-        "credential",
-        "password",
-        "passwd",
-        "service-account",
-        "service_account",
-        "serviceaccount",
-        "tfstate",
-    ];
-    starts.into_iter().any(|start| name.starts_with(start))
-        || keys.contains(&extension)
-        || data.contains(&extension) && words.iter().any(|word| name.contains(word))
-        || folder.split('/').any(|part| [".ssh", ".aws", ".kube", ".docker", ".gnupg"].contains(&part))
+    let extension = name.trim_start_matches('.').rsplit_once('.').map(|(_, extension)| extension);
+    let is = |words: &str, one: &str| words.split(' ').any(|word| word == one);
+    let data = extension.is_none_or(|extension| is(DATA, extension));
+    STARTS.split(' ').any(|start| name.starts_with(start))
+        || extension.is_some_and(|extension| is(KEYS, extension))
+        || data && WORDS.split(' ').any(|word| name.contains(word))
+        || folder.split('/').any(|part| is(FOLDERS, part))
 }
 
-/// 中身に、鍵がそのまま書いてあるか。よくあるサービスの鍵の、決まった始まり方だけを見る。
+/// 中身に、鍵がそのまま書いてあるか。見出し（git が、変えた所より上の行を付ける）も見る。
 fn holds_secret(patch: &Patch) -> bool {
-    let marks = [
-        "PRIVATE KEY-----",
-        "sk-ant-",
-        "sk-proj-",
-        "sk-or-",
-        "ghp_",
-        "gho_",
-        "github_pat_",
-        "glpat-",
-        "xoxb-",
-        "xoxp-",
-        "AKIA",
-        "AIza",
-    ];
-    patch.hunks.iter().flat_map(|hunk| &hunk.lines).any(|line| marks.iter().any(|mark| line.contains(mark)))
+    let key = |c: &char| c.is_ascii_alphanumeric() || "_-.".contains(*c);
+    // 始まり方を並べただけのもの（この下の表など）は、鍵ではない
+    let long = |line: &str, mark: &str| {
+        line.match_indices(mark).any(|(at, _)| line[at + mark.len()..].chars().take_while(key).count() >= 12)
+    };
+    let mut lines = patch.hunks.iter().flat_map(|hunk| std::iter::once(&hunk.title).chain(&hunk.lines));
+    lines.any(|line| {
+        line.contains("PRIVATE KEY") && line.contains("-----") || MARKS.split(' ').any(|mark| long(line, mark))
+    })
 }
+
+/// 鍵の入っていそうな名前。始まり、種類（名前の終わり）、フォルダ。
+const STARTS: &str = ".env .netrc _netrc .npmrc .pypirc .pgpass .my.cnf .htpasswd .dockercfg kubeconfig id_rsa id_dsa id_ecdsa id_ed25519";
+const KEYS: &str = "env pem key p8 p12 pfx ppk jks keystore kdbx tfvars tfstate";
+const FOLDERS: &str = ".ssh .aws .kube .docker .gnupg";
+/// 設定やデータの種類（種類の無いものも）で、名前にどれかが入るもの。プログラム（secret_store.rs など）は、中身を渡す
+const DATA: &str = "json yaml yml toml ini cfg conf txt properties xml plist csv bak backup old";
+const WORDS: &str = "secret credential password passwd service-account service_account serviceaccount token api_key api-key apikey private_key private-key tfstate";
+/// よくあるサービスの鍵の、決まった始まり方
+const MARKS: &str = "sk-ant- sk-proj- sk-svcacct- sk-or- sk_live_ ghp_ gho_ ghu_ ghs_ ghr_ github_pat_ glpat- xoxb- xoxp- xapp- AKIA ASIA AIza ya29.";
 
 #[cfg(test)]
 mod tests {
@@ -177,6 +140,9 @@ mod tests {
             ".pgpass",
             "kubeconfig",
             "config/db-password.txt",
+            "token.json",
+            "api_key.txt",
+            "private-key",
             "a/id_rsa",
         ] {
             assert!(!told(file(path), "+x"), "{path}");
@@ -185,7 +151,12 @@ mod tests {
             assert!(told(file(path), "+x"), "{path}");
         }
         assert!(!told(File { old: Some(".env".into()), kind: Kind::Renamed, ..file("env.sample") }, "+x"), "前の名前");
-        assert!(!told(file("a.ts"), "+const key = \"sk-ant-api03-x\""));
+        assert!(!told(file("a.ts"), "+const key = \"sk-ant-api03-abcdefgh\""));
+        assert!(told(file("a.ts"), "+const MARKS = [\"sk-ant-\", \"AKIA\", \"ASIA/Tokyo\"];"), "始まり方だけ");
+        // 変えていない行も、見出しに付く
+        let hunk = Hunk { old: 9, new: 9, title: "TOKEN=ghp_abcdefghijklmnop".into(), lines: vec!["+x".into()] };
+        let patch = Some(Patch { hunks: vec![hunk], ..Patch::default() });
+        assert!(!material(&[file("app.conf")], &[patch], None, &[]).contains("ghp_"));
         assert!(!told(file("a.txt"), "+-----BEGIN OPENSSH PRIVATE KEY-----"));
     }
 

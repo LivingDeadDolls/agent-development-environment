@@ -115,7 +115,7 @@ export type ChangeAct =
   | { do: 'push'; on?: string }
   | { do: 'replace'; tip: string }
   | { do: 'switch'; branch: string; remote: boolean }
-  | { do: 'branch'; name: string; from: string | null; switch: boolean }
+  | { do: 'branch'; name: string; from: string | null; switch: boolean; on?: string }
   | { do: 'detach'; commit: string }
   | { do: 'update'; merge: boolean }
   | { do: 'pick'; commit: string; undo: boolean }
