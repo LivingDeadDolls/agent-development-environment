@@ -2491,6 +2491,8 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     act({ click: { role: 'textarea', name: 'コミットメッセージ' } }, { press_key: { key: '2' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
     await until(() => assert.equal(git('log', '-1', '--format=%s'), '2'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
+    // コミットした分も、一覧に出る（これが最後に出て、行が動く。その間のクリックは、断られる）
+    await sees('コミット済み', REREAD);
 
     // 差分は、タブで開く
     click('row', '新しい.txt 追跡対象外');
