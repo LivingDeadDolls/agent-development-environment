@@ -7,6 +7,7 @@ mod browser;
 mod chat_ops;
 mod chats;
 mod config;
+mod environment;
 mod file;
 mod notes;
 mod notices;
@@ -15,6 +16,7 @@ mod plugins;
 mod quick;
 mod tabs;
 mod text;
+mod worktrees;
 
 use kernel::{Arg, Message, TaskId};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -51,6 +53,7 @@ pub const COMMANDS: &[Command] = &[
     list("project.find", &["folder"]),
     act("project.rename", &["project", "name"]),
     act("project.icon", &["project", "image"]),
+    act("project.relocate", &["project", "folder"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
     Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
@@ -63,7 +66,11 @@ pub const COMMANDS: &[Command] = &[
     act("task.unpin", &["task"]),
     act("task.archive", &["task"]),
     act("task.restore", &["task"]),
+    act("task.worktree", &["task"]),
+    act("task.promote", &["task"]),
     act("task.remove", &["task"]),
+    list("worktree.list", &["folder", "branch", "task", "state"]),
+    act("worktree.remove", &["folder"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
     act("tab.split", &["tab"]),
@@ -125,6 +132,11 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
+    list("env.list", &["name", "value", "run"]),
+    act("env.set", &["name", "value"]),
+    act("env.remove", &["name"]),
+    act("env.import", &["file"]),
+    act("env.check", &["name"]),
     list("quick.list", &["name", "place", "run"]),
     act("quick.run", &["name"]),
     act("quick.set", &["name", "run"]),
@@ -212,6 +224,7 @@ impl Core {
         match id.split_once('.') {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
+            Some(("worktree", action)) => self.worktree_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
             Some(("file", action)) => self.file_command(action, ask),
             Some(("browser", action)) => self.browser_command(action, ask),
@@ -222,6 +235,7 @@ impl Core {
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
+            Some(("env", action)) => self.env_command(action, ask),
             Some(("quick", action)) => self.quick_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
@@ -898,7 +912,9 @@ mod tests {
         let own = || {
             let all = run("config.list", json!({ "project": project })).unwrap();
             let one = |item: &Value| [&item["key"], &item["value"]].map(|text| text.as_str().unwrap().to_owned());
-            all.as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+            // worktree の決まりは、making.rs で試す
+            let listed = all.as_array().unwrap().iter();
+            listed.filter(|item| !item["key"].as_str().unwrap().starts_with("worktree.")).map(one).collect::<Vec<_>>()
         };
         let [base, note] = ["changes.base", "changes.message_note"];
         let set = |key: &str, value: &str, project: Option<&Value>| {

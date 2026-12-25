@@ -9,6 +9,7 @@ use std::{
 };
 
 use adapter_git::{Repository, Stop};
+use adapter_git_worktree::{is_managed, repositories, working_trees};
 use adapter_image::Picture;
 use changes::{
     Act, Branch, ChangeError, Changes, Commit, Conflict, Discarded, History, Listing, Patch, Point, Scope, Wanted,
@@ -53,6 +54,16 @@ pub(crate) struct Acting {
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
     /// プロジェクトのフォルダ → 裏で取ってきた時刻と、やめさせる口
     fetched: Mutex<HashMap<String, (Instant, Stop)>>,
+    /// 中にいくつものリポジトリがある作業フォルダで、見ているもの
+    chosen: Mutex<BTreeMap<TaskId, String>>,
+}
+
+/// 作業フォルダの中のリポジトリ（作業フォルダからのパス）。作業フォルダがリポジトリの中なら、どれも空。
+#[derive(Debug, Default, PartialEq, Serialize)]
+pub struct Inside {
+    pub all: Vec<String>,
+    /// 見ているもの
+    pub chosen: String,
 }
 
 impl Acting {
@@ -151,12 +162,33 @@ impl Core {
         Repository::find(&self.managed_folder(task)?).map_err(change_error)
     }
 
-    /// 作業フォルダ。無ければ断る（ディスクが外れているなど）。
+    /// 中にいくつものリポジトリがあれば、ソース管理は、そのうちの 1 つを見る。初めは、名前の順で 1 つ目。
+    pub fn repositories_in(&self, task: TaskId) -> Result<Inside, Message> {
+        let folder = self.work_folder(task)?;
+        if is_managed(&folder) {
+            return Ok(Inside::default());
+        }
+        // タスクの worktree を並べたフォルダには、worktree だけがある
+        let found =
+            Some(repositories(&folder)).filter(|found| !found.is_empty()).unwrap_or_else(|| working_trees(&folder));
+        let all = found.iter().filter_map(|one| Some(one.strip_prefix(&folder).ok()?.display().to_string()));
+        let all: Vec<_> = all.collect();
+        let chosen = self.acting.chosen.lock().unwrap_or_else(PoisonError::into_inner).get(&task).cloned();
+        let chosen = chosen.filter(|one| all.contains(one)).or_else(|| all.first().cloned()).unwrap_or_default();
+        Ok(Inside { all, chosen })
+    }
+
+    pub fn choose_repository(&self, task: TaskId, path: String) {
+        self.acting.chosen.lock().unwrap_or_else(PoisonError::into_inner).insert(task, path);
+    }
+
+    /// ソース管理の相手にするフォルダ。無ければ断る（ディスクが外れているなど）。
     fn managed_folder(&self, task: TaskId) -> Result<PathBuf, Message> {
         let folder = self.work_folder(task)?;
         let missing = || phrases::error_project_folder_missing(Arg::Text(folder.display().to_string()));
         folder.is_dir().then_some(()).ok_or_else(missing)?;
-        Ok(folder)
+        let Inside { chosen, .. } = self.repositories_in(task)?;
+        Ok(if chosen.is_empty() { folder } else { folder.join(chosen) })
     }
 
     /// 作業フォルダの、git から見た今の様子。git で管理していなければ None。
@@ -341,6 +373,28 @@ mod tests {
         let project = core.add_project(web.to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         (data, web, core, task)
+    }
+
+    #[test]
+    fn one_of_many_repositories_is_looked_at_and_can_be_chosen() {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path().canonicalize().unwrap().join("all");
+        for name in ["api", "web"] {
+            std::fs::create_dir_all(root.join(name)).unwrap();
+            adapter_git_worktree::init(&root.join(name)).unwrap();
+            std::fs::write(root.join(name).join(name), "1").unwrap();
+        }
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(root.to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        let shown = || core.changes(task).unwrap().unwrap().files.into_iter().map(|file| file.path).collect::<Vec<_>>();
+        assert_eq!(core.repositories_in(task).unwrap().all, ["api", "web"]);
+        assert_eq!(shown(), ["api"]);
+        core.choose_repository(task, "web".into());
+        assert_eq!((shown(), core.repositories_in(task).unwrap().chosen), (vec!["web".into()], "web".to_owned()));
+        // リポジトリの中なら、選ばせない
+        adapter_git_worktree::init(&root).unwrap();
+        assert_eq!(core.repositories_in(task), Ok(Inside::default()));
     }
 
     #[test]

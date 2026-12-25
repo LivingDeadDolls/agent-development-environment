@@ -1,0 +1,15 @@
+# PR を動かす操作に要るもの。許されていない操作は、出さない
+fragment Doing on PullRequest {
+  headRef { id }
+  isMergeQueueEnabled
+  viewerCanClose
+  viewerCanReopen
+  viewerCanUpdateBranch
+  viewerCanDeleteHeadRef
+  viewerCanEnableAutoMerge
+  viewerDidAuthor
+  viewerCanLabel
+  viewerCanAssign
+  maintainerCanModify
+  lastCommit: commits(last: 1) { nodes { commit { checkSuites(first: 50) { nodes { conclusion workflowRun { databaseId } } } } } }
+}

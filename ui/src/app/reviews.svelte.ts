@@ -16,6 +16,9 @@ export class TaskReview {
   readonly ready: Promise<void>;
   readonly #fail: (error: Message) => void;
   #timer = 0;
+  /** 読むのを頼んだ回数と、そのうち、画面に出しているもの */
+  #asked = 0;
+  #shown = 0;
 
   constructor(task: number, port: ReviewPort, fail: (error: Message) => void) {
     this.task = task;
@@ -25,8 +28,13 @@ export class TaskReview {
   }
 
   async load(): Promise<void> {
+    const turn = ++this.#asked;
     try {
-      this.now = await this.port.read(this.task);
+      const now = await this.port.read(this.task);
+      // 先に頼んだものが、後から届くことがある。付けたばかりの印やメモを、消えたように見せない
+      if (turn < this.#shown) return;
+      this.#shown = turn;
+      this.now = now;
     } catch (e) {
       this.#fail(toMessage(e));
     }

@@ -40,6 +40,7 @@ export type MenuCommand =
   | 'task-next'
   | 'task-previous'
   | 'terminals'
+  | 'worktrees'
   | 'browser-new'
   | 'page-address'
   | 'page-reload'
@@ -48,6 +49,8 @@ export type MenuCommand =
   | 'palette'
   | 'task-new'
   | 'project-add'
+  | 'project-clone'
+  | 'project-new'
   | 'quick-edit'
   | 'welcome'
   /** 操作ではなく、⌘Q の 1 回目が打たれた（2 回で終わる設定のとき） */

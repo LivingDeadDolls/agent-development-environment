@@ -6,7 +6,7 @@ use std::{
     collections::HashSet,
     ffi::CString,
     fs::{self, OpenOptions},
-    io,
+    io::{self, Write},
     os::unix::{ffi::OsStrExt, fs::symlink},
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
@@ -22,6 +22,9 @@ use crate::Repository;
 const KEPT: u128 = 30 * 24 * 60 * 60 * 1000;
 /// 控えの中の、一覧のファイル。
 const LIST: &str = "list.json";
+
+/// 自分で持ったロックに書く印。後ろは、このアプリのプロセスの番号
+pub(crate) const MINE: &str = "moving files: ";
 
 /// 控えの中の 1 つ。
 #[derive(Debug, Serialize, Deserialize)]
@@ -45,12 +48,33 @@ impl Drop for Held {
 impl Repository {
     /// ほかの git が持っていたら、`Locked`。持っている間に動かしてよい git は、ロックの要らないもの（`checkout-index` など）だけ。
     pub(crate) fn hold(&self) -> Result<Held, ChangeError> {
-        let lock = self.git.join("index.lock");
+        let lock = self.lock();
         match OpenOptions::new().write(true).create_new(true).open(&lock) {
-            Ok(_) => Ok(Held(lock)),
+            Ok(mut file) => {
+                let held = Held(lock);
+                write!(file, "{MINE}{}", std::process::id()).map_err(said)?;
+                Ok(held)
+            }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ChangeError::Locked(lock.display().to_string())),
             Err(e) => Err(said(e)),
         }
+    }
+
+    /// `hold` の途中でアプリが終わり、残っていたロックを外す。ほかの git のものと、動いているアプリのものは、外さない。
+    pub(crate) fn let_go(&self) -> bool {
+        let lock = self.lock();
+        // git が書いているものは、もっと大きいことがある
+        let short = lock.metadata().is_ok_and(|info| info.len() < 64);
+        let text = short.then(|| fs::read_to_string(&lock).ok()).flatten();
+        let Some(owner) = text.and_then(|text| text.strip_prefix(MINE)?.parse().ok()) else { return false };
+        // SAFETY: 0 は、いるかを聞くだけで、何も送らない
+        let gone =
+            unsafe { libc::kill(owner, 0) } != 0 && io::Error::last_os_error().raw_os_error() == Some(libc::ESRCH);
+        gone && fs::remove_file(lock).is_ok()
+    }
+
+    fn lock(&self) -> PathBuf {
+        self.git.join("index.lock")
     }
 
     fn shelf(&self) -> PathBuf {

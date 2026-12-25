@@ -1,4 +1,4 @@
-import type { ChangeAct, ChangedFile, Changes } from '../domain/changes.ts';
+import type { ChangeAct, ChangedFile, Changes, Inside } from '../domain/changes.ts';
 import type { Scope } from '../domain/patch.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
@@ -15,11 +15,15 @@ const SHARE = 10;
 const FETCH = 3 * 60 * 1000;
 /** 裏で取ってこられなかったとき（つながらない、認証が要るなど）に、次に試すまで（ミリ秒） */
 const RETRY = 15 * 60 * 1000;
+/** 中のリポジトリを見ているときに、読み直す間隔。並べた worktree の、コミットやステージは、見張りに届かない */
+const AGAIN = 5000;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 /** 1 つのタスクの作業フォルダの変更。サイドパネルをしまっても、打ちかけのメッセージと、閉じた行は残る。 */
 export class TaskChanges {
+  /** 作業フォルダの中のリポジトリと、見ているもの */
+  inside = $state.raw<Inside>({ all: [], chosen: '' });
   /** 今の様子。null は git で管理していない、undefined はまだ読んでいない */
   now = $state.raw<Changes | null | undefined>(undefined);
   /** 起点のブランチと分かれてからの、コミットした分 */
@@ -91,7 +95,10 @@ export class TaskChanges {
       const timer = setInterval(() => void this.#fetch(), FETCH);
       document.addEventListener('visibilitychange', wake);
       void this.#fetch();
+      this.port.inside(this.task).then((inside) => (this.inside = inside), () => {});
+      const again = setInterval(() => this.inside.all.length && wake(), AGAIN);
       this.#stop = () => {
+        clearInterval(again);
         unfollow();
         clearInterval(timer);
         document.removeEventListener('visibilitychange', wake);
@@ -105,12 +112,22 @@ export class TaskChanges {
     };
   };
 
+  /** 見るリポジトリを替える。 */
+  async choose(chosen: string): Promise<void> {
+    await this.port.choose(this.task, chosen);
+    this.inside = { ...this.inside, chosen };
+    // 前のものは、別のリポジトリのこと
+    [this.now, this.selected, this.current, this.discarded, this.failure] = [undefined, new Set(), null, null, null];
+    this.#touching = null;
+    await this.load();
+  }
+
   /** 作業フォルダの中か、git の状態が変わった（paths は、FilesPort の watch が渡すもの）。続けて変わっている間は、間を空けて読む。 */
   changed(paths: string[] | null = null): void {
     this.#stale = true;
     const prefix = this.now?.prefix ?? '';
     // 作業フォルダがリポジトリの一部なら、外の変更も .git として届き、どれが変わったかは分からない
-    if (!paths || (prefix && paths.includes('.git'))) this.#touching = null;
+    if (!paths || this.inside.all.length || (prefix && paths.includes('.git'))) this.#touching = null;
     else for (const path of paths) this.#touching?.add(path === '.git' ? path : `${prefix}${path}`.normalize('NFC'));
     if (!this.#resting) void this.#settle();
   }

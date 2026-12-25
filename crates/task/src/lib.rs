@@ -8,7 +8,7 @@ mod worktree;
 pub use making::{Finished, Launch, Maker, Making, Place, Plan, Step};
 pub use model::{Board, Project, ProjectId, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
-pub use worktree::{Base, Branch, Known, Made, WorktreeError, Worktrees};
+pub use worktree::{Base, Branch, Known, Listed, Made, Rules, WorktreeError, Worktrees};
 
 use std::path::Path;
 
@@ -27,6 +27,12 @@ pub enum TaskError {
     UnusableImage(String),
     /// 作業する所を、まだ用意している
     Making,
+    /// もう worktree（中のフォルダ）で作業している
+    Housed(String),
+    /// もうプロジェクトになっているフォルダ
+    KnownProject(String),
+    /// プロジェクトを選ばずに始めたタスクではない
+    NotLoose,
     Worktree(WorktreeError),
     Store(StoreError),
 }
@@ -67,10 +73,7 @@ impl Tasks {
 
     /// フォルダを一覧に足す。もうあるフォルダなら、そのプロジェクトを返す。
     pub fn add_project(&self, path: &str) -> Result<Project, TaskError> {
-        // 末尾の / の有無だけが違うものは、同じフォルダ
-        let trimmed = path.trim_end_matches('/');
-        let path = if trimmed.is_empty() { path } else { trimmed };
-        let project = self.repository.add_project(path)?;
+        let project = self.repository.add_project(plain(path))?;
         self.project(project)?.ok_or(TaskError::UnknownProject(project))
     }
 
@@ -89,6 +92,31 @@ impl Tasks {
         }
         let found = self.repository.set_project_icon(project, image)?;
         if found { self.board() } else { Err(TaskError::UnknownProject(project)) }
+    }
+
+    /// プロジェクトのフォルダを付け替え（動かしたか、名前を変えたとき）、変えた後の一覧を返す。
+    pub fn relocate_project(&self, project: ProjectId, path: &str) -> Result<Board, TaskError> {
+        let before = self.path(project)?;
+        let path = plain(path);
+        if !self.repository.set_project_path(project, path)? {
+            return Err(TaskError::KnownProject(path.into()));
+        }
+        // 中の画像を一覧に出していたら、新しい所の、同じもの
+        let icon = self.project(project)?.and_then(|project| project.icon);
+        if let Some(inside) = icon.as_ref().and_then(|icon| Path::new(icon).strip_prefix(&before).ok()) {
+            self.repository.set_project_icon(project, Some(&Path::new(path).join(inside).to_string_lossy()))?;
+        }
+        // 一緒に動いた worktree は、新しい所で作業する
+        let inside = self.board()?.tasks.into_iter().filter(|task| task.project == project && task.folder.is_some());
+        let inside: Vec<_> = inside.collect();
+        let folders: Vec<_> = inside.iter().filter_map(|task| task.folder.clone()).collect();
+        let moved = self.worktrees.mend(Path::new(&before), Path::new(path), &folders);
+        for (Task { id, making, .. }, new) in inside.into_iter().zip(moved) {
+            if let Some(new) = new {
+                self.settle(id, Some(&new), &making.map(|making| making.plan).unwrap_or_default())?;
+            }
+        }
+        self.board()
     }
 
     /// プロジェクトを並べ替え、変えた後の一覧を返す。`index` は、自分を除いた並びでの場所。
@@ -130,6 +158,81 @@ impl Tasks {
         let plan = Some(plan).filter(|plan| !plan.is_done());
         let id = self.repository.add_task(project, title, plan.as_ref())?;
         Ok(Task { making: plan.map(Into::into), ..Task::new(id, project, title.into(), None) })
+    }
+
+    /// 今ある worktree の `folder` で作業するタスクを足す。
+    pub fn add_task_in(
+        &self,
+        project: ProjectId,
+        title: &str,
+        folder: &str,
+        launch: Option<Launch>,
+    ) -> Result<Task, TaskError> {
+        let folder = self.worktrees.adopt(Path::new(&self.path(project)?), Path::new(folder))?;
+        self.add_task_at(project, title, folder, launch)
+    }
+
+    /// `folder` で作業するタスクを足す。
+    pub fn add_task_at(
+        &self,
+        project: ProjectId,
+        title: &str,
+        folder: String,
+        launch: Option<Launch>,
+    ) -> Result<Task, TaskError> {
+        let plan = Plan { place: Place::Project, launch };
+        let task = self.add_task(project, title, plan.clone())?;
+        self.settle(task.id, Some(&folder), &plan)?;
+        Ok(Task { folder: Some(folder), ..task })
+    }
+
+    /// タスクのフォルダ（プロジェクトを選ばずに始めたもの）を、プロジェクトにする。タスクは、その中のものになる。
+    pub fn promote(&self, task: TaskId) -> Result<Project, TaskError> {
+        let (task, project) = self.find(task)?;
+        let loose = task.folder.as_deref().filter(|_| self.worktree_of(&task, &project).is_none());
+        let new = self.add_project(loose.ok_or(TaskError::NotLoose)?)?;
+        self.repository.rehome_task(task.id, new.id)?;
+        Ok(new)
+    }
+
+    /// タスクの worktree。プロジェクトのフォルダの中の、ただのフォルダ（プロジェクトを選ばずに始めたもの）なら None。
+    fn worktree_of<'a>(&self, task: &'a Task, project: &str) -> Option<&'a Path> {
+        let folder = Path::new(task.folder.as_deref()?);
+        Some(folder).filter(|folder| !self.worktrees.is_plain(Path::new(project), folder))
+    }
+
+    /// 今ある worktree。
+    pub fn worktrees(&self, project: ProjectId) -> Result<Vec<Listed>, TaskError> {
+        Ok(self.worktrees.list(Path::new(&self.path(project)?))?)
+    }
+
+    /// タスクの worktree は、このアプリが作ったものか。worktree が無ければ None。
+    pub fn made_worktree(&self, task: TaskId) -> Result<Option<bool>, TaskError> {
+        let (task, project) = self.find(task)?;
+        Ok(self.worktree_of(&task, &project).map(|folder| self.worktrees.made(Path::new(&project), folder)))
+    }
+
+    /// タスクの worktree を消すと失うものを、後で取り出せる所に移す。
+    pub fn save_worktree(&self, task: TaskId) -> Result<(), TaskError> {
+        let (task, project) = self.find(task)?;
+        let Some(folder) = task.folder else { return Ok(()) };
+        Ok(self.worktrees.save(Path::new(&project), Path::new(&folder))?)
+    }
+
+    /// `folder` は、worktree の一番上か（中のフォルダや、worktree ではないものなら false）。
+    pub fn is_worktree(&self, project: ProjectId, folder: &str) -> Result<bool, TaskError> {
+        Ok(self.worktrees.is_whole(Path::new(&self.path(project)?), Path::new(folder)))
+    }
+
+    /// どのタスクのものでもない worktree を消す。`save` なら、失うものを移してから。
+    pub fn discard_worktree(&self, project: ProjectId, folder: &str, save: bool) -> Result<(), TaskError> {
+        let (project, folder) = (self.path(project)?, Path::new(folder));
+        if save {
+            // 移した後で断られると、変更だけが消えたように見える
+            self.worktrees.check(Path::new(&project), folder, true)?;
+            self.worktrees.save(Path::new(&project), folder)?;
+        }
+        Ok(self.worktrees.remove(Path::new(&project), folder)?)
     }
 
     /// 付けた名前を返す（前後の空白は除く）。
@@ -183,15 +286,15 @@ impl Tasks {
         Ok(self.repository.open_task(task)?)
     }
 
-    /// 消してよい worktree があるか。あっても、失うものがあれば断る。
-    pub fn check_worktree(&self, task: TaskId) -> Result<bool, TaskError> {
+    /// 消してよい worktree があるか。あっても、失うものがあれば断る。`save` なら、`save_worktree` で移せるものは数えない。
+    pub fn check_worktree(&self, task: TaskId, save: bool) -> Result<bool, TaskError> {
         let (task, project) = match self.find(task) {
             // もう無いタスクは、消すものも無い
             Err(TaskError::UnknownTask) => return Ok(false),
             found => found?,
         };
-        let Some(folder) = task.folder else { return Ok(false) };
-        Ok(self.worktrees.check(Path::new(&project), Path::new(&folder)).map(|()| true)?)
+        let Some(folder) = self.worktree_of(&task, &project) else { return Ok(false) };
+        Ok(self.worktrees.check(Path::new(&project), folder, save).map(|()| true)?)
     }
 
     /// タスクの worktree を消す。中のターミナルを止めてから呼ぶ。
@@ -255,6 +358,12 @@ impl Tasks {
     }
 }
 
+/// 末尾の / の有無だけが違うものは、同じフォルダ。
+fn plain(path: &str) -> &str {
+    let trimmed = path.trim_end_matches('/');
+    if trimmed.is_empty() { path } else { trimmed }
+}
+
 fn named(title: &str) -> Result<&str, TaskError> {
     let title = title.trim();
     if title.is_empty() { Err(TaskError::BlankTitle) } else { Ok(title) }
@@ -297,6 +406,21 @@ mod tests {
             let projects = &mut self.0.lock().unwrap().projects;
             let found = projects.iter_mut().find(|p| p.id == project);
             Ok(found.map(|p| p.icon = image.map(Into::into)).is_some())
+        }
+
+        fn set_project_path(&self, project: ProjectId, path: &str) -> Result<bool, StoreError> {
+            let projects = &mut self.0.lock().unwrap().projects;
+            if projects.iter().any(|p| p.path == path && p.id != project) {
+                return Ok(false);
+            }
+            let found = projects.iter_mut().find(|p| p.id == project);
+            Ok(found.map(|p| *p = Project::new(p.id, path.into(), None, p.icon.take())).is_some())
+        }
+
+        fn rehome_task(&self, task: TaskId, project: ProjectId) -> Result<bool, StoreError> {
+            let tasks = &mut self.0.lock().unwrap().tasks;
+            let found = tasks.iter_mut().find(|t| t.id == task);
+            Ok(found.map(|t| (t.project, t.folder) = (project, None)).is_some())
         }
 
         fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
@@ -380,6 +504,32 @@ mod tests {
     pub(crate) struct Shelf(pub(crate) Arc<Mutex<Vec<String>>>);
 
     impl Worktrees for Shelf {
+        fn save(&self, _: &Path, _: &Path) -> Result<(), WorktreeError> {
+            Ok(())
+        }
+
+        fn mend(&self, before: &Path, project: &Path, folders: &[String]) -> Vec<Option<String>> {
+            self.0.lock().unwrap().push(format!("mended {}", project.display()));
+            let [before, now] = [before, project].map(|path| path.display().to_string());
+            folders.iter().map(|folder| folder.strip_prefix(&before).map(|rest| now.clone() + rest)).collect()
+        }
+
+        fn is_whole(&self, _: &Path, _: &Path) -> bool {
+            true
+        }
+
+        fn list(&self, _: &Path) -> Result<Vec<Listed>, WorktreeError> {
+            Ok(vec![])
+        }
+
+        fn made(&self, _: &Path, _: &Path) -> bool {
+            true
+        }
+
+        fn adopt(&self, _: &Path, folder: &Path) -> Result<String, WorktreeError> {
+            Ok(folder.display().to_string())
+        }
+
         fn available(&self, project: &Path) -> bool {
             project != Path::new("/w/plain")
         }
@@ -395,9 +545,13 @@ mod tests {
             }
         }
 
-        fn base(&self, _: &Path, from: &str, _: &AtomicBool) -> Result<Base, WorktreeError> {
+        fn is_plain(&self, project: &Path, folder: &Path) -> bool {
+            project == Path::new("/w/plain") && folder.starts_with(project)
+        }
+
+        fn base(&self, _: &Path, from: &str, _: &[String], _: &AtomicBool) -> Result<Base, WorktreeError> {
             let gone = || WorktreeError::UnknownBase(from.into());
-            (from != "gone").then(|| Base { commit: from.into(), stale: from.is_empty() }).ok_or_else(gone)
+            (from != "gone").then(|| Base::one(from.into(), from.is_empty())).ok_or_else(gone)
         }
 
         fn create(
@@ -405,6 +559,7 @@ mod tests {
             project: &Path,
             base: &Base,
             branch: Branch,
+            _: &Rules,
             stop: &AtomicBool,
         ) -> Result<Made, WorktreeError> {
             while branch == Branch::Exact("slow") {
@@ -413,18 +568,18 @@ mod tests {
                 }
                 std::thread::yield_now();
             }
-            let folder = format!("{} {branch:?}{}", project.display(), base.commit);
+            let folder = format!("{} {branch:?}{}", project.display(), base.commits[0].1);
             self.0.lock().unwrap().push(folder.clone());
             Ok(Made { folder, incomplete: true })
         }
 
-        fn check(&self, _: &Path, folder: &Path) -> Result<(), WorktreeError> {
+        fn check(&self, _: &Path, folder: &Path, save: bool) -> Result<(), WorktreeError> {
             let folder = folder.display().to_string();
-            if folder.contains("dirty") { Err(WorktreeError::Changed(folder)) } else { Ok(()) }
+            if folder.contains("dirty") && !save { Err(WorktreeError::Changed(folder)) } else { Ok(()) }
         }
 
         fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError> {
-            self.check(project, folder)?;
+            self.check(project, folder, false)?;
             self.0.lock().unwrap().retain(|made| Path::new(made) != folder);
             Ok(())
         }
@@ -444,9 +599,9 @@ mod tests {
 
     /// worktree を、作り終わるまで。`branch` が空なら、名前から付ける。
     pub(crate) fn add_made(t: &Tasks, project: ProjectId, title: &str, branch: &str) -> Task {
-        let place = Place::New { branch: branch.into(), base: String::new() };
+        let place = Place::new(branch, "");
         let task = t.add_task(project, title, Plan { place, launch: None }).unwrap().id;
-        t.make(task).unwrap().unwrap().make_worktree(|_| None, || {}).unwrap();
+        t.make(task).unwrap().unwrap().make_worktree(&Rules::default(), |_| None, || {}).unwrap();
         t.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap()
     }
 
@@ -461,14 +616,14 @@ mod tests {
         assert_eq!(t.project_folder(task).unwrap(), "/w/web");
         let dirty = add_made(&t, web, "b", " dirty ");
         assert_eq!(dirty.folder.as_deref(), Some(r#"/w/web Exact("dirty")"#));
-        assert!(matches!(t.check_worktree(dirty.id), Err(TaskError::Worktree(WorktreeError::Changed(_)))));
-        assert_eq!(t.check_worktree(task), Ok(true));
+        assert!(matches!(t.check_worktree(dirty.id, false), Err(TaskError::Worktree(WorktreeError::Changed(_)))));
+        assert_eq!([t.check_worktree(dirty.id, true), t.check_worktree(task, false)], [Ok(true), Ok(true)]);
         t.remove_worktree(task).unwrap();
         assert_eq!(*shelf.0.lock().unwrap(), [dirty.folder.unwrap()]);
         // 自分のフォルダの無いタスクでは、何もしない
         let plain = add(&t, web, "d").id;
         t.remove_worktree(plain).unwrap();
-        assert_eq!([plain, TaskId(99)].map(|task| t.check_worktree(task)), [Ok(false), Ok(false)]);
+        assert_eq!([plain, TaskId(99)].map(|task| t.check_worktree(task, false)), [Ok(false), Ok(false)]);
     }
 
     #[test]
@@ -497,6 +652,39 @@ mod tests {
         assert_eq!(t.project_image(api), Ok(Some("/w/api.png".into())), "後から消えた");
         assert_eq!(icons(t.set_project_icon(api, "").unwrap()), [None, None]);
         assert_eq!(t.set_project_icon(ProjectId(99), ""), Err(TaskError::UnknownProject(ProjectId(99))));
+    }
+
+    #[test]
+    fn a_project_can_be_pointed_at_where_its_folder_went() {
+        let images = Images::default();
+        let shelf = Shelf::default();
+        let t = Tasks::new(Box::<InMemory>::default(), Box::new(images.clone()), Box::new(shelf.clone()));
+        let [web, api] = ["/w/web", "/w/api"].map(|path| t.add_project(path).unwrap().id);
+        images.0.lock().unwrap().push("/w/web/docs/logo.png");
+        t.set_project_icon(web, "/w/web/docs/logo.png").unwrap();
+        assert_eq!(t.relocate_project(web, "/w/api/"), Err(TaskError::KnownProject("/w/api".into())));
+        let task = add_made(&t, web, "a", "").id;
+        shelf.0.lock().unwrap().clear();
+        let project = t.relocate_project(web, "/x/site/").unwrap().projects.remove(0);
+        assert_eq!((project.path.as_str(), project.icon.as_deref()), ("/x/site", Some("/x/site/docs/logo.png")));
+        assert_eq!(*shelf.0.lock().unwrap(), ["mended /x/site"], "worktree にも知らせる");
+        assert_eq!(t.folder(task).unwrap(), r#"/x/site Near("a")"#, "一緒に動いた worktree で、続きを作業する");
+        assert_eq!(t.relocate_project(ProjectId(99), "/y"), Err(TaskError::UnknownProject(ProjectId(99))));
+        assert!(t.relocate_project(api, "/w/api").is_ok(), "同じ所");
+    }
+
+    #[test]
+    fn a_task_started_without_a_project_keeps_its_folder_and_can_become_one() {
+        let t = tasks();
+        let scratch = t.add_project("/w/plain").unwrap().id;
+        let add = |title: &str| t.add_task_at(scratch, title, format!("/w/plain/{title}"), None).unwrap().id;
+        let [a, b] = ["a", "b"].map(add);
+        assert_eq!((t.check_worktree(a, false), t.made_worktree(a)), (Ok(false), Ok(None)), "消すものは無い");
+        let new = t.promote(a).unwrap();
+        assert_eq!((new.path.as_str(), t.folder(a)), ("/w/plain/a", Ok("/w/plain/a".into())));
+        let homes = t.board().unwrap().tasks.into_iter().map(|t| (t.id, t.project, t.folder)).collect::<Vec<_>>();
+        assert_eq!(homes, [(a, new.id, None), (b, scratch, Some("/w/plain/b".into()))]);
+        assert_eq!(t.promote(a), Err(TaskError::NotLoose));
     }
 
     #[test]

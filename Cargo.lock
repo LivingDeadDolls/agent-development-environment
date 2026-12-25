@@ -73,6 +73,7 @@ dependencies = [
 name = "adapter-git-worktree"
 version = "0.0.0"
 dependencies = [
+ "git-command",
  "log",
  "task",
  "tempfile",

@@ -113,7 +113,10 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 &[
                     &item("tab-new")?,
                     &item("task-new")?,
+                    &line()?,
                     &item("project-add")?,
+                    &item("project-clone")?,
+                    &item("project-new")?,
                     &item("quick-edit")?,
                     &line()?,
                     &item("file-open")?,
@@ -228,6 +231,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &item("task-previous")?,
                     &line()?,
                     &item("terminals")?,
+                    &item("worktrees")?,
                 ],
             )?,
         ],

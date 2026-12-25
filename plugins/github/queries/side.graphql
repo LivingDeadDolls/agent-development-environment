@@ -3,7 +3,7 @@ query ($owner: String!, $name: String!, $branch: String!, $pull: Int!, $known: B
   viewer { login }
   repository(owner: $owner, name: $name) {
     ...Place
-    pullRequests(headRefName: $branch, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Pull ...Merging ...Checks } }
-    pullRequest(number: $pull) @include(if: $known) { ...Pull ...Merging ...Checks }
+    pullRequests(headRefName: $branch, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Pull ...Merging ...Checks ...Doing viewerCanUpdate } }
+    pullRequest(number: $pull) @include(if: $known) { ...Pull ...Merging ...Checks ...Doing viewerCanUpdate }
   }
 }

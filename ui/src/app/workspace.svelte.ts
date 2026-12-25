@@ -1,5 +1,5 @@
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Branch, Making, Plan, Project } from '../domain/workspace.ts';
+import type { Board, Branch, Making, Place, Plan, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
@@ -18,25 +18,25 @@ export class Workspace {
   called = $state(0);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
   error = $state.raw<Message | null>(null);
-  /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
-  adding = $state(false);
   /** 新しいタスクの画面で、初めに選んでおくプロジェクト。開いていなければ null */
   creating = $state.raw<Project | null>(null);
   /** 新しいタスクの画面で、書きかけのもの。閉じても、次に開くまで残す */
   draft = $state({ title: '', prompt: '' });
-  /** 足したばかりのタスクのプロジェクト。サイドバーが、折りたたみや検索で隠れていれば見せる */
+  /** 足したばかりのプロジェクトか、タスクのプロジェクト。サイドバーが、折りたたみや検索で隠れていれば見せる */
   added = $state.raw<{ project: number } | null>(null);
   /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
   images = $state.raw<Record<number, string | null>>({});
   /** 最後に頼んだ画像 */
   readonly #asked = new Map<number, Promise<string | null>>();
   readonly #port: WorkspacePort;
+  /** 一覧が変わらないことを、直に頼む口（今ある worktree を調べるなど） */
+  readonly port: Pick<WorkspacePort, 'madeWorktree' | 'worktrees' | 'folderSize' | 'removeWorktree' | 'stopMoving'>;
   /** ピン留めや片付けと、それを元に戻すこと */
   readonly tidy: Tidy;
   readonly view: SidebarView;
 
   constructor(port: WorkspacePort) {
-    this.#port = port;
+    this.#port = this.port = port;
     this.tidy = new Tidy(port, this);
     this.view = new SidebarView(port);
   }
@@ -98,22 +98,6 @@ export class Workspace {
     if (task !== this.task && this.board.tasks.some((t) => t.id === task)) this.task = task;
   }
 
-  /** 足したもの（もうあるフォルダを選んだときは、その項目）を返す。 */
-  async addProject(): Promise<Project | null> {
-    this.adding = true;
-    this.error = null;
-    try {
-      const project = await this.#port.addProject();
-      if (project && !this.board.projects.some((p) => p.id === project.id)) this.board = { ...this.board, projects: [...this.board.projects, project] };
-      return project;
-    } catch (e) {
-      this.error = toMessage(e);
-      return null;
-    } finally {
-      this.adding = false;
-    }
-  }
-
   /** index は、自分を除いた並びでの場所。 */
   async moveProject(project: number, index: number): Promise<void> {
     try {
@@ -135,6 +119,23 @@ export class Workspace {
   /** 表示名を変える。空なら、フォルダの名前に戻す。失敗したら Message で reject する。下の 2 つも同じ。 */
   async renameProject(project: number, name: string): Promise<void> {
     this.board = await this.#port.renameProject(project, name);
+  }
+
+  /** フォルダを選び直してもらう。 */
+  async relocateProject(project: number): Promise<void> {
+    const board = await this.#port.relocateProject(project);
+    if (board) this.board = board;
+  }
+
+  /** プロジェクトのフォルダで作業しているタスクを、worktree に移す。できるまで待つ。 */
+  async moveOut(task: number, place: Place): Promise<void> {
+    await this.#port.moveOut(task, place);
+    await this.reload();
+  }
+
+  /** プロジェクトを選ばずに始めたタスクのフォルダを、プロジェクトにする。 */
+  async promoteTask(task: number): Promise<void> {
+    this.board = await this.#port.promoteTask(task);
   }
 
   /** 一覧に出す画像を選んでもらう。 */
@@ -161,15 +162,17 @@ export class Workspace {
     return this.#port.branches(project).catch(() => []);
   }
 
-  /** タスクを一覧に足し、番号を返す。worktree などは、裏で用意される（Task.making）。失敗したら Message で reject する。 */
-  async addTask(project: number, title: string, plan: Plan): Promise<number> {
-    const task = await this.#port.addTask(project, title, plan);
+  /** タスクを一覧に足し、番号を返す。worktree などは、裏で用意される（Task.making）。project が null なら、プロジェクトを選ばずに始める。失敗したら Message で reject する。 */
+  async addTask(project: number | null, title: string, plan: Plan): Promise<number> {
+    const task = await (project === null ? this.#port.addScratchTask(title, plan.launch) : this.#port.addTask(project, title, plan));
+    // 並べるプロジェクトは、初めて使ったときにできる
+    if (project === null) await this.reload();
     // 返事は、裏で進み始める前のもの。止まっているように見せない
     if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
     // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     this.draft = { title: '', prompt: '' };
-    this.added = { project };
+    this.added = { project: task.project };
     return task.id;
   }
 
@@ -194,8 +197,9 @@ export class Workspace {
     this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
   }
 
-  async removeTask(task: number, keep: boolean): Promise<void> {
-    await this.#port.removeTask(task, keep);
+  /** save なら、失うものを、git の stash などに移してから消す。 */
+  async removeTask(task: number, keep: boolean, save = false): Promise<void> {
+    await this.#port.removeTask(task, keep, save);
     this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
   }
 

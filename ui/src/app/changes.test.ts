@@ -18,8 +18,10 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { branch: 'main', offline: null as object | null, fetches: 0, base: null as object | null, files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
+  const state = { branch: 'main', offline: null as object | null, fetches: 0, base: null as object | null, files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null, inside: { all: [] as string[], chosen: '' } };
   const port = {
+    inside: async () => state.inside,
+    choose: async (_task: number, path: string) => void asked.push({ choose: path }),
     read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, branch: state.branch, head: state.head, base: state.base, next: state.next, staged: 's1' }),
     files: async (_task: number, scope: { kind: string }) => (scope?.kind === 'committed' && asked.push('committed'), { from: state.from, to: 'work', files: state.files, more: 0 }),
     history: (_task: number, all: boolean, most: number) => (asked.push([all, most]), new Promise((done) => setTimeout(() => done({ head: state.head, branch: null, commits: [], more: true }), 5))),
@@ -120,6 +122,25 @@ test('履歴は、読んでいる間に何度頼まれても、終わってか�
   assert.deepEqual([asked, history.now.head], [[[false, 300], [true, 300]], 'h1']);
   await history.more();
   assert.deepEqual(asked.at(-1), [true, 1200]);
+});
+
+test('中のリポジトリを替えると、すぐに読み直し、前のものは残さない', async () => {
+  const { changes, asked, state, changed } = await place();
+  state.inside = { all: ['api', 'web'], chosen: 'api' };
+  const stop = changes.follow();
+  await settled();
+  assert.deepEqual(changes.inside, state.inside);
+  changes.current = 'a';
+  asked.length = 0;
+  const choosing = changes.choose('web');
+  await settled();
+  await choosing;
+  assert.deepEqual([asked, changes.inside.chosen, changes.current], [[{ choose: 'web' }, 'read'], 'web', null]);
+  // どのリポジトリのファイルかは、分からない
+  changed(['api/a']);
+  await changes.load();
+  assert.equal(changes.touched, null);
+  stop();
 });
 
 test('コミットは、見ていたステージの印を渡し、できなければメッセージを残す', async () => {
@@ -266,6 +287,25 @@ test('破棄したばかりのものは、次の操作まで、元に戻せる',
   assert.deepEqual(changes.discarded, { id: 'kept', count: 1 });
   await changes.restore();
   assert.deepEqual([asked.at(-2), changes.discarded], [{ do: 'restore', id: 'kept' }, null]);
+});
+
+test('レビューの記録は、先に頼んだ読み直しが後から届いても、付けた印を消さない', async () => {
+  const { ReviewStore } = await vite.ssrLoadModule('/src/app/reviews.svelte.ts');
+  const answers: ((viewed: string[]) => void)[] = [];
+  const read = () => new Promise((done) => answers.push((viewed) => done({ base: null, branch: null, draft: '', viewed, notes: [] })));
+  const store = new ReviewStore({ read, act: async () => null }, () => {});
+  const review = store.of(1);
+  answers.shift()!([]);
+  await review.ready;
+  store.changed(1);
+  const marking = review.act({ do: 'view', version: '1', on: true });
+  await settled();
+  const [before, after] = answers;
+  after!(['1']);
+  await marking;
+  before!([]);
+  await settled();
+  assert.deepEqual(review.now.viewed, ['1']);
 });
 
 test('差分は、見えたものだけをまとめて読み、書き換えられたものだけを読み直す', async () => {

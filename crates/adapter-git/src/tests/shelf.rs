@@ -12,6 +12,7 @@ use super::{
     act::{files, paths},
     *,
 };
+use crate::shelf::MINE;
 
 #[test]
 fn what_was_written_while_waiting_for_a_lock_is_kept_too() {
@@ -247,6 +248,23 @@ fn nothing_is_lost_when_bringing_back_is_refused_halfway() {
     let newer = place.repository().discarded().remove(0);
     place.does(|hand| hand.restore(&newer.id)).unwrap();
     assert_eq!(read("a"), "3\n");
+}
+
+#[test]
+fn a_lock_left_by_an_app_that_ended_is_let_go() {
+    let place = Place::new();
+    place.write("a", "1\n");
+    place.commit("first");
+    place.write("a", "2\n");
+    let mut ended = Command::new("true").spawn().unwrap();
+    ended.wait().unwrap();
+    let lock = place.at(".git/index.lock");
+    fs::write(&lock, format!("{MINE}{}", ended.id())).unwrap();
+    place.does(|hand| hand.stage(None)).unwrap();
+    assert_eq!(files(&place), ["S M a +1 -1"]);
+    // 動いているものの分は、外さない
+    fs::write(&lock, format!("{MINE}{}", std::process::id())).unwrap();
+    assert!(!place.repository().let_go() && lock.exists());
 }
 
 #[test]
