@@ -89,7 +89,18 @@ pub fn read_within(
     cwd: &Path,
     env: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    let mut command = command(program, cwd, env);
+    read(limit, program, command(program, cwd, env))
+}
+
+/// シェルの 1 行を動かして、終わるまで待つ。ほかは `read_within` と同じ。
+pub fn ask_within(limit: Duration, line: &str, cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
+    let shell = Path::new("/bin/sh");
+    let mut command = command(shell, cwd, env);
+    command.args(["-c", line]);
+    read(limit, shell, command)
+}
+
+fn read(limit: Duration, program: &Path, mut command: Command) -> Result<String, String> {
     // 止めるときに、中で動かしたものを、まとめて指せるように
     command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
     let output = command.spawn().and_then(|script| {

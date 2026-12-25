@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { changesIn, diffRows, type Patch } from './patch.ts';
-import { pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
+import { type Note, picked, pickedIn, type Places, type ShownRow, withNotes } from './review.ts';
 
 const patch: Patch = {
   hunks: [
@@ -41,4 +41,10 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   assert.deepEqual(shown(withNotes(rows, notes, places, writing)).slice(8), ['h', 'i', 4, '_', 'j']);
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
   assert.equal(withNotes(rows, [], {}, null), rows);
+});
+
+test('ファイルの行に付けるメモは、前と後の行も覚える', () => {
+  const text = 'a\nb\nc\nd\ne\nf\n';
+  assert.deepEqual(picked(text, 2, 3), { old: false, from: 2, to: 3, quote: 'b\nc', before: ['a'], after: ['d', 'e', 'f'] });
+  assert.deepEqual(picked(text, 6, 6), { old: false, from: 6, to: 6, quote: 'f', before: ['c', 'd', 'e'], after: [''] });
 });

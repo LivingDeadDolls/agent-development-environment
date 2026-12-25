@@ -1,0 +1,4 @@
+# # で補う Issue と PR
+query ($words: String!) {
+  issues: search(type: ISSUE_ADVANCED, query: $words, first: 8) { nodes { ... on PullRequest { number title } ... on Issue { number title } } }
+}

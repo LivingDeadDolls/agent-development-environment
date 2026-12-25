@@ -19,6 +19,7 @@
   import type { Project } from './domain/workspace.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import AddProject from './features/add-project/AddProject.svelte';
   import MakingView from './features/new-task/MakingView.svelte';
   import NewTaskDialog from './features/new-task/NewTaskDialog.svelte';
   import Browser from './features/browser/Browser.svelte';
@@ -28,6 +29,7 @@
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import QuitHint from './features/notices/QuitHint.svelte';
+  import OutlinePanel from './features/outline/OutlinePanel.svelte';
   import { operations } from './features/palette/operations.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
@@ -48,6 +50,7 @@
   import Terminal from './features/terminal/Terminal.svelte';
   import UpdateDialog from './features/update/UpdateDialog.svelte';
   import WelcomeDialog from './features/welcome/WelcomeDialog.svelte';
+  import WorktreesDialog from './features/worktrees/WorktreesDialog.svelte';
 
   let props: { app: AppContext } = $props();
   // 起動のときに 1 回だけ渡され、変わらない
@@ -80,6 +83,7 @@
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
     { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
+    { id: 'outline', title: t('panel-outline'), icon: 'list', view: OutlinePanel },
     { id: 'ports', title: t('panel-ports'), icon: 'server', view: PortsPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
@@ -94,8 +98,8 @@
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
-  /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、初めての案内か、設定） */
-  let shown = $state<'palette' | 'file-open' | 'terminals' | 'welcome' | 'settings' | null>(null);
+  /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、worktree の整理か、初めての案内か、設定） */
+  let shown = $state<'palette' | 'file-open' | 'terminals' | 'worktrees' | 'welcome' | 'settings' | null>(null);
   /** 設定を開いたときに見せる所 */
   let place = $state.raw<Place>();
   function showSetting(at?: Place) {
@@ -127,10 +131,11 @@
       if (inUse || document.querySelector('dialog[open]')) return;
       if (command === 'settings') showSetting();
       else if (command === 'quick-edit') editQuicks();
-      else if (command === 'palette' || command === 'terminals' || command === 'welcome') shown = command;
+      else if (command === 'palette' || command === 'terminals' || command === 'worktrees' || command === 'welcome') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-search') panel.enter('search');
+      else if (command === 'panel-outline') panel.enter('outline');
       else if (command === 'panel-changes') panel.enter('changes');
       else if (command === 'panel-ports') panel.enter('ports');
       else if (command === 'file-open' && workspace.task !== null) shown = command;
@@ -268,6 +273,7 @@
 </div>
 <Tooltip />
 <Notices />
+<AddProject />
 <QuitHint />
 {#if workspace.creating}<NewTaskDialog project={workspace.creating} onClose={() => (workspace.creating = null)} />{/if}
 {#if shown === 'palette'}
@@ -278,6 +284,7 @@
   />
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
+{#if shown === 'worktrees'}<WorktreesDialog onClose={closeShown} />{/if}
 {#if shown === 'welcome'}<WelcomeDialog onClose={closeWelcome} />{/if}
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if quicks.asking}<AllowDialog quick={quicks.asking.quick} />{/if}

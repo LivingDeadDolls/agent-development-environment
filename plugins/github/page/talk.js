@@ -1,11 +1,9 @@
-// PR と Issue の会話。本文・コメント・レビュー・行のコメント・起きたことを、時間の順に並べる
+// PR と Issue の会話。本文・コメント・レビュー・行への会話・起きたことを、時間の順に並べる
 import { useMemo, useRef, useState } from './vendor/hooks.js';
-import { ago, browse, html, load, t, when } from './base.js';
-import { Markup } from './markup.js';
-import { Button, Icon, IconButton, Menu } from './parts.js';
-
-const isBot = (author) => author?.__typename === 'Bot';
-const nameOf = (author) => author?.login ?? t('nobody');
+import { Writer } from './act.js';
+import { ago, html, load, t, when } from './base.js';
+import { Button, Icon } from './parts.js';
+import { Comment, isBot, Thread } from './thread.js';
 
 /** 起きたこと 1 つの、アイコンと文。知らないものは null（出さない） */
 export function eventOf(one) {
@@ -46,7 +44,7 @@ export function joined(before, { nodes, pageInfo }) {
   return at < 0 ? { nodes, start: pageInfo.hasPreviousPage ? pageInfo.startCursor : null } : { nodes: [...before.nodes.slice(0, at), ...nodes], start: before.start };
 }
 
-/** 並べるもの。続けて積まれたコミットは 1 つにまとめ、行のコメントは、そのレビューの下に入れる */
+/** 並べるもの。続けて積まれたコミットは 1 つにまとめ、行への会話は、そのレビューの下に入れる */
 export function stepsOf(nodes, threads = []) {
   const steps = [];
   const placed = new Set();
@@ -72,57 +70,19 @@ export function stepsOf(nodes, threads = []) {
   return steps.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
-/** コメント 1 つ。note は、名前の後ろに付ける文 */
-export function Comment({ comment, author, host, onLink, note, minor }) {
-  const [open, setOpen] = useState(!comment.isMinimized);
-  return html`
-    <article class=${`comment ${minor ? 'minor' : ''}`}>
-      <header>
-        <b>${nameOf(author)}</b>${isBot(author) && html`<span class="tag">${t('bot')}</span>`}
-        <span class="muted">${note} <span title=${when(comment.submittedAt ?? comment.createdAt)}>${ago(comment.submittedAt ?? comment.createdAt)}</span>${comment.lastEditedAt && html`・<span title=${when(comment.lastEditedAt)}>${t('edited')}</span>`}</span>
-        <span class="grow"></span>
-        ${comment.url && html`<${IconButton} icon="link" label=${t('open-in-browser')} onClick=${() => void browse(comment.url)} />`}
-      </header>
-      ${open ? comment.bodyHTML && html`<${Markup} source=${comment.bodyHTML} host=${host} onLink=${onLink} />` : html`<button type="button" tabindex="0" class="plain muted" onClick=${() => setOpen(true)}>${t('show-hidden')}</button>`}
-    </article>
-  `;
-}
-
-/** 差分の切れ端の、終わりの何行か（どの行への話か） */
-export function Hunk({ hunk, rows = 6 }) {
-  const lines = (hunk ?? '').split('\n').filter((line, i) => i > 0 || !line.startsWith('@@')).slice(-rows);
-  if (!lines.length) return null;
-  return html`<pre class="hunk">${lines.map((line) => html`<span class=${{ '+': 'added', '-': 'removed' }[line[0]] ?? ''}>${line || ' '}</span>`)}</pre>`;
-}
-
-export function Thread({ thread, host, onLink }) {
-  const [open, setOpen] = useState(!thread.isResolved);
-  const line = thread.line ?? thread.originalLine;
-  const [first] = thread.comments.nodes;
-  return html`
-    <div class=${`thread ${thread.isResolved ? 'resolved' : ''}`}>
-      <button type="button" tabindex="0" class="plain where" aria-expanded=${open} onClick=${() => setOpen(!open)}>
-        <span class=${`fold ${open ? 'open' : ''}`}><${Icon} name="down" size=${12} /></span><code>${thread.path}${line ? `:${line}` : ''}</code>
-        ${thread.isOutdated && html`<span class="tag">${t('outdated')}</span>`}${thread.isResolved && html`<span class="tag">${t('resolved')}</span>`}
-        <span class="grow"></span><span class="muted">${thread.comments.totalCount}</span>
-      </button>
-      ${open && html`<${Hunk} hunk=${first?.diffHunk} />${thread.comments.nodes.map((comment) => html`<${Comment} key=${comment.id} comment=${comment} author=${comment.author} host=${host} onLink=${onLink} minor />`)}`}
-    </div>
-  `;
-}
-
 const VERDICTS = { APPROVED: ['check', 'approved'], CHANGES_REQUESTED: ['close', 'changes'], DISMISSED: ['skip', 'dismissed'], COMMENTED: ['chat', 'commented'], PENDING: ['edit', 'pending'] };
 
-function Step({ step, host, onLink }) {
+function Step({ step, more }) {
   const [open, setOpen] = useState(false);
-  if (step.type === 'comment') return html`<${Comment} comment=${step.comment} author=${step.author} host=${host} onLink=${onLink} />`;
-  if (step.type === 'thread') return html`<${Thread} thread=${step.thread} host=${host} onLink=${onLink} />`;
+  const { onLink } = more;
+  if (step.type === 'comment') return html`<${Comment} comment=${step.comment} author=${step.author} ...${more} />`;
+  if (step.type === 'thread') return html`<${Thread} thread=${step.thread} ...${more} />`;
   if (step.type === 'review') {
     const [icon, word] = VERDICTS[step.comment.state] ?? VERDICTS.COMMENTED;
     return html`
       <div class=${`review ${word}`}>
-        <${Comment} comment=${step.comment} author=${step.author} host=${host} onLink=${onLink} note=${html`<span class=${`verdict ${word}`}><${Icon} name=${icon} size=${12} />${t(`said-${word}`)}</span>`} />
-        ${step.threads.map((thread) => html`<${Thread} key=${thread.id} thread=${thread} host=${host} onLink=${onLink} />`)}
+        <${Comment} comment=${step.comment} kind="review" author=${step.author} ...${more} note=${html`<span class=${`verdict ${word}`}><${Icon} name=${icon} size=${12} />${t(`said-${word}`)}</span>`} />
+        ${step.threads.map((thread) => html`<${Thread} key=${thread.id} thread=${thread} ...${more} />`)}
       </div>
     `;
   }
@@ -138,11 +98,16 @@ function Step({ step, host, onLink }) {
   `;
 }
 
+/** 会話の表示方法を選ぶ、メニューの行。並べる順と、出さないものは、見る人の好みなので、ページが覚える（look） */
+export function lookItems({ look, onLook, threads }) {
+  const row = (label, key, more) => ({ label, selected: !!look[key], onClick: () => onLook({ ...look, [key]: !look[key] }), ...more });
+  return [row(t('newest-first'), 'newest', { lined: true }), row(t('hide-bots'), 'noBots'), threads && row(t('hide-resolved'), 'noResolved')];
+}
+
 /**
- * 会話。one は PR か Issue。name は load.pl の名前（pull か issue）で、前の分を読むときに使う。
- * 並べる順と、出さないものは、見る人の好みなので、ページが覚える（look）。
+ * 会話。one は PR か Issue。name は load.pl の名前（pull か issue）で、前の分を読むときと、本文を直すときに使う。
  */
-export function Talk({ one, name, host, onLink, look, onLook }) {
+export function Talk({ one, name, place, write, onLink, look }) {
   /** 並べているもの。前の分を読むと、前に足す */
   const known = useRef(null);
   useMemo(() => (known.current = joined(known.current, one.timelineItems)), [one.timelineItems]);
@@ -150,11 +115,22 @@ export function Talk({ one, name, host, onLink, look, onLook }) {
   const [reading, setReading] = useState(false);
   const back = async () => {
     setReading(true);
-    const { said } = await load(120, name, host, one.repository.nameWithOwner, one.number, start);
+    const { said } = await load(120, name, place.host, place.repo, one.number, start);
     const found = said?.data?.repository?.[name === 'pull' ? 'pullRequest' : 'issue'];
     // 待っている間に届いたものの前に足す
     if (found) known.current = { nodes: [...found.timelineItems.nodes, ...known.current.nodes], start: joined(null, found.timelineItems).start };
     setReading(false);
+  };
+  const [, redraw] = useState(0);
+  /** 書き込む。前の分に出しているコメントは、読み直しに入らないので、1 つだけ読み直す */
+  const act = async (name, fields) => {
+    const done = await write(name, fields);
+    const { id } = fields;
+    if (!['edit', 'delete', 'react'].includes(name) || one.timelineItems.nodes.some((node) => node.id === id) || !known.current.nodes.some((node) => node.id === id)) return done;
+    const fresh = name === 'delete' ? null : (await load(0, 'comment', place.host, id)).said?.data?.node;
+    known.current = { ...known.current, nodes: known.current.nodes.flatMap((node) => (node.id !== id ? [node] : name === 'delete' ? [] : [fresh ?? node])) };
+    redraw(Date.now());
+    return done;
   };
   const all = stepsOf(nodes, one.reviewThreads?.nodes);
   const shown = all
@@ -163,16 +139,19 @@ export function Talk({ one, name, host, onLink, look, onLook }) {
     .filter((step) => !look.noResolved || !step.thread?.isResolved);
   if (look.newest) shown.reverse();
   const more = start && html`<p class="more"><${Button} label=${reading ? t('loading') : t('older')} disabled=${reading} onClick=${back} /></p>`;
-  const set = (key) => ({ selected: !!look[key], onClick: () => onLook({ ...look, [key]: !look[key] }) });
-  const body = html`<${Comment} comment=${{ ...one, url: null, lastEditedAt: null }} author=${one.author} host=${host} onLink=${onLink} />`;
+  const steps = shown.map((step) => html`<${Step} key=${step.id} step=${step} more=${{ place, write: act, onLink }} />`);
+  const answer = html`
+    <div class="answer">
+      <${Writer} name=${`comment-${one.id}`} place=${place} submit=${t('send-comment')} hint=${t('comment-hint')} onSend=${(body, forget) => write('comment', { id: one.id, body, forget })}>
+        <p class="note">${t('will-comment', { repo: place.repo, number: one.number })}</p>
+      <//>
+    </div>
+  `;
   return html`
     <div class="talk">
-      <div class="row tools"><span class="grow"></span><${Menu} label=${t('talk-look')} icon="more" items=${[{ label: t('newest-first'), ...set('newest') }, { label: t('hide-bots'), lined: true, ...set('noBots') }, one.reviewThreads && { label: t('hide-resolved'), ...set('noResolved') }]} /></div>
-      ${one.bodyHTML ? body : html`<p class="note">${t('no-body')}</p>`}
+      <${Comment} comment=${{ ...one, url: null, lastEditedAt: null, bodyHTML: one.bodyHTML || `<p>${t('no-body')}</p>` }} kind=${name} author=${one.author} place=${place} write=${write} onLink=${onLink} />
       ${one.reviewThreads?.totalCount > one.reviewThreads?.nodes.length && html`<p class="note">${t('threads-cut', { count: one.reviewThreads.totalCount })}</p>`}
-      ${!look.newest && more}
-      ${shown.map((step) => html`<${Step} key=${step.id} step=${step} host=${host} onLink=${onLink} />`)}
-      ${look.newest && more}
+      ${look.newest ? html`${answer}${steps}${more}` : html`${more}${steps}${answer}`}
     </div>
   `;
 }

@@ -1,7 +1,7 @@
 import type { Config, ConfigChange, Importable } from '../domain/config.ts';
 import type { Shortcut } from '../domain/shortcut.ts';
 import type { Message } from '../domain/translate.ts';
-import type { ConfigPort } from '../ports/config.ts';
+import type { ConfigPort, EnvironmentPort } from '../ports/config.ts';
 import { toMessage } from './to-message.ts';
 
 /** 設定。変えると、保存してから画面に反映する。 */
@@ -20,8 +20,12 @@ export class Settings {
   /** 頼んだ順に保存するための列 */
   #turn: Promise<void> = Promise.resolve();
 
-  constructor(port: ConfigPort) {
+  /** プロジェクトごとの環境変数。持たずに、画面が見るときに聞く */
+  readonly environment: EnvironmentPort;
+
+  constructor(port: ConfigPort, environment: EnvironmentPort) {
     this.#port = port;
+    this.environment = environment;
   }
 
   async load(): Promise<void> {
@@ -47,6 +51,16 @@ export class Settings {
     return this.#queue(async () => {
       this.#use(await this.#port.change({ [section]: change }));
       this.error = null;
+    });
+  }
+
+  /** このプロジェクトだけの値にする。null なら、全体の設定に戻す。 */
+  setOwn(project: number, key: string, value: string | number | boolean | null): Promise<void> {
+    return this.#queue(async () => {
+      await this.#port.setOwn(project, key, value);
+      const { config, error } = await this.#port.load();
+      this.error = error;
+      if (!error) this.#use(config);
     });
   }
 

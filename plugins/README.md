@@ -7,7 +7,6 @@
 ```toml
 # plugins/hello/plugin.toml
 id = "hello"                      # フォルダと同じ名前。英小文字・数字・ハイフン
-name = "あいさつ"                 # 画面に出す名前（ここから下の 7 つは省略できる）
 name = "あいさつ"                 # 画面に出す名前（ここから下の 8 つは省略できる）
 version = "1.0.0"
 author = "example"

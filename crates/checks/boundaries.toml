@@ -133,7 +133,7 @@ uses = ["task"]
 
 [crates.adapter-git-worktree]
 role = "adapter"
-uses = ["task"]
+uses = ["task", "git-command"]
 
 [crates.git-command]
 role = "library"

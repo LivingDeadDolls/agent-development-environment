@@ -34,6 +34,8 @@ pub const OPERATIONS: &[Operation] = &[
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
     one("task-new", "", phrases::menu_file, phrases::menu_task_new),
     one("project-add", "", phrases::menu_file, phrases::menu_project_add),
+    one("project-clone", "", phrases::menu_file, phrases::menu_project_clone),
+    one("project-new", "", phrases::menu_file, phrases::menu_project_new),
     one("quick-edit", "", phrases::menu_file, phrases::menu_quick_edit),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("file-open", "cmd+p", phrases::menu_file, phrases::menu_file_open),
@@ -57,6 +59,7 @@ pub const OPERATIONS: &[Operation] = &[
     one("pane-equalize", "", phrases::menu_pane, phrases::menu_pane_equalize),
     one("panel", "cmd+l", phrases::menu_pane, phrases::menu_panel),
     one("panel-files", "cmd+shift+e", phrases::menu_pane, phrases::menu_panel_files),
+    one("panel-outline", "cmd+shift+o", phrases::menu_pane, phrases::menu_panel_outline),
     one("panel-changes", "cmd+shift+g", phrases::menu_pane, phrases::menu_panel_changes),
     one("panel-ports", "", phrases::menu_pane, phrases::menu_panel_ports),
     one("task-rename", "", phrases::menu_task, phrases::menu_task_rename),
@@ -84,6 +87,7 @@ pub const OPERATIONS: &[Operation] = &[
     one("task-next", "", phrases::menu_window, phrases::menu_task_next),
     one("task-previous", "", phrases::menu_window, phrases::menu_task_previous),
     one("terminals", "", phrases::menu_window, phrases::menu_terminals),
+    one("worktrees", "", phrases::menu_window, phrases::menu_worktrees),
 ];
 
 /// 画面に出す名前。

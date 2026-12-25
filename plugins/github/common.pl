@@ -5,6 +5,7 @@ use warnings;
 use utf8;
 use Digest::MD5 'md5_hex';
 use Encode qw(decode_utf8 encode_utf8);
+use Fcntl 'LOCK_EX';
 use File::Basename 'dirname';
 use JSON::PP ();
 use POSIX ();
@@ -33,6 +34,23 @@ sub put {
   print $out $bytes;
   close $out or die "$path: $!\n";
   rename "$path.$$", $path or die "$path: $!\n";
+}
+
+# 覚えた並び（JSON の配列）の、1 つずつを足す・替える・外す。@some は [id, 値（外すなら undef）]。
+# 2 つのタブが同時に足しても、送り終えたものを消している間に足しても、どちらも効くように、順番に行う
+sub change_rows {
+  my ($place, @some) = @_;
+  open my $turn, '>', dirname($place) . '/.turn' or die "$place: $!\n";
+  flock $turn, LOCK_EX;
+  my @rows = @{ $JSON->decode(slurp($place) // '[]') };
+  for (@some) {
+    my ($id, $row) = @$_;
+    my ($at) = grep { $rows[$_]{id} eq $id } 0 .. $#rows;
+    if (!$row) { splice @rows, $at, 1 if defined $at }
+    elsif (defined $at) { $rows[$at] = $row }
+    else { push @rows, $row }
+  }
+  return @rows ? put($place, $JSON->encode(\@rows)) : unlink $place;
 }
 
 # 何秒前に書いたものか。無ければ undef
@@ -118,9 +136,10 @@ sub git {
   return $code ? undef : decode_utf8($out) =~ s/\n\z//r;
 }
 
-# アプリの CLI。失敗したら、CLI が出した理由のまま終わる
+# アプリの CLI。失敗したら、CLI が出した理由のまま終わる。待つ秒数は、時間のかかるものを頼む所で延ばす
+our $PATIENCE = 120;
 sub app {
-  my ($code, $out, $err) = run([env('TASK_CLI'), @_], limit => 120);
+  my ($code, $out, $err) = run([env('TASK_CLI'), @_], limit => $PATIENCE);
   die decode_utf8($err) if $code;
   return decode_utf8($out) =~ s/\n\z//r;
 }
@@ -219,6 +238,9 @@ sub here {
   return { host => $host, repo => $repo, remote => $base, branch => $branch, to => $to, head => $head, from => $from // $repo, pull => $pull && $pull + 0, base => $config{"branch.$branch.gh-merge-base"} };
 }
 
+# タスクにつながっている PR と Issue。{ タスクの番号 → [{ view, host, repo, number, title }] }
+sub links { return eval { $JSON->decode(slurp("$DATA/links.json") // '{}') } // {} }
+
 # 今いるブランチの、PR の下書きの名前。kept の中の draft-<これ>（利用者が書いているもの）と handed-<これ>（エージェントが渡したもの）
 sub draft_name { my ($here) = @_; return md5_hex(encode_utf8("$$here{host}/$$here{from} $$here{head}")) }
 
@@ -270,13 +292,13 @@ sub api {
     problem('limited', until => $at + 0);
   }
   problem('expired', host => $host) if $status == 401;
-  problem('sso', detail => $detail, url => $1) if ($header{'x-github-sso'} // '') =~ /url=(\S+)/;
-  problem('scopes', host => $host, detail => $detail) if $type =~ /INSUFFICIENT_SCOPES/;
   if ($how{partial}) {
     my $found = $$said{data};
     $found = ref $found eq 'HASH' ? $$found{$_} : undef for @{ $how{partial} };
     return ($body, \%header) if defined $found;
   }
+  problem('sso', detail => $detail, url => $1) if ($header{'x-github-sso'} // '') =~ /url=(\S+)/;
+  problem('scopes', host => $host, detail => $detail) if $type =~ /INSUFFICIENT_SCOPES/;
   # 混み合っているか、答えを作るのに時間がかかりすぎた
   problem('busy', status => $status, until => time + 60) if $status >= 500;
   problem('gone', detail => $detail) if $status == 404 || $type =~ /NOT_FOUND/;

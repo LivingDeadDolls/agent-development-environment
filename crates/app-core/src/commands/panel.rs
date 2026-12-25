@@ -10,7 +10,7 @@ use crate::{Core, phrases};
 
 /// 標準の中身。足すときは、画面の表（ui/src/App.svelte の views）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-const VIEWS: &[&str] = &["files", "search", "changes", "ports"];
+const VIEWS: &[&str] = &["files", "search", "changes", "outline", "ports"];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -15,11 +15,14 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note",
+    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "with", "only", "path", "commit",
+    "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] =
-    &["enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "staged", "chat", "fresh"];
+const FLAGS: &[&str] = &[
+    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
+    "chat", "fresh",
+];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるフォルダになるもの。
@@ -99,6 +102,17 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             Some(_) => return None,
             None => (*names.next()?, word),
         };
+        // いくつでも
+        if name == "only" {
+            args.entry(name).or_insert_with(|| json!([])).as_array_mut()?.push(json!(text));
+            continue;
+        }
+        // 「項目=値」を、いくつでも
+        if name == "with" {
+            let (key, value) = text.split_once('=')?;
+            args.entry(name).or_insert_with(|| json!({}))[key] = json!(value);
+            continue;
+        }
         let value = match name {
             _ if NUMBERS.contains(&name) => json!(text.parse::<i64>().ok()?),
             _ if JSON.contains(&name) => serde_json::from_str(text).ok()?,
@@ -107,14 +121,18 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert(name.into(), value);
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
+    let of_project = id == "task.add" || first == "env";
     if folder.is_some()
         || THIS_FOLDER.contains(&id.as_str())
-        || (id == "task.add" && !args.contains_key("project"))
+        || (of_project && !args.contains_key("project"))
         || IN_FOLDER.contains(&id.as_str())
     {
         // アプリの作業フォルダは違うので、こちらで絶対パスにする
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
+    }
+    if let Some(file) = args.get("file").and_then(Value::as_str).map(|file| here.join(file)) {
+        args.insert("file".into(), json!(file));
     }
     // 行番号が付いていることがあるので、リンクはたどらない
     if let Some(path) = args.get("path").and_then(Value::as_str).map(|path| here.join(path)) {
@@ -202,6 +220,13 @@ mod tests {
             "task.add",
             json!({ "title": "a", "project": 2, "checkout": "dev" }),
         );
+        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7" });
+        ok("task add a --project 2 --agent x --with model=big_one --with args=--a=b", "task.add", with);
+        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"] });
+        ok("task add a --project 2 --worktree --only api --only web", "task.add", two);
+        ok("env set A b_c --run", "env.set", json!({ "name": "A", "value": "b c", "run": true, "folder": "/w/web" }));
+        ok("env import .env --project 2", "env.import", json!({ "file": "/w/web/.env", "project": 2 }));
+        ok("task worktree 5 --base dev", "task.worktree", json!({ "task": 5, "base": "dev" }));
         ok("project branches 2", "project.branches", json!({ "project": 2 }));
         let cloned = json!({ "url": "git@x.y:a/b", "folder": "/w/web/..", "name": "c" });
         ok("project clone git@x.y:a/b --folder .. --name c", "project.clone", cloned);
@@ -254,6 +279,7 @@ mod tests {
             "tab read --lines x",
             "notice show",
             "tab open --kind x.main --data {",
+            "task add a --agent x --with model",
             "run a.b no",
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");

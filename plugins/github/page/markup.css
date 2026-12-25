@@ -1,0 +1,147 @@
+/* 本文（markup.js が作る要素） */
+.markup > :first-child {
+  margin-block-start: 0;
+}
+
+.markup > :last-child {
+  margin-block-end: 0;
+}
+
+.markup :is(p, ul, ol, pre, blockquote, table, details, dl) {
+  margin-block: 0 10px;
+}
+
+.markup :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 16px 8px;
+  font-size: 14px;
+}
+
+.markup :is(h1, h2) {
+  padding-block-end: 4px;
+  border-block-end: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.markup :is(ul, ol) {
+  padding-inline-start: 24px;
+}
+
+.markup ul {
+  list-style: disc;
+}
+
+.markup .task-list-item {
+  list-style: none;
+}
+
+.markup .task-list-item input {
+  margin-inline: -18px 6px;
+  vertical-align: -1px;
+}
+
+.markup pre {
+  overflow-x: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  tab-size: 4;
+}
+
+.markup :not(pre) > code,
+.markup kbd {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.markup blockquote {
+  margin-inline: 0;
+  padding-inline-start: 12px;
+  border-inline-start: 3px solid var(--line);
+  color: var(--muted);
+}
+
+.markup table {
+  display: block;
+  overflow-x: auto;
+  width: fit-content;
+  max-width: 100%;
+  border-collapse: collapse;
+}
+
+.markup :is(th, td) {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+}
+
+/* 提案（suggestion）は、GitHub が表にして返す */
+.markup :is(.blob-num-addition, .blob-num-deletion, .blob-code-addition, .blob-code-deletion) {
+  padding: 0 8px;
+  border: 0;
+  font: var(--mono);
+  white-space: pre;
+}
+
+.markup [data-line]::before {
+  color: var(--muted);
+  content: attr(data-line);
+}
+
+.markup :is(img, video) {
+  max-width: 100%;
+  height: auto;
+}
+
+.markup video {
+  display: block;
+  max-height: 70vh;
+}
+
+.markup .picture {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--raised);
+}
+
+.markup hr {
+  height: 1px;
+  border: 0;
+  background: var(--line);
+}
+
+.markup .markdown-alert {
+  margin-block: 0 10px;
+  padding: 4px 12px;
+  border-inline-start: 3px solid var(--focus);
+}
+
+.markup :is(.markdown-alert-warning, .markdown-alert-important) {
+  border-color: var(--warn);
+}
+
+.markup .markdown-alert-caution {
+  border-color: var(--err);
+}
+
+.markup .markdown-alert-title {
+  margin-block-end: 4px;
+  font-weight: 600;
+}
+
+/* コードの色。GitHub の名前（pl-…）に、アプリの色を当てる */
+.markup :is(.pl-k, .pl-ent) {
+  color: var(--err);
+}
+
+.markup :is(.pl-s, .pl-pds, .pl-s1 .pl-s) {
+  color: var(--done);
+}
+
+.markup :is(.pl-c, .pl-c span) {
+  color: var(--muted);
+}
+
+.markup :is(.pl-c1, .pl-en, .pl-smi) {
+  color: var(--warn);
+}

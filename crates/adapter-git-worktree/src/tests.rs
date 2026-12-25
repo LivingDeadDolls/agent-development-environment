@@ -1,12 +1,19 @@
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{process::Command, sync::atomic::Ordering, time::Duration};
 
 use super::*;
+use crate::git::trees;
+
+mod listed;
+mod many;
 
 static GO: AtomicBool = AtomicBool::new(false);
 
 /// 1 回コミットしたリポジトリ。
 fn repository(root: &Path) -> PathBuf {
-    let folder = root.canonicalize().unwrap().join("web app");
+    repository_at(root.canonicalize().unwrap().join("web app"))
+}
+
+fn repository_at(folder: PathBuf) -> PathBuf {
     std::fs::create_dir_all(folder.join("packages/a")).unwrap();
     std::fs::write(folder.join("packages/a/x"), "1").unwrap();
     run(&folder, &["init", "-q", "-b", "main"]);
@@ -42,9 +49,43 @@ fn make(project: &Path, branch: Branch) -> Result<PathBuf, WorktreeError> {
 
 fn make_from(project: &Path, from: &str, branch: Branch) -> Result<PathBuf, WorktreeError> {
     let trees = GitWorktrees::default();
-    let made = trees.create(project, &trees.base(project, from, &GO)?, branch, &GO)?;
+    let made = trees.create(project, &trees.base(project, from, &[], &GO)?, branch, &Rules::default(), &GO)?;
     assert!(!made.incomplete);
     Ok(made.folder.into())
+}
+
+#[test]
+fn where_worktrees_go_and_how_branches_are_named_can_be_decided() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let away = project.with_file_name("away");
+    let trees = GitWorktrees::default();
+    let make = |place: &str, prefix: &str, branch| {
+        let rules = Rules { place: place.into(), prefix: prefix.into() };
+        let made = trees.create(&project, &trees.base(&project, "", &[], &GO)?, branch, &rules, &GO)?;
+        let branch = run(Path::new(&made.folder), &["branch", "--show-current"]);
+        Ok((PathBuf::from(made.folder), branch))
+    };
+    let (folder, branch) = make(away.to_str().unwrap(), "{user}/", Branch::Near("Fix it")).unwrap();
+    assert_eq!((&folder, branch.as_str()), (&away.join("web app.worktrees/t-fix-it"), "t/fix-it"));
+    trees.remove(&project, &folder).unwrap();
+    gone(&away.join("web app.worktrees"));
+    assert!(!exists(&project, "refs/heads/t/fix-it"));
+    run(&project, &["config", "user.name", "太郎"]);
+    run(&project, &["config", "user.email", "Taro.Y@example.com"]);
+    assert_eq!(make("", "{user}-", Branch::Near("a")).unwrap().1, "taro-y-a");
+    // 打った名前には、付けない
+    let inside = make(".worktrees", "x/", Branch::Exact("b")).unwrap();
+    assert_eq!(inside, (project.join(".worktrees/b"), "b".into()));
+    // 中に置いても、本体の変更には数えない。決まりは、1 回だけ足す
+    let second = make(".worktrees", "", Branch::Exact("c")).unwrap().0;
+    assert_eq!(run(&project, &["status", "--porcelain"]), "");
+    let rules = std::fs::read_to_string(project.join(".git/info/exclude")).unwrap();
+    assert_eq!(rules.matches("/.worktrees/").count(), 1, "{rules}");
+    trees.remove(&project, &second).unwrap();
+    trees.remove(&project, &inside.0).unwrap();
+    gone(&project.join(".worktrees"));
+    assert_eq!(make("", "bad..", Branch::Near("a")), Err(WorktreeError::BranchName("bad..a".into())));
 }
 
 /// 消すのは待たないので、消えるまで待つ。
@@ -68,7 +109,7 @@ fn near(project: &Path, title: &str) -> PathBuf {
 }
 
 fn check(project: &Path, folder: &Path) -> Result<(), WorktreeError> {
-    GitWorktrees::default().check(project, folder)
+    GitWorktrees::default().check(project, folder, false)
 }
 
 fn remove(project: &Path, folder: &Path) -> Result<(), WorktreeError> {
@@ -174,16 +215,16 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     run(&project, &["checkout", "-q", "-b", "mine"]);
     commit(&project);
     let newest = run(&other, &["rev-parse", "HEAD"]);
-    assert_eq!(trees.base(&project, "", &GO), Ok(Base { commit: newest.clone(), stale: false }));
+    assert_eq!(trees.base(&project, "", &[], &GO), Ok(Base::one(newest.clone(), false)));
     assert_eq!(run(&near(&project, "a"), &["rev-parse", "HEAD"]), newest);
     // つながらない
     std::fs::rename(&origin, root.path().join("moved")).unwrap();
-    assert_eq!(trees.base(&project, "", &GO), Ok(Base { commit: newest, stale: true }));
+    assert_eq!(trees.base(&project, "", &[], &GO), Ok(Base::one(newest, true)));
     // origin が無い
     let alone = root.path().join("alone");
     std::fs::create_dir(&alone).unwrap();
     let alone = repository(&alone);
-    assert_eq!(trees.base(&alone, "", &GO), Ok(Base { commit: run(&alone, &["rev-parse", "HEAD"]), stale: false }));
+    assert_eq!(trees.base(&alone, "", &[], &GO), Ok(Base::one(run(&alone, &["rev-parse", "HEAD"]), false)));
 }
 
 #[test]
@@ -197,8 +238,8 @@ fn work_can_start_from_a_chosen_branch_or_commit() {
     // 同じ名前のタグがあっても、ブランチのほう
     run(&project, &["tag", "dev", &first]);
     let trees = GitWorktrees::default();
-    let base = |from: &str| trees.base(&project, from, &GO);
-    let fresh = |commit: &String| Ok(Base { commit: commit.clone(), stale: false });
+    let base = |from: &str| trees.base(&project, from, &[], &GO);
+    let fresh = |commit: &String| Ok(Base::one(commit.clone(), false));
     assert_eq!([base("dev"), base(&first[..8])], [fresh(&dev), fresh(&first)]);
     let folder = make_from(&project, "dev", Branch::Near("from dev")).unwrap();
     assert_eq!(run(&folder, &["rev-parse", "HEAD"]), dev);
@@ -257,8 +298,8 @@ fn mistakes_that_can_be_seen_at_once_are_told_before_anything_is_made() {
     let (project, _) = with_origin(root.path());
     let trees = GitWorktrees::default();
     let check = |place: Place| trees.check_place(&project, &place);
-    let new = |branch: &str, base: &str| Place::New { branch: branch.into(), base: base.into() };
-    let existing = |branch: &str| Place::Existing { branch: branch.into() };
+    let new = |branch: &str, base: &str| Place::new(branch, base);
+    let existing = |branch: &str| Place::existing(branch);
     for fine in [Place::Project, new("", ""), new(" x ", " main "), new("", "HEAD"), new("", "origin/not-yet")] {
         assert_eq!(check(fine.clone()), Ok(()), "{fine:?}");
     }
@@ -295,19 +336,19 @@ fn making_can_be_stopped_and_leaves_nothing_behind() {
     let root = tempfile::tempdir().unwrap();
     let (project, _) = with_origin(root.path());
     let trees = GitWorktrees::default();
-    let base = trees.base(&project, "", &GO).unwrap();
+    let base = trees.base(&project, "", &[], &GO).unwrap();
     let started = root.path().join("started");
     // 長くかかるフック。中で動かしたものも、一緒に止まる
     hook(&project, &format!("echo $$ > '{}'; echo x > left; sleep 600", started.display()));
     let stop = AtomicBool::new(false);
     let start = std::time::Instant::now();
     let made = std::thread::scope(|scope| {
-        let making = scope.spawn(|| trees.create(&project, &base, Branch::Near("x"), &stop));
+        let making = scope.spawn(|| trees.create(&project, &base, Branch::Near("x"), &Rules::default(), &stop));
         while std::fs::read_to_string(&started).unwrap_or_default().is_empty() {
             std::thread::sleep(Duration::from_millis(10));
         }
         // 待っている間のものも、やめられる
-        let waiting = scope.spawn(|| trees.base(&project, "", &stop));
+        let waiting = scope.spawn(|| trees.base(&project, "", &[], &stop));
         stop.store(true, Ordering::Relaxed);
         assert!(matches!(waiting.join().unwrap(), Err(WorktreeError::Stopped) | Ok(_)));
         making.join().unwrap()
@@ -392,7 +433,9 @@ fn what_cannot_be_copied_is_told_and_nothing_is_overwritten() {
     let trees = GitWorktrees::default();
     let make = |listed: &str| {
         std::fs::write(project.join(".worktreeinclude"), listed).unwrap();
-        trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("x"), &GO).unwrap()
+        trees
+            .create(&project, &trees.base(&project, "", &[], &GO).unwrap(), Branch::Near("x"), &Rules::default(), &GO)
+            .unwrap()
     };
     let kept = make("local\n");
     assert_eq!(
@@ -439,10 +482,10 @@ fn a_project_inside_a_repository_stays_inside_and_other_folders_are_left_alone()
     remove(&project, &inner).unwrap();
     assert!(!inner.exists());
     let trees = GitWorktrees::default();
-    assert!(trees.available(&project) && !trees.available(root.path()));
-    assert_eq!(make(root.path(), Branch::Near("x")), Err(WorktreeError::Unavailable));
     let empty = root.path().join("empty");
     std::fs::create_dir(&empty).unwrap();
+    assert!(trees.available(&project) && !trees.available(&empty));
+    assert_eq!(make(&empty, Branch::Near("x")), Err(WorktreeError::Unavailable));
     run(&empty, &["init", "-q"]);
     assert!(!trees.available(&empty), "まだコミットが無い");
 }
@@ -654,33 +697,13 @@ fn a_copied_secret_never_shows_up_as_something_to_commit() {
     // 自分で写したものではないものは、消さない
     hook(&project, "echo hook > made");
     let trees = GitWorktrees::default();
-    let made = trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("a"), &GO).unwrap();
+    let made = trees
+        .create(&project, &trees.base(&project, "", &[], &GO).unwrap(), Branch::Near("a"), &Rules::default(), &GO)
+        .unwrap();
     let folder = PathBuf::from(made.folder);
     assert_eq!(run(&folder, &["status", "--porcelain"]), "?? made");
     assert_eq!(std::fs::read_to_string(folder.join(".env")).unwrap(), "secret");
     assert_eq!(std::fs::read_to_string(folder.join("made")).unwrap(), "hook\n");
     assert!(folder.join(".venv/a.key").exists() && !folder.join("secrets").exists());
     assert!(made.incomplete);
-}
-
-#[test]
-fn looking_at_a_project_never_runs_a_program_it_names() {
-    let root = tempfile::tempdir().unwrap();
-    let project = repository(root.path());
-    let ran = root.path().join("ran");
-    let program = format!("touch '{}'; false", ran.display());
-    // 足りないものを、書かれたプログラムで取りに行かせる
-    for (key, value) in [
-        ("core.repositoryformatversion", "1"),
-        ("extensions.partialClone", "origin"),
-        ("remote.origin.url", "ssh://localhost/x"),
-        ("remote.origin.promisor", "true"),
-        ("core.sshCommand", &program),
-    ] {
-        run(&project, &["config", key, value]);
-    }
-    let tree = run(&project, &["rev-parse", "HEAD^{tree}"]);
-    std::fs::remove_file(project.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
-    assert!(!GitWorktrees::default().available(&project));
-    assert!(!ran.exists());
 }

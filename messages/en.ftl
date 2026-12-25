@@ -36,6 +36,11 @@ settings-autosave-words = auto save
 settings-wrap-words = word wrap line break
 settings-whitespace-words = spaces tabs invisibles
 file-show-words = hidden dotfiles gitignore explorer
+settings-markdown-words = preview source md
+settings-final-newline-words = trailing newline eof
+settings-format-words = formatter prettier rustfmt on save
+settings-minimap-words = overview scrollbar
+settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-notice-sound-words = audio alert
@@ -50,6 +55,8 @@ settings-page-notifications = Notifications
 settings-page-chat = Chat
 settings-page-quick = Quick commands
 settings-page-plugins = Plugins
+settings-page-worktree = Worktrees
+settings-page-environment = Environment Variables
 settings-page-project = Project
 settings-group-app = App
 settings-group-more = Extensions
@@ -117,6 +124,9 @@ settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
 settings-project-name = Display name
+settings-project-folder = Folder
+settings-project-folder-choose = Choose Again…
+settings-project-folder-words = location path move missing
 settings-project-icon = Icon
 settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
 settings-project-icon-choose = Choose…
@@ -292,6 +302,13 @@ settings-autosave-detail = Saves shortly after you stop typing.
 settings-autosave-delay = Time before saving
 settings-editor-font-detail = Leave blank to use the same as the terminal.
 settings-wrap = Wrap long lines
+settings-final-newline = Add a missing final newline when saving
+settings-format = Format on Save
+settings-format-hint = *.ts, *.tsx: npx prettier --write
+settings-format-note = One “files: command” per line. The file’s path is added to the end of the command.
+settings-minimap = Show Minimap
+settings-vim = Vim Key Bindings
+settings-markdown = Markdown view
 settings-whitespace = Show spaces and tabs
 settings-shift-enter = Shift+Enter inserts a new line
 settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
@@ -304,6 +321,37 @@ settings-paste-right = Paste on right-click
 settings-paste-middle = Paste on middle-click
 settings-trim = Trim indentation when copying
 settings-trim-detail = Removes only the leading spaces that all selected lines share.
+settings-env-add = Add a variable
+settings-env-detail = Passed to terminals and agents. For secrets, use a command that prints the value so it isn’t stored in a file.
+settings-env-name = Variable name
+settings-env-exists = { $name } already exists
+settings-env-name-example = e.g. API_KEY
+settings-env-kind = Kind of { $name }
+settings-env-text = Value
+settings-env-run = Command
+settings-env-run-example = e.g. op read op://dev/api/key
+settings-env-value = Value of { $name }
+settings-env-check = Check
+settings-env-checked = The value was read
+settings-env-remove = Delete { $name }
+settings-env-paste = Add from .env
+settings-env-paste-example = Paste the contents of .env
+settings-env-take = Add
+settings-env-words = env secret key token dotenv
+settings-worktree-create = Create a worktree for new tasks
+settings-worktree-base = Base branch
+settings-worktree-base-usual = Default branch of origin
+settings-worktree-place = Location
+settings-worktree-place-detail = A path that doesn’t start with / or ~ is a folder inside the repository.
+settings-worktree-place-usual = Next to the repository
+settings-worktree-prefix = Branch name prefix
+settings-worktree-prefix-detail = Added before names that are chosen automatically. { "{user}" } becomes your Git user name.
+settings-worktree-prefix-usual = e.g. feat/
+settings-worktree-tidy = Delete unused worktrees automatically
+settings-worktree-tidy-detail = Only those that are merged, have no changes, and whose task is archived.
+settings-worktree-tidy-days = Unused for { $days } days
+settings-worktree-tidy-count = Unused for { $days } days ({ $count } now)
+settings-worktree-words = branch base start folder place prefix git
 settings-program-copy = Allow programs to copy
 settings-program-copy-detail = Lets programs in the terminal write to the clipboard (OSC 52), including over SSH. They can’t read it.
 
@@ -318,6 +366,31 @@ sidebar-more = Show { $count } More
 sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
+project-add-folder = Choose Folder…
+project-add-submit = Add
+project-drop = Drop a folder to add it
+project-clone = Clone Repository
+project-clone-submit = Clone
+project-clone-stop = Cancel cloning “{ $project }”
+project-cloning = Cloning { $percent }%
+project-new = New Project
+project-scratch = Scratch
+project-none = No project
+project-url = Repository URL
+project-url-example = e.g. https://example.com/owner/repo.git
+project-place = Location
+project-place-choose = Choose…
+project-folder-name = Folder name
+project-folder-name-example = e.g. web-app
+project-folder-name-usual = The repository’s name if left blank
+project-repository = Make it a Git repository
+project-inside-separate = { $count ->
+    [one] Add the { $count } repository inside separately
+   *[other] Add the { $count } repositories inside separately
+  }
+project-inside-one = Adds “{ $folder }” as one project
+project-inside-all = Select All
+project-inside-none = Deselect All
 task-new = New Task
 task-project = Project
 task-title = Task
@@ -331,13 +404,18 @@ task-open = Open
 task-title-from-prompt = Leave blank to use the first line of the prompt
 task-agent = Agent
 task-agent-none = None
+task-agent-chat = { $agent } (Chat)
+task-agent-options = Agent options
+task-option-usual = Same as settings ({ $value })
 task-prompt = First prompt
 task-prompt-example = e.g. Find out why this fails and fix it
 task-details = Details
 task-base = Base branch
 task-base-example = Blank for origin’s default branch
+task-repositories = Repositories to create worktrees for
 task-branch-new = Create a new branch
 task-branch-used = This branch is already used by the task “{ $task }”.
+task-branch-ready = Works in the existing worktree: { $folder }
 task-making = Getting “{ $task }” ready
 task-making-stopped = Couldn’t get “{ $task }” ready
 task-making-interrupted = It stopped partway because the app was quit
@@ -380,6 +458,11 @@ undo-move = { $count ->
   }
 undo-running = Still running: { $programs }
 undo-submit = Undo
+task-move-out = Move to Worktree…
+task-move-out-title = Move “{ $task }” to a worktree
+task-move-out-detail = Open terminals and uncommitted changes stay in the original folder.
+task-move-out-submit = Move
+task-promote = Turn into Project
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
@@ -638,6 +721,28 @@ port-stop = End { $command }
 port-stop-title = End { $command } (port { $port })?
 port-stop-detail = Another app may be using it. Unsaved data will be lost.
 
+worktrees-title = Clean Up Worktrees
+worktrees-loading = Checking…
+worktrees-none = There are no worktrees
+worktrees-pick = { $count ->
+    [one] Select { $count } merged worktree
+   *[other] Select { $count } merged worktrees
+  }
+worktrees-remove = Delete Selected
+worktrees-save = Keep the changes in the Git stash, then delete
+worktrees-chosen = { $count } selected ({ $size })
+worktrees-chosen-tasks = { $count } selected ({ $size }). Their tasks are deleted too, along with the chats.
+worktrees-merged = Merged
+worktrees-ahead = Not merged (the branch is kept)
+worktrees-changed = Has changes
+worktrees-busy = Running
+worktrees-used = { $days ->
+    [0] Used today
+    [one] Used { $days } day ago
+   *[other] Used { $days } days ago
+  }
+size-gb = { $value } GB
+size-mb = { $value } MB
 running-title = Open Terminals
 running-none = No open terminals
 running-place = { $project } / { $task }
@@ -649,7 +754,9 @@ running-stop = End
 
 panel-label = Side Panel
 panel-open = Open Side Panel
+panel-choose = Side Panel Items
 panel-close = Close Side Panel
+panel-outline = Outline
 panel-search = Search
 panel-files = Files
 panel-changes = Source Control
@@ -671,7 +778,6 @@ file-open = Open
 file-reveal = Show in Finder
 file-none = No file to show
 file-binary = This kind of file can’t be shown here
-file-large = This file is too large to show here
 file-open-outside = Open in Default App
 file-save = Save
 file-conflict-changed = This file was changed elsewhere
@@ -686,6 +792,7 @@ file-compare-close = Stop Comparing
 file-keep-mine = Keep my edit
 file-take-theirs = Use the other version
 file-locked-outside = View only (outside the folder of the task)
+file-locked-packed = Read-only (inside an archive)
 file-locked-denied = View only (no permission to write)
 file-locked-encoding = View only (saving would change other characters)
 file-bom = { $encoding } with BOM
@@ -717,6 +824,112 @@ search-exclude = Files to exclude (e.g. *.test.ts, docs)
 search-ignored = Include files ignored by git
 search-folder = In { $folder }
 search-folder-clear = Search all folders
+editor-menu = Editor Menu
+editor-define = Go to Definition
+editor-use = Find Usages
+editor-cut = Cut
+editor-copy = Copy
+editor-copy-place = Copy with Location
+editor-copy-line = Copy Path and Line Number
+editor-note = Add Note…
+editor-paste = Paste
+definition-choose = Choose a definition
+blame-line = { $author }, { $when }: { $summary }
+view-modes = Change view
+view-rich = Edit
+view-source = Source
+view-both = Side by side
+view-view = Preview
+zoom-in = Zoom in
+zoom-out = Zoom out
+zoom-fit = Fit to view
+zoom-actual = Actual size
+zoom-scale = { $percent }%
+zoom-size = { $width } × { $height }
+image-copy = Copy image
+diagram-label = Diagram
+diagram-problem = There is a mistake in the diagram: { $detail }
+notebook-output = Output
+notebook-failed = This file can’t be read as a notebook
+outline-none = No headings or functions
+outline-no-file = Open a file to see its headings and functions
+outline-fold = Expand or collapse
+media-failed = This format can’t be played here
+office-wait = Preparing the preview…
+archive-filter = Filter by name
+archive-count = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+archive-more = { $count } more not shown
+archive-locked = Password-protected
+archive-password-title = Enter Password
+archive-password-submit = Open
+archive-password = Password
+book-before = Previous Chapter
+book-after = Next Chapter
+book-place = Chapter { $at } of { $all }
+database-table = Table
+database-view = { $name } (view)
+database-empty = No tables
+database-none = No rows
+database-rows = Rows { $from }–{ $to }
+database-before = Previous Rows
+database-after = Next Rows
+database-null = NULL
+database-bytes = Binary ({ $size })
+page-offline = Loading from other sites is blocked
+page-online = Allow and Load
+font-sample = The quick brown fox jumps over the lazy dog 0123456789
+font-letters = Ææ Œœ ßç ñü “…” – €£
+font-failed = This file can’t be read as a font
+link-open-title = Open in your browser?
+link-open = Open
+error-view-large = This file is too large to show here
+error-view-convert = This document can’t be shown here
+error-view-password = The password is missing or wrong
+error-view-archive = This file is damaged or in an unsupported format
+error-view-database = Could not read this file as an SQLite database
+error-format-rule = Invalid format-on-save rule. Write it like “*.ts: command”: { $detail }
+error-format-failed = Saved, but could not format: { $detail }
+error-view-image = This file can’t be read as an image
+md-bold = Bold
+md-italic = Italic
+md-strike = Strikethrough
+md-code = Code
+md-link = Link
+md-lines = Headings and lists
+md-check = Done
+md-h1 = Heading 1
+md-h2 = Heading 2
+md-h3 = Heading 3
+md-list = Bulleted list
+md-numbers = Numbered list
+md-checks = Checklist
+md-quote = Quote
+md-code-block = Code block
+md-table = Table
+md-diagram = Diagram (Mermaid)
+md-math = Math (TeX)
+md-fold = Collapsible section
+md-rule = Divider
+table-filter = Filter the table
+table-rows = { $count ->
+    [one] 1 row
+   *[other] { $count } rows
+}
+table-found = { $count } of { $all } rows
+table-columns = Showing the first { $count } columns
+table-large = Too large to edit here
+table-menu = Table menu
+table-cell = Cell content
+table-sort = Sort by this column
+table-row-above = Insert Row Above
+table-row-below = Insert Row Below
+table-row-remove = Delete Row
+table-column-left = Insert Column Left
+table-column-right = Insert Column Right
+table-column-remove = Delete Column
 error-search-regex = Invalid regular expression: { $detail }
 error-search-glob = Invalid file name pattern: { $detail }
 file-find = Find in this file
@@ -747,6 +960,7 @@ change-none = No changes
 change-filter = Filter by File Name
 change-filter-none = No matching files
 change-menu = Source Control Menu
+change-repository = Repository
 change-unmanaged = This folder isn’t managed by Git
 change-start = Initialize Repository
 change-as-tree = View as Tree
@@ -1003,6 +1217,7 @@ cli-usage =
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
+    project relocate <number> <folder>  Point a project at its folder again (after moving or renaming it)
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
     project branches <number>           List branches a worktree can start from (name, working folder using it)
 
@@ -1016,17 +1231,33 @@ cli-usage =
                                         Also create a worktree for the task and work there. --branch names the branch
                                         (automatic if omitted). --base is the branch or commit to start from (the
                                         default branch of origin if omitted). --checkout uses a branch that already exists
+                                        (and its worktree, if there is one). For a project with several repositories inside,
+                                        --only <path> picks the ones to use (repeatable)
+    task add <name> --agent <plugin> --with key=value
+                                        Change a setting of that plugin for this time only (repeatable, e.g. --with
+                                        model=opus). To start a chat instead, use --agent chat.<plugin>
+    task add <name> --scratch           Start in an empty folder without choosing a project
     task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
+    task worktree <number> [--branch name] [--base branch] [--checkout branch]
+                                        Move a task that works in the project folder to a worktree. What is running
+                                        stays in the original folder
+    task promote <number>               Turn the folder of a task started with --scratch into a project
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
     task restore <number>               Put an archived task back in the list
-    task remove <number> [--force] [--keep]
+    task remove <number> [--force] [--keep] [--stash] [--worktree]
                                         Delete a task along with its worktree. Refused if there are uncommitted
-                                        changes and the like. Files excluded by .gitignore, such as .env, are
-                                        deleted without asking. With --keep, the worktree is kept
+                                        changes and the like. --stash first keeps the changes in git stash, and commits
+                                        that are on no branch in a new branch. Files excluded by .gitignore (such as
+                                        the .env file) are deleted without asking. With --keep, the worktree is kept. A worktree
+                                        made by another tool is deleted only with --worktree
+
+    worktree list [--project number]    List worktrees (folder, branch, task, state). The state is merged, or kept if it
+                                        can't be deleted because of changes and the like
+    worktree remove <folder> [--stash]  Delete a worktree that no task uses
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
@@ -1117,6 +1348,7 @@ cli-usage =
     chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search,
                                         changes: Source Control, ports: Ports)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -1130,6 +1362,15 @@ cli-usage =
     config importable                   List what can be imported from other terminals (app, key, value)
     config import <app>                 Import the settings and themes of another terminal (ghostty, kitty, alacritty)
 
+    env list [--project number]         List the environment variables of a project (name, value, whether it's a command)
+    env set <name> <value> [--project number] [--run]
+                                        Set a variable. With --run, the value is a command that prints it
+                                        (e.g. env set API_KEY 'op read op://dev/api/key' --run)
+    env remove <name> [--project number]
+                                        Remove a variable
+    env import <file> [--project number]
+                                        Add the contents of a .env file and print how many
+    env check <name> [--project number] Check that the value can be read
     quick list [--task number]          List quick commands (name, where it is written, command)
     quick run <name> [--task number]    Run one in a new tab and print the tab’s number. Commands written in the repository
                                         are refused until you check and allow them in the app
@@ -1155,7 +1396,7 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
     means the current task (tab list, chat list and server list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
+    --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
@@ -1215,6 +1456,7 @@ error-task-chats = { $count ->
     [one] This task has { $count } chat. To delete it too, add --force.
    *[other] This task has { $count } chats. To delete them too, add --force.
   }
+error-project-known = This folder is already a project: { $path }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
 error-project-icon = This can’t be used as an icon: { $path }. PNG, JPEG, HEIC, WebP, GIF, ICO, and ICNS are supported, as well as simple SVGs.
@@ -1239,6 +1481,8 @@ error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
 error-task-making = The task is still being prepared. Try again when it’s ready
+error-task-housed = This task already works in a worktree: { $folder }
+error-task-not-scratch = This task wasn’t started without a project
 error-task-stopped = Creating the task was canceled
 error-change-unmanaged = This folder isn’t managed by Git
 error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
@@ -1284,6 +1528,8 @@ error-worktree-nested = There’s another worktree inside: { $folder }
 error-worktree-submodule = This can’t be deleted automatically because it has submodules: { $folder }
 error-worktree-pinned = This is locked with git worktree lock: { $folder }
 error-worktree-away = The worktree folder can’t be found. Make sure its disk is connected: { $folder }
+error-worktree-task = Task { $task } is using this worktree: { $folder }
+error-worktree-unknown = Worktree not found: { $folder }
 error-worktree-stuck = Couldn’t delete the worktree. See log.txt for details: { $folder }
 error-store-in-use = Another copy of { -app } is open. Use that one, or quit it and reopen this one.
 error-store-newer = This data was created by a newer version of { -app }, so it can’t be opened. Update { -app }.
@@ -1293,6 +1539,9 @@ error-settings =
 error-store-failed = Couldn’t read or write data
 error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
+error-env-name = This can’t be used as the name of an environment variable: { $name }
+error-env-run = Couldn’t get the value of the environment variable { $name }: { $detail }
+error-env-file = Couldn’t read the file: { $path }
 error-folder-missing = Folder not found: { $path }
 error-folder-exists = There’s already a folder with this name: { $path }
 error-folder-name = This can’t be used as a folder name: { $name }
@@ -1302,7 +1551,7 @@ error-clone-refused = The repository wasn’t found, or you don’t have access 
 error-clone-unreachable = Couldn’t connect. Check the URL and your internet connection
 error-clone-failed = Couldn’t clone the repository. See log.txt for details
 error-clone-stopped = Cloning was canceled
-error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-project-folder-missing = The folder to work in can’t be found. Move it back, or choose it again under “Project” in Settings: { $path }
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
@@ -1347,6 +1596,8 @@ menu-file = File
 menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
+menu-project-clone = Clone Repository…
+menu-project-new = New Project…
 menu-quick-edit = Edit Quick Commands…
 menu-pane-close = Close Tab
 menu-file-open = Go to File…
@@ -1384,6 +1635,7 @@ menu-focus-down = Select Split Below
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
+menu-panel-outline = Show Outline
 menu-panel-files = Show Files
 menu-panel-changes = Show Source Control
 menu-panel-ports = Show Ports
@@ -1397,6 +1649,7 @@ menu-tab-number = Tab { $number }
 menu-tab-last = Last Tab
 menu-task-next = Show Next Task
 menu-task-previous = Show Previous Task
+menu-worktrees = Clean Up Worktrees…
 menu-terminals = Show Open Terminals…
 
 quit-chats-title = { $count ->
