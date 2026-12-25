@@ -1803,6 +1803,31 @@ test('サブエージェントの中を見て、親の会話で確認に答え�
   }
 });
 
+test('途中で別のエージェントに切り替えると、これまでの要点を渡して続き、切り替える前まで戻すと、元の相手に戻る', async () => {
+  addParrot('finch', 'フィンチ');
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  const agent = () => rows('chat', 'list').find(([one]) => one === chat)[3];
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    act(...[['popupbutton', 'その他の操作'], ['menuitem', 'エージェントを切り替え'], ['menuitem', 'フィンチ']].map(([role, name]) => ({ click: { role, name } })));
+    await sees('フィンチ に切り替えました');
+    click('button', 'インストール');
+    cli(['chat', 'send', chat, 'next']);
+    cli(['chat', 'wait', chat]);
+    // 前の相手と話したことが、指示の前に付いている
+    assert.match(cli(['chat', 'read', chat]), /> hi\n[^]*next\*\* を b が受け取りました/);
+    assert.equal(agent(), 'finch');
+    shot('切り替えた会話');
+    click('button', 'ここからやり直す', { nth: 0 });
+    click('button', '戻す');
+    await until(() => assert.equal(agent(), 'parrot'));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+    cli(['plugin', 'disable', 'finch']);
+  }
+});
+
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {
   const { chat, tab } = chats().at(-1);
   cli(['chat', 'send', chat, 'wait']);
