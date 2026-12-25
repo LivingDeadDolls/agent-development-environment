@@ -69,7 +69,7 @@ impl Session {
     }
 
     /// 足したばかりのやり取りから除けた、残さない値の書き出しかもしれない文字を、覚えておく。
-    pub(super) fn hold(&mut self, number: u32, held: String) {
+    pub(super) fn withhold(&mut self, number: u32, held: String) {
         if let Some(kept) = self.kept.get_mut(&number) {
             kept.held = held;
         }

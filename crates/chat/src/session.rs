@@ -600,7 +600,7 @@ impl Session {
         let (mut all, mut held) = (String::new(), String::new());
         self.hidden.join(&mut all, &mut held, &text);
         let number = self.push(if thought { Item::Thought { text: all } } else { Item::Agent { text: all } }, None);
-        self.hold(number, held);
+        self.withhold(number, held);
         self.thread.open = Some(Open { number, thought, message: message.map(str::to_owned) });
     }
 
@@ -625,7 +625,7 @@ impl Session {
         acp::update_tool(update, &folder, &mut tool, &mut detail);
         hidden.join(&mut detail.log, &mut held, "");
         let number = self.push(Item::Tool(tool), Some(detail));
-        self.hold(number, held);
+        self.withhold(number, held);
         self.thread.tools.insert(call.into(), number);
         Some(number)
     }
