@@ -520,9 +520,9 @@ mod tests {
         session.started(Box::new(Agents(Arc::new(Mutex::new((None, false))))));
         session.output(b"before");
         let place = session.front(false).output;
-        session.resize(Size { cols: 9, rows: 3 });
+        session.resize(Size::new(9, 3));
         session.output(b"one\r\n");
-        session.resize(Size { cols: 20, rows: 3 });
+        session.resize(Size::new(20, 3));
         session.output(b"two");
         assert_eq!(after(&mut session, place), b"one\r\ntwo", "大きさが変わった印は混ざらない");
         assert_eq!([after(&mut session, place + 8), after(&mut session, place + 99)], [b"".to_vec(), b"".to_vec()]);

@@ -116,10 +116,6 @@ impl History {
         &self.now
     }
 
-    pub fn received(&self) -> usize {
-        self.received
-    }
-
     /// 今の大きさ。
     pub fn size(&self) -> Option<Size> {
         self.sizes.back().map(|&(_, size)| size)
