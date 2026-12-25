@@ -1,5 +1,4 @@
 import { FitAddon } from '@xterm/addon-fit';
-import { ImageAddon } from '@xterm/addon-image';
 import { SearchAddon } from '@xterm/addon-search';
 import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { WebglAddon } from '@xterm/addon-webgl';
@@ -14,6 +13,7 @@ import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installClear } from './clear.ts';
 import { installComposition } from './composition.ts';
+import { installImages } from './images.ts';
 import { installKeys } from './keys.ts';
 import { installLigatures } from './ligatures.ts';
 import { installLinks, type LinkActions } from './links.ts';
@@ -82,12 +82,6 @@ const RETRY = 10_000;
 const fonts = ({ font, font_size, font_weight, bold_weight, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, fontWeight: font_weight as 400, fontWeightBold: bold_weight as 700, lineHeight: line_height });
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
 const options = ({ option_as_alt, word_separators, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, wordSeparator: ` ${word_separators}`, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
-
-/**
- * 画像の大きさの上限。中のプログラム（外のサーバーや、開いたファイル）が送るものなので、メモリを使い切らせない。
- * 1 枚は 4096 × 4096 まで、送られてくるのは 16 MB まで、1 つの画面が持つのは 64 MB まで（越えたら、古いものから捨てる）
- */
-const IMAGES = { pixelLimit: 4096 * 4096, storageLimit: 64, sixelSizeLimit: 16e6, iipSizeLimit: 16e6, kittySizeLimit: 16e6 };
 
 /** xterm.js の、文字の色の値にある「反転」と、背景の色の値にある「色の種類」（0 なら既定の色）。Constants.ts と同じ */
 const [INVERSE, COLOR_MODE] = [0x4000000, 0x3000000];
@@ -162,8 +156,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   let webgl = accelerate();
   term.open(host);
   if (seeThrough && webgl) paintThrough(webgl);
-  let images = config.images ? new ImageAddon(IMAGES) : null;
-  if (images) term.loadAddon(images);
+  let images = config.images ? installImages(term) : null;
   let unjoin = config.ligatures ? installLigatures(term) : () => {};
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
@@ -398,7 +391,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
-    if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) {
+      // 公開の resize は、残りの出力を先に全部描く。読んでいる途中のここから呼ぶと、同じ出力を 2 回読む
+      const { _core: core } = term as unknown as { _core: { _bufferService: { resize(cols: number, rows: number): void } } };
+      core._bufferService.resize(Math.max(cols, 2), rows);
+    }
     return true;
   });
   tame(term, LARGEST);
@@ -485,8 +482,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       term.options = { ...options(next), minimumContrastRatio: contrast() };
       if (!!images !== next.images) {
         images?.dispose();
-        images = next.images ? new ImageAddon(IMAGES) : null;
-        if (images) term.loadAddon(images);
+        images = next.images ? installImages(term) : null;
       }
       if (redraw) rebuild(font);
       if (joins) {
