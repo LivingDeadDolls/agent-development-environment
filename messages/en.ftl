@@ -924,8 +924,9 @@ cli-usage =
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
     project branches <number>           List branches a worktree can start from (name, working folder using it)
 
-    task list                           List tasks (number, project, name, worktree folder, and place:
-                                        pinned or archived)
+    task list                           List tasks (number, project, name, worktree folder, place: pinned
+                                        or archived, and preparation: fetch, create or start while not
+                                        ready yet, stopped if it failed)
     task add <name> [--project number] [--agent plugin] [--prompt text]
                                         Add a task and print its number. --agent starts that plugin in the first tab and
                                         passes it the text of --prompt (if the name is '', its first line is used)
