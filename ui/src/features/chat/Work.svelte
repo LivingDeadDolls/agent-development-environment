@@ -18,7 +18,9 @@
   let open = $state(false);
   const counts = $derived(countWorks(entries.map(({ item }) => item)));
   const count = $derived(counts.reduce((sum, [, count]) => sum + count, 0));
-  const shown = $derived(open || !count ? entries : live ? entries.slice(-RECENT) : []);
+  /** 会話そのものでは、動いているサブエージェントは、入力欄の上に並んでいる */
+  const listed = ({ item, number }: Entry) => chat.within === null && item.type === 'subagent' && chat.isRunning(number);
+  const shown = $derived(open || !count ? entries : live ? entries.filter((entry) => !listed(entry)).slice(-RECENT) : []);
 </script>
 
 {#if count}

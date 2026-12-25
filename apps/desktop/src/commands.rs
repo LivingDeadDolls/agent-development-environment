@@ -9,7 +9,7 @@ use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
-use chat::{Change, ChatId, Detail, Moved, Numbered, Plan, Way};
+use chat::{Change, ChatId, Detail, Moved, Numbered, Way};
 use config::{Config, Quick, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
@@ -1036,11 +1036,11 @@ pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
 
 /// 会話を戻すと変わるファイル。作業フォルダの記録が無ければ None。`number` は、どの指示の前まで戻すか。None なら、前に戻したのを、元に戻す。
 #[command]
-pub async fn plan_chat(handle: AppHandle, chat: ChatId, number: Option<u32>) -> Result<Option<Plan>, Message> {
+pub async fn plan_chat(handle: AppHandle, chat: ChatId, number: Option<u32>) -> Result<Option<chat::Plan>, Message> {
     spawn_blocking(move || handle.state::<Core>().plan_chat(chat, number)).await.expect("plan_chat panicked")
 }
 
-/// 会話を戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`Plan::seen`）。
+/// 会話を戻す。`files` は、一緒に戻すファイル、`seen` は、それを決めたときの様子（`chat::Plan::seen`）。
 #[command]
 pub async fn move_chat(
     handle: AppHandle,

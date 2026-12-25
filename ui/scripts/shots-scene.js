@@ -158,7 +158,7 @@ const chats = {
   },
   items: async () => [],
   image: async (_, id) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 ${id === 1 ? 10 : 28}"><rect width="16" height="28" fill="steelblue"/><rect x="2" y="2" width="12" height="3" fill="white"/><circle cx="5" cy="8" r="1.5" fill="orange"/></svg>`),
-  detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
+  detail: async (_, number) => ({ content: talks[scene].items[number - 1]?.kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
   plan: async () => ({
     files: [

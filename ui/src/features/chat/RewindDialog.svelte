@@ -74,8 +74,8 @@
             <p>{t('chat-rewind-outside')}</p>
             <PickList label={t('chat-rewind-outside')} picks={outsidePicks} many bind:chosen={outside} />
           {/if}
-          {#if unsaved.length}<p>{t('chat-rewind-unsaved', { files: unsaved.join(', ') })}</p>{/if}
         </div>
+        {#if unsaved.length}<p>{t('chat-rewind-unsaved', { files: unsaved.join(', ') })}</p>{/if}
       {/if}
       {#if plan.committed}<p>{t('chat-rewind-committed')}</p>{/if}
     {/if}
