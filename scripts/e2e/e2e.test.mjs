@@ -322,6 +322,55 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['plugin', 'disable', 'setup']);
 });
 
+test('プロジェクトを新しく作り、クローンし、設定した決まりで worktree を作り、いらないものを選んで消す', async () => {
+  const before = rows('project', 'list').map(([id]) => id);
+  const added = (name) => rows('project', 'list').find(([id, named]) => !before.includes(id) && named === name)?.[0] ?? assert.fail(`${name} が無い`);
+  const add = (item) => {
+    click('popupbutton', 'プロジェクトを追加');
+    click('menuitem', item);
+  };
+  cli(['task', 'open', 1]);
+  try {
+    add('新しいプロジェクト…');
+    await sees('Git リポジトリにする');
+    type('made');
+    shot('新しいプロジェクト');
+    key('return');
+    // 続けて、その中のタスクを作れる
+    await gone('Git リポジトリにする');
+    await sees('キャンセル');
+    key('escape');
+    assert.ok(added('made') && existsSync(join(home, 'work/made/.git')));
+    // もう 1 つの方法。画面は、すぐに閉じる
+    add('リポジトリをクローン…');
+    await sees('リポジトリの URL');
+    // 置く場所から見たパスでもよい
+    symlinkSync(project, join(home, 'work/src'));
+    type('./src');
+    shot('クローン');
+    click('textfield', 'フォルダの名前');
+    type('copy');
+    key('return');
+    const copy = await until(() => added('copy'), 20000);
+    cli(['config', 'set', 'worktree.place', '.trees', '--project', copy]);
+    cli(['config', 'set', 'worktree.prefix', 'x/', '--project', copy]);
+    const task = cli(['task', 'add', 'old one', '--project', copy, '--worktree']);
+    const folder = join(home, 'work/copy/.trees/x-old-one');
+    assert.ok(existsSync(folder));
+    choose('ウインドウ', 'worktree を整理…');
+    await sees('old one');
+    await sees('取り込み済み');
+    click('checkbox', 'old one');
+    shot('worktree を整理');
+    click('button', '選択したものを削除');
+    await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === task)));
+    assert.ok(!existsSync(folder));
+  } finally {
+    for (const [id] of rows('project', 'list')) if (!before.includes(id)) cli(['project', 'remove', id, '--force']);
+    for (const name of ['made', 'copy', 'src']) rmSync(join(home, 'work', name), { recursive: true, force: true });
+  }
+});
+
 test('プロジェクトを折りたたみ、広げる', async () => {
   click('button', 'web-app のタスク一覧を折りたたむ');
   await sees('web-app のタスク一覧を展開');
@@ -1777,8 +1826,8 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
-test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
-  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+/** GitHub のプラグインを、偽の gh と、送り先が隣のフォルダのリポジトリで動かす。外には何も届かない */
+async function withGitHub(use) {
   const gh = join(home, 'gh');
   cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
   const app = repository(join(home, 'work/github'));
@@ -1789,6 +1838,18 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
   try {
     cli(['plugin', 'enable', 'github']);
     cli(['task', 'open', task]);
+    await use({ gh, app, inside });
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', () =>
+  withGitHub(async ({ gh, app, inside }) => {
     cli(['panel', 'open', 'github.side']);
     await sees('ログインの後に、開いていたページへ戻す');
     await sees('変更を依頼されています');
@@ -1816,14 +1877,61 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     await sees('#12・たった今');
     assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
     assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
-  } finally {
-    cli(['panel', 'close']);
-    cli(['project', 'remove', added, '--force']);
-    cli(['plugin', 'disable', 'github']);
-    cli(['config', 'reset', 'plugins.github.command']);
-    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
-  }
-});
+  }));
+
+test('GitHub の PR の行に提案を書いてレビューを送り、マージし、PR と Issue からタスクを始めると、押したものだけが書き込まれる', () =>
+  withGitHub(async ({ gh, app, inside }) => {
+    cli(['tab', 'focus', cli(['github', 'open', 12], inside)]);
+    await sees('安全な文');
+    click('radiobutton', 'コード 4');
+    await sees('確認済み 0 / 4');
+    click('button', '11 行目にコメント');
+    click('button', '変更を提案');
+    click('button', 'レビューに追加');
+    await sees('未送信');
+    shot('GitHub のコード');
+    click('button', 'レビューを送信…（1）');
+    await sees('行へのコメント 1 件も送信します。');
+    assert.deepEqual(writtenTo(gh), [], 'ためただけでは、送らない');
+    click('button', 'コメント');
+    await until(() => assert.equal(writtenTo(gh).length, 1));
+    const [[name, { event, threads }]] = writtenTo(gh);
+    assert.deepEqual([name, event, threads], ['addPullRequestReview', 'COMMENT', [{ path: 'src/login.ts', line: 11, side: 'RIGHT', body: '```suggestion\n  const next = query.next;\n```\n' }]]);
+    const state = gitHub(gh);
+    Object.assign(state.pulls[0], { mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED' });
+    setGitHub(gh, state);
+    click('button', '更新');
+    await sees('マージできます');
+    click('button', 'マージ…');
+    await sees('コミットのタイトル');
+    shot('GitHub のマージ');
+    click('button', 'マージ');
+    await sees('マージ済み');
+    /** 画面から、専用の worktree のタスクを始める。GitHub には何も書かない。返すのは、使っているブランチと、その送り先 */
+    const start = async (number, words, title) => {
+      cli(['tab', 'focus', cli(['github', 'open', number], inside)]);
+      await sees(title);
+      click('button', 'タスクを始める…');
+      await sees(words);
+      shot('GitHub からタスクを始める');
+      click('button', '始める');
+      const [task, , , folder] = await until(() => {
+        const found = rows('task', 'list').find(([, , name]) => name === `#${number} ${title}`);
+        assert.ok(found?.[3]);
+        return found;
+      }, 20000);
+      const branch = app.git('-C', folder, 'symbolic-ref', '--short', 'HEAD');
+      const upstream = app.git('for-each-ref', '--format=%(upstream:short)', `refs/heads/${branch}`);
+      cli(['task', 'open', inside.from]);
+      cli(['task', 'remove', task, '--force']);
+      return [branch, upstream];
+    };
+    // まだ手元に無いブランチの PR
+    app.git('push', '-q', app.bare, 'main:refs/heads/fix/11');
+    assert.deepEqual(await start(11, 'に、ブランチ fix/11 の worktree で作業するタスクを作成します。', '一覧の読み込みを速くする'), ['fix/11', 'origin/fix/11']);
+    assert.deepEqual(await start(7, 'に、新しいブランチ issue-7 の worktree で作業するタスクを作成します。', 'ログインすると、いつもトップページに戻る'), ['issue-7', '']);
+    assert.deepEqual(writtenTo(gh).slice(1).map(([name, { mergeMethod, expectedHeadOid }]) => [name, mergeMethod, expectedHeadOid]), [['mergePullRequest', 'SQUASH', state.pulls[0].headRefOid]]);
+  }));
 
 /** 会話の番号と、出ているタブ */
 const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));

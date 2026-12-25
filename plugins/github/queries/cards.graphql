@@ -1,0 +1,31 @@
+# GitHub Projects の中身。100 ずつ
+query ($id: ID!, $words: String!, $after: String) {
+  node(id: $id) {
+    ... on ProjectV2 {
+      items(first: 100, query: $words, after: $after) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes {
+          id
+          content {
+            __typename
+            ... on DraftIssue { id title }
+            ... on Issue { id number title url state stateReason repository { nameWithOwner } labels(first: 8) { nodes { id name color } } assignees(first: 5) { nodes { id login } } }
+            ... on PullRequest { id number title url state isDraft headRefName baseRefName isCrossRepository repository { nameWithOwner } labels(first: 8) { nodes { id name color } } assignees(first: 5) { nodes { id login } } }
+          }
+          fieldValues(first: 30) {
+            nodes {
+              __typename
+              ... on ProjectV2ItemFieldValueCommon { field { ... on ProjectV2FieldCommon { id } } }
+              ... on ProjectV2ItemFieldSingleSelectValue { optionId name }
+              ... on ProjectV2ItemFieldIterationValue { iterationId title startDate duration }
+              ... on ProjectV2ItemFieldDateValue { date }
+              ... on ProjectV2ItemFieldTextValue { text }
+              ... on ProjectV2ItemFieldNumberValue { number }
+            }
+          }
+        }
+      }
+    }
+  }
+}

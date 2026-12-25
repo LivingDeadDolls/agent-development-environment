@@ -47,6 +47,9 @@
   <Row label={t('settings-project-name')}>
     <ValueField label={t('settings-project-name')} value={name === folder_name ? '' : name} placeholder={folder_name} commit={(typed) => act(() => workspace.renameProject(id, typed))} />
   </Row>
+  <Row label={t('settings-project-folder')} detail={project.path}>
+    <Button label={t('settings-project-folder-choose')} size="small" onclick={() => void act(() => workspace.relocateProject(id))} />
+  </Row>
   <Row label={t('settings-project-icon')} detail={icon?.split('/').at(-1) ?? t('settings-project-icon-none')}>
     <div>
       <!-- 設定を開いている間、サイドバーはぼけて見えない -->

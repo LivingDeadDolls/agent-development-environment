@@ -1,0 +1,8 @@
+# 会話のコメント 1 つ。前の分に出しているものを、書き換えた後に読み直す
+query ($id: ID!) {
+  node(id: $id) {
+    __typename
+    ... on IssueComment { id url author { __typename login } createdAt lastEditedAt bodyHTML isMinimized ...Talk }
+    ... on PullRequestReview { id url author { __typename login } state submittedAt createdAt lastEditedAt bodyHTML ...Talk }
+  }
+}

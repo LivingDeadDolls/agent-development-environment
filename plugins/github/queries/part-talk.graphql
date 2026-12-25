@@ -1,0 +1,7 @@
+# コメントを直す・消す・反応を付けるのに要るもの
+fragment Talk on UpdatableComment {
+  __typename
+  ... on Reactable { viewerCanReact reactionGroups { content viewerHasReacted reactors { totalCount } } }
+  ... on Updatable { viewerCanUpdate }
+  ... on Deletable { viewerCanDelete }
+}

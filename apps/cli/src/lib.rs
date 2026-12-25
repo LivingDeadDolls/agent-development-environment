@@ -123,7 +123,9 @@ mod tests {
         let usages = ["ja", "en"].map(usage);
         let web = tempfile::tempdir().unwrap();
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"]] {
+        // worktree.list に出るものも作っておく
+        let tree = &["worktree", "add", "-q", "--detach", "tree"][..];
+        for args in [&["init", "-q"][..], &["commit", "-q", "--allow-empty", "-m", "first"], tree] {
             let git = std::process::Command::new("git").arg("-C").arg(web.path()).args(who).args(args).status();
             assert!(git.unwrap().success());
         }
@@ -148,6 +150,7 @@ mod tests {
             std::fs::write(web.path().join("1"), "1").unwrap();
             core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             core.run("chat.open", json!({ "task": 1 })).unwrap();
+            core.run("env.set", json!({ "project": 1, "name": "A", "value": "1" })).unwrap();
             core.run("quick.set", json!({ "name": "1", "run": "1" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
@@ -165,7 +168,8 @@ mod tests {
             // 変えるものを 1 つは渡さないと、断るもの
             let more = (command.id == "chat.requeue").then_some("--now");
             let words = command.id.split('.').chain(command.words.iter().map(sample)).chain(more).map(str::to_owned);
-            let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
+            let folder = if command.id.starts_with("env.") { web.path() } else { data.path() };
+            let here = Here { folder, tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
             let done = core.run(&request.id, Value::Object(request.args));
             let refused = done.as_ref().err().map(|e| e.key.as_str());
