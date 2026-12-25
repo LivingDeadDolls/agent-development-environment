@@ -16,6 +16,7 @@ terminal.workspace = true
 open.workspace = true
 config.workspace = true
 plugin.workspace = true
+shortcut.workspace = true
 files.workspace = true
 adapter-plugin-folder.workspace = true
 adapter-files.workspace = true

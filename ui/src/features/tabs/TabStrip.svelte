@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount } from 'svelte';
+  import { getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Badge from '../../components/Badge.svelte';
@@ -63,6 +64,20 @@
   let opened = $state.raw<MenuItem[]>([]);
   const lines = (items: MenuItem[]): unknown => items.map(({ label, more, submenu }) => [label, more && lines(more.items), submenu && lines(submenu)]);
   const steady = $derived(!opened.length || JSON.stringify(lines(opened)) === JSON.stringify(lines(openers)) ? openers : opened);
+  /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
+  const host = getHost();
+  onMount(() =>
+    host.onMenu((called) => {
+      if (!called.includes('.') || document.querySelector('dialog[open]')) return;
+      const is = ({ plugin, command }: (typeof plugins.openers)[number]) => `${plugin}.${command}` === called;
+      const opener = plugins.openers.find(is);
+      if (opener) return run(opener.plugin, opener.command);
+      const { front } = tabs;
+      const pane = front && panesOf(front).find(({ id }) => id === front.focused);
+      const action = pane && plugins.actionsOf(tabs.label(pane).command).find(is);
+      if (action) run(action.plugin, action.command, `${task}.${pane.id}`);
+    }),
+  );
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);

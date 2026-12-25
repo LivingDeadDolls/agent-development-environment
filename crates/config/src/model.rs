@@ -14,6 +14,9 @@ pub struct Config {
     pub notifications: Notifications,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
+    /// 標準から変えたショートカット（操作 → `cmd+shift+t` のような文字。プラグインのコマンドは、プラグイン → コマンド → 文字）。
+    /// 書き方が違うものがあっても、ほかの設定は読めるように、どの値でも受け取る
+    pub shortcuts: BTreeMap<String, Value>,
     pub plugins: Plugins,
     /// プロジェクトごとの設定（フォルダの絶対パス → 値）
     pub projects: BTreeMap<String, Project>,
@@ -283,6 +286,34 @@ impl Default for Terminal {
 }
 
 impl Config {
+    /// `<操作>` か `<プラグイン>.<コマンド>` に書いてあるキー。文字でない値は、書いてあるとおりに文字にする（読めない理由と一緒に見せる）。
+    pub fn shortcut(&self, id: &str) -> Option<String> {
+        let value = match id.split_once('.') {
+            Some((plugin, command)) => self.shortcuts.get(plugin)?.get(command)?,
+            None => self.shortcuts.get(id)?,
+        };
+        Some(value.as_str().map_or_else(|| value.to_string(), str::to_owned))
+    }
+
+    /// None なら消す（標準のキーに戻る）。
+    pub fn set_shortcut(&mut self, id: &str, keys: Option<String>) {
+        let keys = keys.map(Value::String);
+        let (name, value) = match id.split_once('.') {
+            None => (id, keys),
+            Some((plugin, command)) => {
+                let mut commands = match self.shortcuts.remove(plugin) {
+                    Some(Value::Table(commands)) => commands,
+                    _ => toml::Table::new(),
+                };
+                commands.remove(command);
+                commands.extend(keys.map(|keys| (command.to_owned(), keys)));
+                (plugin, (!commands.is_empty()).then_some(Value::Table(commands)))
+            }
+        };
+        self.shortcuts.remove(name);
+        self.shortcuts.extend(value.map(|value| (name.to_owned(), value)));
+    }
+
     /// 使える値に直す。
     pub fn checked(mut self) -> Self {
         let appearance = &mut self.appearance;

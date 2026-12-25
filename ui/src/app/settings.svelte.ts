@@ -1,4 +1,5 @@
 import type { Config, ConfigChange, WorktreeConfig } from '../domain/config.ts';
+import type { Shortcut } from '../domain/shortcut.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ConfigPort } from '../ports/config.ts';
 import { toMessage } from './to-message.ts';
@@ -53,6 +54,11 @@ export class Settings {
       this.error = null;
     });
   }
+
+  /** ショートカットを付けられる操作と、今のキー。 */
+  shortcuts = (): Promise<Shortcut[]> => this.#port.shortcuts();
+  /** 空なら外し、null なら標準に戻す。付けられなければ Message で reject する。変わったことは、外からの変更と同じく届く */
+  setShortcut = (id: string, keys: string | null): Promise<void> => this.#port.setShortcut(id, keys);
 
   /** 窓の背景にする画像を選んでもらう。 */
   chooseBackground(): Promise<void> {

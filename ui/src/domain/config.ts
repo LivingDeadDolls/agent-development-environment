@@ -8,6 +8,8 @@ export interface Config {
   notifications: NotificationsConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
+  /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
+  shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   /** プロジェクトごとの設定（フォルダの絶対パス → 決めたものだけ） */

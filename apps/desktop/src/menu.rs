@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use app_core::{Core, phrases};
+use app_core::{Core, OPERATIONS, phrases};
 use kernel::Message;
 use message::Messages;
 use objc2_foundation::{
@@ -10,41 +10,11 @@ use objc2_foundation::{
     ns_string,
 };
 use tauri::{
-    AppHandle, Manager, Result, Wry,
+    AppHandle, Emitter, Manager, Result, Wry,
     menu::{Menu, MenuItem, PredefinedMenuItem as Item, Submenu},
 };
 
-/// 「完全に終了…」の番号。
-pub const QUIT_ALL: &str = "quit-all";
-/// 画面に渡す操作。名前は ui/src/ports/host.ts と同じ。
-pub const FOR_SCREEN: &[&str] = &[
-    SETTINGS,
-    TAB_NEW,
-    TAB_NEXT,
-    TAB_PREVIOUS,
-    PANE_CLOSE,
-    FIND,
-    SPLIT_RIGHT,
-    SPLIT_DOWN,
-    PANE_ZOOM,
-    PANE_EQUALIZE,
-    PANEL,
-    PANEL_FILES,
-    TERMINALS,
-];
-const SETTINGS: &str = "settings";
-const TAB_NEW: &str = "tab-new";
-const TAB_NEXT: &str = "tab-next";
-const TAB_PREVIOUS: &str = "tab-previous";
-const PANE_CLOSE: &str = "pane-close";
-const FIND: &str = "find";
-const SPLIT_RIGHT: &str = "split-right";
-const SPLIT_DOWN: &str = "split-down";
-const PANE_ZOOM: &str = "pane-zoom";
-const PANE_EQUALIZE: &str = "pane-equalize";
-const PANEL: &str = "panel";
-const PANEL_FILES: &str = "panel-files";
-const TERMINALS: &str = "terminals";
+use crate::quit;
 
 /// 「編集」に macOS が足す項目（作文ツール・自動入力・音声入力・絵文字と記号）を出さない。文字のキーを押し続けたら、
 /// アクセント記号の一覧ではなく、続けて入力する（vim の j など）。メニューを作る前に呼ぶ。
@@ -78,6 +48,18 @@ pub fn set_system_defaults(language: &str) {
     unsafe { defaults.setVolatileDomain_forName(&arguments, domain) };
 }
 
+/// 「完全に終了…」。
+pub const QUIT_ALL: &str = "quit-all";
+
+/// 操作をする。メニューで選んだときも、キーを打ったときも、ここを通る。完全な終了のほかは、画面がする。
+pub fn act(app: &AppHandle, id: &str) {
+    match id {
+        QUIT_ALL => quit::all(app.clone()),
+        // 送れないのは、画面がまだ無いとき
+        _ => drop(app.emit("menu", id)),
+    }
+}
+
 /// 今のメニューの言語。
 static SHOWN: Mutex<&str> = Mutex::new("");
 
@@ -95,6 +77,11 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
     let messages = Messages::new(&app_core::table(language));
     let t = |message: Message| messages.format(&message);
     let line = || Item::separator(app);
+    // キーは、この後に付ける（keys.rs）
+    let item = |id: &str| {
+        let one = OPERATIONS.iter().find(|one| one.id == id).expect("no such operation");
+        MenuItem::with_id(app, id, t((one.title)()), true, None::<&str>)
+    };
     Menu::with_items(
         app,
         &[
@@ -105,25 +92,17 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 &[
                     &Item::about(app, Some(&t(phrases::menu_about())), None)?,
                     &line()?,
-                    &MenuItem::with_id(app, SETTINGS, t(phrases::menu_settings()), true, Some("Cmd+,"))?,
+                    &item("settings")?,
                     &line()?,
                     &Item::hide(app, Some(&t(phrases::menu_hide())))?,
                     &Item::hide_others(app, Some(&t(phrases::menu_hide_others())))?,
                     &Item::show_all(app, Some(&t(phrases::menu_show_all())))?,
                     &line()?,
                     &Item::quit(app, Some(&t(phrases::menu_quit())))?,
-                    &MenuItem::with_id(app, QUIT_ALL, t(phrases::menu_quit_all()), true, None::<&str>)?,
+                    &item(QUIT_ALL)?,
                 ],
             )?,
-            &Submenu::with_items(
-                app,
-                t(phrases::menu_file()),
-                true,
-                &[
-                    &MenuItem::with_id(app, TAB_NEW, t(phrases::menu_tab_new()), true, Some("Cmd+T"))?,
-                    &MenuItem::with_id(app, PANE_CLOSE, t(phrases::menu_pane_close()), true, Some("Cmd+W"))?,
-                ],
-            )?,
+            &Submenu::with_items(app, t(phrases::menu_file()), true, &[&item("tab-new")?, &item("pane-close")?])?,
             &Submenu::with_items(
                 app,
                 t(phrases::menu_edit()),
@@ -137,7 +116,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::paste(app, Some(&t(phrases::menu_paste())))?,
                     &Item::select_all(app, Some(&t(phrases::menu_select_all())))?,
                     &line()?,
-                    &MenuItem::with_id(app, FIND, t(phrases::menu_find()), true, Some("Cmd+F"))?,
+                    &item("find")?,
                 ],
             )?,
             &Submenu::with_items(
@@ -145,14 +124,19 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                 t(phrases::menu_pane()),
                 true,
                 &[
-                    &MenuItem::with_id(app, SPLIT_RIGHT, t(phrases::menu_split_right()), true, Some("Cmd+D"))?,
-                    &MenuItem::with_id(app, SPLIT_DOWN, t(phrases::menu_split_down()), true, Some("Cmd+Shift+D"))?,
+                    &item("split-right")?,
+                    &item("split-down")?,
                     &line()?,
-                    &MenuItem::with_id(app, PANE_ZOOM, t(phrases::menu_pane_zoom()), true, Some("Cmd+Shift+Enter"))?,
-                    &MenuItem::with_id(app, PANE_EQUALIZE, t(phrases::menu_pane_equalize()), true, None::<&str>)?,
+                    &item("focus-left")?,
+                    &item("focus-right")?,
+                    &item("focus-up")?,
+                    &item("focus-down")?,
                     &line()?,
-                    &MenuItem::with_id(app, PANEL, t(phrases::menu_panel()), true, Some("Cmd+L"))?,
-                    &MenuItem::with_id(app, PANEL_FILES, t(phrases::menu_panel_files()), true, Some("Cmd+Shift+E"))?,
+                    &item("pane-zoom")?,
+                    &item("pane-equalize")?,
+                    &line()?,
+                    &item("panel")?,
+                    &item("panel-files")?,
                 ],
             )?,
             &Submenu::with_items(
@@ -163,16 +147,29 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &Item::minimize(app, Some(&t(phrases::menu_minimize())))?,
                     &Item::fullscreen(app, Some(&t(phrases::menu_fullscreen())))?,
                     &line()?,
-                    &MenuItem::with_id(app, TAB_NEXT, t(phrases::menu_tab_next()), true, Some("Ctrl+Tab"))?,
-                    &MenuItem::with_id(
+                    &item("tab-next")?,
+                    &item("tab-previous")?,
+                    &Submenu::with_items(
                         app,
-                        TAB_PREVIOUS,
-                        t(phrases::menu_tab_previous()),
+                        t(phrases::menu_tab_pick()),
                         true,
-                        Some("Ctrl+Shift+Tab"),
+                        &[
+                            &item("tab-1")?,
+                            &item("tab-2")?,
+                            &item("tab-3")?,
+                            &item("tab-4")?,
+                            &item("tab-5")?,
+                            &item("tab-6")?,
+                            &item("tab-7")?,
+                            &item("tab-8")?,
+                            &item("tab-last")?,
+                        ],
                     )?,
                     &line()?,
-                    &MenuItem::with_id(app, TERMINALS, t(phrases::menu_terminals()), true, None::<&str>)?,
+                    &item("task-next")?,
+                    &item("task-previous")?,
+                    &line()?,
+                    &item("terminals")?,
                 ],
             )?,
         ],
