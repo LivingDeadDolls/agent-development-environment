@@ -1,5 +1,11 @@
 /** 作業フォルダの変更（ソース管理）。項目の詳しい意味は crates/changes */
 
+/** 作業フォルダの中のリポジトリ（作業フォルダからのパス）と、見ているもの */
+export interface Inside {
+  all: string[];
+  chosen: string;
+}
+
 /** 変更が、どこにあるか。conflicted は、取り込みがぶつかっている */
 export type Area = 'conflicted' | 'staged' | 'unstaged' | 'untracked' | 'committed';
 export type Kind = 'added' | 'changed' | 'deleted' | 'renamed' | 'copied' | 'retyped';

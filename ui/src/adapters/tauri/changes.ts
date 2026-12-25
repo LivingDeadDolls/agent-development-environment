@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import type { ChangesPort } from '../../ports/changes.ts';
 
 export const tauriChanges: ChangesPort = {
+  inside: (task) => invoke('repositories_in', { task }),
+  choose: (task, path) => invoke('choose_repository', { task, path }),
   read: (task) => invoke('changes', { task }),
   files: (task, scope) => invoke('changed_files', { task, scope }),
   patches: (task, from, to, all, spaces) => invoke('patches', { task, from, to, files: all.map(({ path, old, area }) => ({ path, old, fresh: area === 'untracked' })), spaces }),

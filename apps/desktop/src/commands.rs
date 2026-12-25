@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, Converted, Core, DataRows, DataTable, LoadedConfig, Opened, Place, Portion, Recipient, Running,
-    Shortcut, phrases,
+    Active, Archive, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion, Recipient,
+    Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -20,7 +20,7 @@ use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
+use task::{Board, Launch, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -221,19 +221,12 @@ pub fn board(core: State<Core>) -> Result<Board, Message> {
     core.board()
 }
 
-/// フォルダを選んでもらい、一覧に足す。選ばずに閉じたら None。
-#[command(async)]
-pub fn add_project(handle: AppHandle, core: State<Core>) -> Result<Option<Project>, Message> {
-    // 一覧を開けないなら、選んでもらう前に知らせる
-    core.board()?;
-    let folder = handle.dialog().file().blocking_pick_folder();
-    folder.map(|f| core.add_project(&f.to_string())).transpose()
-}
-
 /// フォルダを選んでもらう。選ばずに閉じたら None。
 #[command(async)]
-pub fn choose_folder(handle: AppHandle) -> Option<String> {
-    handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string())
+pub fn choose_folder(handle: AppHandle, core: State<Core>) -> Result<Option<String>, Message> {
+    // 一覧を開けないなら、選んでもらう前に知らせる
+    core.board()?;
+    Ok(handle.dialog().file().blocking_pick_folder().map(|folder| folder.to_string()))
 }
 
 /// `folder` を一覧に足す。もうあれば、その項目を返す。
@@ -300,6 +293,13 @@ pub fn rename_project(core: State<Core>, project: ProjectId, name: &str) -> Resu
     core.rename_project(project, name)
 }
 
+/// プロジェクトのフォルダを選び直してもらい、変えた後の一覧を返す。選ばずに閉じたら None。
+#[command(async)]
+pub fn relocate_project(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
+    let folder = handle.dialog().file().blocking_pick_folder();
+    folder.map(|folder| core.relocate_project(project, &folder.to_string())).transpose()
+}
+
 /// 一覧に出す画像を選んでもらい、変えた後の一覧を返す。選ばずに閉じたら None。
 #[command(async)]
 pub fn choose_project_icon(handle: AppHandle, core: State<Core>, project: ProjectId) -> Result<Option<Board>, Message> {
@@ -342,6 +342,36 @@ pub async fn add_task(handle: AppHandle, project: ProjectId, title: String, plan
         Ok(task)
     };
     spawn_blocking(add).await.expect("add_task panicked")
+}
+
+/// プロジェクトを選ばずに、空のフォルダで始めるタスクを足す。
+#[command]
+pub async fn add_scratch_task(handle: AppHandle, title: String, launch: Option<Launch>) -> Result<Task, Message> {
+    let add = move || {
+        let task = handle.state::<Core>().new_scratch_task(&title, launch)?;
+        make_task(&handle, task.id, false);
+        Ok(task)
+    };
+    spawn_blocking(add).await.expect("add_scratch_task panicked")
+}
+
+/// プロジェクトを選ばずに始めたタスクのフォルダを、プロジェクトにし、変えた後の一覧を返す。
+#[command(async)]
+pub fn promote_task(core: State<Core>, task: TaskId) -> Result<Board, Message> {
+    core.promote_task(task)?;
+    core.board()
+}
+
+/// プロジェクトのフォルダで作業しているタスクを、worktree に移す。できるまで待つ。
+#[command]
+pub async fn move_out(handle: AppHandle, task: TaskId, place: task::Place) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().move_out(task, place)).await.expect("move_out panicked")
+}
+
+/// `move_out` を、途中でやめさせる。片付くまで、少し待つことがある。
+#[command]
+pub async fn stop_moving(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().stop_moving(task)).await.expect("stop_moving panicked")
 }
 
 /// 止まったタスクの続きを、裏で始める。`skip` なら、止まった所を飛ばす。
@@ -393,9 +423,37 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
 
 /// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
-pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool) -> Result<(), Message> {
-    let remove = move || handle.state::<Core>().remove_task(task, keep);
+pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool, save: bool) -> Result<(), Message> {
+    let remove = move || {
+        let core = handle.state::<Core>();
+        if save { core.remove_task_saving(task) } else { core.remove_task(task, keep) }
+    };
     spawn_blocking(remove).await.expect("remove_task panicked")
+}
+
+/// タスクの worktree は、このアプリが作ったものか。worktree が無ければ None。
+#[command(async)]
+pub fn made_worktree(core: State<Core>, task: TaskId) -> Result<Option<bool>, Message> {
+    core.made_worktree(task)
+}
+
+/// 今ある worktree の全部。多いと時間がかかるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn worktrees(handle: AppHandle) -> Result<Vec<Worktree>, Message> {
+    spawn_blocking(move || handle.state::<Core>().worktrees(None)).await.expect("worktrees panicked")
+}
+
+/// フォルダの大きさ（バイト）。中を全部たどるので、時間がかかる。
+#[command]
+pub async fn folder_size(folder: String) -> Option<u64> {
+    spawn_blocking(move || app_core::folder_size(folder.as_ref())).await.expect("folder_size panicked")
+}
+
+/// どのタスクのものでもない worktree を消す。
+#[command]
+pub async fn remove_worktree(handle: AppHandle, project: ProjectId, folder: String, save: bool) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_worktree(project, &folder, save);
+    spawn_blocking(remove).await.expect("remove_worktree panicked")
 }
 
 #[command]
@@ -959,6 +1017,17 @@ pub async fn note_places(
 ) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
     let find = move || handle.state::<Core>().note_places(task, &from, &to);
     spawn_blocking(find).await.expect("note_places panicked")
+}
+
+/// 中にいくつものリポジトリがある作業フォルダの、リポジトリと、見ているもの。
+#[command]
+pub async fn repositories_in(handle: AppHandle, task: TaskId) -> Result<Inside, Message> {
+    spawn_blocking(move || handle.state::<Core>().repositories_in(task)).await.expect("repositories_in panicked")
+}
+
+#[command]
+pub fn choose_repository(core: State<Core>, task: TaskId, path: String) {
+    core.choose_repository(task, path);
 }
 
 /// 作業フォルダを、git で管理し始める。

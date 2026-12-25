@@ -120,6 +120,11 @@ pub fn read_within(
     answer(limit, program, &[], "", cwd, env, &Stop::default())
 }
 
+/// シェルの 1 行を動かして、終わるまで待つ。ほかは `read_within` と同じ。
+pub fn ask_within(limit: Duration, line: &str, cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
+    answer(limit, Path::new("/bin/sh"), &["-c".into(), line.into()], "", cwd, env, &Stop::default())
+}
+
 /// `read_within` と同じ。`input` を標準入力に渡し、`stopping` で頼まれたときも止める。
 pub fn answer(
     limit: Duration,

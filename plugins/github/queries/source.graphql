@@ -1,0 +1,8 @@
+# コメントや本文の、元の文（Markdown）と題。直すときにだけ読む
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Comment { body }
+    ... on PullRequest { title }
+    ... on Issue { title }
+  }
+}

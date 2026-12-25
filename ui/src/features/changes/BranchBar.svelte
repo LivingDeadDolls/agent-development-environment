@@ -29,7 +29,9 @@
   const dirty = $derived(now.files.some(({ area }) => area !== 'untracked'));
   const review = untrack(() => getReviews().of(changes.task));
   /** 作業フォルダを、ほかのタスクと分け合っている。そちらでブランチを切り替えると、ここでも変わる */
-  const shared = !getWorkspace().board.tasks.find(({ id }) => id === untrack(() => changes.task))?.folder;
+  const homeless = !getWorkspace().board.tasks.find(({ id }) => id === untrack(() => changes.task))?.folder;
+  // 中のリポジトリを選び直したのは、切り替えたのとは違う
+  const shared = $derived(homeless && !changes.inside.all.length);
   /** 前に見たときのブランチ。同じなら null */
   const before = $derived(shared && branch && !doing && !busy && review.now.branch !== branch ? review.now.branch : null);
   const remember = (name: string | null) => name && void review.act({ do: 'branch', name });

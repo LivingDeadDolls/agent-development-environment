@@ -7,7 +7,7 @@ use std::{
 };
 
 use crate::{
-    discard,
+    GitWorktrees, discard,
     git::{git, git_until},
     set_aside,
 };
@@ -144,8 +144,26 @@ pub fn init(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// `folder` の中にあるリポジトリ。名前の順。隠しフォルダと、リポジトリの中は見ない。
+/// ほかのリポジトリの worktree か（`.git` が、登録の置き場所を指すファイル）。
+fn is_linked(folder: &Path) -> bool {
+    std::fs::read_to_string(folder.join(".git")).is_ok_and(|link| link.contains("/worktrees/"))
+}
+
+/// `folder` 自身が、リポジトリか、リポジトリで管理しているフォルダか。ホームのような上のフォルダがリポジトリでも、
+/// その中の管理していないフォルダなら違う。
+pub fn is_managed(folder: &Path) -> bool {
+    folder.join(".git").exists() || GitWorktrees::is_single(folder)
+}
+
+/// `folder` の中にあるリポジトリ。名前の順。隠しフォルダと、リポジトリの中と、ほかのリポジトリの worktree は見ない。
 pub fn repositories(folder: &Path) -> Vec<PathBuf> {
+    let mut found = working_trees(folder);
+    found.retain(|one| !is_linked(one));
+    found
+}
+
+/// `folder` の中にある、リポジトリと worktree。ほかは `repositories` と同じ。
+pub fn working_trees(folder: &Path) -> Vec<PathBuf> {
     fn look(folder: &Path, deep: usize, found: &mut Vec<PathBuf>) {
         let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
         // リンクは、ぐるぐる回ることがあるので、たどらない

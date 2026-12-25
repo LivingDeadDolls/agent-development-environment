@@ -2,6 +2,7 @@
 
 use std::{
     path::{Path, PathBuf},
+    process::Command,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
         atomic::{AtomicBool, Ordering},
@@ -9,11 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use adapter_git_worktree::{CloneError, clone, init, name_of, repositories};
-use kernel::{Arg, Message};
-use task::Project;
+use adapter_git_worktree::{CloneError, clone, init, is_managed, name_of, repositories, slug};
+use kernel::{Arg, Message, TaskId};
+use task::{Board, Launch, Project, ProjectId, Task};
 
-use crate::{Core, phrases};
+use crate::{Core, errors::task_error, events::By, phrases};
 
 /// 裏で進めているクローンの、番号（頼んだ側が決める）と、やめさせるときに立てる印。
 #[derive(Default)]
@@ -54,6 +55,12 @@ fn inside(parent: &Path, name: &str) -> Result<PathBuf, Message> {
 
 fn exists(folder: &Path) -> Message {
     phrases::error_folder_exists(Arg::Text(folder.display().to_string()))
+}
+
+/// 今日の日付（`2031-01-03`）。
+fn today() -> String {
+    let said = Command::new("/bin/date").arg("+%F").output();
+    said.map(|said| String::from_utf8_lossy(&said.stdout).trim().to_owned()).unwrap_or_default()
 }
 
 fn clone_error(e: CloneError, folder: &Path) -> Message {
@@ -118,10 +125,75 @@ impl Core {
         self.add_project(&folder.display().to_string())
     }
 
-    /// `folder` の中にあるリポジトリ。`folder` がリポジトリの中なら、探さない。
+    /// プロジェクトのフォルダを付け替え、変えた後の一覧を返す。プロジェクトごとの設定も移す。
+    pub fn relocate_project(&self, project: ProjectId, folder: &str) -> Result<Board, Message> {
+        if !(Path::new(folder).is_absolute() && Path::new(folder).is_dir()) {
+            return Err(phrases::error_folder_missing(Arg::Text(folder.into())));
+        }
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        // 設定を読めないなら、付け替える前に知らせる
+        let mut config = self.config_now()?;
+        let before = self.project_path(project)?;
+        let board = self.tasks()?.relocate_project(project, folder).map_err(task_error)?;
+        if let Some(own) = config.projects.remove(&before) {
+            config.projects.insert(self.project_path(project)?, own);
+            self.save_config(config)?;
+        }
+        Ok(board)
+    }
+
+    /// プロジェクトを選ばずに始めたものを並べる所。アプリのデータの隣（ほかのアプリやデスクトップを散らかさない）。
+    fn scratch_place(&self) -> PathBuf {
+        self.plugin_folders[1].with_file_name("scratch")
+    }
+
+    pub(crate) fn is_scratch(&self, project: ProjectId) -> Result<bool, Message> {
+        Ok(Path::new(&self.project_path(project)?) == self.scratch_place())
+    }
+
+    /// プロジェクトを選ばずに始めたものを並べるプロジェクトと、そのフォルダ。無ければ作る。
+    fn scratch(&self) -> Result<(ProjectId, PathBuf), Message> {
+        let place = self.scratch_place();
+        let path = place.display().to_string();
+        std::fs::create_dir_all(&place).map_err(|_| phrases::error_folder_make(Arg::Text(path.clone())))?;
+        let known = self.board()?.projects.into_iter().find(|project| project.path == path);
+        let project = match known {
+            Some(project) => project.id,
+            None => {
+                let new = self.add_project(&path)?.id;
+                self.rename_project(new, &self.text(&phrases::project_scratch()))?;
+                new
+            }
+        };
+        Ok((project, place))
+    }
+
+    /// プロジェクトを選ばずに、`<日付>-<名前>` という空のフォルダで始めるタスクを足す。続けて、別のスレッドで `make_task` を呼ぶ。
+    pub fn new_scratch_task(&self, title: &str, launch: Option<Launch>) -> Result<Task, Message> {
+        if let Some(launch) = &launch {
+            self.check_launch(launch)?;
+        }
+        let (project, place) = self.scratch()?;
+        let named = title.trim().is_empty().then(|| launch.as_ref().map(|launch| launch.prompt.as_str())).flatten();
+        let name = format!("{}-{}", today(), slug(named.unwrap_or(title).lines().next().unwrap_or_default()));
+        let names = std::iter::once(name.clone()).chain((2..).map(|n| format!("{name}-{n}")));
+        let folder = names.map(|name| place.join(name)).find(|folder| !folder.exists()).unwrap_or_default();
+        let shown = folder.display().to_string();
+        std::fs::create_dir(&folder).map_err(|_| phrases::error_folder_make(Arg::Text(shown.clone())))?;
+        let added = self.tasks()?.add_task_at(project, title, shown, launch).map_err(task_error);
+        let task = added.inspect_err(|_| drop(std::fs::remove_dir(&folder)))?;
+        drop(self.route_added(task.id, &By::default()));
+        Ok(task)
+    }
+
+    /// プロジェクトを選ばずに始めたタスクのフォルダを、プロジェクトにする。
+    pub fn promote_task(&self, task: TaskId) -> Result<Project, Message> {
+        self.tasks()?.promote(task).map_err(task_error)
+    }
+
+    /// `folder` の中にあるリポジトリ。`folder` 自身を、リポジトリで管理していれば、探さない。
     pub fn find_repositories(&self, folder: &Path) -> Vec<String> {
-        let own = folder.ancestors().any(|folder| folder.join(".git").exists());
-        let found = if own { vec![] } else { repositories(folder) };
+        let found = if is_managed(folder) { vec![] } else { repositories(folder) };
         found.into_iter().map(|found| found.display().to_string()).collect()
     }
 }
@@ -131,6 +203,53 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::*;
+
+    #[test]
+    fn work_can_start_without_a_project_and_become_one_later() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let run = |id: &str, args: Value| core.run(id, args).map_err(|e| e.key);
+        let [a, b] = [(); 2].map(|()| run("task.add", json!({ "title": "try it", "scratch": true })).unwrap());
+        let folders = || core.board().unwrap().tasks.into_iter().map(|task| task.folder).collect::<Vec<_>>();
+        let place =
+            |name: &str| Some(data.path().join("scratch").join(format!("{}-{name}", today())).display().to_string());
+        assert_eq!(folders(), [place("try-it"), place("try-it-2")]);
+        run("task.promote", json!({ "task": a })).unwrap();
+        assert_eq!(folders(), [None, place("try-it-2")]);
+        let paths: Vec<_> = core.board().unwrap().projects.into_iter().map(|p| Some(p.path)).collect();
+        assert_eq!(paths, [Some(data.path().join("scratch").display().to_string()), place("try-it")]);
+        assert_eq!(run("task.promote", json!({ "task": a })), Err("error-task-not-scratch".into()));
+        let both = run("task.add", json!({ "title": "x", "scratch": true, "worktree": true }));
+        assert_eq!(both, Err("error-command-arguments".into()));
+        // 並べているプロジェクトに足しても、1 つずつフォルダができる
+        let scratch = core.board().unwrap().projects[0].id;
+        assert_eq!(core.can_have_worktrees(scratch), Ok(false));
+        let c = run("task.add", json!({ "title": "c", "project": scratch })).unwrap();
+        assert_eq!(core.board().unwrap().tasks.last().unwrap().folder, place("c"));
+        // 消しても、フォルダは残る
+        for task in [b, c] {
+            run("task.remove", json!({ "task": task })).unwrap();
+        }
+        assert!(std::path::Path::new(&place("try-it-2").unwrap()).is_dir());
+    }
+
+    #[test]
+    fn a_moved_folder_keeps_the_settings_of_its_project() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let run = |id: &str, args: Value| core.run(id, args).map_err(|e| e.key);
+        let place = data.path().canonicalize().unwrap();
+        std::fs::create_dir(place.join("old")).unwrap();
+        let project = run("project.add", json!({ "folder": place.join("old") })).unwrap();
+        run("config.set", json!({ "key": "worktree.base", "value": "dev", "project": project })).unwrap();
+        std::fs::rename(place.join("old"), place.join("new")).unwrap();
+        let to = |name: &str| json!({ "project": project, "folder": place.join(name) });
+        assert_eq!(run("project.relocate", to("old")), Err("error-folder-missing".into()));
+        run("project.relocate", to("new")).unwrap();
+        let path = place.join("new").display().to_string();
+        assert_eq!(core.board().unwrap().projects[0].path, path);
+        assert_eq!(core.load_config().config.worktree_in(&path).base, "dev");
+    }
 
     #[test]
     fn a_project_is_made_from_nothing_or_from_somewhere_else() {

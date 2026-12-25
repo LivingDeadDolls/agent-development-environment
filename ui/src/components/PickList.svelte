@@ -1,10 +1,10 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
 
-  /** 説明の付いた選択肢の一覧。1 つを選ぶか、many ならいくつでも選ぶ。もう一度押すと外れる。label は読み上げの名前。 */
+  /** 説明の付いた選択肢の一覧。1 つを選ぶか、many ならいくつでも選ぶ。もう一度押すと外れる。label は読み上げの名前。disabled は、選べないもの。 */
   interface Props {
     label: string;
-    picks: { value: string; name: string; detail: string }[];
+    picks: { value: string; name: string; detail: string; disabled?: boolean }[];
     many?: boolean;
     chosen: string[];
   }
@@ -18,9 +18,9 @@
 </script>
 
 <div role={many ? 'group' : 'radiogroup'} aria-label={label}>
-  {#each picks as { value, name, detail } (value)}
+  {#each picks as { value, name, detail, disabled = false } (value)}
     <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-    <button type="button" tabindex="0" role={many ? 'checkbox' : 'radio'} aria-checked={chosen.includes(value)} onclick={() => toggle(value)}>
+    <button type="button" tabindex="0" role={many ? 'checkbox' : 'radio'} aria-checked={chosen.includes(value)} {disabled} onclick={() => toggle(value)}>
       <span class={['mark', { many }]}>{#if chosen.includes(value)}<Icon name="check" size={10} />{/if}</span>
       <span class="text">{name}{#if detail && detail !== name}<small>{detail}</small>{/if}</span>
     </button>
@@ -44,7 +44,7 @@
     text-align: start;
   }
 
-  button:hover,
+  button:hover:enabled,
   [aria-checked='true'] {
     background: var(--raised);
   }
@@ -53,9 +53,13 @@
     border-color: var(--focus);
   }
 
+  button:disabled {
+    opacity: 0.6;
+  }
+
   button:focus-visible {
     outline: 2px solid var(--focus);
-    outline-offset: 1px;
+    outline-offset: -2px;
   }
 
   .mark {

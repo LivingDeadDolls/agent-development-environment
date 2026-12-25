@@ -3,6 +3,7 @@
   import { getAttempt, getChanges, getFormat, getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import SearchField from '../../components/SearchField.svelte';
+  import SelectField from '../../components/SelectField.svelte';
   import type { ChangedFile } from '../../domain/changes.ts';
   import BranchBar from './BranchBar.svelte';
   import ChangeList from './ChangeList.svelte';
@@ -33,6 +34,9 @@
   }
 </script>
 
+{#if changes.inside.all.length > 1}
+  <div class="filter"><SelectField label={t('change-repository')} bind:value={() => changes.inside.chosen, (path) => void changes.choose(path)} options={changes.inside.all.map((path) => ({ value: path, label: path }))} /></div>
+{/if}
 {#if changes.error}
   <p role="alert">{format(changes.error.key, changes.error.args)}</p>
 {:else if now === null}

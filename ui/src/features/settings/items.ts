@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'chat' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'chat' | 'notifications' | 'worktree' | 'shortcuts' | 'quick' | 'plugins' | 'project' | 'environment';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -32,10 +32,12 @@ export const PAGES = {
   changes: { label: 'settings-page-changes', icon: 'branch' },
   chat: { label: 'settings-page-chat', icon: 'chat' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
+  worktree: { label: 'settings-page-worktree', icon: 'files' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   quick: { label: 'settings-page-quick', icon: 'play' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
   project: { label: 'settings-page-project', icon: 'folder' },
+  environment: { label: 'settings-page-environment', icon: 'list' },
 } as const satisfies Record<Page, { label: Plain; icon: IconName }>;
 
 /**
@@ -103,12 +105,19 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['notifications', 'settings-notice-content', 'notifications.content', 'settings-notice-words'],
   ['notifications', 'settings-notice-badge', 'notifications.badge', 'settings-notice-words'],
   ['notifications', 'settings-notice-allow', 'permission', 'settings-notice-words'],
+  ['worktree', 'settings-worktree-create', 'worktree.create', 'settings-worktree-words'],
+  ['worktree', 'settings-worktree-base', 'worktree.base', 'settings-worktree-words'],
+  ['worktree', 'settings-worktree-place', 'worktree.place', 'settings-worktree-words'],
+  ['worktree', 'settings-worktree-prefix', 'worktree.prefix', 'settings-worktree-words'],
+  ['worktree', 'settings-worktree-tidy', 'worktree.tidy_days', 'settings-worktree-words'],
   ['quick', 'settings-quick-add', 'quick command script add', 'settings-quick-words'],
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
+  ['project', 'settings-project-folder', 'project folder path', 'settings-project-folder-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
   ['project', 'settings-project-message', 'changes.message_note', 'settings-writer-words'],
   ['project', 'settings-format', 'editor.format', 'settings-format-words'],
+  ['environment', 'settings-env-add', 'environment variables dotenv', 'settings-env-words'],
 ];
 
 export interface Item extends Sought {
@@ -135,11 +144,12 @@ const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' '
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
   const say = t as (key: Plain) => string;
-  const listed = ITEMS.filter(([page]) => page !== 'project' || project !== null);
+  const ofProject = (page: Page) => page === 'project' || page === 'environment';
+  const listed = ITEMS.filter(([page]) => !ofProject(page) || project !== null);
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
-    const target = page === 'project' ? project : page === 'quick' ? scope : null;
+    const target = ofProject(page) ? project : page === 'quick' || page === 'worktree' ? scope : null;
     const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
       // エディターにも、ターミナルと同じ名前の項目がある

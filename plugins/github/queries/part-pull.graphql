@@ -24,5 +24,6 @@ fragment Pull on PullRequest {
   closedAt
   reviewDecision
   totalCommentsCount
-  labels(first: 20) { nodes { name color } }
+  labels(first: 20) { nodes { id name color } }
+  assignees(first: 10) { nodes { id login } }
 }

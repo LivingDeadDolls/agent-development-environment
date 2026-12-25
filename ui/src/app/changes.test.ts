@@ -18,8 +18,10 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { branch: 'main', files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null };
+  const state = { branch: 'main', files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null, inside: { all: [] as string[], chosen: '' } };
   const port = {
+    inside: async () => state.inside,
+    choose: async (_task: number, path: string) => void asked.push({ choose: path }),
     read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, branch: state.branch, head: state.head, next: state.next, staged: 's1' }),
     files: async () => ({ from: state.from, to: 'work', files: state.files, more: 0 }),
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
@@ -57,6 +59,25 @@ test('見ている間だけ git に聞き、続けて変わっても、間を空
   assert.ok(!watching.on);
   await new Promise((done) => setTimeout(done, 1700));
   assert.equal(asked.length, 1, '見ていなければ、聞かない');
+});
+
+test('中のリポジトリを替えると、すぐに読み直し、前のものは残さない', async () => {
+  const { changes, asked, state, changed } = await place();
+  state.inside = { all: ['api', 'web'], chosen: 'api' };
+  const stop = changes.follow();
+  await settled();
+  assert.deepEqual(changes.inside, state.inside);
+  changes.current = 'a';
+  asked.length = 0;
+  const choosing = changes.choose('web');
+  await settled();
+  await choosing;
+  assert.deepEqual([asked, changes.inside.chosen, changes.current], [[{ choose: 'web' }, 'read'], 'web', null]);
+  // どのリポジトリのファイルかは、分からない
+  changed(['api/a']);
+  await changes.load();
+  assert.equal(changes.touched, null);
+  stop();
 });
 
 test('コミットは、見ていたステージの印を渡し、できなければメッセージを残す', async () => {

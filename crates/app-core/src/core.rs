@@ -37,6 +37,7 @@ use crate::{
     chats::chat_in,
     commands,
     control::{Control, command_name},
+    environment::Fetched,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
     notices::Notices,
@@ -139,6 +140,7 @@ pub struct Core {
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
+    pub(crate) fetched: Fetched,
     pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// このアプリの実行ファイル
@@ -231,6 +233,7 @@ impl Core {
             typing: Mutex::default(),
             notices: Notices::default(),
             cloning: Cloning::default(),
+            fetched: Fetched::default(),
             typed: Typed::default(),
             events: Events::default(),
             program,
@@ -347,7 +350,7 @@ impl Core {
 
     /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
     pub fn can_have_worktrees(&self, project: ProjectId) -> Result<bool, Message> {
-        self.tasks()?.can_have_worktrees(project).map_err(task_error)
+        Ok(!self.is_scratch(project)? && self.tasks()?.can_have_worktrees(project).map_err(task_error)?)
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
@@ -362,15 +365,20 @@ impl Core {
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     /// worktree も消す。失うものがあれば、何もせずに断る。`keep` なら、worktree は残す。
     pub fn remove_task(&self, task: TaskId, keep: bool) -> Result<(), Message> {
-        self.remove_task_by(task, keep, &By::default())
+        self.remove_task_by(task, keep, false, &By::default())
     }
 
-    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
+    /// 失うものを、後で取り出せる所（git の stash か、新しいブランチ）に移してから、worktree と一緒に消す。
+    pub fn remove_task_saving(&self, task: TaskId) -> Result<(), Message> {
+        self.remove_task_by(task, false, true, &By::default())
+    }
+
+    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, save: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
         tasks.stop_making(Some(task));
-        let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
+        let with_worktree = !keep && tasks.check_worktree(task, save).map_err(task_error)?;
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
@@ -379,6 +387,9 @@ impl Core {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
             self.chats()?.close_task(task).map_err(store_error)?;
+            if save {
+                tasks.save_worktree(task).map_err(task_error)?;
+            }
             tasks.remove_worktree(task).map_err(task_error)?;
         }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
@@ -590,8 +601,10 @@ impl Core {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
         let config = self.load_config().config;
-        // アプリのもの（PATH や TASK_ID など）は、プラグインでは変えられない
+        let project = self.tasks()?.project_folder(terminal.task).map_err(task_error)?;
+        // アプリのもの（PATH や TASK_ID など）は、プラグインでも、プロジェクトの設定でも変えられない
         let mut env = self.plugin_env(&config);
+        env.extend(self.project_env(&config, &project, true)?);
         env.extend(self.control.terminal_env(terminal));
         let shell = config.terminal.shell;
         // 渡すと、portable-pty は黙ってログインシェルを起動する
