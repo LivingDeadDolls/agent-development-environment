@@ -1,12 +1,20 @@
 //! 会話の途中からの分岐と、会話の要約。エージェントの側での位置を覚えておき、そこまでを写して始める。
 
+use std::mem;
+
 use serde_json::{Value, json};
 
-use super::{Asked, Kept, PAGE, Session, now};
+use super::{Asked, Kept, PAGE, Session, handoff::agent_before, now};
 use crate::{
-    ChatError, acp,
+    ChatError, Way, acp,
     model::{Compaction, Item, Note, Notes, Progress, Spot},
 };
+
+/// 写す範囲。`last` 番までで、エージェントの側では `spot` まで。
+pub(super) struct Copied {
+    pub last: u32,
+    pub spot: Option<Spot>,
+}
 
 /// 今の要約の、エージェントが付けた番号と、やり取りの中の番号。
 pub(super) type Compacting = (String, u32);
@@ -39,43 +47,50 @@ impl Session {
     }
 
     /// `at` 番のやり取りが入っている往復の終わりまでを写した、新しい会話のもと。無ければ、最後に終わった往復まで。
-    /// 返すのは、写すやり取りの最後の番号と、新しい会話の `Notes`。
-    pub fn branch(&mut self, at: Option<u32>) -> Result<(u32, Notes), ChatError> {
+    /// 返すのは、写すやり取りの最後の番号と、新しい会話の `Notes` と、そのときの相手。
+    pub fn branch(&mut self, at: Option<u32>) -> Result<(u32, Notes, String), ChatError> {
         self.save()?;
-        let (last, spot) = self.end_of(at)?;
-        let (newest, _) = self.end_of(None)?;
+        let Copied { last, spot } = self.end_of(at)?;
+        let newest = self.end_of(None)?.last;
         let notes = &self.chat.notes;
         // 一番終わりなら、位置を知らされていなくても写せる
         let whole = last == newest && notes.turn.is_none() && notes.can.fork;
         let whole = notes.session.clone().filter(|_| whole).map(|session| Spot { session, cursor: None });
         let from = spot.or(whole).ok_or(ChatError::Unable)?;
+        // 後で相手を替えていたら、そのときの相手と続ける
+        let agent = agent_before(&self.since(last + 1)?).unwrap_or_else(|| self.chat.agent.clone());
+        let going = self.kept.iter().filter(|(number, kept)| **number <= last && kept.is_going());
         let notes = Notes {
             title: notes.title.clone(),
-            options: notes.options.clone(),
+            options: self.options_of(&agent),
+            going: going.map(|(number, _)| *number).collect(),
             can: notes.can,
             updated: now(),
             seen: true,
             end: Some(from.clone()).filter(|from| from.cursor.is_some()),
             from: Some(from),
             origin: Some(self.chat.id),
+            subagents: notes.subagents.clone(),
+            takes: notes.takes,
+            attached: notes.attached,
             ..Notes::default()
         };
-        Ok((last, notes))
+        Ok((last, notes, agent))
     }
 
     /// `at` 番か、その後で、初めに往復が終わった所。無ければ、最後に終わった所。
-    fn end_of(&self, at: Option<u32>) -> Result<(u32, Option<Spot>), ChatError> {
+    pub(super) fn end_of(&self, at: Option<u32>) -> Result<Copied, ChatError> {
         let (mut before, mut found) = (u32::MAX, None);
         loop {
             // 新しいほうから見ていく
-            let page = self.repository.items(self.chat.id, before, PAGE)?;
+            let page = self.repository.items(self.chat.id, None, before, PAGE)?;
             let Some(first) = page.first().map(|one| one.number) else { return found.ok_or(ChatError::Unable) };
             for one in page.into_iter().rev() {
                 if at.is_some_and(|at| one.number < at) {
                     return found.ok_or(ChatError::Unable);
                 }
                 if let Item::End { spot, .. } = one.item {
-                    found = Some((one.number, spot));
+                    found = Some(Copied { last: one.number, spot });
                     if at.is_none() {
                         return found.ok_or(ChatError::Unable);
                     }
@@ -92,7 +107,7 @@ impl Session {
         }
         self.part();
         let notes = &mut self.chat.notes;
-        (notes.session, notes.from, notes.end) = (None, None, None);
+        (notes.session, notes.from, notes.end, notes.quota) = (None, None, None, None);
         self.push(Item::Note { note: Note::Cleared, name: String::new(), value: String::new() }, None);
         self.show();
         self.save().map_err(ChatError::Store)
@@ -109,7 +124,7 @@ impl Session {
         if self.busy() || !self.chat.notes.queue.is_empty() {
             return Err(ChatError::Busy);
         }
-        self.send(&format!("/{}", acp::COMPACT))
+        self.send(&format!("/{}", acp::COMPACT), vec![], Way::Queue)
     }
 
     /// 要約の知らせ。初めて聞く番号なら、やり取りに足す。
@@ -138,10 +153,12 @@ impl Session {
     }
 
     fn change_compaction(&mut self, number: u32, change: impl FnOnce(&mut Compaction)) {
-        let Some(kept) = self.keep(number) else { return };
-        let Item::Compaction(compaction) = &mut kept.item else { return };
+        let hidden = self.hidden.clone();
+        let Some(Kept { item: Item::Compaction(compaction), unsaved, held, .. }) = self.keep(number) else { return };
+        compaction.summary.push_str(&mem::take(held));
         change(compaction);
-        kept.unsaved = true;
+        hidden.join(&mut compaction.summary, held, "");
+        *unsaved = true;
         self.show_item(number);
     }
 

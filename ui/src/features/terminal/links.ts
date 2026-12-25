@@ -6,8 +6,10 @@ import { findPaths, findUrls, longest, type FoundLink } from '../../domain/links
 export interface LinkActions {
   /** 書かれたもののうち、本当にあるファイルかフォルダ */
   findFiles(texts: string[]): Promise<boolean[]>;
-  /** at は、パスに付いていた行と桁 */
-  open(link: string, at: number[]): void;
+  /** at は、パスに付いていた行と桁。other は、設定した所でない、もう一方で開く（⇧ を押しながら） */
+  open(link: string, at: number[], other: boolean): void;
+  /** ⌘ を押さずに、クリックした。x と y は、画面の中の場所 */
+  onClick(link: string, x: number, y: number): void;
   /** リンクに乗せた・離れた（null） */
   onHover(link: string | null): void;
 }
@@ -41,10 +43,11 @@ function readLine(term: Terminal, y: number) {
 }
 
 /** 出力の中の URL とファイルのパスを、⌘ を押しながらのクリックで開けるようにする。 */
-export function installLinks(term: Terminal, { findFiles, open, onHover }: LinkActions): void {
+export function installLinks(term: Terminal, { findFiles, open, onClick, onHover }: LinkActions): void {
   const openOnce = single(open);
   const activate = (event: MouseEvent, link: string, at: number[] = []) => {
-    if (event.metaKey) openOnce(event, link, at);
+    if (event.metaKey) openOnce(event, link, at, event.shiftKey);
+    else if (event.button === 0 && !term.hasSelection()) onClick(link, event.clientX, event.clientY);
   };
   let leaving = 0;
   const hover = (_: MouseEvent, link: string) => {

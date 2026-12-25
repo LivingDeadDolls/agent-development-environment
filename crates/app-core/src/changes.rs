@@ -80,6 +80,7 @@ fn sort(scope: &Scope) -> u8 {
         Scope::Uncommitted | Scope::Staged | Scope::Unstaged => 0,
         Scope::Branch { .. } => 1,
         Scope::Commit { .. } => 2,
+        Scope::Trees { .. } => 3,
     }
 }
 
@@ -149,6 +150,11 @@ impl Core {
         folder.is_dir().then_some(()).ok_or_else(missing)?;
         let Inside { chosen, .. } = self.repositories_in(task)?;
         Ok(if chosen.is_empty() { folder } else { folder.join(chosen) })
+    }
+
+    /// 今いるブランチ。git で管理していないか、どのブランチにもいなければ None。
+    pub fn current_branch(&self, task: TaskId) -> Option<String> {
+        self.repository(task).ok()?.branch().ok()
     }
 
     /// 作業フォルダの、git から見た今の様子。git で管理していなければ None。

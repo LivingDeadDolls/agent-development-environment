@@ -1,8 +1,8 @@
 //! 会話の操作（待っている指示の変更、続ける、分岐、要約、削除など）。
 
-use chat::{Chat, ChatId, Item, Numbered, QueueChange};
+use chat::{Chat, ChatId, Item, Numbered, QueueChange, Way};
 use kernel::{Arg, Message};
-use layout::{Content, Layout};
+use layout::{Content, Layout, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -56,6 +56,33 @@ struct Fork {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct GoOn {
+    chat: String,
+    /// 契約の枠が戻ってから続ける
+    #[serde(default)]
+    later: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Switch {
+    chat: String,
+    /// 新しい相手のプラグイン
+    agent: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Hand {
+    chat: String,
+    /// 引き継ぐ相手のプラグイン。無ければ、同じ相手
+    agent: Option<String>,
+    /// 初めの指示
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Remove {
     chat: String,
     #[serde(default)]
@@ -90,7 +117,7 @@ impl Core {
                 let (chats, chat) = (self.chats()?, self.chat_named(&chat)?.id);
                 let waiting = chats.view(chat).map_err(|e| chat_error(e, chat))?.asks.first().copied();
                 let number = ask.or(waiting).ok_or_else(|| chat_error(chat::ChatError::NotAsking, chat))?;
-                chats.send_instead(chat, number, &text).map_err(|e| chat_error(e, chat))?;
+                chats.send_with(chat, &text, vec![], Way::Instead(number)).map_err(|e| chat_error(e, chat))?;
                 self.used_chat(chat).map(|()| Value::Null)
             }
             "queue" => {
@@ -126,7 +153,11 @@ impl Core {
                 done(chat, self.chats()?.change_queue(chat, QueueChange::Remove { id }))
             }
             "continue" => {
-                let chat = self.shown_chat(&ask.read::<OfChat>()?.chat, by)?;
+                let GoOn { chat, later } = ask.read()?;
+                let chat = self.shown_chat(&chat, by)?;
+                if later {
+                    return self.wait_for_quota(chat, true).map(|()| Value::Null);
+                }
                 self.wake_chat(chat)?;
                 let resumed = self.chats()?.resume(chat, &self.text(&phrases::chat_continue_prompt()));
                 resumed.map_err(|e| chat_error(e, chat))?;
@@ -149,6 +180,58 @@ impl Core {
                 // すぐに写し終える。後にすると、元の会話で続けて話した分まで写ることがある
                 if let Err(e) = self.wake_chat(new) {
                     log::warn!("could not start the agent of a forked chat: {}", e.key);
+                }
+                Ok(json!(new))
+            }
+            "switch" => {
+                let Switch { chat, agent } = ask.read()?;
+                let chat = self.shown_chat(&chat, by)?;
+                let (agent, intro) = (self.pick_agent(Some(agent))?, self.brief_intro(chat));
+                self.chats()?.switch(chat, &agent, intro).map_err(|e| chat_error(e, chat))?;
+                self.run_due_chats();
+                DONE
+            }
+            "again" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let new =
+                    self.chats()?.add_like(chat.id, chat.task, &chat.agent).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
+                Ok(json!(new))
+            }
+            "side" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let intro = self.brief_intro(chat.id);
+                let new = self.chats()?.aside(chat.id, intro).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                // 元の会話の右に並べる。閉じてあれば、ふつうのタブで開く
+                let beside = self.chat_tab(&chat).map(|tab| tab.number);
+                self.open_behind(chat.task, "", Some(content), by, |layout, new| match beside {
+                    Some(pane) => layout.split(pane, Side::Right, new),
+                    None => layout.add(new),
+                })?;
+                Ok(json!(new))
+            }
+            "bring" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?;
+                let origin = chat.notes.origin.ok_or_else(|| chat_error(chat::ChatError::Unable, chat.id))?;
+                let reply = self.transcript(&chat, None, None)?;
+                done(origin, self.chats()?.insert(origin, &reply))
+            }
+            "merge" => {
+                let chat = self.chat_named(&ask.read::<OfChat>()?.chat)?.id;
+                done(chat, self.chats()?.change_queue(chat, QueueChange::Merge))
+            }
+            "hand" => {
+                let Hand { chat, agent, text } = ask.read()?;
+                let chat = self.chat_named(&chat)?;
+                let agent = self.pick_agent(agent.or(Some(chat.agent)))?;
+                let intro = self.brief_intro(chat.id);
+                let new = self.chats()?.hand(chat.id, &agent, intro).map_err(|e| chat_error(e, chat.id))?;
+                let content = Content { kind: CHAT.into(), data: json!({ "chat": new }) };
+                self.open_behind(chat.task, "", Some(content), by, Layout::add)?;
+                if let Some(text) = text {
+                    self.tell_chat(new, &text, &[], Way::Queue)?;
                 }
                 Ok(json!(new))
             }
@@ -180,7 +263,7 @@ impl Core {
                 }
                 self.remove_chat(&chat).map(|()| Value::Null)
             }
-            _ => ask.unknown(),
+            _ => self.chat_move(action, ask),
         }
     }
 
@@ -194,6 +277,10 @@ impl Core {
             Ok(()) | Err(chat::ChatError::Unknown) => {}
             Err(e) => return Err(chat_error(e, chat.id)),
         }
+        // 記録は、元のプロジェクトのリポジトリにある（worktree が先に消えていても、片付けられる）
+        if let Ok(folder) = self.tasks()?.project_folder(chat.task) {
+            self.forget_chat_records(&[chat.id], &folder);
+        }
         self.tell(Change::Layout { task: chat.task });
         Ok(())
     }
@@ -202,13 +289,13 @@ impl Core {
     fn turns(&self, chat: &Chat) -> Result<Vec<Turn>, Message> {
         let (mut all, mut before): (Vec<Numbered>, _) = (vec![], u32::MAX);
         loop {
-            let page = self.chat_items(chat.id, before)?;
+            let page = self.chat_items(chat.id, None, before)?;
             let Some(first) = page.first() else { break };
             before = first.number;
             all.splice(0..0, page);
         }
         let mut turns: Vec<Turn> = vec![];
-        for Numbered { number, item } in all {
+        for Numbered { number, item, .. } in all {
             match item {
                 Item::User { text, steered: false, .. } => turns.push(Turn { number, text, result: None }),
                 Item::End { result, .. } => {

@@ -122,12 +122,13 @@ const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, 
 const tool = (kind, title, progress = 'completed') => ({ type: 'tool', title, kind, progress, places: [] });
 const step = (text, progress = 'completed') => ({ text, progress });
 const asked = [
-  { type: 'user', text: 'ログインした後、元のページに戻るように直して' },
+  { type: 'user', text: 'ログインした後、元のページに戻るように直して', attachments: [] },
   { type: 'thought', text: '**戻り先の決まり方を調べる**\n\nまず、ログインの処理を読む。' },
   tool('read', 'src/login.ts'),
   tool('search', '`redirect` を検索'),
   { type: 'agent', text: '原因が分かりました。`redirect()` に、いつも `/` を渡しています。' },
 ];
+const helper = (number) => ({ type: 'subagent', title: number === 6 ? '画面の試験' : '似た不具合を探す', detail: number === 6 ? 'ログインの試験を書いて動かす' : 'ほかの画面で、戻り先が決め打ちになっている所を洗い出す', model: number === 6 ? 'Sonnet' : 'Haiku', progress: 'in_progress', stoppable: true, since: Math.floor(Date.now() / 1000) - (number === 6 ? 64 : 21) });
 const talks = {
   chat: {
     items: [
@@ -136,39 +137,86 @@ const talks = {
       tool('execute', 'npm test -- login'),
       { type: 'plan', steps: [step('戻り先を覚える'), step('試験を足す')] },
       { type: 'agent', text: '直しました。ログインの前に開いていたページへ戻ります。\n\n### 変更点\n\n- [src/login.ts](src/login.ts:3) で、戻り先を `next` から読む\n- **外のサイト**には戻さない\n\n```ts\nconst next = safe(query.next) ?? "/";\n```\n\n| 開いていたページ | 戻り先 |\n| --- | --- |\n| `/cart` | `/cart` |\n| なし | `/` |' },
-      { type: 'end', result: 'done', seconds: 83, detail: '' },
+      { type: 'end', result: 'done', seconds: 83, detail: '', work: { from: '1', to: { tree: '2', head: null, time: 0 }, files: 3, added: 24, deleted: 6 } },
     ],
   },
   'chat-ask': {
     items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'pending'), { type: 'permission', tool: 7, options: [{ id: 'a', name: 'Yes', kind: 'allow_once' }, { id: 'b', name: "Yes, and don't ask again for: npm test", kind: 'allow_always' }, { id: 'c', name: 'No', kind: 'reject_once' }], answer: null }],
-    view: { phase: 'working', asks: [8], queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }] },
+    view: { phase: 'working', asks: [8], queue: [{ id: 1, text: '終わったら、変更点を README にも書いて', attachments: [] }] },
   },
   'chat-question': {
     items: [...asked, { type: 'question', message: '戻り先が無いときは、どこを開きますか？', fields: [{ key: 'to', title: '', detail: '', required: true, kind: 'one', picks: [{ value: '1', name: 'トップページ', detail: '今と同じ動きです' }, { value: '2', name: 'マイページ', detail: 'ログインした人の名前が出るページです' }], default: '1' }, { key: 'other', title: 'ほかの答え', detail: '', required: false, kind: 'text', picks: [], default: null }], answer: null }],
     view: { phase: 'working', asks: [6] },
   },
-  'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
+  'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, next: 'codex' } },
   'chat-queue': {
     items: [...asked, { type: 'compaction', progress: 'completed', summary: '戻り先の決まり方を調べ、`src/login.ts` を直した。', error: '', before: 142000, after: 18000 }, tool('execute', 'npm test -- login', 'cancelled'), { type: 'end', result: 'stopped', seconds: 72, detail: '', spot: {} }],
-    view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
+    view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて', attachments: [] }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える', attachments: [] }, { id: 3, text: '最後に、差分を見直して', attachments: [] }], held: 1, origin: 7 },
   },
   'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
+  'chat-rewound': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }, { type: 'rewound', turns: 2 }], view: { undo: true } },
+  'chat-rewind': { items: [...asked, { type: 'end', result: 'done', seconds: 83, detail: '', spot: {} }] },
+  'chat-subagents': {
+    items: [...asked, helper(6), tool('execute', 'npm test -- login', 'in_progress'), helper(8)],
+    view: {
+      phase: 'working',
+      since: Math.floor(Date.now() / 1000) - 72,
+      asks: [10],
+      asked: [
+        { number: 9, within: 6, item: tool('execute', 'npm install --save-dev playwright', 'pending') },
+        { number: 10, within: 6, item: { type: 'permission', tool: 9, options: [{ id: 'a', name: 'Yes', kind: 'allow_once' }, { id: 'c', name: 'No', kind: 'reject_once' }], answer: null } },
+      ],
+      subagents: [6, 8].map((number) => ({ number, item: helper(number) })),
+    },
+  },
+  'chat-subagent': { items: [...asked, helper(6)], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, subagents: [{ number: 6, item: helper(6) }] } },
   'chat-new': { items: [], view: { title: '' } },
+  'chat-many': { items: [], view: { title: '' }, draft: 'ログインした後、元のページに戻るように直して' },
+  'chat-quota': { items: [...asked, tool('execute', 'npm test -- login', 'in_progress'), { type: 'end', result: 'quota', seconds: 72, detail: '' }], view: { quota: { resets: Math.floor(Date.now() / 1000) + 5400, tries: 0, auto: false, retry: null } } },
+  'chat-switched': { items: [...asked, { type: 'end', result: 'limit', seconds: 72, detail: '' }, { type: 'note', note: 'switched', name: 'codex', value: 'claude' }], view: { agent: 'codex', briefing: true, origin: 7, born: 'handed' } },
+  'chat-attach': {
+    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }, { id: 6, name: 'login.ts:3-10', type: 'excerpt', source: 'diff', uri: 'file:///work/web-app/src/login.ts#L3-10', brief: 'redirect("/");', lines: 8, bytes: 200, note: '' }] }, ...asked.slice(1)],
+    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }, { id: 7, name: 'zsh', type: 'excerpt', source: 'terminal', uri: '', brief: 'npm ERR! code ELIFECYCLE', lines: 24, bytes: 900, note: 'このエラーを直して' }] },
+    draft: '余白は、',
+  },
+  'chat-suggest': { items: asked },
+  'chat-next': { items: asked, view: { suggestion: '同じ直しを、ログアウトの後の画面にも入れて、試験を足して', shelf: ['README の書き直し', 'ログの出し方を相談する'] } },
+  'chat-secret': { items: asked, view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, secrets: [{ id: 1, name: 'NPM_TOKEN', detail: 'パッケージを公開するのに使います' }], attachments: [{ id: 1, name: 'API_KEY', type: 'excerpt', source: 'secret', uri: 'file:///tmp/API_KEY', brief: 'API_KEY', lines: 3, bytes: 200, note: '' }] } },
+  get 'chat-excerpt'() {
+    return this['chat-attach'];
+  },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
 const chats = {
-  async listen(_, hear) {
-    const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+  async listen(_, within, hear) {
+    const { view, draft = '' } = talks[scene];
+    const commands = [['review', '変更を見直す', 'ブランチ'], ['compact', '会話を短くまとめる', ''], ['release-notes', '変更点をまとめる', '']].map(([name, detail, hint]) => ({ name, detail, hint }));
+    // サブエージェントの中
+    const items = within === null ? talks[scene].items : [{ type: 'user', text: 'ログインした後に元のページへ戻ることを確かめる試験を書いて、動かしてください。', attachments: [] }, tool('read', 'src/login.ts'), tool('edit', 'tests/login.spec.ts'), { type: 'agent', text: '試験を足しました。動かして確かめます。' }, tool('execute', 'npx playwright test login', 'in_progress')];
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], takes: { images: true, texts: true }, attachments: [], queue: [], held: null, asks: [], asked: [], subagents: [], secrets: [], suggestion: '', shelf: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, born: 'fork', undo: false, next: null, briefing: false, quota: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })), draft, commands } });
     return () => {};
   },
   items: async () => [],
-  detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
+  branch: async () => 'fix/login-redirect',
+  text: async () => 'npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! web-app@1.0.0 test: `vitest run`\nnpm ERR! Exit status 1',
+  image: async (_, id) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 ${id === 1 ? 10 : 28}"><rect width="16" height="28" fill="steelblue"/><rect x="2" y="2" width="12" height="3" fill="white"/><circle cx="5" cy="8" r="1.5" fill="orange"/></svg>`),
+  detail: async (_, number) => ({ content: talks[scene].items[number - 1]?.kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
+  plan: async () => ({
+    files: [
+      { path: 'src/login.ts', how: 'changed', outside: false },
+      { path: 'src/next.ts', how: 'added', outside: false },
+      { path: 'src/とても長い名前のフォルダ/戻り先を決める処理をまとめて置いておくための場所/redirect.test.ts', how: 'deleted', outside: false },
+      { path: 'README.md', how: 'changed', outside: true },
+      { path: 'assets/movie.mov', how: 'unsaved', outside: true },
+    ],
+    seen: '1',
+    committed: true,
+  }),
   list: async () => [
-    { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000 },
-    { chat: 5, task: 1, tab: null, agent: 'claude', title: 'README を今の動きに合わせて直して', updated: 1690000000 },
+    { chat: 7, task: 1, tab: null, agent: 'claude', title: '開発サーバーが起動しない原因を調べて', updated: 1700000000, draft: false },
+    { chat: 5, task: 1, tab: null, agent: 'claude', title: 'README を今の動きに合わせて直して', updated: 1690000000, draft: true },
   ],
 };
 const talked = { pane: { id: 1, kind: 'chat', number: 1, data: { chat: 1, agent: 'claude' } } };
@@ -177,10 +225,22 @@ const alone = { groups: [{ id: 100, root: talked, focused: 1 }, single(2)], acti
 const beside = (...all) => ({ groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.5, children: all.map((data, i) => ({ pane: { id: i + 1, kind: 'file', number: i + 1, data } })) } }, focused: 1 }], active: 100 });
 const layout = {
   chat: alone,
+  'chat-attach': alone,
+  'chat-suggest': alone,
+  'chat-next': alone,
+  'chat-many': alone,
+  'chat-excerpt': alone,
+  'chat-secret': alone,
   'chat-work': alone,
   'chat-new': alone,
+  'chat-quota': alone,
+  'chat-switched': alone,
   'chat-queue': alone,
   'chat-stopped': alone,
+  'chat-rewound': alone,
+  'chat-rewind': alone,
+  'chat-subagents': alone,
+  'chat-subagent': alone,
   'chat-setup': alone,
   'chat-question': alone,
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
@@ -207,6 +267,10 @@ const layout = {
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
   browser: { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン' }), focused: 2 }], active: 100 },
   'browser-new': { groups: [{ id: 100, root: web(), focused: 2 }], active: 100 },
+  'browser-notes': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン', notes: [{ id: 1, text: 'ボタンを大きくして、下に余白を付ける', kind: 'change', selector: '#go', label: 'button#go.primary' }, { id: 2, text: 'この色は、どの変数で決まる？', kind: 'ask', selector: 'h1', label: 'h1.title' }] }), focused: 2 }], active: 100 },
+  'browser-ask': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/items', title: '一覧', asking: { question: 'confirm', site: 'localhost:3000', origin: 'http://localhost:3000', text: '3 件の項目を削除しますか？', usual: '' } }), focused: 2 }], active: 100 },
+  'browser-menu': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ' }), focused: 2 }], active: 100 },
+  'browser-size': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ', look: { size: [390, 844], mobile: true, scheme: 'dark' } }), focused: 2 }], active: 100 },
   'browser-problem': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/' }), focused: 2 }], active: 100 },
   changes: { groups: [single(1), diff()], active: 109 },
   'changes-split': { groups: [single(1), diff()], active: 109 },
@@ -263,7 +327,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' } } }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 // 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
 settings.usual = structuredClone(settings.config);
 if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;
@@ -407,7 +471,14 @@ const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const problem = scene === 'browser-problem' ? { key: 'browser-problem-refused', args: {} } : null;
-const pages = { holes: [], over: () => {}, open: () => () => {}, start: () => () => {}, port: { focus() {} }, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, ...data }) };
+const visits = [
+  { url: 'http://localhost:3000/', title: 'はじめ', count: 40, last: 1766600000 },
+  { url: 'https://developer.example/docs/css', title: 'CSS の一覧', count: 12, last: 1766500000 },
+  { url: 'https://issues.example/web-app/12', title: '', count: 3, last: 1766400000 },
+];
+const pagePort = { focus() {}, history: async () => visits, servers: async () => [{ port: 3000, command: 'node' }, { port: 8000, command: 'python3' }], sites: async () => [{ site: 'https://meet.example', allows: { camera: true, microphone: false } }], tool: async () => null };
+const savings = scene === 'browser-size' ? [{ id: 1, file: '/work/report.csv', percent: 40, now: 'going' }] : [];
+const pages = { holes: [], savings, acted: null, hovered: null, focused: null, covered: false, over: () => {}, open: () => () => {}, opened: () => [], start: () => () => {}, port: pagePort, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, asking: null, sound: false, muted: false, zoom: 100, apart: false, ...data }) };
 const readings = { all: new Map(), learn: async () => {} };
 // プロジェクトを足す画面と、裏で取ってきているもの
 const projects = new Projects({ usualPlace: async () => '/work', inside: async (folder) => (scene === 'new-task-many' ? ['api', 'tools/とても長い名前のリポジトリは、折り返すはずです', 'web'].map((name) => `${folder}/${name}`) : []) }, workspace);
@@ -423,6 +494,10 @@ if (called) {
   [...chosen].forEach((act) => act(called));
 }
 
+if (scene === 'browser-menu') {
+  await wait(200);
+  document.querySelector(`[aria-label="${t('page-menu')}"]`).click();
+}
 // フォルダを開いて、中の 1 つを選ぶ
 if (scene === 'files') {
   await wait(200);
@@ -522,6 +597,39 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
+}
+
+// 付けた文の中身と、コメントの欄を開いたところ。前の版では、何も起きない
+if (scene === 'chat-excerpt') {
+  await wait(300);
+  [...document.querySelectorAll('.composer button')].find((button) => button.textContent.includes('zsh'))?.click();
+}
+
+// 同じ指示を送るエージェントを選ぶ。前の版では、何も起きない
+if (scene === 'chat-many') {
+  await wait(300);
+  [...document.querySelectorAll('.composer [role^="menuitem"]')].find((item) => item.textContent.includes(t('chat-many')))?.click();
+}
+
+// 前の指示まで戻す前の確認
+if (scene === 'chat-rewind') {
+  await wait(300);
+  document.querySelector(`[aria-label="${t('chat-rewind')}"]`)?.click();
+}
+
+// サブエージェントの中
+if (scene === 'chat-subagent') {
+  await wait(300);
+  document.querySelector(`[aria-label="${t('chat-subagents')}"] button`)?.click();
+}
+
+// 会話の入力欄で、`/` を打ったところ。前の版では、何も起きない
+if (scene === 'chat-suggest') {
+  await wait(300);
+  const input = document.querySelector('.composer textarea');
+  input.focus();
+  input.value = '/';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
 }
 
 // 動いている途中のタブを閉じる確認

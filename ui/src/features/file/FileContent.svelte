@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack, type ComponentProps } from 'svelte';
-  import { getDocuments, getFiles, getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
+  import { getAttach, getDocuments, getFiles, getFormat, getHost, getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import { isInside, type FileData } from '../../domain/document.ts';
   import { isWithin } from '../../domain/files.ts';
+  import { rangeOf } from '../../domain/review.ts';
   import { modesOf, viewerOf, viewUrl, type Mode } from '../../domain/view.ts';
   import type { Cursor } from './editor.ts';
   import { linesIn } from './lines-in.ts';
@@ -23,6 +24,8 @@
   const documents = getDocuments();
   const host = getHost();
   const settings = getSettings();
+  const plugins = getPlugins();
+  const attach = getAttach();
   const { path } = untrack(() => at);
   const file = untrack(() => documents.open(task, path));
   let cursor = $state.raw<Cursor | null>(null);
@@ -35,6 +38,11 @@
   function note() {
     const lines = (viewer === 'markdown' && linesIn(content, file.text)) || editor?.lines();
     if (lines) noting?.add(...lines);
+  }
+  /** 選んだ行を、会話に追加する */
+  function quote() {
+    const [from, to] = editor?.lines() ?? [];
+    if (from && to) void attach(task, { source: 'file', at: `${path}:${rangeOf(from, to)}`, text: file.text.split('\n').slice(from - 1, to).join('\n') });
   }
 
   const viewer = $derived(viewerOf(path, file.document?.locked === 'large'));
@@ -105,7 +113,7 @@
   </ViewSwitch>
   {#if file.document.text !== null || viewer}
     <div bind:this={content} class="views">
-      {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} {notes} onNote={note} onCursor={(now) => (cursor = now)} />{/if}
+      {#if mode !== 'view'}<TextEditor bind:this={editor} {file} {at} {focused} rich={mode === 'rich'} {notes} onNote={note} onQuote={plugins.agents.length ? quote : undefined} onCursor={(now) => (cursor = now)} />{/if}
       {#if viewer && (mode === 'view' || mode === 'both')}
         {#await views[viewer]() then { default: View }}
           <View bind:this={view} {task} {file} {at} url={viewUrl(task, path, file.document.version)} {focused} line={mode === 'both' ? cursor?.line : undefined} onPlace={(place) => void onData({ ...at, place }).catch(() => {})} />

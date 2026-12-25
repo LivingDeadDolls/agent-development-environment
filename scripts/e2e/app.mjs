@@ -1,10 +1,11 @@
 // 通しのテストの道具。scripts/verify.sh で起動した試験用のアプリを、画面（cua-driver）と CLI の両方から操作する。
 // 前に出さずに裏で操作するので、本物のマウスとキーボードは動かない。
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 export const work = join(root, 'target/verify');
@@ -41,6 +42,8 @@ export function cli(words, { cwd = home, from, tab } = {}) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }
 }
+/** 利用者の答えを待つもの。待っている間に、画面を操作する。 */
+export const cliLater = async (...words) => (await promisify(execFile)(globSync(join(data(), 'bin/*'))[0], words.map(String), { cwd: home, env })).stdout.trimEnd();
 /** 一覧を、列の配列で。 */
 export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t'));
 /** タブの状態（working など。無ければ空）。 */
@@ -269,10 +272,10 @@ done
   setVersion('1');
 }
 /** 決まった返事をする偽のエージェント（agent.mjs）と会話するプラグイン。初めは、部品が足りない。始めるときの値は、モデル B。 */
-export function addParrot() {
-  const folder = join(data(), 'plugins/parrot');
+export function addParrot(id = 'parrot', name = 'オウム') {
+  const folder = join(data(), 'plugins', id);
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'plugin.toml'), 'id = "parrot"\nname = "オウム"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n');
+  writeFileSync(join(folder, 'plugin.toml'), `id = "${id}"\nname = "${name}"\nagent_run = "./agent.sh"\nagent_setup = "./setup.sh"\n`);
   const script = (name, ...lines) => writeFileSync(join(folder, name), ['#!/bin/sh', ...lines, ''].join('\n'), { mode: 0o755 });
   script('setup.sh', ': > "$TASK_PLUGIN_DATA/ready"');
   script(
@@ -281,7 +284,7 @@ export function addParrot() {
     `echo '{"jsonrpc":"2.0","method":"_options","params":{"model":"b"}}'`,
     `exec '${process.execPath}' '${join(root, 'scripts/e2e/agent.mjs')}'`,
   );
-  cli(['plugin', 'enable', 'parrot']);
+  cli(['plugin', 'enable', id]);
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
 /** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */

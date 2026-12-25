@@ -11,14 +11,16 @@ use std::{
 use adapter_agent_process::Programs;
 use adapter_config_fs::TomlFile;
 use adapter_files::{Finder, Lines, LocalDisk, Watch};
+use adapter_git::GitCheckpoints;
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::{Keychain, MacOs};
 use adapter_pty::INHERITED;
+use adapter_secret_files::SecretFiles;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use adapter_webkit::WebKit;
-use browser::{Browser, News, PageId};
+use browser::{Browser, News, PageId, Records, Saving};
 use changes::Reviews;
 use chat::Chats;
 use config::{Config, Language, Settings};
@@ -103,6 +105,7 @@ struct Saved {
     drafts: Box<dyn Drafts>,
     recents: Box<dyn Recents>,
     chats: Chats,
+    records: Box<dyn Records>,
     reviews: Reviews,
 }
 
@@ -132,6 +135,10 @@ pub struct Core {
     pub(crate) webkit: WebKit,
     /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
     pub(crate) page_news: Mutex<Option<Receiver<News>>>,
+    /// ブラウザーのダウンロード。アプリを終えるまで覚える
+    pub(crate) savings: Mutex<Vec<Saving>>,
+    /// ブラウザーのページを撮ったものを置く所
+    pub(crate) shots: PathBuf,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -150,6 +157,8 @@ pub struct Core {
     pub(crate) watched: Watched,
     pub(crate) fetched: Fetched,
     pub(crate) events: Events,
+    /// 利用者がエージェントに渡す、秘密の値
+    pub(crate) secrets: SecretFiles,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -209,14 +218,23 @@ impl Core {
         let keychain = Keychain::new(&app);
         let (pages, page_news) = channel();
         let webkit = WebKit::new(pages);
+        // データの置き場所の外。バックアップにも、検索にも入らない
+        let secrets = std::env::temp_dir().join(format!("{app}.secrets"));
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                records: Box::new(r.clone()),
                 drafts: Box::new(r.clone()),
                 recents: Box::new(r.clone()),
-                chats: Chats::new(Arc::new(r.clone()), Box::new(Programs), &command_name(), env!("CARGO_PKG_VERSION")),
+                chats: Chats::new(
+                    Arc::new(r.clone()),
+                    Box::new(Programs),
+                    Some(Arc::new(GitCheckpoints::new(data))),
+                    &command_name(),
+                    env!("CARGO_PKG_VERSION"),
+                ),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,
@@ -233,6 +251,8 @@ impl Core {
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,
             page_news: Mutex::new(Some(page_news)),
+            savings: Mutex::default(),
+            shots: data.join("shots"),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -245,6 +265,7 @@ impl Core {
             watched: Watched::default(),
             fetched: Fetched::default(),
             events: Events::default(),
+            secrets: SecretFiles::new(secrets),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],
@@ -304,6 +325,10 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn records(&self) -> Result<&dyn Records, Message> {
+        self.saved.as_ref().map(|saved| &*saved.records).map_err(Clone::clone)
     }
 
     /// 保存していない、ファイルの直し。
@@ -411,6 +436,7 @@ impl Core {
         // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
         tasks.stop_making(Some(task));
         let with_worktree = !keep && tasks.check_worktree(task, save).map_err(task_error)?;
+        let records = self.chat_records(task);
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
@@ -424,7 +450,10 @@ impl Core {
             }
             tasks.remove_worktree(task).map_err(task_error)?;
         }
-        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)?;
+        // 消し終えてから片付ける。途中で断られたら、まだ戻せるように
+        records.into_iter().for_each(|(chats, folder)| self.forget_chat_records(&chats, &folder));
+        Ok(())
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
@@ -435,8 +464,12 @@ impl Core {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let inside = self.board()?.tasks.into_iter().filter(|task| task.project == project).map(|task| task.id);
-        self.route_removing(&inside.collect::<Vec<_>>(), false, by);
-        tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)
+        let inside = inside.collect::<Vec<_>>();
+        self.route_removing(&inside, false, by);
+        let records: Vec<_> = inside.iter().filter_map(|task| self.chat_records(*task)).collect();
+        tasks.remove_project(project).map(|events| self.route(events)).map_err(task_error)?;
+        records.into_iter().for_each(|(chats, folder)| self.forget_chat_records(&chats, &folder));
+        Ok(())
     }
 
     pub fn layout(&self, task: TaskId) -> Result<Layout, Message> {

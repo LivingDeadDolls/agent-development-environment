@@ -17,6 +17,7 @@ pub struct Config {
     pub editor: Editor,
     pub files: Files,
     pub notifications: Notifications,
+    pub browser: Browser,
     pub chat: Chat,
     pub worktree: Worktree,
     pub changes: Changes,
@@ -71,6 +72,7 @@ pub struct Project {
     /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub format: String,
+    pub browser: ProjectBrowser,
     pub worktree: OwnWorktree,
     /// 中で動かすものに渡す環境変数（名前 → 値）
     pub env: BTreeMap<String, EnvValue>,
@@ -117,6 +119,68 @@ pub struct OwnWorktree {
     pub prefix: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tidy_days: Option<i64>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectBrowser {
+    /// どちらも、無ければ全体と同じ
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<bool>,
+}
+
+/// アプリの中のブラウザー。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Browser {
+    /// アドレスの欄に打った言葉を探すサービスの URL。`%s` に、言葉が入る
+    pub search: String,
+    /// 新しいタブで開くページ。空なら、よく見るページの一覧
+    pub home: String,
+    /// ターミナルと会話の、Web のリンクを開く所
+    pub links: LinkPlace,
+    /// ターミナルのリンクをクリックしたら、開き方を選ぶメニューを出す（⌘ を押しながらなら、すぐに開く）
+    pub link_menu: bool,
+    /// リンクにマウスを乗せたら、先のページの題と画像を出す。相手のサイトに、アクセスが届く
+    pub link_preview: bool,
+    /// CLI から、ページを読み・操作するのを許す
+    pub automation: bool,
+    /// 拡大率を変えていないサイトの、拡大率（%）
+    pub zoom: i64,
+    /// 新しいタブで使うプロファイル（`profiles` の ID）。空なら、標準のもの
+    pub profile: String,
+    /// プロファイル（ID → 名前）。Cookie などの置き場所が、分かれる
+    pub profiles: BTreeMap<String, String>,
+}
+
+/// リンクを開く所。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkPlace {
+    /// 既定のブラウザー
+    Outside,
+    /// アプリの中の、新しいタブ
+    Tab,
+    /// アプリの中の、横に分けた所
+    Split,
+}
+
+impl Default for Browser {
+    fn default() -> Self {
+        Self {
+            search: "https://www.google.com/search?q=%s".into(),
+            home: String::new(),
+            links: LinkPlace::Outside,
+            link_menu: true,
+            link_preview: false,
+            automation: true,
+            zoom: 100,
+            profile: String::new(),
+            profiles: BTreeMap::new(),
+        }
+    }
 }
 
 /// 変更の一覧と、差分の見せ方（画面のメニューで変える）と、文を書いてもらうこと。
@@ -304,6 +368,12 @@ pub struct Notifications {
 pub struct Chat {
     /// 作業の途中で送った指示の扱い。⌘ を押しながら送ると、もう一方になる
     pub follow_up: FollowUp,
+    /// 契約の枠を使い切ったら、戻ってから自動で続ける
+    pub continue_after_limit: bool,
+    /// アプリを終えて途中で止まった作業を、開き直したときに自動で続ける
+    pub continue_after_restart: bool,
+    /// 作業が終わると、次の指示の候補を出す（エージェントに考えてもらうので、契約の枠を少し使う）
+    pub suggest: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -317,7 +387,7 @@ pub enum FollowUp {
 
 impl Default for Chat {
     fn default() -> Self {
-        Self { follow_up: FollowUp::Queue }
+        Self { follow_up: FollowUp::Queue, continue_after_limit: false, continue_after_restart: false, suggest: true }
     }
 }
 
@@ -544,6 +614,16 @@ impl Config {
         appearance.background_strength = appearance.background_strength.clamp(0, 100);
         // 全部は透かさない。窓がどこにあるか、分からなくなる
         appearance.transparency = appearance.transparency.clamp(0, 90);
+        let browser = &mut self.browser;
+        browser.zoom = browser.zoom.clamp(25, 500);
+        browser.home = browser.home.trim().into();
+        browser.search = browser.search.trim().into();
+        // 言葉の入る所が無いと、何を打っても、同じページが開く
+        if !browser.search.starts_with("https://") && !browser.search.starts_with("http://")
+            || !browser.search.contains("%s")
+        {
+            browser.search = Browser::default().search;
+        }
         let tasks = &mut self.tasks;
         tasks.archive_after = tasks.archive_after.clamp(0, 365);
         let names = std::mem::take(&mut tasks.states);

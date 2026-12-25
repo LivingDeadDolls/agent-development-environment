@@ -1,8 +1,10 @@
 //! ページを使う: 開く、読む、押す、打つ、撮る、答える、ダウンロードする。
 
-use std::{cell::Cell, net::TcpListener, path::PathBuf, process::Command};
+use std::{cell::Cell, net::TcpListener, path::PathBuf, process::Command, ptr::NonNull};
 
-use browser::{Act, Asking, Engine, Gesture, Miss, News, PageId, Problem, Question, Rect, Shot};
+use browser::{Act, Asking, Engine, Gesture, Miss, News, PageId, Problem, Progress, Question, Rect, Shot};
+use objc2_app_kit::NSBitmapImageRep;
+use objc2_foundation::NSData;
 use serde_json::{Value, json};
 
 use crate::{Bench, Site};
@@ -10,7 +12,7 @@ use crate::{Bench, Site};
 pub fn opening_going_back_and_failing(bench: &Bench) {
     let site = Site::start(&[("/", "<title>一</title><a href=/two>two</a>"), ("/two", "<title>二</title>")]);
     let page = bench.open(&site.url("/"));
-    bench.engine.load(page, &site.url("/two"));
+    bench.go(page, &site.url("/two"));
     let state = bench.state(page, "二つ目", |state| state.title == "二" && !state.loading);
     assert_eq!((state.url, state.back, state.forward), (site.url("/two"), true, false));
     bench.engine.act(page, Act::Back);
@@ -20,7 +22,7 @@ pub fn opening_going_back_and_failing(bench: &Bench) {
     // 動いていないサーバー。前のページに戻れる
     let dead = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     let dead = format!("http://localhost:{dead}/");
-    bench.engine.load(page, &dead);
+    bench.go(page, &dead);
     let state = bench.state(page, "失敗", |state| state.problem.is_some());
     assert_eq!((state.problem, state.url, state.back), (Some(Problem::Refused), dead, true));
     bench.engine.act(page, Act::Back);
@@ -104,18 +106,47 @@ pub fn reading_and_using_a_page_like_a_person(bench: &Bench) {
     bench.engine.close(page);
 }
 
+/// 撮った画像の、その場所（左上から、割合で）の色を、赤・緑・青のうちの、いちばん強いもので。何も写っていなければ「無」。
+fn color(png: &[u8], x: f64, y: f64) -> char {
+    let bitmap = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)).unwrap();
+    let at = |side: isize, share: f64| (side as f64 * share) as isize;
+    let mut pixel = [0_usize; 5];
+    // SAFETY: 1 つの点の色は、5 つまで
+    unsafe {
+        let into = NonNull::from(&mut pixel).cast();
+        bitmap.getPixel_atX_y(into, at(bitmap.pixelsWide(), x), at(bitmap.pixelsHigh(), y));
+    }
+    if pixel[0] == pixel[1] && pixel[1] == pixel[2] {
+        return '無';
+    }
+    let strongest = (0..3).max_by_key(|one| pixel[*one]).unwrap();
+    ['赤', '緑', '青'][strongest]
+}
+
+/// 要素だけを撮る。
+fn shoot(bench: &Bench, page: PageId, target: &str) -> Vec<u8> {
+    let spot = bench.ask(page, "aim", json!([target]));
+    let side = |name: &str| spot["box"][name].as_f64().unwrap();
+    let part = Rect { x: side("x"), y: side("y"), width: side("width"), height: side("height") };
+    bench.engine.shoot(page, Shot::Part(part)).unwrap()
+}
+
+/// 画像の幅と高さ。
+fn sides(png: &[u8]) -> (u32, u32) {
+    assert!(png.starts_with(b"\x89PNG"));
+    let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+    (side(16), side(20))
+}
+
 pub fn taking_pictures(bench: &Bench) {
     let site = Site::start(&[(
         "/",
-        "<style>body{margin:0;height:2000px;background:linear-gradient(red 1000px,blue 1000px)}</style>",
+        "<style>body{margin:0;height:2000px;background:linear-gradient(red 1000px,blue 1000px)}
+        #tall{position:absolute;top:100px;width:200px;height:1800px;background:linear-gradient(lime 900px,blue 900px)}
+        #thin{position:absolute;top:1500px;left:600px;width:400px;height:400px;background:linear-gradient(transparent 50%,lime)}</style><div id=tall></div><div id=thin></div>",
     )]);
     let page = bench.open(&site.url("/"));
-    let size = |shot| {
-        let png = bench.engine.shoot(page, shot).unwrap();
-        assert!(png.starts_with(b"\x89PNG"));
-        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-        (side(16), side(20))
-    };
+    let size = |shot| sides(&bench.engine.shoot(page, shot).unwrap());
     let (width, height) = size(Shot::View);
     let scale = width / 1280;
     assert_eq!((width, height), (1280 * scale, 800 * scale));
@@ -123,6 +154,39 @@ pub fn taking_pictures(bench: &Bench) {
     let wide = bench.run(page, "document.documentElement.scrollWidth").as_u64().unwrap() as u32;
     assert_eq!(size(Shot::Whole), (wide * scale, 2000 * scale));
     assert_eq!(size(Shot::Part(Rect { x: 10.0, y: 10.0, width: 100.0, height: 50.0 })), (100 * scale, 50 * scale));
+    // 見えていない所も写る。送ってあっても、初めから
+    for top in [0, 900] {
+        bench.run(page, &format!("scrollTo(0, {top})"));
+        let whole = bench.engine.shoot(page, Shot::Whole).unwrap();
+        assert_eq!([color(&whole, 0.9, 0.1), color(&whole, 0.9, 0.9)], ['赤', '青'], "{top}");
+        let tall = shoot(bench, page, "#tall");
+        assert_eq!(sides(&tall), (200 * scale, 1800 * scale));
+        assert_eq!([color(&tall, 0.5, 0.1), color(&tall, 0.5, 0.9)], ['緑', '青'], "{top}");
+        assert_eq!([color(&whole, 0.6, 0.8), color(&whole, 0.6, 0.94)], ['青', '緑'], "透けるグラデーション {top}");
+    }
+    bench.engine.close(page);
+}
+
+pub fn using_a_page_spread_by_two_fingers(bench: &Bench) {
+    let site = Site::start(&[(
+        "/",
+        "<style>body{margin:0;height:3000px;background:red}button{position:absolute;left:500px;top:1200px;width:100px;height:40px;border:0;background:lime}</style>
+        <button id=go onclick='done.push(event.isTrusted)'></button><script>const done=[]</script>",
+    )]);
+    let url = site.url("/");
+    let page = bench.open(&url);
+    bench.spread(page, &url, 2.0);
+    bench.click(page, "#go");
+    assert_eq!(bench.run(page, "done"), json!([true]), "見える所に出して、そこを押す");
+    let spot = bench.ask(page, "aim", json!(["#go"]));
+    assert_eq!(spot["box"]["width"], 200.0, "見えている大きさで数える");
+    assert_eq!(bench.ask(page, "at", json!([spot["x"], spot["y"]]))["ref"], spot["ref"]);
+    assert_eq!(bench.ask(page, "boxes", json!([[spot["ref"]]]))[0], spot["box"]);
+    let size = bench.ask(page, "size", json!([]));
+    assert_eq!(size["wholeHeight"], 6000.0, "全体は、広げた大きさ");
+    assert!(size["height"].as_f64().unwrap() <= 800.0, "見えている範囲は、広げても変わらない: {size}");
+    let picture = shoot(bench, page, "#go");
+    assert_eq!([color(&picture, 0.1, 0.1), color(&picture, 0.9, 0.9)], ['緑', '緑'], "そこだけが写る");
     bench.engine.close(page);
 }
 
@@ -139,25 +203,30 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     let (engine, spot) = (bench.engine.clone(), bench.spot(page, "#go"));
     // 答えるまで、押したことも終わらない
     let click = std::thread::spawn(move || engine.gesture(page, spot));
-    let first =
-        Asking {
-            question: Question::Confirm, site: "localhost".into(), text: "消しますか？".into(), usual: "".into()
-        };
+    let origin = site.url("/").trim_end_matches('/').to_owned();
+    let first = Asking {
+        turn: 1,
+        question: Question::Confirm,
+        site: origin.trim_start_matches("http://").into(),
+        origin,
+        text: "消しますか？".into(),
+        usual: "".into(),
+    };
     assert_eq!(asked("消しますか？"), first);
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     assert_eq!(asked("名前").usual, "山田");
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     assert_eq!(asked("もう一度").question, Question::Prompt);
-    bench.engine.answer(page, false, Some("x".into()));
+    bench.answer(page, false, Some("x"));
     assert_eq!(asked("終わり").question, Question::Alert);
-    bench.engine.answer(page, true, None);
+    bench.answer(page, true, None);
     click.join().unwrap().unwrap();
     assert_eq!(bench.run(page, "done.splice(0)"), json!([true, "山田", null, null]));
 
     // 答えを待っている間に、ほかへ移る・閉じる
     bench.run(page, "void setTimeout(() => confirm('移る前'), 300)");
     asked("移る前");
-    bench.engine.load(page, &site.url("/?next"));
+    bench.go(page, &site.url("/?next"));
     bench.state(page, "移った", |state| state.url.ends_with("?next") && !state.loading && state.asking.is_none());
     bench.run(page, "void setTimeout(() => confirm('閉じる前'), 300)");
     asked("閉じる前");
@@ -175,7 +244,9 @@ pub fn saving_files(bench: &Bench) {
     let folder = PathBuf::from(std::env::var("HOME").unwrap()).join("Downloads");
     let page = bench.open(&site.url("/"));
     let saved = |news: &News| match news {
-        News::Downloaded { page: from, file, done } => Some((*from, file.clone(), *done)),
+        News::Saving { page: from, saving } if saving.now != Progress::Going => {
+            Some((*from, saving.file.clone(), saving.now == Progress::Done))
+        }
         _ => None,
     };
     bench.click(page, "#a");

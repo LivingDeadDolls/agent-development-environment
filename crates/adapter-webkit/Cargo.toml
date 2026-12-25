@@ -12,14 +12,15 @@ browser.workspace = true
 log.workspace = true
 block2 = "0.6"
 dispatch2 = "0.3"
-objc2 = "0.6"
+# WebKit は、中身に渡すだけの代わりのもの（ログインの問いなど）を渡してくるので、口があるかの確かめを止める。アプリでは wry が止めている
+objc2 = { version = "0.6", features = ["disable-encoding-assertions"] }
 objc2-foundation = "0.3"
 serde_json.workspace = true
 
 [dependencies.objc2-app-kit]
 version = "0.3"
 default-features = false
-features = ["std", "block2", "objc2-core-foundation", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSOpenPanel", "NSPanel", "NSResponder", "NSSavePanel", "NSView", "NSWindow"]
+features = ["std", "block2", "objc2-core-foundation", "NSAppearance", "NSApplication", "NSBitmapImageRep", "NSEvent", "NSGraphics", "NSGraphicsContext", "NSImage", "NSImageRep", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPrintInfo", "NSPrintOperation", "NSResponder", "NSSavePanel", "NSUserInterfaceItemIdentification", "NSView", "NSWindow", "NSWorkspace"]
 
 [dependencies.objc2-web-kit]
 version = "0.3"
@@ -40,7 +41,10 @@ features = [
     "WKNavigationDelegate",
     "WKNavigationResponse",
     "WKOpenPanelParameters",
+    "WKPDFConfiguration",
     "WKPreferences",
+    "WKScriptMessage",
+    "WKScriptMessageHandler",
     "WKSecurityOrigin",
     "WKSnapshotConfiguration",
     "WKUIDelegate",

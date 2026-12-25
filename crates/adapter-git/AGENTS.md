@@ -19,5 +19,6 @@
   - 動かした後に中身を置くのは、あるファイルを上書きしない `checkout-index`（`lay`）と `put`。`git restore`・`git checkout -- <ファイル>`・`fs::write`・`fs::rename` は、黙って上書きする。
   - 動かしてから置くまでは、git のロックを自分で持つ（`hold`）。持たないと、途中の様子を、エージェントの `git add -A` がコミットに入れる。その間にアプリが終わって残ったものは、次に待つときに外す（`let_go`）。
   - 置けなかったら、動かしたものを元の所に戻す（`put_back`）。戻せないものは、控えに残す。
+- 会話の記録（`checkpoints.rs`）は、写しの index で tree を作り、`refs/chat-checkpoints/<データの印>/<会話>` から指す。コミットにはしない（`git log --all` に出る）。中身を残していないファイルを、戻したり消したりしない。
 
 試し方: `cargo test -p adapter-git`（本物の git を使う。通信はしない）
