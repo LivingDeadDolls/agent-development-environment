@@ -3,6 +3,7 @@
 //! 動くのは、アプリが動いている間に起きたことだけで、1 つの出来事につき 1 回。失敗しても、途中でアプリを終えても、やり直さない。
 
 use std::{
+    cell::OnceCell,
     collections::BTreeMap,
     path::Path,
     sync::{
@@ -139,6 +140,14 @@ impl Core {
             let _ = running.send(());
         };
         let config = self.load_config().config;
+        // 値を出すコマンドを動かすことがあるので、使うものがあるときだけ。タブの状態は、1 秒ごとに見る所から来るので、待たせない
+        let own = OnceCell::new();
+        // 初めからあった worktree には、作ったときの準備（.env を写すなど）をしない
+        let new = OnceCell::new();
+        let housed = || {
+            let made = *new.get_or_init(|| self.made_worktree(task).ok().flatten());
+            worktree && made.is_some_and(|made| made || on != On::TaskAdded)
+        };
         let one = |plugin: &str| format!("{plugin}/{event}");
         let able = |plugin: &Installed| config.plugins.enabled.contains(&plugin.id) && !by.0.contains(&one(&plugin.id));
         for Installed { id, folder: home, manifest, .. } in self.installed().into_iter().filter(able) {
@@ -153,6 +162,10 @@ impl Core {
                     failed(&id, "the folder of the task is missing");
                     continue;
                 }
+                let Ok(own) = own.get_or_init(|| self.project_env(&config, &project, tab.is_none())) else {
+                    failed(&id, "an environment variable of the project could not be read");
+                    continue;
+                };
                 let count = self.events.running.clone();
                 if *lock(&count).entry(id.clone()).and_modify(|n| *n += 1).or_insert(1) > MOST {
                     *lock(&count).entry(id.clone()).or_default() -= 1;
@@ -160,10 +173,11 @@ impl Core {
                     continue;
                 }
                 let mut env = self.control.env(Some(task), tab);
+                env.extend(own.clone());
                 env.extend(self.given(&config, Some(&project), &id, &settings));
                 env.extend(by.and(one(&id)).env());
                 env.insert(EVENT.into(), event.clone());
-                env.extend((worktree && folder != project).then(|| (WORKTREE.into(), folder.clone())));
+                env.extend((folder != project && housed()).then(|| (WORKTREE.into(), folder.clone())));
                 let (script, folder, event, id) = (home.join(hook.run), folder.clone(), event.clone(), id.clone());
                 let running = running.clone();
                 thread::spawn(move || {

@@ -322,6 +322,55 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['plugin', 'disable', 'setup']);
 });
 
+test('プロジェクトを新しく作り、クローンし、設定した決まりで worktree を作り、いらないものを選んで消す', async () => {
+  const before = rows('project', 'list').map(([id]) => id);
+  const added = (name) => rows('project', 'list').find(([id, named]) => !before.includes(id) && named === name)?.[0] ?? assert.fail(`${name} が無い`);
+  const add = (item) => {
+    click('popupbutton', 'プロジェクトを追加');
+    click('menuitem', item);
+  };
+  cli(['task', 'open', 1]);
+  try {
+    add('新しいプロジェクト…');
+    await sees('Git リポジトリにする');
+    type('made');
+    shot('新しいプロジェクト');
+    key('return');
+    // 続けて、その中のタスクを作れる
+    await gone('Git リポジトリにする');
+    await sees('キャンセル');
+    key('escape');
+    assert.ok(added('made') && existsSync(join(home, 'work/made/.git')));
+    // もう 1 つの方法。画面は、すぐに閉じる
+    add('リポジトリをクローン…');
+    await sees('リポジトリの URL');
+    // 置く場所から見たパスでもよい
+    symlinkSync(project, join(home, 'work/src'));
+    type('./src');
+    shot('クローン');
+    click('textfield', 'フォルダの名前');
+    type('copy');
+    key('return');
+    const copy = await until(() => added('copy'), 20000);
+    cli(['config', 'set', 'worktree.place', '.trees', '--project', copy]);
+    cli(['config', 'set', 'worktree.prefix', 'x/', '--project', copy]);
+    const task = cli(['task', 'add', 'old one', '--project', copy, '--worktree']);
+    const folder = join(home, 'work/copy/.trees/x-old-one');
+    assert.ok(existsSync(folder));
+    choose('ウインドウ', 'worktree を整理…');
+    await sees('old one');
+    await sees('取り込み済み');
+    click('checkbox', 'old one');
+    shot('worktree を整理');
+    click('button', '選択したものを削除');
+    await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === task)));
+    assert.ok(!existsSync(folder));
+  } finally {
+    for (const [id] of rows('project', 'list')) if (!before.includes(id)) cli(['project', 'remove', id, '--force']);
+    for (const name of ['made', 'copy', 'src']) rmSync(join(home, 'work', name), { recursive: true, force: true });
+  }
+});
+
 test('プロジェクトを折りたたみ、広げる', async () => {
   click('button', 'web-app のタスク一覧を折りたたむ');
   await sees('web-app のタスク一覧を展開');
