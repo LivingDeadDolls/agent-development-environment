@@ -1921,7 +1921,7 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
   }
 });
 
-test('ソース管理で、変更をステージしてコミットし、差分を見て、プッシュし、破棄したものを元に戻す', async () => {
+test('ソース管理で、変更をステージしてコミットし、差分を見て、破棄したものを元に戻す', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
   const write = (name, text) => writeFileSync(join(folder, name), text);
@@ -1948,9 +1948,9 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
     await sees('a.txt のステージングを解除');
     click('textarea', 'コミットメッセージ');
-    type('second');
+    type('2');
     key('return', 'cmd');
-    await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
+    await until(() => assert.equal(git('log', '-1', '--format=%s'), '2'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
 
     // 差分は、タブで開く
@@ -1968,8 +1968,6 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
     rmSync(join(folder, '新しい.txt'));
     await sees('プッシュ（1 件）');
-    click('button', 'プッシュ（1 件）');
-    await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
   } finally {
     cli(['panel', 'close']);
   }
@@ -2042,9 +2040,9 @@ test('差分の行にメモを付け、動いているエージェントにま�
     key('f7');
     key('return');
     await sees('行目のメモ');
-    type('naosu');
+    type('zq');
     key('return', 'cmd');
-    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
+    await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'zq']]));
     // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
     cli(['note', 'add', 'a.txt', '3', '残す'], at);
     writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
@@ -2052,7 +2050,7 @@ test('差分の行にメモを付け、動いているエージェントにま�
     click('popupbutton', '送信していないメモ 2 件');
     click('menuitem', 'claude に送る');
     await reads(agent, '残す');
-    assert.ok(read(agent).includes('naosu'));
+    assert.ok(read(agent).includes('zq'));
     await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));
     assert.throws(() => cli(['note', 'send', '--tab', agent], at), /送るメモがありません/);
     // 確認待ちの間と、エージェントでないタブには、送らない

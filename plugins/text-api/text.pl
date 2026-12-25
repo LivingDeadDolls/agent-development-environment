@@ -1,5 +1,5 @@
 #!/usr/bin/perl
-# 頼まれた文（コミットメッセージなど）を書く。引数は書き方、標準入力は材料（plugins/README.md の「短い文を書く」）
+# 頼まれた文（コミットメッセージなど）を書く。引数は書き方、標準入力は材料
 use strict;
 use warnings;
 use utf8;
