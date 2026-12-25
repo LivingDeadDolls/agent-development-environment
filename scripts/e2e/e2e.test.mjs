@@ -1506,7 +1506,8 @@ test('アプリを開き直しても、動いているものと並びが残る',
 });
 
 test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
-  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
   cli(['tab', 'focus', web]);
   await sees('最初のページ');
   cli(['tab', 'close', web]);
