@@ -9,7 +9,7 @@ mod model;
 mod ports;
 mod session;
 
-pub use checkpoint::{Changed, Checkpoints, How, Plan, Planned, Snapshot, Span, Work};
+pub use checkpoint::{Changed, Checkpoints, How, KEPT_FOR, Plan, Planned, Snapshot, Span, Work};
 pub use draft::{Added, Attached, Attachment, Body, Command, Draft, LONG, MOST, Source, TOTAL, Takes, place};
 pub use model::{
     Allow, Born, Brief, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Held,
@@ -129,6 +129,15 @@ impl Live {
         let done = act(&mut self.lock());
         self.moved.notify_all();
         done
+    }
+
+    /// 会話を手放す。記録を残している途中なら、終わるまで待つ（片付けた後に、また書かれないように）。
+    fn discard(&self) {
+        self.with(|session| {
+            session.recorder = None;
+            session.close();
+        });
+        self.when_recorded();
     }
 
     /// 頼んである記録を、残し終えるまで待つ。
@@ -258,7 +267,7 @@ impl Chats {
 
     /// 会話を、やり取りごと消す。
     pub fn remove(&self, chat: ChatId) -> Result<(), ChatError> {
-        self.get(chat)?.with(Session::close);
+        self.get(chat)?.discard();
         self.repository.remove(chat)?;
         self.with_all(|all| drop(all.remove(&chat)))?;
         Ok(())
@@ -267,7 +276,7 @@ impl Chats {
     /// 消えたタスクの会話を手放し、エージェントを止める。保存してあるものは、タスクと一緒に消えている。
     pub fn forget_task(&self, task: TaskId) {
         let gone = self.with_all(|all| all.extract_if(.., |_, live| live.lock().chat.task == task).collect::<Vec<_>>());
-        gone.into_iter().flatten().for_each(|(_, live)| live.with(Session::close));
+        gone.into_iter().flatten().for_each(|(_, live)| live.discard());
     }
 
     /// タスクの会話の、エージェントを全部止める。会話は残る。
@@ -534,7 +543,10 @@ impl Chats {
             let id = self.repository.fork(chat, last, &notes)?;
             self.repository.set_agent(id, &agent)?;
             let chat = Chat { id, task, agent, notes, last };
-            all.insert(id, seat(self.session(chat)));
+            let mut session = self.session(chat);
+            // 写したものの中で、まだ続いている作業は、元の会話のもの
+            session.recover()?;
+            all.insert(id, seat(session));
             Ok(id)
         })?
     }
@@ -547,10 +559,13 @@ impl Chats {
 
     /// `chat` の要点を引き継ぐ、新しい会話を足す。元の会話は変わらない。要点は、初めの指示に付く。
     pub fn hand(&self, chat: ChatId, agent: &str, intro: String) -> Result<ChatId, ChatError> {
-        let read = |session: &mut Session| session.save().map(|()| (session.chat.task, session.chat.last));
-        let (task, last) = self.get(chat)?.with(read)?;
+        let read = |session: &mut Session| {
+            session.save().map(|()| (session.chat.task, session.chat.last, session.options_of(agent)))
+        };
+        let (task, last, options) = self.get(chat)?.with(read)?;
         let brief = Some(Brief { chat, last, intro, given: None });
-        self.start_from(task, agent, Notes { brief, origin: Some(chat), born: Born::Handed, ..Notes::default() })
+        let born = Born::Handed;
+        self.start_from(task, agent, Notes { brief, options, origin: Some(chat), born, ..Notes::default() })
     }
 
     /// 元の作業を止めずに、横で質問するための、新しい会話を足す。最後に終わった往復までの文脈を引き継ぐ。
@@ -600,14 +615,21 @@ impl Chats {
     }
 
     /// `aim` に戻すと変わるファイル。作業フォルダの記録が無ければ None。`folder` は、作業フォルダ。
-    pub fn plan(&self, chat: ChatId, folder: &str, aim: Aim) -> Result<Option<Plan>, ChatError> {
+    /// `beside` は、同じ作業フォルダの、ほかの会話。
+    pub fn plan(&self, chat: ChatId, folder: &str, aim: Aim, beside: &[ChatId]) -> Result<Option<Plan>, ChatError> {
         let live = self.get(chat)?;
         live.when_recorded();
         let course = live.with(|session| session.course(aim))?;
         let (Some(target), Some(checkpoints)) = (course.target, &self.checkpoints) else { return Ok(None) };
         let Some(now) = checkpoints.take(folder, chat).map_err(unrecorded)? else { return Ok(None) };
+        let mut others = vec![];
+        for other in beside {
+            let live = self.get(*other)?;
+            live.when_recorded();
+            others.extend(live.with(|session| session.worked_since(target.time))?);
+        }
         let compare = |from: &str, to: &str| checkpoints.compare(folder, from, to);
-        let files = checkpoint::plan(compare, &target.tree, &course.spans, &now).map_err(unrecorded)?;
+        let files = checkpoint::plan(compare, &target.tree, &course.spans, &others, &now).map_err(unrecorded)?;
         Ok(Some(Plan { files, seen: now.tree, committed: target.head != now.head }))
     }
 
@@ -676,6 +698,19 @@ impl Chats {
     pub fn forget_records(&self, chat: ChatId, folder: &str) {
         if let Some(checkpoints) = &self.checkpoints {
             checkpoints.forget(folder, chat);
+        }
+    }
+
+    /// もう無い会話と、使っていない会話の記録を片付ける。`folder` は、リポジトリの中のフォルダ。
+    pub fn sweep_records(&self, folder: &str) {
+        let since = session::now() - KEPT_FOR;
+        let alive = |chat| match self.find(chat) {
+            Ok(chat) => chat.notes.updated >= since,
+            // 一覧を読めないだけなら、消さない
+            Err(e) => e != ChatError::Unknown,
+        };
+        if let Some(checkpoints) = &self.checkpoints {
+            checkpoints.sweep(folder, &alive);
         }
     }
 

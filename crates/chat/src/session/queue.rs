@@ -223,15 +223,18 @@ impl Session {
 
     /// 待っている指示があり、受けられるなら、1 つ送る。直している途中のものと、受け取ったか分からないものは、追い越さない。
     pub(super) fn pump(&mut self) {
+        // 替えるのを待っていたら、先に替える。前の相手には送らない
+        self.change_over();
         let queue = &self.chat.notes.queue;
         let next = queue.first().filter(|one| self.held != Some(one.id) && !queue.iter().any(|one| one.handed));
-        // 相手が替わるのを待っているなら、前の相手には送らない。戻している途中に送ると、戻した分と一緒に隠れる
+        // 戻している途中に送ると、戻した分と一緒に隠れる
         let changing = self.moving || self.chat.notes.next.is_some();
         if self.phase != Phase::Ready || self.paused || next.is_none() || changing {
             return;
         }
         let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(0);
-        if self.chat.notes.title.is_empty() {
+        let named = self.chat.notes.title.is_empty();
+        if named {
             let name = attachments.first().map(|one| one.name.as_str());
             let named: &str = if text.is_empty() { name.unwrap_or_default() } else { &text };
             self.chat.notes.title = super::brief(&acp::plain(named));
@@ -258,7 +261,7 @@ impl Session {
             blocks.insert(0, json!({ "type": "text", "text": brief }));
         }
         let params = json!({ "sessionId": self.chat.notes.session, "prompt": blocks });
-        self.prepare(number, params);
+        self.prepare(number, params, named);
     }
 
     /// エージェントに渡す形。送れなければ、その理由。

@@ -7,13 +7,10 @@ use kernel::{Message, TaskId};
 use layout::Layout;
 use serde::Serialize;
 use serde_json::json;
-use task::{Finished, Known, Launch, Maker, Place, Plan, ProjectId, Task};
+use task::{Finished, Known, Launch, Maker, Place, Plan, ProjectId, Rules, Task};
 use terminal::TerminalId;
 
 use crate::{Change, Core, errors::task_error, events::By, panes::TERMINAL};
-
-/// 一緒に始めるものの名前の初めに付けると、会話で始める（`chat.<プラグイン>`）。
-pub(crate) const TALK: &str = "chat.";
 
 /// worktree の起点に選べるブランチ。
 #[derive(Debug, Serialize)]
@@ -24,6 +21,9 @@ pub struct Branch {
     /// `folder` で作業しているタスク
     pub task: Option<TaskId>,
 }
+
+/// 始めるもののうち、画面のある会話。続きは、相手のプラグイン。
+pub(crate) const CHAT_WITH: &str = "chat.";
 
 /// 外から頼まれたものに、付いてくること。
 #[derive(Default)]
@@ -61,17 +61,66 @@ impl Core {
         &self,
         project: ProjectId,
         title: &str,
-        plan: Plan,
+        mut plan: Plan,
         by: &By,
     ) -> Result<(Task, Option<Receiver<()>>), Message> {
-        if let Some(launch) = &plan.launch {
-            self.starter(&launch.command)?;
+        // 並べているだけのフォルダで、いくつものタスクを混ぜて作業させない
+        if self.is_scratch(project)? {
+            return Ok((self.new_scratch_task(title, plan.launch)?, None));
         }
-        let settled = plan.place == Place::Project;
-        let task = self.tasks()?.add_task(project, title, plan).map_err(task_error)?;
+        if let Some(launch) = &plan.launch {
+            self.check_launch(launch)?;
+        }
+        let vacant = match &plan.place {
+            // もうどこかで使っていて、どのタスクのものでもなければ、そこで作業する
+            Place::Existing { branch, .. } => self.vacant(project, branch)?,
+            _ => None,
+        };
+        self.fill_base(&mut plan.place, &self.project_path(project)?)?;
+        let settled = vacant.is_some() || plan.place == Place::Project;
+        let tasks = self.tasks()?;
+        let added = match vacant {
+            Some(folder) => tasks.add_task_in(project, title, &folder, plan.launch),
+            None => tasks.add_task(project, title, plan),
+        };
+        let task = added.map_err(task_error)?;
         self.made_by(task.id, &self.layout(task.id).unwrap_or_default(), by);
         let preparing = settled.then(|| self.route_added(task.id, by));
         Ok((task, preparing))
+    }
+
+    /// 起点を選んでいなければ、`project`（フォルダ）の設定で決めてあるものにする。
+    fn fill_base(&self, place: &mut Place, project: &str) -> Result<(), Message> {
+        if let Place::New { base, .. } = place
+            && base.trim().is_empty()
+        {
+            *base = self.config_now()?.worktree_in(project).base;
+        }
+        Ok(())
+    }
+
+    /// プロジェクトのフォルダで作業しているタスクを、worktree に移す。できるまで戻らない。中のものは、元のフォルダで動き続ける。
+    pub fn move_out(&self, task: TaskId, mut place: Place) -> Result<(), Message> {
+        let tasks = self.tasks()?;
+        self.fill_base(&mut place, &tasks.project_folder(task).map_err(task_error)?)?;
+        let named = !matches!(&place, Place::New { branch, .. } if branch.trim().is_empty());
+        let found = self.board()?.tasks.into_iter().find(|one| one.id == task).filter(|_| !named);
+        let naming = found.map(|task| self.name_branch(task.project, &task.title));
+        let suggest = |stop: &_| naming.and_then(|wait| wait(stop));
+        let Finished { stale, incomplete } =
+            tasks.move_out(task, &place, &self.worktree_rules(task)?, suggest).map_err(task_error)?;
+        drop(self.route_added(task, &By::default()));
+        if stale || incomplete {
+            self.tell(Change::Made { stale, incomplete });
+        }
+        self.tell(Change::Board);
+        Ok(())
+    }
+
+    /// `move_out` を、途中でやめさせる。
+    pub fn stop_moving(&self, task: TaskId) -> Result<(), Message> {
+        self.tasks()?.stop_making(Some(task));
+        Ok(())
     }
 
     /// 出来事のスクリプトが作ったタスクなら、初めからあるタブも、スクリプトが作ったもの。
@@ -111,11 +160,12 @@ impl Core {
 
     fn make(&self, task: TaskId, maker: &mut Maker, asked: &Asked) -> Result<bool, Message> {
         let settled = maker.plan.place == Place::Project;
+        let usual = if settled { Default::default() } else { self.worktree_rules(task)? };
         // origin に最新のものを聞いている間に、名前を付けてもらう
         let naming = maker.unnamed().map(|(project, title)| self.name_branch(project, title));
         let suggest = |stop: &_| naming.and_then(|wait| wait(stop));
         let Finished { stale, incomplete } =
-            maker.make_worktree(suggest, || self.tell(Change::Board)).map_err(task_error)?;
+            maker.make_worktree(&usual, suggest, || self.tell(Change::Board)).map_err(task_error)?;
         if stale || incomplete {
             self.tell(Change::Made { stale, incomplete });
         }
@@ -132,20 +182,30 @@ impl Core {
         Ok(unprepared)
     }
 
+    /// このタスクのプロジェクトでの、worktree の作り方。
+    fn worktree_rules(&self, task: TaskId) -> Result<Rules, Message> {
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        let config::Worktree { place, prefix, .. } = self.config_now()?.worktree_in(&project);
+        Ok(Rules { place, prefix })
+    }
+
     /// 決めてあるものを始める。それが、タスクの 1 つ目のタブになる。
-    fn launch(&self, task: TaskId, Launch { command, prompt }: &Launch, asked: &Asked) -> Result<(), Message> {
+    fn launch(&self, task: TaskId, launch: &Launch, asked: &Asked) -> Result<(), Message> {
+        let Launch { command, prompt, with } = launch;
         // 初めからあるタブは、まだ誰も使っていない。やり直しなら、前に始めかけたもの
         for pane in self.layout(task)?.panes() {
             self.close_pane(task, pane.id)?;
         }
-        // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
-        let dashed = prompt.trim().starts_with('-') && !command.starts_with(TALK);
-        let prompt = format!("{}{}", if dashed { " " } else { "" }, prompt.trim());
-        let args: Vec<_> = Some(prompt).filter(|prompt| !prompt.is_empty()).into_iter().collect();
+        let prompt = Some(prompt.trim()).filter(|prompt| !prompt.is_empty());
         let by = asked.by.env().map(|(_, by)| by);
-        let started = match command.strip_prefix(TALK) {
-            Some(agent) => self.start_chat(task, agent, args.first().map_or("", |prompt| prompt), &asked.by),
-            None => self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "by": by })).map(drop),
+        let started = if let Some(agent) = command.strip_prefix(CHAT_WITH) {
+            self.start_chat(task, agent, prompt.unwrap_or_default(), &asked.by)
+        } else {
+            // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
+            let args = prompt.map(|prompt| if prompt.starts_with('-') { format!(" {prompt}") } else { prompt.into() });
+            let args: Vec<String> = args.into_iter().collect();
+            let args = json!({ "task": task, "tab": asked.tab, "args": args, "with": with, "by": by });
+            self.run(command, args).map(drop)
         };
         // 何も開かれなければ、いつものターミナルを出す
         let layout = self.arrange(task, |layout| {
@@ -173,7 +233,7 @@ impl Core {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::{
         path::PathBuf,
         process::Command,
@@ -186,15 +246,15 @@ mod tests {
     use super::*;
 
     /// 1 回コミットしたリポジトリのプロジェクトと、プラグイン x のあるアプリ。x の start は、渡されたものを `ran` に書き足す。
-    struct Room {
+    pub(crate) struct Room {
         data: tempfile::TempDir,
-        core: Core,
-        project: ProjectId,
+        pub core: Core,
+        pub project: ProjectId,
         told: Arc<Mutex<Vec<Change>>>,
     }
 
     impl Room {
-        fn new() -> Self {
+        pub fn new() -> Self {
             let data = tempfile::tempdir().unwrap();
             let core = Core::open(data.path(), "/no/such/program".into(), "".into());
             let told = Arc::new(Mutex::new(vec![]));
@@ -209,37 +269,43 @@ mod tests {
             room.git(&["branch", "dev"]);
             let plugin = room.data.path().join("plugins/x");
             std::fs::create_dir_all(&plugin).unwrap();
-            let manifest = "id = 'x'\n[[commands]]\nid = 'go'\ntitle = 'Go'\nrun = 'go.sh'\n[[commands]]\nid = 'start'\ntitle = 'X'\nrun = 'go.sh'\nprompt = true\n";
+            let manifest = "id = 'x'\nagent_run = 'go.sh'\n[[commands]]\nid = 'go'\ntitle = 'Go'\nrun = 'go.sh'\n[[commands]]\nid = 'start'\ntitle = 'X'\nrun = 'go.sh'\nprompt = true\n[[settings]]\nkey = 'model'\ntitle = ''\ndefault = 'a'\nchoices = ['a', 'b']\n";
             std::fs::write(plugin.join("plugin.toml"), manifest).unwrap();
             room.script("");
             room.core.run("plugin.enable", json!({ "plugin": "x" })).unwrap();
             room
         }
 
-        fn web(&self) -> PathBuf {
+        pub fn web(&self) -> PathBuf {
             self.data.path().canonicalize().unwrap().join("web")
         }
 
-        fn git(&self, args: &[&str]) {
+        pub fn git(&self, args: &[&str]) {
+            self.ask(args);
+        }
+
+        pub fn ask(&self, args: &[&str]) -> String {
             let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-            let ended = Command::new("git").arg("-C").arg(self.web()).args(who).args(args).status();
-            assert!(ended.unwrap().success());
+            let ended = Command::new("git").arg("-C").arg(self.web()).args(who).args(args).output().unwrap();
+            assert!(ended.status.success(), "{args:?}: {}", String::from_utf8_lossy(&ended.stderr));
+            String::from_utf8(ended.stdout).unwrap()
         }
 
         /// start が、書き足した後にすること。
-        fn script(&self, then: &str) {
+        pub fn script(&self, then: &str) {
             let path = self.data.path().join("plugins/x/go.sh");
             let body = format!("#!/bin/sh\necho \"$TASK_ID|$*|$(pwd -P)\" >> '{}'\n{then}\n", self.ran().display());
             std::fs::write(&path, body).unwrap();
             std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         }
 
-        fn ran(&self) -> PathBuf {
+        pub fn ran(&self) -> PathBuf {
             self.data.path().join("ran")
         }
 
         fn new_task(&self, title: &str, place: Place, prompt: Option<&str>) -> TaskId {
-            let launch = prompt.map(|prompt| Launch { command: "x.start".into(), prompt: prompt.into() });
+            let launch =
+                prompt.map(|prompt| Launch { command: "x.start".into(), prompt: prompt.into(), ..Launch::default() });
             self.core.new_task(self.project, title, Plan { place, launch }).unwrap().id
         }
 
@@ -248,18 +314,18 @@ mod tests {
             self.core.active().unwrap().into_iter().filter_map(|one| Some((one.task, one.status?))).collect()
         }
 
-        fn task(&self, task: TaskId) -> Task {
+        pub fn task(&self, task: TaskId) -> Task {
             self.core.board().unwrap().tasks.into_iter().find(|one| one.id == task).unwrap()
         }
 
-        fn add(&self, mut args: Value) -> Result<Value, String> {
+        pub fn add(&self, mut args: Value) -> Result<Value, String> {
             args["project"] = json!(self.project);
             self.core.run("task.add", args).map_err(|e| e.key)
         }
     }
 
     fn new(branch: &str, base: &str) -> Place {
-        Place::New { branch: branch.into(), base: base.into() }
+        Place::new(branch, base)
     }
 
     #[test]
@@ -344,6 +410,88 @@ mod tests {
         assert_eq!(failed, Err("error-plugin-failed".into()));
         assert_eq!(room.core.board().unwrap().tasks.len(), 2);
         assert!(!room.web().with_file_name("web.worktrees").join("gone").exists());
+    }
+
+    #[test]
+    fn what_starts_can_be_set_for_this_time_only_or_be_a_chat() {
+        let room = Room::new();
+        room.script(&format!("echo \"model=$PLUGIN_MODEL\" >> '{}'", room.ran().display()));
+        let started = |with: Value| {
+            room.add(json!({ "title": "a", "agent": "x", "with": with }))?;
+            Ok(std::fs::read_to_string(room.ran()).unwrap().lines().last().unwrap_or_default().to_owned())
+        };
+        assert_eq!(started(json!({ "model": "b" })), Ok("model=b".to_owned()));
+        assert_eq!(started(json!({})), Ok("model=a".to_owned()));
+        assert_eq!(started(json!({ "model": "typo" })), Err("error-config-choice".to_owned()));
+        assert_eq!(started(json!({ "typo": "b" })), Err("error-config-unknown".to_owned()));
+        let alone = room.add(json!({ "title": "a", "with": { "model": "b" } }));
+        assert_eq!(alone, Err("error-command-arguments".into()));
+        assert_eq!(room.core.board().unwrap().tasks.len(), 2, "間違いは、作る前に分かる");
+        let task = room.add(json!({ "title": "a", "agent": "chat.x", "prompt": "hi" })).unwrap();
+        let kinds: Vec<_> = room
+            .core
+            .layout(TaskId(task.as_i64().unwrap()))
+            .unwrap()
+            .panes()
+            .iter()
+            .map(|pane| pane.kind.clone())
+            .collect();
+        assert_eq!(kinds, ["chat"]);
+        assert_eq!(room.add(json!({ "title": "a", "agent": "chat.typo" })), Err("error-plugin-unknown".into()));
+    }
+
+    #[test]
+    fn a_task_can_move_into_a_worktree_later() {
+        let room = Room::new();
+        let task = room.add(json!({ "title": "later" })).unwrap();
+        let go = |args: Value| {
+            let mut all = json!({ "task": task });
+            all.as_object_mut().unwrap().extend(args.as_object().unwrap().clone());
+            room.core.run("task.worktree", all).map_err(|e| e.key)
+        };
+        assert_eq!(go(json!({ "base": "typo" })), Err("error-worktree-base".into()));
+        assert_eq!(go(json!({ "base": "dev", "checkout": "dev" })), Err("error-command-arguments".into()));
+        assert_eq!(room.core.board().unwrap().tasks[0].folder, None);
+        go(json!({ "base": "dev" })).unwrap();
+        let folder = room.web().with_file_name("web.worktrees").join("later");
+        assert_eq!(room.core.board().unwrap().tasks[0].folder.as_deref(), folder.to_str());
+        assert_eq!(go(json!({})), Err("error-task-housed".into()));
+    }
+
+    #[test]
+    fn a_worktree_is_made_in_the_way_decided_for_the_project() {
+        let room = Room::new();
+        let set = |key: &str, value: &str, project: Option<ProjectId>| {
+            let args = json!({ "key": format!("worktree.{key}"), "value": value, "project": project });
+            room.core.run("config.set", args).map_err(|e| e.key)
+        };
+        set("prefix", "x/", None).unwrap();
+        set("base", "typo", None).unwrap();
+        assert_eq!(room.add(json!({ "title": "a", "worktree": true })), Err("error-worktree-base".into()));
+        room.git(&["commit", "-q", "--allow-empty", "-m", "later"]);
+        assert_eq!(set("base", "dev", Some(room.project)), Ok(json!("dev")));
+        set("place", ".trees", Some(room.project)).unwrap();
+        assert_eq!(set("create", "maybe", Some(room.project)), Err("error-config-choice".into()));
+        room.add(json!({ "title": "a", "worktree": true })).unwrap();
+        let folder = room.web().join(".trees/x-a");
+        let heads = [&folder, &room.web()].map(|at| {
+            let ended = Command::new("git").arg("-C").arg(at).args(["rev-list", "--count", "HEAD"]).output().unwrap();
+            String::from_utf8(ended.stdout).unwrap().trim().to_owned()
+        });
+        assert_eq!(heads, ["1", "2"], "dev は、main より 1 つ前");
+        let listed = room.core.run("config.list", json!({ "project": room.project })).unwrap();
+        let listed = listed.as_array().unwrap().iter().map(|one| (one["key"].as_str().unwrap(), &one["value"]));
+        let listed = listed.filter_map(|(key, value)| Some(format!("{}={value}", key.strip_prefix("worktree.")?)));
+        let mut listed: Vec<_> = listed.collect();
+        // 並びは、いっしょに組み立てる crate で変わる（serde_json の preserve_order）
+        listed.sort();
+        assert_eq!(listed, ["base=\"dev\"", "create=true", "place=\".trees\"", "prefix=\"x/\"", "tidy_days=0"]);
+        room.core.run("config.reset", json!({ "key": "worktree.base", "project": room.project })).unwrap();
+        assert_eq!(
+            room.add(json!({ "title": "b", "worktree": true })),
+            Err("error-worktree-base".into()),
+            "全体の設定に戻る"
+        );
     }
 
     #[test]

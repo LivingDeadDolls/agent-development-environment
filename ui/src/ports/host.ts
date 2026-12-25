@@ -38,6 +38,7 @@ export type MenuCommand =
   | 'task-next'
   | 'task-previous'
   | 'terminals'
+  | 'worktrees'
   | 'browser-new'
   | 'page-address'
   | 'page-reload'
@@ -46,14 +47,26 @@ export type MenuCommand =
   | 'palette'
   | 'task-new'
   | 'project-add'
+  | 'project-clone'
+  | 'project-new'
   | 'quick-edit'
   | 'welcome'
   /** 操作ではなく、⌘Q の 1 回目が打たれた（2 回で終わる設定のとき） */
   | 'quit-again'
   | `${string}.${string}`;
 
-/** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
-export type Change = { kind: 'board' } | { kind: 'made'; stale: boolean; incomplete: boolean } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'panel' } | { kind: 'review'; task: number };
+/** 画面の外（CLI など）からの頼みや、裏で進めていることで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。project は、wantedProject のものを選ぶ。made は、worktree ができたが、起点が古いか、写せなかったものがある。形は crates/app-core/src/commands.rs の Change */
+export type Change = { kind: 'board' } | { kind: 'made'; stale: boolean; incomplete: boolean } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number } | { kind: 'project' } | { kind: 'panel' } | { kind: 'review'; task: number };
+
+/** このアプリの外のターミナルで使うための、コマンドのリンク。形は crates/app-core/src/outside.rs の CommandLink */
+export interface CommandLink {
+  /** 置く所 */
+  path: string;
+  /** もう置いてある */
+  ready: boolean;
+  /** 別のものがあるので、置けない */
+  taken: boolean;
+}
 
 /** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
@@ -100,6 +113,12 @@ export interface HostPort {
   showTab(tab: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
+  /** 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返る。無ければ null */
+  wantedProject(): Promise<number | null>;
+  /** 外のターミナルのためのリンクの、今の様子 */
+  commandLink(): Promise<CommandLink>;
+  /** 置くか、外す。macOS がパスワードを聞くことがある。取りやめたら、変わらない様子を返す。失敗したら Message で reject する */
+  setCommandLink(on: boolean): Promise<CommandLink>;
   /** クリップボードに文字を入れる */
   copy(text: string): void;
   /** フォーカスのある所に、クリップボードの中身を貼り付ける（paste の出来事が届く） */

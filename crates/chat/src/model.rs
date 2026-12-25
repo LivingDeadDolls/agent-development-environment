@@ -78,6 +78,10 @@ pub struct Notes {
     pub next: Option<Next>,
     /// 契約の枠を使い切っている。ほかの終わり方をした往復で消える
     pub quota: Option<Quota>,
+    /// 前に話していた相手ごとの、選んであったもの。その相手に戻ったら、また使う（絞った権限のまま続けられるように）
+    pub chosen: BTreeMap<String, Vec<Choice>>,
+    /// 最後の往復が終わったときに、まだ続いていたもの（裏で動かしたコマンドなど）の番号。開き直したら、もう止まっている
+    pub going: Vec<u32>,
 }
 
 impl Notes {

@@ -7,7 +7,7 @@ use task::{Launch, Place, Plan, Task};
 use crate::{
     Change, Core,
     errors::{chat_error, task_error},
-    making::TALK,
+    making::CHAT_WITH,
     phrases,
 };
 
@@ -34,8 +34,8 @@ impl Core {
         let mut all = vec![];
         for agent in agents {
             let title = phrases::chat_many_task(Arg::Text(self.plugin_name(agent)), Arg::Text(draft.title()));
-            let launch = Launch { command: format!("{TALK}{agent}"), prompt: text.into() };
-            let place = Place::New { branch: String::new(), base: base.clone() };
+            let launch = Launch { command: format!("{CHAT_WITH}{agent}"), prompt: text.into(), with: [].into() };
+            let place = Place::New { branch: String::new(), base: base.clone(), only: vec![] };
             let task = self.new_task(own.project, &self.text(&title), Plan { place, launch: Some(launch) })?;
             let new = chats.add_like(chat, task.id, agent).map_err(failed)?;
             chats.copy_draft(chat, new).map_err(failed)?;
@@ -53,7 +53,7 @@ mod tests {
     use std::{fs, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
     use chat::{Attached, Item};
-    use serde_json::{Value, json};
+    use serde_json::json;
 
     use super::*;
 
@@ -131,26 +131,5 @@ done
             assert_eq!(core.layout(task.id).unwrap().panes().len(), 1);
         }
         assert_eq!(many("", &["x"]).unwrap_err().key, "error-chat-blank");
-    }
-
-    #[test]
-    fn a_new_task_can_start_with_a_chat() {
-        let data = tempfile::tempdir().unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        plugin(&core, data.path(), "x");
-        let project = core.add_project(data.path().to_str().unwrap()).unwrap().id;
-        let add = |agent: &str| {
-            core.run("task.add", json!({ "title": "a", "project": project, "agent": agent, "prompt": "直して" }))
-        };
-        assert_eq!(add("chat.typo").unwrap_err().key, "error-chat-agent");
-        let task = add("chat.x").unwrap();
-        let list = || core.run("chat.list", json!({ "task": task })).unwrap();
-        // 名前は、エージェントが指示を受け取ったときに付く
-        core.run("chat.wait", json!({ "chat": list()[0]["chat"].to_string(), "seconds": 30 })).unwrap();
-        let rows = list();
-        assert_eq!((&rows[0]["title"], &rows[1]), (&json!("直して"), &Value::Null));
-        let tabs = core.run("tab.list", Value::Null).unwrap();
-        let kinds: Vec<_> = tabs.as_array().unwrap().iter().map(|tab| tab["kind"].clone()).collect();
-        assert_eq!(kinds, ["chat"], "初めのターミナルの代わりに、会話が出る");
     }
 }

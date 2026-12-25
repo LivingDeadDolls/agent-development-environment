@@ -158,3 +158,40 @@ fn a_question_on_the_side_starts_from_what_was_said_without_stopping_the_work() 
     table.answer("session/new", json!({ "sessionId": "s2" }));
     assert_eq!(table.asks("何?", "はい")[0], "説明\n\n> a\n\nはい");
 }
+
+#[test]
+fn an_agent_changed_while_it_starts_does_not_leave_the_prompt_behind() {
+    let table = Table::new();
+    table.start();
+    table.chats.send(table.chat, "a").unwrap();
+    table.switch("other");
+    assert_eq!((table.agent().as_str(), table.view().next.as_deref()), ("x", Some("other")));
+    let first = lock(&table.fakes.0)[0].heard.clone();
+    table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": {} }));
+    table.answer("session/new", json!({ "sessionId": "s1" }));
+    assert_eq!((table.agent().as_str(), table.view().next, table.view().queue.len()), ("other", None, 1));
+    assert!(lock(&first).iter().all(|one| one["method"] != "session/prompt"), "前の相手には送らない");
+    // タブの印は、動かした後でも替える
+    table.start();
+    assert_eq!(table.chats.due(), [(table.chat, Due::Start)]);
+    table.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": {} }));
+    table.answer("session/new", json!({ "sessionId": "s2" }));
+    assert_eq!(table.answer("session/prompt", json!({ "stopReason": "end_turn" }))["prompt"][0]["text"], "a");
+}
+
+#[test]
+fn what_was_chosen_for_an_agent_is_used_again_when_it_comes_back() {
+    let table = Table::new();
+    let mode = |value: &str| json!([select("mode", value, &["ask", "plan"])]);
+    table.ready(mode("ask"));
+    table.chats.choose(table.chat, "mode", json!("plan")).unwrap();
+    table.answer("session/set_config_option", json!({ "configOptions": mode("plan") }));
+    table.asks("a", "はい");
+    table.switch("other");
+    assert_eq!(table.view().options, []);
+    // 引き継いだ会話も、替える前まで戻した会話も、絞った権限のまま
+    let new = table.chats.hand(table.chat, "x", String::new()).unwrap();
+    assert_eq!(table.chats.view(new).unwrap().options[0].value, "plan");
+    table.chats.move_to(table.chat, "/w", Aim::Before(1), None).unwrap();
+    assert_eq!((table.agent().as_str(), &table.view().options[0].value), ("x", &json!("plan")));
+}

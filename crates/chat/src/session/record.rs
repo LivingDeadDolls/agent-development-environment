@@ -7,7 +7,9 @@ use serde_json::Value;
 use super::{Asked, Kept, Session};
 use crate::{
     checkpoint::{Snapshot, Work},
-    model::{Item, Note, Phase},
+    draft::Attachment,
+    model::{End, Item, Note, Phase},
+    ports::Swap,
 };
 
 /// 前の様子を残し終えるのを待つ時間。これより長くかかるフォルダでは、残すのをやめる。
@@ -33,11 +35,13 @@ pub(super) struct Preparing {
     number: u32,
     params: Value,
     since: Instant,
+    /// この指示から、会話の名前を付けた
+    named: bool,
 }
 
 impl Session {
     /// 前の様子を残してから、指示を渡す。
-    pub(super) fn prepare(&mut self, number: u32, params: Value) {
+    pub(super) fn prepare(&mut self, number: u32, params: Value, named: bool) {
         let asked = self
             .recorder
             .as_ref()
@@ -45,7 +49,7 @@ impl Session {
             .is_some_and(|recorder| recorder.send(Job::Before { number, folder: self.folder.clone() }).is_ok());
         if asked {
             self.recording += 1;
-            self.preparing = Some(Preparing { number, params, since: Instant::now() });
+            self.preparing = Some(Preparing { number, params, since: Instant::now(), named });
         } else {
             self.ask(Asked::Prompt, "session/prompt", params);
         }
@@ -106,13 +110,30 @@ impl Session {
         }
     }
 
-    /// 渡す前の指示があれば、渡さずに終える。
-    pub(super) fn drop_prepared(&mut self) -> bool {
-        let dropped = self.preparing.take().is_some();
-        if dropped {
-            self.before = None;
-            self.phase = Phase::Ready;
+    /// まだ渡していない指示があれば、送らなかったことにして返す。やり取りに残すと、相手が読んだように見える。
+    pub(super) fn take_back(&mut self) -> Option<(String, Vec<Attachment>)> {
+        let Preparing { number, named, .. } = self.preparing.take()?;
+        (self.before, self.quiet, self.phase) = (None, None, Phase::Ready);
+        let item = self.keep(number).map(|kept| kept.item.clone());
+        let Some(Item::User { text, attachments, spot, .. }) = item else {
+            self.finish(End::Stopped, String::new());
+            return None;
+        };
+        let notes = &mut self.chat.notes;
+        (notes.turn, notes.end) = (None, spot);
+        notes.groups += 1;
+        if named {
+            (notes.title, notes.updated) = (String::new(), 0);
         }
-        dropped
+        if let Some(brief) = notes.brief.as_mut().filter(|brief| brief.given == Some(number)) {
+            brief.given = None;
+        }
+        self.kept.remove(&number);
+        let swap = Swap { from: number, to: number, group: notes.groups, back: None };
+        let hidden = self.repository.swap(self.chat.id, &self.chat.notes, swap).and_then(|()| self.retell());
+        if let Err(e) = hidden {
+            log::error!("chat {} could not take back a prompt: {e:?}", self.chat.id.0);
+        }
+        Some((text, attachments))
     }
 }

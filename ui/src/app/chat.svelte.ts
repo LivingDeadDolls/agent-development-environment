@@ -200,9 +200,12 @@ export class Chat {
   /** 止める。送っていなかった指示を返す。直しかけのものは、直した文を返す。 */
   async stop(): Promise<string[]> {
     let waiting: string[] = [];
-    const queue = this.view?.queue ?? [];
+    const edit = edits.get(this.id);
+    const before = this.view?.queue.find(({ id }) => id === edit?.waiting)?.text;
     await this.#attempt(async () => (waiting = await this.port.stop(this.id)));
-    if (waiting.length !== queue.length) return waiting;
-    return waiting.map((text, i) => this.edited(queue[i]!.id, text));
+    // 渡す前だった指示も先頭に入るので、番号ではなく、元の文で探す
+    const at = before === undefined ? -1 : waiting.lastIndexOf(before);
+    if (edit && at >= 0) waiting[at] = edit.text;
+    return waiting;
   }
 }

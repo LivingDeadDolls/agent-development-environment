@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import type { Chat } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
   import Icon from '../../components/Icon.svelte';
@@ -18,8 +19,15 @@
   });
   /** 送っている途中。二重に答えない */
   let busy = $state(false);
+  /** 答えると、次の確認が同じ所に出る。続けて押したものを、次の答えにしない */
+  let settled = false;
+  onMount(() => {
+    const timer = setTimeout(() => (settled = true), 400);
+    return () => clearTimeout(timer);
+  });
 
   async function answer(value: unknown) {
+    if (!settled) return;
     busy = true;
     await chat.answer(number, value);
     busy = false;

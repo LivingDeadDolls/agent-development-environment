@@ -13,6 +13,7 @@ import type { Files } from './files.svelte.ts';
 import type { SidePanel } from './panel.svelte.ts';
 import type { Pages } from './pages.svelte.ts';
 import type { Plugins } from './plugins.svelte.ts';
+import type { Projects } from './projects.svelte.ts';
 import type { Quicks } from './quicks.svelte.ts';
 import type { Readings } from './readings.svelte.ts';
 import type { ReviewStore } from './reviews.svelte.ts';
@@ -30,6 +31,7 @@ export interface AppContext {
   format: Format;
   words: Words;
   workspace: Workspace;
+  projects: Projects;
   settings: Settings;
   plugins: Plugins;
   pages: Pages;
@@ -46,7 +48,7 @@ export interface AppContext {
   layouts: LayoutPort;
   terminals: TerminalPort;
   chats: ChatPort;
-  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'onDrop' | 'onDrag' | 'dragFiles' | 'copy' | 'copyFiles' | 'pastedFiles' | 'paste' | 'clipboardFiles' | 'keepFiles'>;
+  host: Pick<HostPort, 'version' | 'act' | 'onMenu' | 'nextKeys' | 'stopKeys' | 'composing' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'showTab' | 'openNoticeSettings' | 'wantedProject' | 'commandLink' | 'setCommandLink' | 'onDrop' | 'onDrag' | 'dragFiles' | 'copy' | 'copyFiles' | 'pastedFiles' | 'paste' | 'clipboardFiles' | 'keepFiles'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();
@@ -55,6 +57,7 @@ export { provideApp };
 export const getTranslate = () => getApp().format as Translate;
 export const getFormat = () => getApp().format;
 export const getWorkspace = () => getApp().workspace;
+export const getProjects = () => getApp().projects;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;
 export const getPages = () => getApp().pages;

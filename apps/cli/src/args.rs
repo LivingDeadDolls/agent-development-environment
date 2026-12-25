@@ -8,26 +8,32 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
-    "project", "task", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "number",
+    "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet", "number",
     "subagent",
 ];
 /// 上のものと同じ名前でも、文字のまま渡すもの（場所と、コメント）。
 const TEXTS: &[(&str, &str)] = &[("chat.attach", "at"), ("chat.attach", "note")];
+/// 番号か、それを指す文字（名前、`branch:…`、`path:…`）で渡す引数。文字のものは、アプリが番号にする。
+const NAMED: &[&str] = &["project", "task"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note", "subagent",
+    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "with", "only", "path", "commit",
+    "note", "since", "quiet", "subagent",
 ];
+/// 今いるタブ・タスク・プロジェクトを指す語。
+const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
-    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "staged", "chat", "fresh", "files", "later",
+    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
+    "chat", "fresh", "files", "later",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read", "chat.secret"];
 /// 書かなければ、今いるフォルダになるもの。
-const THIS_FOLDER: &[&str] = &["project.add", "project.clone", "project.new", "project.find"];
+const THIS_FOLDER: &[&str] = &["project.add", "project.open", "project.clone", "project.new", "project.find"];
 /// 書かなければ、今いるタスクになるもの。
 const THIS_TASK: &[&str] = &[
     "tab.open",
@@ -68,6 +74,9 @@ pub struct Request {
 pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     let Here { folder: here, tab, task } = here;
     let task = task.and_then(|task| task.parse::<i64>().ok());
+    // アプリの外のターミナルなら、今いるフォルダで作業しているもの
+    let around = || json!(format!("path:{}", here.display()));
+    let this_task = || task.map_or_else(around, |task| json!(task));
     let [first, second, rest @ ..] = words else { return None };
     if first == "run" {
         let args = match rest {
@@ -111,8 +120,35 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
             Some(_) => return None,
             None => (*names.next()?, word),
         };
+        // いくつでも
+        if name == "only" {
+            args.entry(name).or_insert_with(|| json!([])).as_array_mut()?.push(json!(text));
+            continue;
+        }
+        // 「項目=値」を、いくつでも
+        if name == "with" {
+            let (key, value) = text.split_once('=')?;
+            args.entry(name).or_insert_with(|| json!({}))[key] = json!(value);
+            continue;
+        }
         let value = match name {
             _ if TEXTS.contains(&(&id, name)) => json!(text),
+            "tab" | "to" if text == CURRENT => match tab {
+                Some(tab) => json!(tab),
+                None => return Some(Err(phrases::cli_no_tab())),
+            },
+            "task" if text == CURRENT => this_task(),
+            "project" if text == CURRENT => around(),
+            _ if NAMED.contains(&name) => match (text.parse::<i64>(), text.strip_prefix("path:")) {
+                (Ok(number), _) => json!(number),
+                // アプリの作業フォルダは違うので、こちらで絶対パスにする
+                (_, Some(folder)) => {
+                    // 語の途中の ~ は、シェルが開かない
+                    let home = folder.strip_prefix("~/").and_then(|rest| Some(std::env::home_dir()?.join(rest)));
+                    json!(format!("path:{}", home.unwrap_or_else(|| here.join(folder)).display()))
+                }
+                _ => json!(text),
+            },
             _ if NUMBERS.contains(&name) => json!(text.parse::<i64>().ok()?),
             _ if JSON.contains(&name) => serde_json::from_str(text).ok()?,
             _ => json!(text),
@@ -123,14 +159,18 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert("files".into(), files.into());
     }
     let folder = args.get("folder").and_then(Value::as_str).map(|folder| here.join(folder));
+    let of_project = id == "task.add" || first == "env";
     if folder.is_some()
         || THIS_FOLDER.contains(&id.as_str())
-        || (id == "task.add" && !args.contains_key("project"))
+        || (of_project && !args.contains_key("project"))
         || IN_FOLDER.contains(&id.as_str())
     {
         // アプリの作業フォルダは違うので、こちらで絶対パスにする
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
+    }
+    if let Some(file) = args.get("file").and_then(Value::as_str).map(|file| here.join(file)) {
+        args.insert("file".into(), json!(file));
     }
     // 行番号が付いていることがあるので、リンクはたどらない
     if let Some(path) = args.get("path").and_then(Value::as_str).map(|path| here.join(path)) {
@@ -147,8 +187,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert("tab".into(), json!(tab));
     }
     if THIS_TASK.contains(&id.as_str()) && !args.contains_key("task") && !args.contains_key("to") {
-        let Some(task) = task else { return Some(Err(phrases::cli_no_task())) };
-        args.insert("task".into(), json!(task));
+        args.insert("task".into(), this_task());
     }
     // 始めたエージェントを前に出すかを、呼んだ所で決める
     if id == "note.send" {
@@ -197,6 +236,7 @@ mod tests {
         ok("task list", "task.list", json!({}));
         ok("project add", "project.add", json!({ "folder": "/w/web" }));
         ok("project add ../api", "project.add", json!({ "folder": "/w/web/../api" }));
+        ok("project open", "project.open", json!({ "folder": "/w/web" }));
         ok("project rename 2 12", "project.rename", json!({ "project": 2, "name": "12" }));
         ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
         ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));
@@ -219,6 +259,13 @@ mod tests {
             "task.add",
             json!({ "title": "a", "project": 2, "checkout": "dev" }),
         );
+        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7" });
+        ok("task add a --project 2 --agent x --with model=big_one --with args=--a=b", "task.add", with);
+        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"] });
+        ok("task add a --project 2 --worktree --only api --only web", "task.add", two);
+        ok("env set A b_c --run", "env.set", json!({ "name": "A", "value": "b c", "run": true, "folder": "/w/web" }));
+        ok("env import .env --project 2", "env.import", json!({ "file": "/w/web/.env", "project": 2 }));
+        ok("task worktree 5 --base dev", "task.worktree", json!({ "task": 5, "base": "dev" }));
         ok("project branches 2", "project.branches", json!({ "project": 2 }));
         let cloned = json!({ "url": "git@x.y:a/b", "folder": "/w/web/..", "name": "c" });
         ok("project clone git@x.y:a/b --folder .. --name c", "project.clone", cloned);
@@ -247,6 +294,18 @@ mod tests {
         ok("tab open --kind x.main --data {\"a\":1}", "tab.open", page);
         ok("file open src/a.rs:12", "file.open", json!({ "task": 3, "path": "/w/web/src/a.rs:12" }));
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
+        ok("tab read current --since 9", "tab.read", json!({ "tab": "3.7", "since": 9 }));
+        let wait = json!({ "tab": "3.8", "text": "ready in", "since": 9, "quiet": 3, "seconds": 60 });
+        ok("tab wait 3.8 --text ready_in --since 9 --quiet 3 --seconds 60", "tab.wait", wait);
+        // 番号のほかの指し方
+        ok("task open fix_login", "task.open", json!({ "task": "fix login" }));
+        ok("task open branch:fix/12", "task.open", json!({ "task": "branch:fix/12" }));
+        ok("task rename current 12", "task.rename", json!({ "task": 3, "title": "12" }));
+        ok("tab open --task path:../api", "tab.open", json!({ "task": "path:/w/web/../api" }));
+        let home = format!("path:{}/api", std::env::home_dir().unwrap().display());
+        ok("tab open --task path:~/api", "tab.open", json!({ "task": home }));
+        ok("project rename current a", "project.rename", json!({ "project": "path:/w/web", "name": "a" }));
+        ok("config list --project api", "config.list", json!({ "project": "api" }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
@@ -279,6 +338,7 @@ mod tests {
             "tab read --lines x",
             "notice show",
             "tab open --kind x.main --data {",
+            "task add a --agent x --with model",
             "run a.b no",
         ] {
             assert_eq!(parse(wrong), None, "{wrong}");
@@ -286,7 +346,13 @@ mod tests {
         let outside = Here { folder: Path::new("/w"), tab: None, task: None };
         // アプリの外のターミナルでは、足りないものを知らせる
         assert_eq!(super::parse(&["tab".into(), "read".into()], outside), Some(Err(phrases::cli_no_tab())));
-        assert_eq!(super::parse(&["tab".into(), "open".into()], outside), Some(Err(phrases::cli_no_task())));
+        assert_eq!(
+            super::parse(&["tab", "read", CURRENT].map(str::to_owned), outside),
+            Some(Err(phrases::cli_no_tab()))
+        );
+        // タスクは、今いるフォルダから分かることがある
+        let opened = super::parse(&["tab".into(), "open".into()], outside).unwrap().unwrap();
+        assert_eq!(Value::Object(opened.args), json!({ "task": "path:/w" }));
         let quicks = super::parse(&["quick".into(), "list".into()], outside).unwrap().unwrap();
         assert_eq!(quicks.args.len(), 0, "どこからでも、全体のものは見られる");
         let notice = ["notice", "show", "a"].map(str::to_owned);

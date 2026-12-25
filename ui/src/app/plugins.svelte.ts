@@ -2,13 +2,25 @@ import { pageUrl, type Plugin, type PluginChoice, type PluginCommand } from '../
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
-interface Opener {
+export interface Opener {
   plugin: string;
   command: string;
   title: string;
   icon: string | null;
   /** 横に並べて選んでもらうもの。選ばずに動かすなら null */
   picks: PluginChoice[] | null;
+}
+
+/** 新しいタスクで、一緒に始めるもの 1 つ。 */
+interface Launcher {
+  /** 頼むときの名前（crates/app-core/src/commands/plugins.rs の starter） */
+  command: string;
+  plugin: string;
+  title: string;
+  /** 画面のある会話 */
+  chat: boolean;
+  /** 始めるときに、選んで変えられる設定がある */
+  optional: boolean;
 }
 
 /** 開けるページ 1 つ。 */
@@ -49,10 +61,10 @@ export class Plugins {
     if (turn === this.#asked) this.#picks = Object.fromEntries(found);
   }
 
-  #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
+  #listed = (plugins: Plugin[], ...places: PluginCommand['menu'][]): Opener[] =>
     plugins
       .flatMap(({ id, icon, commands }) =>
-        commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
+        commands.filter(({ menu }) => places.includes(menu)).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
       )
       // 選べるものが 1 つだけなら、選んでもらう意味が無い
       .filter(({ picks }) => !picks || picks.length > 1);
@@ -87,17 +99,29 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
-  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。 */
+  /** 指示を渡して始められる、エージェント。command は、頼むときの名前（`claude.start`）。 */
   get starters(): { plugin: string; command: string; title: string; icon: string | null }[] {
     return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ plugin, command: `${plugin}.${id}`, title, icon })));
+  }
+
+  /** 新しいタスクで、一緒に始めるものとして選べるもの。プラグインのコマンドと、画面のある会話。 */
+  get launchers(): Launcher[] {
+    const optional = (plugin: string) => this.#usable.some(({ id, settings }) => id === plugin && settings.some(({ choices, asks }) => choices.length > 0 || asks));
+    const chats = this.agents.map(({ id, name }) => ({ command: `chat.${id}`, plugin: id, title: name, chat: true, optional: false }));
+    return [...this.starters.map(({ plugin, command, title }) => ({ command, plugin, title, chat: false, optional: optional(plugin) })), ...chats];
   }
 
   /** 指示を打ち込める、エージェントのコマンドか。 */
   isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
 
-  /** 「+」の隣に並べるコマンド。 */
+  /** 「+」の隣に並べるコマンド。タスクのためのものも、開いているタスクのために並べる。 */
   get openers(): Opener[] {
-    return this.#listed(this.#usable, 'tab-new');
+    return this.#listed(this.#usable, 'tab-new', 'task');
+  }
+
+  /** サイドバーのタスクの、右クリックのメニューに並べるコマンド。 */
+  get taskActions(): Opener[] {
+    return this.#listed(this.#usable, 'task');
   }
 
   /** そのコマンドが動いているタブの、右クリックのメニューに並べるコマンド。 */

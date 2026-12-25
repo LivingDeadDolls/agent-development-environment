@@ -16,15 +16,18 @@ use kernel::{Arg, Message, TaskId};
 use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use task::ProjectId;
+use task::{Launch, ProjectId};
 use terminal::TerminalId;
 
-use super::{Ask, Change, DONE, Nothing, config::wrong};
+use super::{
+    Ask, Change, DONE, Nothing,
+    config::{typed, wrong},
+};
 use crate::{
     Core,
     errors::task_error,
     events::By,
-    making::TALK,
+    making::CHAT_WITH,
     phrases,
     plugins::{Installed, misused, own, shared},
 };
@@ -85,6 +88,29 @@ struct Call {
     tab: Option<String>,
     task: Option<TaskId>,
     folder: Option<String>,
+    /// この 1 回だけ変える設定（項目 → 値）
+    #[serde(default)]
+    with: BTreeMap<String, String>,
+}
+
+/// `with` を、スクリプトに渡す環境変数にする。使えない値は断る。
+fn once(id: &str, settings: &[Setting], with: &BTreeMap<String, String>) -> Result<Vec<(String, String)>, Message> {
+    let one = |(key, text): (&String, &String)| {
+        let name = format!("plugins.{id}.{key}");
+        let setting = settings.iter().find(|setting| setting.key == *key);
+        let setting = setting.ok_or_else(|| phrases::error_config_unknown(Arg::Text(name.clone())))?;
+        let value = typed(&json!(text), setting.default.is_str()).and_then(|value| serde_json::from_value(value).ok());
+        if !value.is_some_and(|value| setting.accepts(&value)) {
+            return Err(wrong(&name, &json!(text), setting.default.is_bool(), &setting.choices));
+        }
+        Ok((variable(key), text.clone()))
+    };
+    with.iter().map(one).collect()
+}
+
+/// 設定の値を渡す、環境変数の名前。
+fn variable(key: &str) -> String {
+    format!("PLUGIN_{}", key.to_uppercase())
 }
 
 impl Core {
@@ -208,21 +234,34 @@ impl Core {
         Ok(commands.collect())
     }
 
-    /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるコマンド。
-    /// `chat.<プラグイン>` なら、ターミナルではなく、会話で始める。
-    pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
-        if let Some(agent) = name.strip_prefix(TALK) {
-            return Ok(format!("{TALK}{}", self.pick_agent(Some(agent.into()))?));
-        }
-        let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
+    /// 使えるプラグインの宣言。無効か、読めなければ、その理由。
+    fn usable(&self, id: &str) -> Result<Manifest, Message> {
         let Installed { manifest, .. } = self.plugin(id).ok_or_else(|| unknown(id))?;
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
-        let commands = manifest.map_err(|problem| broken(id, problem))?.commands;
+        manifest.map_err(|problem| broken(id, problem))
+    }
+
+    /// `<プラグイン>` か `<プラグイン>.<コマンド>` の指す、新しいタスクで一緒に始められるもの。画面のある会話なら `chat.<プラグイン>`。
+    pub(crate) fn starter(&self, name: &str) -> Result<String, Message> {
+        let unknown = || phrases::error_command_unknown(Arg::Text(name.into()));
+        if let Some(agent) = name.strip_prefix(CHAT_WITH) {
+            return self.usable(agent)?.agent_run.map(|_| name.into()).ok_or_else(unknown);
+        }
+        let (id, command) = name.split_once('.').map_or((name, None), |(id, command)| (id, Some(command)));
+        let commands = self.usable(id)?.commands;
         let found = commands.into_iter().find(|one| one.prompt && command.is_none_or(|command| command == one.id));
-        let found = found.map(|one| format!("{id}.{}", one.id));
-        found.ok_or_else(|| phrases::error_command_unknown(Arg::Text(name.into())))
+        found.map(|one| format!("{id}.{}", one.id)).ok_or_else(unknown)
+    }
+
+    /// 始められるものか。始める前に分かる間違いを、先に知らせる。
+    pub(crate) fn check_launch(&self, Launch { command, with, .. }: &Launch) -> Result<(), Message> {
+        let command = self.starter(command)?;
+        let (id, _) = command.split_once('.').unwrap_or((&command, ""));
+        // 会話の設定は、始めてから、相手に聞いて選ぶ
+        let settings = if command.starts_with(CHAT_WITH) { vec![] } else { self.usable(id)?.settings };
+        once(id, &settings, with).map(drop)
     }
 
     /// ブランチの名前を付けてもらい始める。返す関数は、付くか、印が立つまで待つ。付けるものが無いか、間に合わなければ None。
@@ -329,7 +368,14 @@ impl Core {
         }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
+        let once = once(id, &manifest.settings, &call.with)?;
+        let task = call.task.or_else(|| Some(self.tab(call.tab.as_deref()?).ok()?.task));
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        if let Some(task) = task {
+            let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+            env.extend(self.project_env(&self.config_now()?, &project, true)?);
+        }
+        env.extend(once);
         env.extend(by.env());
         let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
         let said = said.map_err(|problem| {
@@ -354,9 +400,11 @@ impl Core {
         let Call { tab, task, folder: from, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
-        let task = task.or(tab.map(|tab| tab.task));
+        // 外のターミナルから呼ばれると、どのタスクかは届かない
+        let around = || self.only_task_in(from.as_deref()?);
+        let task = task.or(tab.map(|tab| tab.task)).or_else(around);
         let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
-        let env = self.script_env(&config, id, settings, task, tab)?;
+        let env = self.script_env(&config, id, settings, task, tab, from.as_deref())?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -365,6 +413,7 @@ impl Core {
     }
 
     /// `task` のために動かすスクリプトの環境変数。`tab` は、呼んだ所。使えない設定の値があれば断る。
+    /// `task` が分からなければ、`folder` のプロジェクトの設定にする。
     pub(crate) fn script_env(
         &self,
         config: &Config,
@@ -372,9 +421,11 @@ impl Core {
         settings: &[Setting],
         task: Option<TaskId>,
         tab: Option<TerminalId>,
+        folder: Option<&str>,
     ) -> Result<BTreeMap<String, String>, Message> {
         // worktree の中でも、設定は元のプロジェクトのもの
         let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        let project = project.or_else(|| self.project_path(self.project_at(folder?).ok()?).ok());
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in settings {
             if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
@@ -400,7 +451,7 @@ impl Core {
                 config::Value::String(text) => text,
                 other => other.to_string(),
             };
-            (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
+            (variable(&setting.key), value)
         };
         let data = self.plugin_folders[1].with_file_name("plugin-data").join(plugin);
         if let Err(e) = std::fs::create_dir_all(&data) {

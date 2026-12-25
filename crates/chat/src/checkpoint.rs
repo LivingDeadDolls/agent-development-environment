@@ -60,7 +60,13 @@ pub trait Checkpoints: Send + Sync {
     fn restore(&self, folder: &str, now: &str, to: &str, files: &[String]) -> Result<Vec<String>, String>;
     /// 会話の記録を、全部片付ける。`folder` は、同じリポジトリの中なら、どこでもよい。
     fn forget(&self, folder: &str, chat: ChatId);
+    /// `alive` でない会話の記録が残っていれば、片付ける（会話を消した後に書かれたもの、もう使っていないもの）。
+    /// `alive` は、残っているものを調べた後に聞く（その間にできた会話のものを、消さないように）。
+    fn sweep(&self, folder: &str, alive: &dyn Fn(ChatId) -> bool);
 }
+
+/// 記録を残しておく時間（秒）。
+pub const KEPT_FOR: i64 = 30 * 24 * 60 * 60;
 
 /// エージェントが作業した間（往復）の、前と後の tree。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -91,11 +97,13 @@ pub struct Planned {
 /// `target` に戻すと変わるファイルを、エージェントだけが変えたものと、そうでないものに分ける。
 ///
 /// `spans` は、戻す範囲でエージェントが作業した間（古い順）。その間と間に変わったものは、会話の外（利用者やほかのプログラム）が変えたもの。
+/// `beside` は、その間に、同じ作業フォルダのほかの会話が作業した間。
 // shortcut: 往復の途中で利用者が変えた分は、エージェントのものと見分けられない。戻す前の様子は残すので、元に戻せる
 pub(crate) fn plan(
     compare: impl Fn(&str, &str) -> Result<Vec<Changed>, String>,
     target: &str,
     spans: &[Span],
+    beside: &[Span],
     now: &Snapshot,
 ) -> Result<Vec<Planned>, String> {
     let paths = |from: &str, to: &str| -> Result<BTreeSet<String>, String> {
@@ -112,6 +120,9 @@ pub(crate) fn plan(
         last = to;
     }
     others.extend(paths(last, &now.tree)?);
+    for Span { from, to } in beside {
+        others.extend(paths(from, to)?);
+    }
     let planned = |Changed { path, how }| Planned {
         outside: how == How::Unsaved || others.contains(&path) || !own.contains(&path),
         path,
@@ -164,7 +175,8 @@ mod tests {
         let span = |from: &str, to: &str| Span { from: from.into(), to: to.into() };
         let now = Snapshot { tree: "now".into(), head: None, time: 0 };
         let compare = |from: &str, to: &str| Ok(compare(&trees, from, to));
-        let found = plan(compare, "b1", &[span("b1", "a1"), span("b2", "a2")], &now).unwrap();
+        let spans = [span("b1", "a1"), span("b2", "a2")];
+        let found = plan(compare, "b1", &spans, &[], &now).unwrap();
         let brief: Vec<_> = found.iter().map(|one| (one.path.as_str(), one.how, one.outside)).collect();
         let expected = [
             ("agent", How::Changed, false),
@@ -178,7 +190,11 @@ mod tests {
         // same は、もう元の中身に戻っているので、並ばない
         assert_eq!(brief, expected);
         // 記録の無い往復のものは、エージェントが変えたと言い切れない
-        let unknown = plan(compare, "b1", &[], &now).unwrap();
+        let unknown = plan(compare, "b1", &[], &[], &now).unwrap();
         assert!(unknown.iter().all(|one| one.outside));
+        // 同じ時間に、ほかの会話が変えたもの
+        let shared = plan(compare, "b1", &spans, &[span("b2", "a2")], &now).unwrap();
+        let own: Vec<_> = shared.iter().filter(|one| !one.outside).map(|one| one.path.as_str()).collect();
+        assert_eq!(own, ["gone", "new"]);
     }
 }

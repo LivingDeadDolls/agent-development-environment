@@ -57,6 +57,8 @@ settings-page-notifications = 通知
 settings-page-chat = 会話
 settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
+settings-page-worktree = worktree
+settings-page-environment = 環境変数
 settings-page-project = プロジェクト
 settings-group-app = アプリ
 settings-group-more = 拡張
@@ -123,7 +125,17 @@ settings-file-open = 開く
 settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
+settings-cli-outside = ほかのターミナルでも使う
+settings-cli-outside-detail = コマンドを { $path } に追加します。
+settings-cli-outside-ready = { $path } に追加済みです。
+settings-cli-outside-taken = { $path } に別のものがあるため、追加できません。
+settings-cli-add = 追加
+settings-cli-remove = 削除
+error-command-link = { $path } を変更できませんでした。
 settings-project-name = 表示名
+settings-project-folder = フォルダ
+settings-project-folder-choose = 選び直す…
+settings-project-folder-words = 場所 パス 移動 見つからない
 settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
 settings-project-icon-choose = 選択…
@@ -275,6 +287,37 @@ settings-paste-right = 右クリックで貼り付け
 settings-paste-middle = 中クリックで貼り付け
 settings-trim = コピーするときに行頭の余白を除く
 settings-trim-detail = 選んだ行にそろって付いている、行頭の空白だけを除きます。
+settings-env-add = 環境変数を追加
+settings-env-detail = ターミナルとエージェントに渡します。鍵は、値を出すコマンドで書くと、ファイルに残りません。
+settings-env-name = 環境変数の名前
+settings-env-exists = { $name } は、もうあります
+settings-env-name-example = 例: API_KEY
+settings-env-kind = { $name } の種類
+settings-env-text = 値
+settings-env-run = コマンド
+settings-env-run-example = 例: op read op://dev/api/key
+settings-env-value = { $name } の値
+settings-env-check = 確かめる
+settings-env-checked = 値を取り出せました
+settings-env-remove = { $name } を削除
+settings-env-paste = .env から追加
+settings-env-paste-example = .env の中身を貼り付け
+settings-env-take = 追加
+settings-env-words = 環境変数 鍵 キー トークン シークレット dotenv
+settings-worktree-create = 新しいタスクで worktree を作る
+settings-worktree-base = ベースブランチ
+settings-worktree-base-usual = origin の既定のブランチ
+settings-worktree-place = 作成する場所
+settings-worktree-place-detail = / か ~ で始まらないパスは、リポジトリの中のフォルダになります。
+settings-worktree-place-usual = リポジトリの隣
+settings-worktree-prefix = ブランチ名の先頭
+settings-worktree-prefix-detail = 自動で付ける名前の前に入れます。{ "{user}" } は、Git のユーザー名になります。
+settings-worktree-prefix-usual = 例: feat/
+settings-worktree-tidy = 使っていない worktree を自動で削除
+settings-worktree-tidy-detail = 取り込み済みで変更がなく、タスクを片付けてあるものだけを削除します。
+settings-worktree-tidy-days = { $days } 日使わなければ
+settings-worktree-tidy-count = { $days } 日使わなければ（今は { $count } 件）
+settings-worktree-words = ワークツリー ブランチ 起点 フォルダ 置き場所 接頭辞 git
 settings-program-copy = プログラムからのコピーを許可
 settings-program-copy-detail = ターミナルの中のプログラムが、クリップボードに書き込めるようになります（OSC 52）。SSH でつないだ先も含みます。読み取りはできません。
 
@@ -289,6 +332,28 @@ sidebar-more = さらに { $count } 件を表示
 sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
+project-add-folder = フォルダを選択…
+project-add-submit = 追加
+project-drop = フォルダをドロップして追加
+project-clone = リポジトリをクローン
+project-clone-submit = クローン
+project-clone-stop = 「{ $project }」のクローンをキャンセル
+project-cloning = クローン中 { $percent }%
+project-new = 新しいプロジェクト
+project-scratch = スクラッチ
+project-none = プロジェクトなし
+project-url = リポジトリの URL
+project-url-example = 例: https://example.com/owner/repo.git
+project-place = 場所
+project-place-choose = 選択…
+project-folder-name = フォルダの名前
+project-folder-name-example = 例: web-app
+project-folder-name-usual = 空欄ならリポジトリの名前
+project-repository = Git リポジトリにする
+project-inside-separate = 中にある { $count } 件のリポジトリを別々に追加
+project-inside-one = 「{ $folder }」を 1 つのプロジェクトとして追加します
+project-inside-all = すべて選択
+project-inside-none = すべて選択解除
 task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
@@ -303,13 +368,17 @@ task-title-from-prompt = 空欄なら、指示の 1 行目を使います
 task-agent = エージェント
 task-agent-none = 使わない
 task-agent-chat = { $agent }（会話）
+task-agent-options = エージェントの設定
+task-option-usual = 設定と同じ（{ $value }）
 task-prompt = 最初の指示
 task-prompt-example = 例: 原因を調べて、直してください
 task-details = 詳細
 task-base = ベースブランチ
 task-base-example = 空欄なら origin の既定のブランチ
+task-repositories = worktree を作るリポジトリ
 task-branch-new = 新しいブランチを作る
 task-branch-used = このブランチは、タスク「{ $task }」で使っています。
+task-branch-ready = 今ある worktree で作業します: { $folder }
 task-making = 「{ $task }」を準備しています
 task-making-stopped = 「{ $task }」を準備できませんでした
 task-making-interrupted = アプリを終了したため、途中で止まりました
@@ -352,6 +421,11 @@ undo-move = { $count ->
   }
 undo-running = { $programs } は動いたままです
 undo-submit = 元に戻す
+task-move-out = worktree に移す…
+task-move-out-title = 「{ $task }」を worktree に移す
+task-move-out-detail = 開いているターミナルと、コミットしていない変更は、元のフォルダに残ります。
+task-move-out-submit = 移す
+task-promote = プロジェクトにする
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
@@ -413,6 +487,7 @@ palette-operations = 操作
 palette-settings = 設定
 palette-theme = テーマを変更
 palette-more = ほか { $count } 件
+palette-page-open = 「{ $text }」をブラウザーで開く
 palette-task-new = 新しいタスク「{ $title }」を作成…
 
 tab-new = 新しいタブ
@@ -693,6 +768,24 @@ pane-close-others-title = その他のタブを閉じますか？
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 
+worktrees-title = worktree を整理
+worktrees-loading = 調べています…
+worktrees-none = worktree はありません
+worktrees-pick = 取り込み済みの { $count } 件を選択
+worktrees-remove = 選択したものを削除
+worktrees-save = 変更を Git の stash に残してから削除
+worktrees-chosen = { $count } 件（{ $size }）
+worktrees-chosen-tasks = { $count } 件（{ $size }）。タスクも、会話の記録ごと削除します。
+worktrees-merged = 取り込み済み
+worktrees-ahead = 未取り込み（ブランチは残ります）
+worktrees-changed = 変更あり
+worktrees-busy = 実行中
+worktrees-used = { $days ->
+    [0] 今日使用
+   *[other] { $days } 日前に使用
+  }
+size-gb = { $value } GB
+size-mb = { $value } MB
 running-title = 開いているターミナル
 running-none = 開いているターミナルはありません
 running-place = { $project } / { $task }
@@ -895,6 +988,7 @@ change-none = 変更はありません
 change-filter = ファイル名で絞り込む
 change-filter-none = 一致するファイルはありません
 change-menu = ソース管理のメニュー
+change-repository = リポジトリ
 change-unmanaged = Git で管理していないフォルダです
 change-start = リポジトリを初期化
 change-as-tree = ツリーで表示
@@ -1115,6 +1209,8 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project open [フォルダ]             フォルダをアプリで開く。まだ無ければ、プロジェクトに追加する。
+                                        タスクが無ければ、作る画面を出す。アプリが起動していなければ、起動する
     project clone <URL> [--folder 場所] [--name 名前]
                                         リポジトリを今いるフォルダ（か、その場所）にクローンして追加し、その番号を出す
     project new <名前> [--folder 場所] [--plain]
@@ -1124,6 +1220,7 @@ cli-usage =
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
+    project relocate <番号> <フォルダ>  フォルダを付け替える（動かしたか、名前を変えたとき）
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
@@ -1137,19 +1234,35 @@ cli-usage =
                                         専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
                                         自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
                                         ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
-    task add … --agent プラグイン --chat
-                                        ターミナルではなく、会話で始める
+                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る（もうあれば、
+                                        それを使う）。--only <パス> は、中にいくつものリポジトリがあるプロジェクトで、
+                                        使うもの（いくつでも）
+    task add <名前> --agent <プラグイン> --with 項目=値
+                                        そのプラグインの設定を、この 1 回だけ変える（いくつでも。例: --with model=opus）。
+                                        画面のある会話で始めるなら、--agent chat.<プラグイン>
+    task add <名前> --scratch           プロジェクトを選ばずに、空のフォルダで始める
     task add … --wait                   プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
+    task worktree <番号> [--branch 名前] [--base ブランチ] [--checkout ブランチ]
+                                        プロジェクトのフォルダで作業しているタスクを、worktree に移す。中のものは、
+                                        元のフォルダで動き続ける
+    task promote <番号>                 --scratch で始めたタスクのフォルダを、プロジェクトにする
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
     task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
     task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
     task restore <番号>                 片付けたタスクを一覧に戻す
-    task remove <番号> [--force] [--keep]
+    task remove <番号> [--force] [--keep] [--stash] [--worktree]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
-                                        残っていると断る。.env など、.gitignore で除いたファイルは
-                                        断らずに消える。--keep を付けると、worktree は残す
+                                        残っていると断る。--stash を付けると、変更を git stash に、どのブランチにも無い
+                                        コミットを新しいブランチに残してから消す。.env など、.gitignore で除いた
+                                        ファイルは断らずに消える。--keep を付けると、worktree は残す。ほかの道具で
+                                        作った worktree は、--worktree を付けたときだけ消す
+
+    worktree list [--project 番号]      worktree の一覧（フォルダ、ブランチ、タスク、状態）。状態は、取り込み済みなら
+                                        merged、変更などがあって消せなければ kept
+    worktree remove <フォルダ> [--stash]
+                                        どのタスクも使っていない worktree を消す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -1161,8 +1274,16 @@ cli-usage =
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。会話のタブにも送れる。エージェントが動いていないか、確認待ちなら断る
-    tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
-                                        （10000 行まで）
+    tab read [タブ] [--lines 行数] [--since 位置]
+                                        画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+                                        （10000 行まで）。--since を付けると、その位置より後に出た分だけ
+    tab mark <タブ>                     今の出力の位置を出す。後で --since に渡すと、続きだけを見られる
+    tab wait <タブ> [--text 文字] [--since 位置] [--quiet 秒] [--seconds 秒]
+                                        動いているコマンドが終わるか、エージェントの手が空くまで待ち、状態を出す
+                                        （idle・done・blocked・error。省略すると 600 秒まで。時間切れなら working）。
+                                        --text を付けると、その文字が出力に出たとき（text）も終わる。探すのは、
+                                        最後に tab send で打ち込んだ所か、--since の位置から。
+                                        --quiet を付けると、出力がその秒数だけ止まったとき（quiet）も終わる
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
     tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
@@ -1189,6 +1310,7 @@ cli-usage =
                                         （--chat を付けると、ターミナルではなく会話で始める）
 
     file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
+
     browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
     browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
     browser go <タブ> <URL>             そのタブで、別のページを開く
@@ -1198,6 +1320,7 @@ cli-usage =
     browser stop <タブ>                 読み込みを中止する
     browser answer <タブ> <yes|no> [--text 文字]
                                         ページが出した確認に答える。--text は、入力の欄に入れる文字
+
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -1227,6 +1350,7 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
+
     chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
     chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
     chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
@@ -1265,6 +1389,14 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
+    env list [--project 番号]           プロジェクトの環境変数の一覧（名前、値、値を出すコマンドか）
+    env set <名前> <値> [--project 番号] [--run]
+                                        環境変数を決める。--run を付けると、値の代わりに、値を出すコマンドを書く
+                                        （例: env set API_KEY 'op read op://dev/api/key' --run）
+    env remove <名前> [--project 番号]  環境変数を消す
+    env import <ファイル> [--project 番号]
+                                        ファイル（.env など）の中身を足し、その数を出す
+    env check <名前> [--project 番号]   値を取り出せるかを確かめる
     quick list [--task 番号]            よく使うコマンドの一覧（名前、書いてある所、コマンド）
     quick run <名前> [--task 番号]      新しいタブで動かし、その番号を出す。リポジトリに書いてあるものは、画面で中身を確かめて
                                         許可するまで断る
@@ -1282,24 +1414,21 @@ cli-usage =
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
     quote <文字>...                     シェルに打ち込めるように囲んで出す
 
-
-    <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
-    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
-    （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
-    task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
+    タスクとプロジェクトは、番号のほかに、名前か path:<フォルダ> でも指せます。タスクは branch:<ブランチ> でも指せます。
+    どれも、current と書くと、今いるものになります。
+    省略すると、[タブ] と notice show の --tab は今いるタブ、--task は今いるタスク（tab list・browser list・chat list は、
+    すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、task add の --project は今いるフォルダのプロジェクトになります。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.*、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
-    --json を付けると、結果を JSON で出します。
+    --json を付けると、結果を JSON で出します。help --json は、この説明をコマンドごとに分けて出します。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
-    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
-    ファイルに書かせます（例: tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter）。
+    コマンドの出力だけを読むには、打ち込む前の位置を覚えておきます
+    （例: at=$(… tab mark 3.7); … tab send 3.7 'npm test' --enter; … tab wait 3.7; … tab read 3.7 --since $at）。
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください
@@ -1354,6 +1483,7 @@ error-chat-too-large = 添付した画像が大きすぎます。合計 { $size 
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
+error-project-known = このフォルダは、もうプロジェクトにあります: { $path }
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
@@ -1373,11 +1503,15 @@ error-shortcut-input = { $keys } はターミナルの入力に使うため、�
 error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
 error-shortcut-taken = { $keys } は、すでに shortcuts.{ $by } で使っています
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
+error-select-none = 当てはまるものが見つかりません: { $text }
+error-select-many = いくつも当てはまります（{ $ids }）。番号で指定してください: { $text }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-task-making = タスクを準備しています。終わってから、もう一度お試しください
+error-task-housed = このタスクは、もう worktree で作業しています: { $folder }
+error-task-not-scratch = プロジェクトなしで始めたタスクではありません
 error-task-stopped = タスクの作成を中止しました
 error-change-unmanaged = Git で管理していないフォルダです
 error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
@@ -1420,6 +1554,8 @@ error-worktree-nested = 中に別の worktree があります: { $folder }
 error-worktree-submodule = サブモジュールがあるため、自動では削除できません: { $folder }
 error-worktree-pinned = git worktree lock でロックされています: { $folder }
 error-worktree-away = worktree の場所が見つかりません。ディスクが接続されているか確認してください: { $folder }
+error-worktree-task = この worktree は、タスク { $task } が使っています: { $folder }
+error-worktree-unknown = worktree が見つかりません: { $folder }
 error-worktree-stuck = worktree を削除できませんでした。詳細は log.txt にあります: { $folder }
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
@@ -1429,6 +1565,9 @@ error-settings =
 error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
+error-env-name = 環境変数の名前に使えません: { $name }
+error-env-run = 環境変数 { $name } の値を取り出せませんでした: { $detail }
+error-env-file = ファイルを読めません: { $path }
 error-folder-missing = フォルダが見つかりません: { $path }
 error-folder-exists = 同じ名前のフォルダがあります: { $path }
 error-folder-name = フォルダの名前に使えません: { $name }
@@ -1438,7 +1577,7 @@ error-clone-refused = リポジトリが見つからないか、アクセスで�
 error-clone-unreachable = 接続できませんでした。URL とインターネットの接続を確認してください
 error-clone-failed = クローンできませんでした。詳細は log.txt にあります
 error-clone-stopped = クローンを中止しました
-error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
+error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すか、設定の「プロジェクト」で選び直すと開けます: { $path }
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
@@ -1476,6 +1615,8 @@ menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
+menu-project-clone = リポジトリをクローン…
+menu-project-new = 新しいプロジェクト…
 menu-quick-edit = よく使うコマンドを編集…
 menu-pane-close = タブを閉じる
 menu-file-open = 名前でファイルを開く…
@@ -1523,6 +1664,7 @@ menu-tab-number = { $number } 番目のタブ
 menu-tab-last = 最後のタブ
 menu-task-next = 次のタスク
 menu-task-previous = 前のタスク
+menu-worktrees = worktree を整理…
 menu-terminals = 開いているターミナル…
 
 quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？

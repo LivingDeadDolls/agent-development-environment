@@ -31,7 +31,7 @@ export interface TaskChange {
 }
 
 /** 新しいタスクで作業する所。項目の説明は crates/task/src/making.rs の Place */
-export type Place = { kind: 'project' } | { kind: 'new'; branch: string; base: string } | { kind: 'existing'; branch: string };
+export type Place = { kind: 'project' } | { kind: 'new'; branch: string; base: string; only?: string[] } | { kind: 'existing'; branch: string; only?: string[] };
 
 /** 作業する所ができたら始めるもの */
 export interface Launch {
@@ -39,6 +39,8 @@ export interface Launch {
   command: string;
   /** 最初の指示。空なら、渡さない */
   prompt: string;
+  /** この 1 回だけ変える、始めるものの設定（項目 → 値） */
+  with: Record<string, string>;
 }
 
 /** タスクを使えるようにするまでに、残っていること */
@@ -64,6 +66,23 @@ export interface Branch {
   folder: string | null;
   /** そこで作業しているタスク */
   task: number | null;
+}
+
+/** 今ある worktree。項目の説明は crates/app-core/src/worktrees.rs の Worktree */
+export interface Worktree {
+  project: number;
+  folder: string;
+  branch: string | null;
+  task: number | null;
+  made: boolean;
+  merged: boolean;
+  /** UNIX 秒 */
+  used: number;
+  busy: boolean;
+  problem: Message | null;
+  saveable: boolean;
+  /** 設定で決めた日数がたてば、自動で消す */
+  idle: boolean;
 }
 
 /** 一覧の全部。プロジェクトもタスクも、並べ替えた順（後から足したものは、最後）。 */

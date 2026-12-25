@@ -323,6 +323,55 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['plugin', 'disable', 'setup']);
 });
 
+test('プロジェクトを新しく作り、クローンし、設定した決まりで worktree を作り、いらないものを選んで消す', async () => {
+  const before = rows('project', 'list').map(([id]) => id);
+  const added = (name) => rows('project', 'list').find(([id, named]) => !before.includes(id) && named === name)?.[0] ?? assert.fail(`${name} が無い`);
+  const add = (item) => {
+    click('popupbutton', 'プロジェクトを追加');
+    click('menuitem', item);
+  };
+  cli(['task', 'open', 1]);
+  try {
+    add('新しいプロジェクト…');
+    await sees('Git リポジトリにする');
+    type('made');
+    shot('新しいプロジェクト');
+    key('return');
+    // 続けて、その中のタスクを作れる
+    await gone('Git リポジトリにする');
+    await sees('キャンセル');
+    key('escape');
+    assert.ok(added('made') && existsSync(join(home, 'work/made/.git')));
+    // もう 1 つの方法。画面は、すぐに閉じる
+    add('リポジトリをクローン…');
+    await sees('リポジトリの URL');
+    // 置く場所から見たパスでもよい
+    symlinkSync(project, join(home, 'work/src'));
+    type('./src');
+    shot('クローン');
+    click('textfield', 'フォルダの名前');
+    type('copy');
+    key('return');
+    const copy = await until(() => added('copy'), 20000);
+    cli(['config', 'set', 'worktree.place', '.trees', '--project', copy]);
+    cli(['config', 'set', 'worktree.prefix', 'x/', '--project', copy]);
+    const task = cli(['task', 'add', 'old one', '--project', copy, '--worktree']);
+    const folder = join(home, 'work/copy/.trees/x-old-one');
+    assert.ok(existsSync(folder));
+    choose('ウインドウ', 'worktree を整理…');
+    await sees('old one');
+    await sees('取り込み済み');
+    click('checkbox', 'old one');
+    shot('worktree を整理');
+    click('button', '選択したものを削除');
+    await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === task)));
+    assert.ok(!existsSync(folder));
+  } finally {
+    for (const [id] of rows('project', 'list')) if (!before.includes(id)) cli(['project', 'remove', id, '--force']);
+    for (const name of ['made', 'copy', 'src']) rmSync(join(home, 'work', name), { recursive: true, force: true });
+  }
+});
+
 test('プロジェクトを折りたたみ、広げる', async () => {
   click('button', 'web-app のタスク一覧を折りたたむ');
   await sees('web-app のタスク一覧を展開');
@@ -1013,6 +1062,31 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('CLI で、コマンドの終わりと、エージェントの手が空くのを待ち、その間の出力だけを読む', async () => {
+  const task = cli(['task', 'add', 'wait here', '--project', 'web-app']);
+  const tab = cli(['tab', 'open', '--task', 'wait here']);
+  assert.ok(tab.startsWith(`${task}.`));
+  const place = cli(['tab', 'mark', tab]);
+  // 打ち込んだ文字の中の「ready」には当たらない
+  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo ready; sleep 60']);
+  assert.equal(cli(['tab', 'wait', tab, '--text', 'ready']), 'text');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nready$/);
+  cli(['tab', 'send', tab, '\x03']);
+  // シェルの中だけで待つものも、終わるまで待つ
+  cli(['tab', 'send', tab, '--enter', 'sleep 3 & wait; echo end']);
+  assert.equal(cli(['tab', 'wait', tab]), 'idle');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nend\n/);
+  const { next } = JSON.parse(cli(['tab', 'read', tab, '--since', place, '--json']));
+  cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
+  await reads(tab, '引数:');
+  say(tab, 'working');
+  assert.equal(cli(['tab', 'wait', tab, '--seconds', 1]), 'working');
+  say(tab, 'blocked');
+  assert.equal(cli(['tab', 'wait', tab]), 'blocked');
+  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /ready/);
+  cli(['task', 'remove', task, '--force']);
+});
+
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);
@@ -1433,7 +1507,8 @@ test('アプリを開き直しても、動いているものと並びが残る',
 });
 
 test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
-  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
   cli(['tab', 'focus', web]);
   await sees('最初のページ');
   cli(['tab', 'close', web]);
@@ -1508,17 +1583,9 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
-  await sees('Vim');
-  shot('エディターの設定');
-  click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
-  close();
-  await gone('設定の分類');
+  cli(['plugin', 'enable', 'editor']);
+  assert.ok(rows('plugin', 'choices', 'editor', 'app').some(([value, title]) => value === 'vim' && title === 'Vim'));
+  cli(['config', 'set', 'plugins.editor.app', 'vim']);
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
@@ -1538,6 +1605,17 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
   cli(['tab', 'close', shell, '--force']);
+  // タスクのフォルダは、開いていないタスクでも、右クリックのメニューから開ける
+  const place = join(home, 'work/日本語 フォルダ');
+  const task = cli(['task', 'add', 'open me', '--project', `path:${place}`]);
+  const before = front(task);
+  await sees('open me');
+  menu('AXButton', 'open me');
+  await sees('ほかのエディターで開く');
+  shot('タスクのメニュー');
+  click('menuitem', 'エディターで開く');
+  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}`);
+  cli(['task', 'remove', task, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
@@ -2023,6 +2101,7 @@ test('前の指示まで戻すと、エージェントだけが変えたファ�
     cli(['task', 'open', task]);
     const chat = cli(['chat', 'open', '--task', task, '--agent', 'parrot', '--text', 'hi']);
     cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
     const ask = (text) => {
       cli(['chat', 'send', chat, text]);
       cli(['chat', 'wait', chat]);
@@ -2230,7 +2309,7 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
 });
 
 test('新しいタスクを、ターミナルではなく、会話で始められる', async () => {
-  const task = cli(['task', 'add', 'talk', '--project', 1, '--agent', 'parrot', '--chat', '--prompt', 'hi']);
+  const task = cli(['task', 'add', 'talk', '--project', 1, '--agent', 'chat.parrot', '--prompt', 'hi']);
   try {
     const [[chat]] = rows('chat', 'list', '--task', task);
     cli(['chat', 'wait', chat]);

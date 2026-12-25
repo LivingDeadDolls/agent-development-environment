@@ -15,7 +15,7 @@ use std::{
 };
 
 use changes::{ChangeError, Scope};
-use chat::{Changed, ChatId, Checkpoints, How, Snapshot, Work};
+use chat::{Changed, ChatId, Checkpoints, How, KEPT_FOR, Snapshot, Work};
 use git_command::Look;
 
 use crate::{Repository, mark, status::INNER};
@@ -28,7 +28,7 @@ const LARGE: u64 = 5 << 20;
 const ROOM: u64 = 50 << 20;
 /// 残しておく数と、時間（ミリ秒）。
 const KEPT: usize = 200;
-const LONG: u64 = 30 * 24 * 60 * 60 * 1000;
+const LONG: u64 = KEPT_FOR as u64 * 1000;
 /// 中身を残していないファイルの番号の始まり。サブモジュールのコミットと同じ形で、大きさと時刻を書いておく
 /// （中身は分からなくても、変わったことは分かるように）。本物の番号が、こう始まることは無いとみなす。
 const UNSAVED: &str = "0000000000";
@@ -236,6 +236,34 @@ impl Place {
         Ok(all)
     }
 
+    /// `differing` と、その変わり方。書き戻しても元の中身になるとは限らないものは、残していないものとして扱う。
+    fn compared(&self, from: &str, to: &str) -> Result<Vec<(Differing, How)>, String> {
+        let all = self.differing(from, to)?;
+        let reshaped = self.reshaped(&all)?;
+        let how = |one: &Differing| if reshaped.contains(&one.path) { How::Unsaved } else { one.how() };
+        Ok(all.into_iter().map(|one| (how(&one), one)).map(|(how, one)| (one, how)).collect())
+    }
+
+    /// 中身を書き換える filter が動くもの（ノートブックの出力を削るものなど）。残るのは、書き換えた後の中身だけ。
+    /// Git LFS は、元の中身に戻せる。
+    fn reshaped(&self, all: &[Differing]) -> Result<BTreeSet<String>, String> {
+        let paths: String = all.iter().map(|one| format!("{}\0", one.path)).collect();
+        let found = self.look.given(&["check-attr", "-z", "--stdin", "filter"], paths.as_bytes())?;
+        let found = String::from_utf8_lossy(&found);
+        let words: Vec<_> = found.split_terminator('\0').collect();
+        let named = words.as_chunks::<3>().0.iter().map(|[path, _, name]| (*path, *name));
+        let named: Vec<_> = named.filter(|(_, name)| !["unspecified", "unset", "set", "lfs"].contains(name)).collect();
+        if named.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        // 名前が書いてあるだけで、入れていなければ、何も動かない。1 つも無ければ、失敗として返る
+        let ask = ["config", "--null", "--name-only", "--get-regexp", r"^filter\..*\.(clean|process)$"];
+        let set = self.git(&ask).unwrap_or_default();
+        let set: BTreeSet<_> =
+            set.split('\0').filter_map(|key| Some(key.strip_prefix("filter.")?.rsplit_once('.')?.0)).collect();
+        Ok(named.into_iter().filter(|(_, name)| set.contains(name)).map(|(path, _)| path.to_owned()).collect())
+    }
+
     /// 往復の間に、pull や checkout で入ってきた分を、`before` にも入れた tree。入ってきたものが無ければ、`before` のまま。
     fn without_incoming(&self, before: &Snapshot, after: &Snapshot) -> Result<String, String> {
         let same = || Ok(before.tree.clone());
@@ -347,37 +375,37 @@ impl Checkpoints for GitCheckpoints {
     }
 
     fn compare(&self, folder: &str, from: &str, to: &str) -> Result<Vec<Changed>, String> {
-        let differing = Place::need(folder)?.differing(from, to)?;
-        Ok(differing.into_iter().map(|one| Changed { how: one.how(), path: one.path }).collect())
+        let compared = Place::need(folder)?.compared(from, to)?;
+        Ok(compared.into_iter().map(|(one, how)| Changed { how, path: one.path }).collect())
     }
 
     fn restore(&self, folder: &str, now: &str, to: &str, files: &[String]) -> Result<Vec<String>, String> {
         let place = Place::need(folder)?;
         let wanted: BTreeSet<_> = files.iter().collect();
-        let mut differing = place.differing(now, to)?;
-        differing.retain(|one| wanted.contains(&one.path));
+        let mut compared = place.compared(now, to)?;
+        compared.retain(|(one, _)| wanted.contains(&one.path));
         let mut left = vec![];
         let mut writing = vec![];
-        for one in &differing {
-            match one.how() {
-                How::Unsaved => left.push(one.path.clone()),
+        for (Differing { path, .. }, how) in &compared {
+            match how {
+                How::Unsaved => left.push(path.clone()),
                 // 先に消す。ファイルとフォルダが入れ替わっていることがある
-                How::Deleted => place.at.remove(&one.path).map_err(|e| format!("{}: {e}", one.path))?,
-                How::Added | How::Changed => writing.push(one),
+                How::Deleted => place.at.remove(path).map_err(|e| format!("{path}: {e}"))?,
+                How::Added | How::Changed => writing.push((path, *how)),
             }
         }
-        let (blocked, writing): (Vec<_>, Vec<_>) = writing.into_iter().partition(|one| {
-            let found = place.at.top.join(&one.path).symlink_metadata();
+        let (blocked, writing): (Vec<_>, Vec<_>) = writing.into_iter().partition(|(path, how)| {
+            let found = place.at.top.join(path).symlink_metadata();
             // 今の記録に無いのに、ある。後から無視するようになったファイルなどで、上書きすると、中身がどこにも残らない
-            let unknown = one.how() == How::Added && found.is_ok();
+            let unknown = *how == How::Added && found.is_ok();
             // 同じ名前のフォルダか、入っていたフォルダの名前のファイルが残っていると、git は、それを中身ごと消して書く
-            unknown || found.is_ok_and(|info| info.is_dir()) || place.at.blocked(&one.path).is_some()
+            unknown || found.is_ok_and(|info| info.is_dir()) || place.at.blocked(path).is_some()
         });
-        left.extend(blocked.into_iter().map(|one| one.path.clone()));
+        left.extend(blocked.into_iter().map(|(path, _)| path.clone()));
         if !writing.is_empty() {
             let index = Scratch::empty();
             place.staged(&index, &["read-tree", tree(to)?], b"")?;
-            let lines: String = writing.iter().map(|one| format!("{}\0", one.path)).collect();
+            let lines: String = writing.iter().map(|(path, _)| format!("{path}\0")).collect();
             place.staged(&index, &["checkout-index", "--force", "-z", "--stdin"], lines.as_bytes())?;
         }
         Ok(left)
@@ -389,5 +417,13 @@ impl Checkpoints for GitCheckpoints {
         if let Err(e) = place.git(&["update-ref", "-d", &self.reference(chat)]) {
             ::log::warn!("could not remove the checkpoints of a chat: {e}");
         }
+    }
+
+    fn sweep(&self, folder: &str, alive: &dyn Fn(ChatId) -> bool) {
+        let Ok(Some(place)) = Place::find(folder) else { return };
+        let own = format!("{REFS}/{}/", self.owner);
+        let found = place.git(&["for-each-ref", "--format=%(refname)", &own]).unwrap_or_default();
+        let chats = found.lines().filter_map(|name| Some(ChatId(name.strip_prefix(&own)?.parse().ok()?)));
+        chats.filter(|chat| !alive(*chat)).for_each(|chat| self.forget(folder, chat));
     }
 }

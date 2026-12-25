@@ -8,6 +8,7 @@ mod control;
 mod core;
 mod documents;
 mod drafts;
+mod environment;
 mod errors;
 mod events;
 mod fan_out;
@@ -16,6 +17,7 @@ mod finding;
 mod language;
 mod making;
 mod notices;
+mod outside;
 mod panes;
 mod plugins;
 mod projects;
@@ -27,6 +29,7 @@ mod tidy;
 mod tidying;
 mod views;
 mod web;
+mod worktrees;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -34,7 +37,9 @@ mod web;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
+pub use self::changes::Inside;
 pub use self::core::{Active, Core, LoadedConfig, Opened, Running};
+pub use adapter_git_worktree::size as folder_size;
 pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use contents::Archive;
@@ -43,10 +48,12 @@ pub use documents::Place;
 pub use language::{language, table};
 pub use making::Branch;
 pub use notices::Notice;
+pub use outside::CommandLink;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
 pub use terminal::quoted;
 pub use views::{Converted, Part};
 pub use web::{Page, PageNews};
+pub use worktrees::Worktree;
 
 pub use adapter_files::{DataRows, DataTable, Portion};
 

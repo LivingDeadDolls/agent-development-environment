@@ -83,7 +83,10 @@ impl Session {
 
     pub fn detach(&mut self, id: u32) -> Result<(), ChatError> {
         self.chat.notes.draft.attachments.retain(|one| one.id != id);
-        self.repository.remove_body(self.chat.id, id)?;
+        // 戻したことがあれば、やり取りの中の指示にも付いているものかもしれない
+        if self.chat.notes.groups == 0 {
+            self.repository.remove_body(self.chat.id, id)?;
+        }
         self.show();
         Ok(self.save()?)
     }

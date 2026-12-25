@@ -22,7 +22,9 @@
   div {
     display: flex;
     flex: none;
-    gap: var(--space-2);
+    /* 狭いペインでは、ボタンを文の下に回す */
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
     align-items: center;
     padding: var(--space-1) var(--space-4);
     border-block-end: 1px solid var(--line);
@@ -31,6 +33,6 @@
   }
 
   span {
-    flex: 1;
+    flex: 1 1 200px;
   }
 </style>

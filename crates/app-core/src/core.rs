@@ -1,5 +1,5 @@
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs::File,
     path::{Path, PathBuf},
     sync::{
@@ -39,6 +39,7 @@ use crate::{
     chats::chat_in,
     commands,
     control::{Control, command_name},
+    environment::Fetched,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
     notices::Notices,
@@ -138,9 +139,13 @@ pub struct Core {
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
-    pub(crate) typing: Mutex<()>,
+    /// 値は、最後に打ち込んだ文字と、その前の、出力の位置（`Front::output`）
+    pub(crate) typing: Mutex<BTreeMap<TerminalId, (usize, String)>>,
+    /// 外から頼まれた、画面で選ぶプロジェクト。画面がまだ読み込まれていないことがあるので、取りに来るまで持つ
+    pub(crate) wanted: Mutex<Option<ProjectId>>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
+    pub(crate) fetched: Fetched,
     pub(crate) typed: Typed,
     pub(crate) events: Events,
     /// 利用者がエージェントに渡す、秘密の値
@@ -238,8 +243,10 @@ impl Core {
             language: Mutex::default(),
             changing: Mutex::default(),
             typing: Mutex::default(),
+            wanted: Mutex::default(),
             notices: Notices::default(),
             cloning: Cloning::default(),
+            fetched: Fetched::default(),
             typed: Typed::default(),
             events: Events::default(),
             secrets: SecretFiles::new(secrets),
@@ -336,6 +343,11 @@ impl Core {
         known.map_or_else(|| self.tasks()?.add_project(path).map_err(task_error), |known| Ok(known.clone()))
     }
 
+    /// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。
+    pub fn take_wanted(&self) -> Option<ProjectId> {
+        self.wanted.lock().unwrap_or_else(PoisonError::into_inner).take()
+    }
+
     pub fn move_project(&self, project: ProjectId, index: usize) -> Result<Board, Message> {
         self.tasks()?.move_project(project, index).map_err(task_error)
     }
@@ -356,7 +368,7 @@ impl Core {
 
     /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
     pub fn can_have_worktrees(&self, project: ProjectId) -> Result<bool, Message> {
-        self.tasks()?.can_have_worktrees(project).map_err(task_error)
+        Ok(!self.is_scratch(project)? && self.tasks()?.can_have_worktrees(project).map_err(task_error)?)
     }
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
@@ -371,15 +383,20 @@ impl Core {
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     /// worktree も消す。失うものがあれば、何もせずに断る。`keep` なら、worktree は残す。
     pub fn remove_task(&self, task: TaskId, keep: bool) -> Result<(), Message> {
-        self.remove_task_by(task, keep, &By::default())
+        self.remove_task_by(task, keep, false, &By::default())
     }
 
-    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, by: &By) -> Result<(), Message> {
+    /// 失うものを、後で取り出せる所（git の stash か、新しいブランチ）に移してから、worktree と一緒に消す。
+    pub fn remove_task_saving(&self, task: TaskId) -> Result<(), Message> {
+        self.remove_task_by(task, false, true, &By::default())
+    }
+
+    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, save: bool, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         // まだ作っている途中なら、先にやめさせる。できてしまうと、一覧に無い worktree が残る
         tasks.stop_making(Some(task));
-        let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
+        let with_worktree = !keep && tasks.check_worktree(task, save).map_err(task_error)?;
         let records = self.chat_records(task);
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -389,6 +406,9 @@ impl Core {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
             self.chats()?.close_task(task).map_err(store_error)?;
+            if save {
+                tasks.save_worktree(task).map_err(task_error)?;
+            }
             tasks.remove_worktree(task).map_err(task_error)?;
         }
         tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)?;
@@ -607,8 +627,10 @@ impl Core {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
         let config = self.load_config().config;
-        // アプリのもの（PATH や TASK_ID など）は、プラグインでは変えられない
+        let project = self.tasks()?.project_folder(terminal.task).map_err(task_error)?;
+        // アプリのもの（PATH や TASK_ID など）は、プラグインでも、プロジェクトの設定でも変えられない
         let mut env = self.plugin_env(&config);
+        env.extend(self.project_env(&config, &project, true)?);
         env.extend(self.control.terminal_env(terminal));
         let shell = config.terminal.shell;
         // 渡すと、portable-pty は黙ってログインシェルを起動する
@@ -619,7 +641,8 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+    /// `since` があれば、出た量（`Front::output`）がそれになった後の出力だけを受け取る。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId, since: Option<usize>) -> Result<Joined, Message> {
         let heard = Arc::new(Mutex::new((vec![], false)));
         let hear = heard.clone();
         let listener = move |output: Output| {
@@ -630,7 +653,7 @@ impl Core {
                 Output::Exit | Output::Lost => *ended = true,
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
+        let joined = self.terminals.join(terminal, || self.start(terminal), since, Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
@@ -639,7 +662,7 @@ impl Core {
 
     /// 直前までの出力を読む。シェルが無ければ起動する。
     pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
-        let joined = self.join_terminal(terminal)?;
+        let joined = self.join_terminal(terminal, None)?;
         self.terminals.detach(joined.listener, 0);
         Ok(joined)
     }

@@ -38,6 +38,11 @@ impl Control {
         Self { socket: data.join("control"), bin: data.join("bin") }
     }
 
+    /// `folder` に置く CLI のリンクと、その先。
+    pub fn link(&self, folder: &Path) -> (PathBuf, PathBuf) {
+        (folder.join(command_name()), self.bin.join(command_name()))
+    }
+
     /// 中のターミナルに足す環境変数。
     pub fn terminal_env(&self, terminal: TerminalId) -> BTreeMap<String, String> {
         let text = |path: &Path| path.display().to_string();
