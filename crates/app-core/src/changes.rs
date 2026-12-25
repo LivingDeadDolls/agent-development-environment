@@ -4,21 +4,41 @@ use std::{
     collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, PoisonError},
+    thread,
     time::{Duration, Instant},
 };
 
 use adapter_git::{Repository, Stop};
 use adapter_git_worktree::{is_managed, repositories, working_trees};
-use changes::{Act, Branch, ChangeError, Changes, Commit, Discarded, Listing, Patch, Point, Scope, Wanted};
+use adapter_image::Picture;
+use changes::{
+    Act, Branch, ChangeError, Changes, Commit, Conflict, Discarded, History, Listing, Patch, Point, Scope, Wanted,
+};
 use kernel::{Arg, Message, TaskId};
 use layout::Content;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{Change, Core, errors::change_error, panes::DIFF, phrases};
+use crate::{
+    Change, Core,
+    errors::{change_error, task_error},
+    panes::{DIFF, HISTORY},
+    phrases,
+};
 
 /// 聞いたシェルの環境変数を使う時間。`.zshrc` などを直したら、このうちに効く。
 const FRESH: Duration = Duration::from_secs(10 * 60);
+
+/// 差分で見せる画像の、大きさの上限（バイト）
+const PICTURE: usize = 20 << 20;
+
+/// 裏で取ってくるのを、同じプロジェクトで、少なくとも空ける時間。画面が頼む間（ui/src/app/changes.svelte.ts の FETCH）より、少し短くする
+const AGAIN: Duration = Duration::from_secs(150);
+/// 裏で取ってくるのを、待つ時間
+const FETCHING: Duration = Duration::from_secs(60);
+
+/// 履歴の、一番多く読む数。
+const LOGGED: usize = 10_000;
 
 type Environment = Arc<BTreeMap<String, String>>;
 
@@ -32,6 +52,8 @@ pub(crate) struct Acting {
     running: Mutex<Vec<Stoppable>>,
     /// フォルダ → シェルの環境変数と、聞いた時刻
     shells: Mutex<HashMap<PathBuf, (Instant, Environment)>>,
+    /// プロジェクトのフォルダ → 裏で取ってきた時刻と、やめさせる口
+    fetched: Mutex<HashMap<String, (Instant, Stop)>>,
     /// 中にいくつものリポジトリがある作業フォルダで、見ているもの
     chosen: Mutex<BTreeMap<TaskId, String>>,
 }
@@ -47,6 +69,10 @@ pub struct Inside {
 impl Acting {
     fn running(&self) -> MutexGuard<'_, Vec<Stoppable>> {
         self.running.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn fetched(&self) -> MutexGuard<'_, HashMap<String, (Instant, Stop)>> {
+        self.fetched.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// `act` を、`stop_change` でやめられるようにして行う。
@@ -78,7 +104,7 @@ struct DiffData {
 fn sort(scope: &Scope) -> u8 {
     match scope {
         Scope::Uncommitted | Scope::Staged | Scope::Unstaged => 0,
-        Scope::Branch { .. } => 1,
+        Scope::Branch { .. } | Scope::Committed { .. } => 1,
         Scope::Commit { .. } => 2,
         Scope::Trees { .. } => 3,
     }
@@ -117,6 +143,20 @@ impl Core {
         })?;
         self.tell(Change::Layout { task });
         Ok(used)
+    }
+
+    /// 履歴のタブを出す。もうあれば、それを使う。
+    pub fn show_history(&self, task: TaskId) -> Result<(), Message> {
+        self.managed_folder(task)?;
+        self.arrange(task, |l| {
+            let shown = l.panes().iter().find(|pane| pane.kind == HISTORY).map(|pane| pane.id);
+            match shown {
+                Some(pane) => l.focus(pane),
+                None => l.add(HISTORY),
+            }
+        })?;
+        self.tell(Change::Layout { task });
+        Ok(())
     }
 
     pub(crate) fn repository(&self, task: TaskId) -> Result<Repository, Message> {
@@ -180,8 +220,10 @@ impl Core {
     /// `scope` で違うファイル。
     pub fn changed_files(&self, task: TaskId, scope: &Scope) -> Result<Listing, Message> {
         let repository = self.repository(task)?;
+        let base = || repository.base_name(self.base(task).as_deref());
         let scope = match scope {
-            Scope::Branch { base: None } => &Scope::Branch { base: repository.base_name(self.base(task).as_deref()) },
+            Scope::Branch { base: None } => &Scope::Branch { base: base() },
+            Scope::Committed { base: None } => &Scope::Committed { base: base() },
             scope => scope,
         };
         repository.files(scope).map_err(change_error)
@@ -203,6 +245,17 @@ impl Core {
         self.repository(task)?.text(at, path).map_err(change_error)
     }
 
+    /// 比べている片方の側の、画像。画像でないか、使えないものなら None。
+    pub fn change_image(&self, task: TaskId, at: &Point, path: &str) -> Result<Option<Picture>, Message> {
+        let (bytes, cut) = self.repository(task)?.content(at, path, PICTURE).map_err(change_error)?;
+        Ok(if cut { None } else { adapter_image::picture(path, &bytes) })
+    }
+
+    /// ぶつかったファイルの、まだ決めていない所。1 か所ずつは決められないものなら None。
+    pub fn conflicts(&self, task: TaskId, path: &str) -> Result<Option<Vec<Conflict>>, Message> {
+        self.repository(task)?.conflicts(path).map_err(change_error)
+    }
+
     pub fn branches(&self, task: TaskId) -> Result<Vec<Branch>, Message> {
         self.repository(task)?.branches().map_err(change_error)
     }
@@ -210,6 +263,16 @@ impl Core {
     /// `to` までのコミットのうち、`from` に入っていないもの。新しいものから 100 件まで。
     pub fn commits(&self, task: TaskId, from: Option<&str>, to: &str) -> Result<Vec<Commit>, Message> {
         self.repository(task)?.commits(from, to, 100).map_err(change_error)
+    }
+
+    /// コミットの履歴。`all` なら、どのブランチとタグまでも。新しいものから `most` 件。
+    pub fn history(&self, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
+        let most = most.min(LOGGED);
+        let mut history =
+            self.repository(task)?.history(self.base(task).as_deref(), all, most).map_err(change_error)?;
+        // これより多くは出さないので、続きがあっても、読めるようには見せない
+        history.more &= most < LOGGED;
+        Ok(history)
     }
 
     /// コミットのメッセージの全部。
@@ -225,6 +288,9 @@ impl Core {
     /// 頼まれたことをする。フックや通信で、長くかかることがある。返すものは `Act` の説明にある。
     pub fn change(&self, task: TaskId, act: &Act) -> Result<Option<String>, Message> {
         let folder = self.managed_folder(task)?;
+        // 裏で取ってきている途中だと、同じものを書き換えようとして、頼まれたほうが失敗することがある
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        self.acting.fetched().get(&project).iter().for_each(|(_, stop)| stop.stop());
         let stop = Stop::default();
         let stopping = stop.clone();
         let run = || {
@@ -232,6 +298,31 @@ impl Core {
             Repository::find(&folder)?.by(self.base(task).as_deref(), &env, &stop).run(act)
         };
         self.acting.during(task, move || stopping.stop(), run).map_err(change_error)
+    }
+
+    /// リモートの新しいものを、利用者の見ていない所で取ってくる。設定で選んだときだけで、同じプロジェクトでは間を空ける。
+    pub fn fetch_behind(&self, task: TaskId) -> Result<(), Message> {
+        if !self.load_config().config.changes.fetch {
+            return Ok(());
+        }
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        let folder = self.managed_folder(task)?;
+        let stop = Stop::default();
+        {
+            let mut fetched = self.acting.fetched();
+            if fetched.get(&project).is_some_and(|(at, _)| at.elapsed() < AGAIN) {
+                return Ok(());
+            }
+            fetched.insert(project, (Instant::now(), stop.clone()));
+        }
+        let late = stop.clone();
+        thread::spawn(move || {
+            thread::sleep(FETCHING);
+            late.stop();
+        });
+        let repository = Repository::find(&folder).map_err(change_error)?;
+        let env = self.shell_environment(&folder);
+        repository.by(self.base(task).as_deref(), &env, &stop).fetch_behind().map_err(change_error)
     }
 
     /// タスクで動いている操作を、途中でやめる。
@@ -273,7 +364,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, process::Command, thread};
+    use std::{fs, process::Command};
 
     use changes::{Area, Next};
 
@@ -341,6 +432,24 @@ mod tests {
     }
 
     #[test]
+    fn a_file_is_compared_with_the_last_commit() {
+        let (_data, web, core, task) = place();
+        core.start_managing(task).unwrap();
+        fs::write(web.join("a"), "1\r\n2\r\n").unwrap();
+        assert_eq!(core.committed_text(task, "a").as_deref(), Ok(""), "まだ 1 度もコミットしていない");
+        for args in [&["add", "."][..], &["-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "1"]]
+        {
+            let done = Command::new("git").arg("-C").arg(&web).args(["-c", "commit.gpgsign=false"]).args(args).status();
+            assert!(done.unwrap().success());
+        }
+        fs::write(web.join("a"), "3\n").unwrap();
+        fs::write(web.join("new"), "x").unwrap();
+        assert_eq!(core.committed_text(task, "a").as_deref(), Ok("1\n2\n"), "改行は、画面と同じにそろえる");
+        assert_eq!(core.committed_text(task, "new").as_deref(), Ok(""));
+        assert_eq!(core.committed_text(task, "/etc/hosts").unwrap_err().key, "error-change-outside");
+    }
+
+    #[test]
     fn one_tab_is_used_for_each_kind_of_difference() {
         let (_data, _web, core, task) = place();
         let show = |scope: Scope, path: Option<&str>, front| core.show_changes(task, scope, path, front).unwrap();
@@ -356,6 +465,19 @@ mod tests {
         assert_eq!(data(other), json!({ "scope": { "kind": "commit", "id": "2" }, "path": null, "turn": 2 }));
         let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
         assert_eq!((front, layout.panes().len()), (first, 3), "使っているタブは、前に出したまま");
+    }
+
+    #[test]
+    fn the_history_has_one_tab() {
+        let (_data, _web, core, task) = place();
+        core.show_history(task).unwrap();
+        core.show_changes(task, Scope::Uncommitted, None, true).unwrap();
+        core.show_history(task).unwrap();
+        let layout = core.layout(task).unwrap();
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
+        let shown: Vec<_> = layout.panes().iter().filter(|pane| pane.kind == HISTORY).map(|pane| pane.id).collect();
+        assert_eq!(shown, [front]);
+        assert_eq!(core.history(task, false, 1).unwrap_err().key, "error-change-unmanaged");
     }
 
     #[test]

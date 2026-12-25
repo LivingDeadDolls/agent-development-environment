@@ -1,8 +1,45 @@
 //! リモートとのやりとり。
 
 use changes::ChangeError;
+use git_command::act;
 
-use crate::{Repository, act::Hand};
+use crate::{
+    Repository,
+    act::{Hand, failed},
+};
+
+/// 裏で取ってくるときに、プログラムを動かさず、ほかの所を読み書きせず、認証情報の送り先も変えないと分かっている、設定の分類。
+/// ここに無いものがリポジトリの設定にあれば、取ってこない。危ないものを並べる形だと、git に増えたもの（`hook.*` など）を見落とす。
+const HARMLESS: &str = "advice alias am apply author blame branch checkout cola color column commit committer delta diff difftool \
+     extensions feature fetch filter format gc git-town gitbutler gitflow gitk gitreview gpg grep gui hub i18n include includeif \
+     index init interactive lfs log machete maintenance merge mergetool pack protocol pull push rebase receive rerere safe \
+     sendemail sequence ssh stash status submodule switch tag tig transfer url user versionsort worktree";
+/// 分類の中に、危ないものもあるもの。後ろは、害の無い項目
+const PARTLY: &[(&str, &str)] = &[
+    (
+        "core",
+        "abbrev attributesfile autocrlf bare bigfilethreshold checkstat commentchar commentstring commitgraph compression \
+         createobject deltabasecachelimit editor eol excludesfile filemode filesreflocktimeout fsmonitor fsync fsyncmethod \
+         fsyncobjectfiles hookspath ignorecase logallrefupdates longpaths loosecompression multipackindex notesref \
+         packedgitlimit packedgitwindowsize packedrefstimeout pager precomposeunicode preloadindex protecthfs protectntfs \
+         quotepath repositoryformatversion safecrlf sharedrepository sparsecheckout sparsecheckoutcone splitindex symlinks \
+         trustctime untrackedcache usereplacerefs whitespace worktree",
+    ),
+    (
+        "remote",
+        "fetch followremotehead gh-resolved mirror partialclonefilter promisor prune prunetags push pushurl receivepack \
+         serveroption skipdefaultupdate skipfetchall tagopt url",
+    ),
+    ("http", "lowspeedlimit lowspeedtime maxrequestbuffer maxrequests minsessions postbuffer version"),
+];
+
+/// 裏で取ってきてよい設定か。`name` は `remote.origin.url` の形（分類と項目は、git が小文字にする）。
+fn harmless(name: &str) -> bool {
+    let has = |words: &str, one: &str| words.split_whitespace().any(|word| word == one);
+    let (section, rest) = name.split_once('.').unwrap_or((name, ""));
+    let item = rest.rsplit('.').next().unwrap_or_default();
+    has(HARMLESS, section) || PARTLY.iter().any(|(partly, items)| *partly == section && has(items, item))
+}
 
 impl Repository {
     pub(crate) fn remotes(&self) -> Vec<String> {
@@ -72,6 +109,36 @@ impl Repository {
 impl Hand<'_> {
     /// リモートの新しいものを取ってくる。手元のブランチは変えない。
     pub(crate) fn fetch(&self) -> Result<(), ChangeError> {
+        self.sources()?.iter().try_for_each(|remote| self.git(&["fetch", "--quiet", remote]).map(drop))
+    }
+
+    /// `fetch` と同じことを、利用者の見ていない所でする。リポジトリに書かれたプログラムは、フックも含めて動かさない（設定に、害が無いと
+    /// 分かっているもののほかがあれば、何もせずに断る）。変えるのは、リモートのブランチの写しだけ。
+    pub fn fetch_behind(&self) -> Result<(), ChangeError> {
+        let sources = self.sources()?;
+        // 名前が - で始まると、git の指定として読まれる。手元のブランチに直に取り込む指定（`--mirror` など）だと、push していないコミットが消える
+        let copies = |remote: &String| {
+            let into =
+                self.at.look.text(&["config", "--get-all", &format!("remote.{remote}.fetch")]).unwrap_or_default();
+            into.lines().filter_map(|one| one.split_once(':')).all(|(_, to)| to.starts_with("refs/remotes/"))
+        };
+        let odd = sources.iter().find(|remote| remote.starts_with('-') || !copies(remote)).cloned();
+        if let Some(name) = odd.or_else(|| self.at.look.own(".").into_iter().find(|name| !harmless(name))) {
+            return Err(ChangeError::Failed(name));
+        }
+        // `ext::` で始まる URL は、コマンドを動かす
+        let env = self.env.iter().map(|(name, value)| (name.clone(), value.clone()));
+        let env = env.chain([("GIT_ALLOW_PROTOCOL".into(), "https:http:ssh:git:file".into())]).collect();
+        let fixed = ["-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "fetch", "--quiet"];
+        // FETCH_HEAD は、エージェントの `git pull` や `git merge FETCH_HEAD` が使う
+        let quiet = ["--no-recurse-submodules", "--no-auto-gc", "--no-write-fetch-head", "--no-prune-tags", "--"];
+        let fixed = [&fixed[..], &quiet].concat();
+        let fetch = |remote: &String| act(&self.at.top, &env, &[&fixed[..], &[remote]].concat(), b"", self.stop);
+        sources.iter().try_for_each(|remote| fetch(remote).map(drop).map_err(failed))
+    }
+
+    /// 取ってくる先。今いるブランチのものと、起点のブランチのもの。
+    fn sources(&self) -> Result<Vec<String>, ChangeError> {
         let own = self.at.branch().ok().and_then(|branch| self.at.tracked(&branch)).map(|(remote, _)| remote);
         let base = self.at.base_name(self.base).and_then(|base| self.at.remote_of(&base));
         let mut remotes: Vec<_> = own.into_iter().chain(base).collect();
@@ -79,7 +146,7 @@ impl Hand<'_> {
         if remotes.is_empty() {
             remotes.push(self.at.first_remote()?);
         }
-        remotes.iter().try_for_each(|remote| self.git(&["fetch", "--quiet", remote]).map(drop))
+        Ok(remotes)
     }
 
     /// 取り込む。両方が進んでいたら、利用者の設定（`pull.rebase` など）に従い、無ければマージする。

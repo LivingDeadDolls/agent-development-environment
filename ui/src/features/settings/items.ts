@@ -96,6 +96,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['editor', 'settings-markdown', 'editor.markdown', 'settings-markdown-words'],
   ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
   ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
+  ['changes', 'settings-diff-colors', 'changes.colors', 'settings-diff-colors-words'],
+  ['changes', 'settings-fetch', 'changes.fetch', 'settings-fetch-words'],
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
   ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],

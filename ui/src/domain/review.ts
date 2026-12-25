@@ -1,5 +1,6 @@
 /** レビューの記録。項目の詳しい意味は crates/changes/src/review.rs */
-import type { DiffRow, Line } from './patch.ts';
+import type { Conflict } from './changes.ts';
+import { LONG_LINE, type Colored, type DiffRow, type Line } from './patch.ts';
 
 /** 行に付けたメモ */
 export interface Note {
@@ -51,8 +52,8 @@ export type Picked = Pick<Note, 'old' | 'from' | 'to' | 'quote' | 'before' | 'af
 /** 書いている途中のメモ。note は、直しているメモの番号で、新しいものなら null */
 export type Writing = Picked & { note: number | null };
 
-/** 差分の行と、その下に入れるもの。write は、メモを書く欄 */
-export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' };
+/** 差分の行と、その間に入れるもの。write は、メモを書く欄、conflict は、ぶつかった所の始まり */
+export type ShownRow = DiffRow | { type: 'note'; note: Note } | { type: 'write' } | { type: 'conflict'; conflict: Conflict };
 
 /** エージェントに渡す相手。動いているエージェントか会話のタブ（1.2 の形）か、新しく始めるエージェントのプラグイン。chat なら、ターミナルではなく会話で始める */
 export type Recipient = { tab: string } | { agent: string; chat: boolean };
@@ -120,3 +121,35 @@ export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writin
   if (writing) put(writing.old, writing.to, { type: 'write' });
   return below.size ? [...(below.get(-1) ?? []), ...rows.flatMap((row, i) => [row, ...(below.get(i) ?? [])])] : rows;
 }
+
+/** ぶつかった所の始まりの行のすぐ上に、選ぶ欄を入れる。 */
+export function withConflicts(rows: ShownRow[], conflicts: Conflict[]): ShownRow[] {
+  const at = new Map(conflicts.map((conflict) => [conflict.line, conflict]));
+  return at.size ? rows.flatMap((row): ShownRow[] => (at.has(lineOn(row, false)?.new ?? 0) ? [{ type: 'conflict', conflict: at.get(lineOn(row, false)!.new!)! }, row] : [row])) : rows;
+}
+
+/** 並んだ範囲のうち、at を含むものを返すもの。at は、増やしながら聞く */
+function walk<T extends readonly [number, number, ...unknown[]]>(ranges: readonly T[]): (at: number) => T | null {
+  let i = 0;
+  return (at) => {
+    while (i < ranges.length && ranges[i]![1] <= at) i++;
+    return i < ranges.length && ranges[i]![0] <= at ? ranges[i]! : null;
+  };
+}
+
+/** 行を、色の付け方の同じかたまりに分ける。part は、前か後と違う所、word は、探している文字（小文字）、colored は、コードの色分け（前から）。 */
+export function piecesOf(text: string, part: [number, number] | null, word: string, colored: Colored[] = []): { text: string; changed: boolean; hit: boolean; name: string | null }[] {
+  if (text.length > LONG_LINE) [word, colored] = ['', []];
+  const hits: [number, number][] = [];
+  const low = text.toLowerCase();
+  // 小文字にすると長さの変わる文字があると、場所がずれる
+  if (word && low.length === text.length) for (let at = low.indexOf(word); at >= 0; at = low.indexOf(word, at + word.length)) hits.push([at, at + word.length]);
+  const [changed, hit, color] = [walk(part ? [part] : []), walk(hits), walk(colored)];
+  const colors = colored.flatMap(([from, to]) => [from, to]).filter((at) => at < text.length);
+  const edges = [...new Set([0, ...(part ?? []), ...hits.flat(), ...colors, text.length])].sort((a, b) => a - b);
+  return edges.slice(0, -1).map((from, i) => ({ text: text.slice(from, edges[i + 1]), changed: !!changed(from), hit: !!hit(from), name: color(from)?.[2] ?? null }));
+}
+
+/** 探している文字（小文字）のある行の番号。左右に並べて、どちらも同じ行なら、1 つに数える */
+export const hitsIn = (rows: ShownRow[], word: string): number[] =>
+  word ? rows.flatMap((row, i) => ([lineOn(row, true), lineOn(row, false)].some((line) => line?.text.toLowerCase().includes(word)) ? [i] : [])) : [];

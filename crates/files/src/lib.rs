@@ -22,7 +22,7 @@ pub use names::{Found, FoundFiles, FoundSymbol, Name, find};
 pub use search::{Hit, Hits, Query, Searched, cut, globs};
 pub use serve::{mime, range, viewable};
 pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
-pub use text::{Coding, Format, plain};
+pub use text::{Coding, Format, decode, plain};
 pub use tree::{Entry, Folders, Item, Listing, listing};
 
 use std::{

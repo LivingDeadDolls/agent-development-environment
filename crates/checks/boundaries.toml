@@ -137,7 +137,7 @@ role = "library"
 
 [crates.adapter-git]
 role = "adapter"
-uses = ["changes", "chat", "git-command"]
+uses = ["changes", "chat", "files", "git-command"]
 
 [crates.adapter-log-file]
 role = "adapter"

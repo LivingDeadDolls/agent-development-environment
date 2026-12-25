@@ -2,16 +2,18 @@
 
 mod act;
 mod diff;
+mod history;
 mod material;
 mod review;
 mod state;
 
 pub use act::{Act, Step, Take};
 pub use diff::{Hunk, Listing, Patch, Point, Scope, Wanted};
+pub use history::{History, Logged, Ref, RefKind};
 pub use material::material;
 pub use review::{NewNote, Note, Review, ReviewAct, ReviewRepository, Reviews};
 pub use state::{
-    Area, Base, Branch, Changes, Commit, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream,
+    Area, Base, Branch, Changes, Commit, Conflict, Discarded, Doing, File, Kind, Next, Operation, Side, Sides, Upstream,
 };
 
 /// できなかった理由。
@@ -51,6 +53,8 @@ pub enum ChangeError {
     BranchName(String),
     /// もうあるブランチ
     BranchTaken(String),
+    /// 足す（打ち消す）変更が、もう入っている
+    Applied,
     /// どのブランチにもいない間にした、どこにも入っていないコミットがある。その数
     Alone(u32),
     /// 無くなると困るもの（コミットしていない変更、無視しているファイル）が、これから書き換える所にある。そのファイル（1 行に 1 つ）

@@ -1,8 +1,11 @@
 /** 差分。項目の詳しい意味は crates/changes/src/diff.rs */
 import type { ChangedFile } from './changes.ts';
 
-/** 何と何を比べるか。branch は、起点のブランチ（base。無ければ、既定のもの）と分かれてからの全部。trees は、2 つの記録（会話の 1 往復で変わったものなど） */
-export type Scope = { kind: 'uncommitted' } | { kind: 'staged' } | { kind: 'unstaged' } | { kind: 'branch'; base: string | null } | { kind: 'commit'; id: string } | { kind: 'trees'; from: string; to: string };
+/**
+ * 何と何を比べるか。branch は、起点のブランチ（base。無ければ、既定のもの）と分かれてからの全部で、committed は、そのうちのコミットした分。
+ * trees は、2 つの記録（会話の 1 往復で変わったものなど）
+ */
+export type Scope = { kind: 'uncommitted' } | { kind: 'staged' } | { kind: 'unstaged' } | { kind: 'branch' | 'committed'; base: string | null } | { kind: 'commit'; id: string } | { kind: 'trees'; from: string; to: string };
 
 /** 比べる片方の側。中身は見ずに、core に返す */
 export type Point = { tree: string } | 'index' | 'work';
@@ -48,6 +51,11 @@ export interface Line {
   open: boolean;
 }
 
+/** 行の中の、色を付ける所。文字の範囲と、CSS の class */
+/** これより長い行（文字の数）は、色分けも、探した文字の印付けもしない。細かく分けすぎて、画面が止まる */
+export const LONG_LINE = 2000;
+export type Colored = [from: number, to: number, name: string];
+
 /** まとまりの間の、変わっていない行 */
 export interface Gap {
   /** 前と後の、始まりの行 */
@@ -72,7 +80,7 @@ export interface DiffData {
   turn?: number;
 }
 
-const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'commit', 'trees'];
+const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'committed', 'commit', 'trees'];
 /** CLI からは何でも渡せるので、形を確かめる。 */
 export function diffData(data: unknown): DiffData {
   const { scope, path, turn } = (typeof data === 'object' && data !== null ? data : {}) as Partial<DiffData>;
@@ -213,13 +221,22 @@ export function diffRows(patch: Patch, split: boolean, opened: Opened[] = [], te
 }
 
 const isChanged = (row: DiffRow): boolean => (row.type === 'line' ? row.line.kind !== 'same' : row.type === 'pair' && row.pair.left !== row.pair.right);
-/** 変更箇所の、始まりの行の番号（rows の中での）。間に入ったメモでは、分けない */
-export function changesIn(rows: (DiffRow | { type: 'note' } | { type: 'write' })[]): number[] {
+/** 変更箇所の、始まりの行の番号（rows の中での）。間に入れたもの（メモなど）では、分けない */
+export function changesIn(rows: (DiffRow | { type: 'note' } | { type: 'write' } | { type: 'conflict' })[]): number[] {
   let before = false;
   return rows.flatMap((row, i) => {
-    if (row.type === 'note' || row.type === 'write') return [];
+    if (row.type === 'note' || row.type === 'write' || row.type === 'conflict') return [];
     const starts = isChanged(row) && !before;
     before = isChanged(row);
     return starts ? [i] : [];
   });
 }
+
+/** 差分で見せる画像。大きさは、元のもの（px） */
+export interface Picture {
+  url: string;
+  width: number;
+  height: number;
+}
+/** 画像の名前か。中身が本当に画像かは、読む側が見る */
+export const isPicture = (path: string): boolean => /\.(png|jpe?g|gif|webp|avif|heic|bmp|tiff?|ico|icns)$/i.test(path);

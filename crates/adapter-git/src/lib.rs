@@ -3,6 +3,7 @@
 mod act;
 mod branches;
 mod checkpoints;
+mod conflict;
 mod diff;
 mod discard;
 mod flow;

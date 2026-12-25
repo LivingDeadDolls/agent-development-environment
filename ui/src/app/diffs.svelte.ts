@@ -1,7 +1,7 @@
-import type { ChangedFile } from '../domain/changes.ts';
-import { sameScope, type Listing, type Opened, type Patch, type Scope } from '../domain/patch.ts';
+import type { ChangedFile, Conflict } from '../domain/changes.ts';
+import { sameScope, type Listing, type Opened, type Patch, type Picture, type Point, type Scope } from '../domain/patch.ts';
 import type { Places, Writing } from '../domain/review.ts';
-  import type { Message } from '../domain/translate.ts';
+import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
 import type { TaskReview } from './reviews.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -13,8 +13,6 @@ const BATCH = 20;
 /** 覚えておく差分の数（タスクと、比べる範囲ごと） */
 const KEPT = 12;
 
-
-
 /** 差分の中の、1 つのファイル。読み直しても、折りたたみと、開いた所は残る。 */
 export class FileDiff {
   /** 一覧の中での名前。ステージしても、変わらない */
@@ -24,6 +22,8 @@ export class FileDiff {
   patch = $state.raw<Patch | null>(null);
   /** 読めなかった */
   failed = $state(false);
+  /** ぶつかって、まだ決めていない所。差分と一緒に替わる。ぶつかっていないか、1 か所ずつは決められなければ null */
+  conflicts = $state.raw<Conflict[] | null>(null);
   folded = $state(false);
   /** 大きいものも見せる */
   forced = $state(false);
@@ -177,7 +177,8 @@ export class DiffView {
       const { from, to } = this.#listing;
       const files = batch.map(({ file }) => file);
       for (const one of batch) [one.stale, one.asked] = [false, true];
-      const patches = await this.#port.patches(this.task, from, to, files, this.#spaces()).catch(() => files.map(() => null));
+      const clashing = ({ area, path }: ChangedFile) => (area === 'conflicted' && to === 'work' ? this.#port.conflicts(this.task, path).catch(() => null) : null);
+      const [patches, conflicts] = await Promise.all([this.#port.patches(this.task, from, to, files, this.#spaces()).catch(() => files.map(() => null)), Promise.all(files.map(clashing))]);
       batch.forEach((one, i) => {
         one.asked = false;
         // 待っている間に、書き始めた。終わってから読み直す
@@ -187,6 +188,7 @@ export class DiffView {
         if (!patch || patch.version !== one.patch?.version) {
           one.failed = !patch;
           one.patch = patch ?? one.patch;
+          one.conflicts = conflicts[i] ?? null;
           one.sealed = false;
           // 開いた所を見せるために読んだ中身も、古くなった
           if (one.text) void this.#read(one);
@@ -203,6 +205,14 @@ export class DiffView {
     const text = await this.#port.text(this.task, this.#listing.to, one.file.path).catch(() => null);
     one.sealed = text === null;
     one.text = text === null ? null : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
+  }
+
+  /** 画像の、前と後。無いか、使えない側は null */
+  async pictures({ file }: FileDiff): Promise<(Picture | null)[]> {
+    const listing = this.#listing;
+    if (!listing) return [null, null];
+    const read = (at: Point, path: string, none: boolean) => (none ? null : this.#port.image(this.task, at, path).catch(() => null));
+    return Promise.all([read(listing.from, file.old ?? file.path, file.kind === 'added'), read(listing.to, file.path, file.kind === 'deleted')]);
   }
 
   /** 隠れている行を開く。from と to は、後の側の行の番号。 */

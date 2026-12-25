@@ -157,6 +157,14 @@ pub fn settings_writer_words() -> Message {
     Message { key: "settings-writer-words".into(), args: [].into() }
 }
 
+pub fn settings_diff_colors_words() -> Message {
+    Message { key: "settings-diff-colors-words".into(), args: [].into() }
+}
+
+pub fn settings_fetch_words() -> Message {
+    Message { key: "settings-fetch-words".into(), args: [].into() }
+}
+
 pub fn settings_autosave_words() -> Message {
     Message { key: "settings-autosave-words".into(), args: [].into() }
 }
@@ -307,6 +315,34 @@ pub fn settings_secret_kept() -> Message {
 
 pub fn settings_secret_remove() -> Message {
     Message { key: "settings-secret-remove".into(), args: [].into() }
+}
+
+pub fn settings_section_diff() -> Message {
+    Message { key: "settings-section-diff".into(), args: [].into() }
+}
+
+pub fn settings_diff_colors() -> Message {
+    Message { key: "settings-diff-colors".into(), args: [].into() }
+}
+
+pub fn settings_diff_green_red() -> Message {
+    Message { key: "settings-diff-green-red".into(), args: [].into() }
+}
+
+pub fn settings_diff_blue_orange() -> Message {
+    Message { key: "settings-diff-blue-orange".into(), args: [].into() }
+}
+
+pub fn settings_section_remote() -> Message {
+    Message { key: "settings-section-remote".into(), args: [].into() }
+}
+
+pub fn settings_fetch() -> Message {
+    Message { key: "settings-fetch".into(), args: [].into() }
+}
+
+pub fn settings_fetch_detail() -> Message {
+    Message { key: "settings-fetch-detail".into(), args: [].into() }
 }
 
 pub fn settings_section_writing() -> Message {
@@ -4213,6 +4249,14 @@ pub fn file_save() -> Message {
     Message { key: "file-save".into(), args: [].into() }
 }
 
+pub fn file_changes() -> Message {
+    Message { key: "file-changes".into(), args: [].into() }
+}
+
+pub fn file_revert() -> Message {
+    Message { key: "file-revert".into(), args: [].into() }
+}
+
 pub fn file_conflict_changed() -> Message {
     Message { key: "file-conflict-changed".into(), args: [].into() }
 }
@@ -5401,6 +5445,22 @@ pub fn change_resolve_request(arg_files: Arg, arg_what: Arg) -> Message {
     Message { key: "change-resolve-request".into(), args: [("files".into(), arg_files), ("what".into(), arg_what)].into() }
 }
 
+pub fn conflict_at(arg_line: Arg) -> Message {
+    Message { key: "conflict-at".into(), args: [("line".into(), arg_line)].into() }
+}
+
+pub fn conflict_base() -> Message {
+    Message { key: "conflict-base".into(), args: [].into() }
+}
+
+pub fn conflict_base_none() -> Message {
+    Message { key: "conflict-base-none".into(), args: [].into() }
+}
+
+pub fn conflict_left(arg_count: Arg) -> Message {
+    Message { key: "conflict-left".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn change_continue() -> Message {
     Message { key: "change-continue".into(), args: [].into() }
 }
@@ -5457,6 +5517,10 @@ pub fn diff_scope_branch(arg_branch: Arg) -> Message {
     Message { key: "diff-scope-branch".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
+pub fn diff_scope_committed() -> Message {
+    Message { key: "diff-scope-committed".into(), args: [].into() }
+}
+
 pub fn diff_scope_commit(arg_commit: Arg) -> Message {
     Message { key: "diff-scope-commit".into(), args: [("commit".into(), arg_commit)].into() }
 }
@@ -5491,6 +5555,42 @@ pub fn diff_wrap() -> Message {
 
 pub fn diff_spaces() -> Message {
     Message { key: "diff-spaces".into(), args: [].into() }
+}
+
+pub fn diff_tests() -> Message {
+    Message { key: "diff-tests".into(), args: [].into() }
+}
+
+pub fn diff_beside() -> Message {
+    Message { key: "diff-beside".into(), args: [].into() }
+}
+
+pub fn diff_find() -> Message {
+    Message { key: "diff-find".into(), args: [].into() }
+}
+
+pub fn diff_find_previous() -> Message {
+    Message { key: "diff-find-previous".into(), args: [].into() }
+}
+
+pub fn diff_find_next() -> Message {
+    Message { key: "diff-find-next".into(), args: [].into() }
+}
+
+pub fn diff_sort_code() -> Message {
+    Message { key: "diff-sort-code".into(), args: [].into() }
+}
+
+pub fn diff_sort_test() -> Message {
+    Message { key: "diff-sort-test".into(), args: [].into() }
+}
+
+pub fn diff_sort_generated() -> Message {
+    Message { key: "diff-sort-generated".into(), args: [].into() }
+}
+
+pub fn diff_sort_amount(arg_added: Arg, arg_deleted: Arg, arg_sort: Arg) -> Message {
+    Message { key: "diff-sort-amount".into(), args: [("added".into(), arg_added), ("deleted".into(), arg_deleted), ("sort".into(), arg_sort)].into() }
 }
 
 pub fn diff_fold_all() -> Message {
@@ -5557,6 +5657,18 @@ pub fn diff_binary() -> Message {
     Message { key: "diff-binary".into(), args: [].into() }
 }
 
+pub fn diff_before() -> Message {
+    Message { key: "diff-before".into(), args: [].into() }
+}
+
+pub fn diff_after() -> Message {
+    Message { key: "diff-after".into(), args: [].into() }
+}
+
+pub fn diff_picture(arg_height: Arg, arg_side: Arg, arg_width: Arg) -> Message {
+    Message { key: "diff-picture".into(), args: [("height".into(), arg_height), ("side".into(), arg_side), ("width".into(), arg_width)].into() }
+}
+
 pub fn diff_same() -> Message {
     Message { key: "diff-same".into(), args: [].into() }
 }
@@ -5573,8 +5685,128 @@ pub fn diff_view() -> Message {
     Message { key: "diff-view".into(), args: [].into() }
 }
 
+pub fn diff_edit(arg_file: Arg) -> Message {
+    Message { key: "diff-edit".into(), args: [("file".into(), arg_file)].into() }
+}
+
 pub fn diff_viewed() -> Message {
     Message { key: "diff-viewed".into(), args: [].into() }
+}
+
+pub fn history_list() -> Message {
+    Message { key: "history-list".into(), args: [].into() }
+}
+
+pub fn history_scope() -> Message {
+    Message { key: "history-scope".into(), args: [].into() }
+}
+
+pub fn history_own() -> Message {
+    Message { key: "history-own".into(), args: [].into() }
+}
+
+pub fn history_all() -> Message {
+    Message { key: "history-all".into(), args: [].into() }
+}
+
+pub fn history_no_commits() -> Message {
+    Message { key: "history-no-commits".into(), args: [].into() }
+}
+
+pub fn history_more() -> Message {
+    Message { key: "history-more".into(), args: [].into() }
+}
+
+pub fn history_menu(arg_commit: Arg) -> Message {
+    Message { key: "history-menu".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_details() -> Message {
+    Message { key: "history-details".into(), args: [].into() }
+}
+
+pub fn history_branch() -> Message {
+    Message { key: "history-branch".into(), args: [].into() }
+}
+
+pub fn history_branch_title(arg_commit: Arg) -> Message {
+    Message { key: "history-branch-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_branch_name() -> Message {
+    Message { key: "history-branch-name".into(), args: [].into() }
+}
+
+pub fn history_switch(arg_branch: Arg) -> Message {
+    Message { key: "history-switch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_switch_title(arg_branch: Arg) -> Message {
+    Message { key: "history-switch-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_detach() -> Message {
+    Message { key: "history-detach".into(), args: [].into() }
+}
+
+pub fn history_detach_title(arg_commit: Arg) -> Message {
+    Message { key: "history-detach-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_detach_detail() -> Message {
+    Message { key: "history-detach-detail".into(), args: [].into() }
+}
+
+pub fn history_detach_submit() -> Message {
+    Message { key: "history-detach-submit".into(), args: [].into() }
+}
+
+pub fn history_pick() -> Message {
+    Message { key: "history-pick".into(), args: [].into() }
+}
+
+pub fn history_pick_title(arg_commit: Arg) -> Message {
+    Message { key: "history-pick-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_pick_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-pick-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_pick_submit() -> Message {
+    Message { key: "history-pick-submit".into(), args: [].into() }
+}
+
+pub fn history_undo() -> Message {
+    Message { key: "history-undo".into(), args: [].into() }
+}
+
+pub fn history_undo_title(arg_commit: Arg) -> Message {
+    Message { key: "history-undo-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_undo_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-undo-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_undo_submit() -> Message {
+    Message { key: "history-undo-submit".into(), args: [].into() }
+}
+
+pub fn history_copy_id() -> Message {
+    Message { key: "history-copy-id".into(), args: [].into() }
+}
+
+pub fn history_copy_message() -> Message {
+    Message { key: "history-copy-message".into(), args: [].into() }
+}
+
+pub fn history_explain() -> Message {
+    Message { key: "history-explain".into(), args: [].into() }
+}
+
+pub fn history_explain_request(arg_commit: Arg, arg_subject: Arg) -> Message {
+    Message { key: "history-explain-request".into(), args: [("commit".into(), arg_commit), ("subject".into(), arg_subject)].into() }
 }
 
 pub fn note_on(arg_range: Arg) -> Message {
@@ -6253,6 +6485,10 @@ pub fn error_change_locked(arg_path: Arg) -> Message {
     Message { key: "error-change-locked".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_change_busy() -> Message {
+    Message { key: "error-change-busy".into(), args: [].into() }
+}
+
 pub fn error_change_doing() -> Message {
     Message { key: "error-change-doing".into(), args: [].into() }
 }
@@ -6293,6 +6529,10 @@ pub fn error_change_detached() -> Message {
     Message { key: "error-change-detached".into(), args: [].into() }
 }
 
+pub fn error_change_applied() -> Message {
+    Message { key: "error-change-applied".into(), args: [].into() }
+}
+
 pub fn error_change_alone(arg_count: Arg) -> Message {
     Message { key: "error-change-alone".into(), args: [("count".into(), arg_count)].into() }
 }
@@ -6311,6 +6551,10 @@ pub fn error_change_unknown(arg_name: Arg) -> Message {
 
 pub fn error_change_outside(arg_path: Arg) -> Message {
     Message { key: "error-change-outside".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_change_text() -> Message {
+    Message { key: "error-change-text".into(), args: [].into() }
 }
 
 pub fn error_note_none() -> Message {
@@ -6799,6 +7043,14 @@ pub fn menu_panel_files() -> Message {
 
 pub fn menu_panel_changes() -> Message {
     Message { key: "menu-panel-changes".into(), args: [].into() }
+}
+
+pub fn menu_history() -> Message {
+    Message { key: "menu-history".into(), args: [].into() }
+}
+
+pub fn menu_file_changes() -> Message {
+    Message { key: "menu-file-changes".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

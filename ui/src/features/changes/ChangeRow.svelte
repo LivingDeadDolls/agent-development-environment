@@ -132,17 +132,22 @@
     text-decoration: line-through;
   }
 
-  /* 長いパスは、終わりの（ファイルに近い）ほうが見えるように */
+  /* 長いパスは、終わりの（ファイルに近い）ほうが見えるように。右から左に並べて前を切り、文字は、前後に足した印（LRM）で、左から読ませる。
+     WebKit では、unicode-bidi: plaintext だと後ろが切れ、<bdi> で包むと「…」が文字に重なる */
   .place {
     overflow: hidden;
     flex: 1 1 0;
     color: var(--muted);
     font-size: var(--text-s);
     direction: rtl;
-    text-align: start;
+    text-align: end;
     text-overflow: ellipsis;
     white-space: nowrap;
-    unicode-bidi: plaintext;
+  }
+
+  .place::before,
+  .place::after {
+    content: '\200e';
   }
 
   .count {

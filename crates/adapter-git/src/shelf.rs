@@ -99,6 +99,13 @@ impl Repository {
         Ok((folder, items))
     }
 
+    /// 1 つだけの控えの、中身。
+    pub(crate) fn shelved(&self, id: &str) -> Result<Vec<u8>, ChangeError> {
+        let (folder, items) = self.kept(id)?;
+        let file = items.first().and_then(|item| item.file.as_ref()).ok_or(ChangeError::Moved)?;
+        fs::read(folder.join(file)).map_err(said)
+    }
+
     /// 破棄した変更の控え。新しいものから。
     pub fn discarded(&self) -> Vec<Discarded> {
         let one = |entry: fs::DirEntry| {

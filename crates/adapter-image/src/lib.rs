@@ -2,10 +2,11 @@
 
 mod attached;
 mod background;
+mod picture;
 
 use std::{
     path::Path,
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
 
@@ -14,6 +15,7 @@ use task::ProjectImages;
 
 pub use attached::{Attached, attached, attached_data};
 pub use background::background;
+pub use picture::{Picture, picture};
 
 /// 探す所。先にあるものを使う。
 const PLACES: &[&str] = &[
@@ -115,7 +117,12 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
 
 /// 終わるまで待つ。時間がかかりすぎれば、止めて None。
 fn run(mut sips: Command, patience: Duration) -> Option<()> {
-    let mut sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    let sips = sips.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()?;
+    ended(sips, patience).map(drop)
+}
+
+/// 終わったもの。`patience` を過ぎても終わらなければ、止める。
+fn ended(mut sips: Child, patience: Duration) -> Option<Child> {
     let start = Instant::now();
     while sips.try_wait().ok()?.is_none() {
         if start.elapsed() > patience {
@@ -125,7 +132,7 @@ fn run(mut sips: Command, patience: Duration) -> Option<()> {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
-    Some(())
+    Some(sips)
 }
 
 /// 画面に出せる URL。
