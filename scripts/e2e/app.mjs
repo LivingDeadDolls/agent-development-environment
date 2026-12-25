@@ -93,8 +93,14 @@ export const gone = (text) => until(() => assert.ok(!screen(text).includes(text)
 
 /** 画面を順に操作する。{ click: { role, name } }・{ press_key: { key, modifiers } } など（cua-driver の run_steps）。 */
 export function act(...steps) {
-  const { steps: done, failed_step: failed } = driver('run_steps', { ...target(), delay_ms: 250, steps });
-  if (failed !== null) assert.fail(`操作できない: ${JSON.stringify(steps[failed])}\n${done.at(-1).message}\n${screen()}`);
+  for (let left = 3; ; left--) {
+    const { steps: done, failed_step: failed } = driver('run_steps', { ...target(), delay_ms: 250, steps });
+    if (failed === null) return;
+    const { message } = done.at(-1);
+    // 名前で探してから押すまでに画面が変わると、押さずに断られる。そこから先を、探し直して続ける
+    steps = steps.slice(failed);
+    if (!left || !/is stale|take a fresh get_window_state/.test(message)) assert.fail(`操作できない: ${JSON.stringify(steps[0])}\n${message}\n${screen()}`);
+  }
 }
 export const click = (role, name, more) => act({ click: { role, name, ...more } });
 /** 画面を撮り、名前で指したものの、左端から left（無ければ真ん中）、高さの真ん中の点を返す。role は AXButton など。 */
