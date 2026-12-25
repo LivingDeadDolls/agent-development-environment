@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
-  import { holdPlace, nearbyIn, whenResized } from '../../components/nearby.ts';
+  import { holdPlace, nearbyIn } from '../../components/nearby.ts';
   import { rowsOf, type Numbered, type Row, type Worked } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
@@ -63,6 +63,8 @@
     following = false;
   };
   const near = provideNearness(new Nearness());
+  /** 見える前に描いておく。WebKit は、見えてから描くので、仮の高さとの差だけ、見ている所が飛ぶ */
+  const ahead = (row: HTMLElement) => near.nearby?.(row, (is) => (row.style.contentVisibility = is ? 'visible' : ''));
   /** 最後に見た、送った量と、見える高さ */
   let seen = { top: 0, view: 0 };
   const look = () => (seen = { top: box.scrollTop, view: box.clientHeight });
@@ -128,18 +130,22 @@
   }
 
   onMount(() => {
-    const resized = () => {
+    const resized = new ResizeObserver(() => {
       if (following) box.scrollTop = box.scrollHeight;
       look();
       // 読んだ分が短くて、送る余地が無い
       if (box.scrollHeight < box.clientHeight + EARLY) void older();
-    };
-    // 見えていなかった行は、近くまで送ると、仮の高さから伸びる
+    });
+    resized.observe(content);
+    resized.observe(box);
     const release = holdPlace(box, content, 0, { free: () => following, grows: true });
     const { nearby, stop } = nearbyIn(box);
     near.nearby = nearby;
-    const stops = [release, stop, whenResized(content, resized), whenResized(box, resized)];
-    return () => stops.forEach((stop) => stop());
+    return () => {
+      resized.disconnect();
+      release();
+      stop();
+    };
   });
 </script>
 
@@ -148,7 +154,7 @@
 <div class="box" bind:this={box} {onscroll} role="region" aria-label={t('chat-timeline')} tabindex="0">
   <div class="content" bind:this={content} data-pictures>
     {#each rows as row, i (row.key)}
-      <div class="row" data-hold data-number={'entry' in row ? row.key : undefined}>
+      <div class="row" data-hold data-number={'entry' in row ? row.key : undefined} {@attach ahead}>
         {#if 'work' in row}
           <Work {chat} entries={row.work} live={chat.writing && row === last} {openLink} {onOpen} />
         {:else if row.entry.item.type === 'user'}

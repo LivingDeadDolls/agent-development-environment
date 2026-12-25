@@ -16,8 +16,8 @@ use crate::{
     checkpoint::Snapshot,
     draft::Command,
     model::{
-        Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
-        Progress, Question, Status, Subagent, Tool, View,
+        Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem,
+        ProblemKind, Progress, Question, Status, Subagent, Tool, View,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };

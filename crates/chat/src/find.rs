@@ -79,7 +79,10 @@ mod tests {
         assert!(!found("=>", "a -> b"));
         let plan = Item::Plan { steps: vec![] };
         assert!(!Sought::new("a").may_be_in(&plan));
-        let helper = Item::Subagent(Subagent { title: "調べる人".into(), detail: "Login を読む".into(), ..blank_subagent() });
+        let helper =
+            Item::Subagent(Subagent {
+                title: "調べる人".into(), detail: "Login を読む".into(), ..blank_subagent()
+            });
         assert!(Sought::new("login").may_be_in(&helper) && Sought::new("調べる").may_be_in(&helper));
     }
 }
