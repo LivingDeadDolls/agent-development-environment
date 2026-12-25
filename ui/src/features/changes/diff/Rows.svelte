@@ -223,6 +223,8 @@
   .hit,
   .row .hit {
     background: var(--match);
+    /* 足した行の色と近いので、囲んで見分ける */
+    box-shadow: 0 0 0 1px var(--match-current);
   }
 
   .current .hit {

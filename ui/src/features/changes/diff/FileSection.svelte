@@ -242,8 +242,10 @@
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}<span>{shownName(name)}</span></span>
     </button>
     {#if file.area === 'conflicted' && diff.conflicts}
-      {#if diff.conflicts.length}<span class="conflicts">{t('conflict-left', { count: diff.conflicts.length })}</span>
-      {:else}<Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} />{/if}
+      <span class="conflicts">
+        {#if diff.conflicts.length}<span class="left">{t('conflict-left', { count: diff.conflicts.length })}</span>
+        {:else}<Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} />{/if}
+      </span>
     {/if}
     {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
@@ -312,8 +314,12 @@
 
   .conflicts {
     flex: none;
-    color: var(--warn);
+    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
     font-size: var(--text-s);
+  }
+
+  .left {
+    color: var(--warn);
   }
 
   .chevron {
