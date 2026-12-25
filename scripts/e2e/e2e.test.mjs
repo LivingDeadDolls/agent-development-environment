@@ -465,7 +465,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/.claude-work, 個人=~/.claude-home']);
   await settings('プラグイン');
   click('button', 'Claude Code バージョン');
-  await sees('me@example.com');
+  await sees('"3 件"');
   click('button', 'アカウント');
   await sees('ログイン中のアカウント');
   await sees('見本の会社 · Ultra');
