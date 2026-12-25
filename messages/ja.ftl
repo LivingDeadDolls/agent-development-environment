@@ -2,6 +2,9 @@ app-name = { -app }
 command-name = { -command }
 
 activity-bar-label = アクティビティバー
+help-menu = ヘルプ
+help-shortcuts = ショートカット一覧
+help-update = アップデートを確認
 settings-open = 設定
 settings-title = 設定
 settings-pages = 設定の分類
@@ -14,6 +17,8 @@ settings-quit-twice-words = 閉じる 確認 押し間違い
 settings-file-words = 設定ファイル 書き出し バックアップ 編集
 settings-cli-words = コマンドライン スクリプト 自動化
 settings-version-words = 更新 アップデート バージョンアップ 最新
+settings-archive-after-words = アーカイブ 整理 古いタスク
+settings-states-words = ステータス 進捗
 settings-theme-words = 配色 カラー 色 外観 見た目 ダークモード ライトモード
 settings-background-words = 壁紙 写真
 settings-transparency-words = 透明 半透明 不透明度 ぼかし
@@ -96,6 +101,7 @@ settings-shortcut-taken = { $keys } は「{ $title }」で使っています
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
+settings-section-tasks = タスク
 settings-section-file = 設定ファイル
 settings-section-cli = コマンドライン
 settings-section-update = アップデート
@@ -134,6 +140,12 @@ update-detail = アプリを開き直します。動いているコマンドは�
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
+settings-archive-after = 動きのないタスクを自動で片付ける
+settings-archive-after-detail = ピン留めしたもの、未読のもの、作業中のものは残します。
+settings-archive-after-off = しない
+settings-archive-after-days = { $days } 日後
+settings-states = 状態の名前
+settings-states-detail = 「、」で区切ります。空欄なら、標準の 4 つを使います。
 settings-quit-twice = ⌘Q を続けて 2 回押して終了
 settings-quit-twice-detail = 押し間違いで終了しないようにします。
 settings-reset = 「{ $name }」を標準に戻す
@@ -345,8 +357,63 @@ sidebar-search-none = 一致するプロジェクト・タスクはありませ�
 sidebar-show = サイドバーを表示
 sidebar-hide = サイドバーを隠す
 sidebar-pinned = ピン留め
+sidebar-snoozed = スヌーズ中
 sidebar-archived = 片付け済み
 sidebar-more = さらに { $count } 件を表示
+sidebar-all = タスク
+sidebar-no-state = 状態なし
+view-menu = 一覧の表示
+view-group = まとめ方
+view-group-project = プロジェクト
+view-group-state = 状態
+view-group-none = まとめない
+view-sort = タスクの並べ方
+view-sort-manual = 手動
+view-sort-name = 名前
+view-sort-recent = 最近動いた順
+view-sort-attention = 確認が必要な順
+view-projects-sort = プロジェクトの並べ方
+view-filter = 絞り込み
+view-filter-attention = 未読と確認待ちだけ
+view-filter-running = 実行中のものだけ
+view-filter-worktree = worktree のあるものだけ
+view-filter-mine = CLI で追加したものを隠す
+view-projects = 表示するプロジェクト
+view-items = カードに表示
+view-item-agents = エージェント
+view-item-plugins = プラグインの情報
+view-item-branch = ブランチ
+view-item-ports = ポート
+view-item-time = 最後に動いた時刻
+view-compact = コンパクト
+view-fold-all = すべて折りたたむ
+view-unfold-all = すべて展開
+view-filtering = 絞り込み中（{ $count }）
+view-filter-clear = 解除
+agents-idle = 待機中 { $count }
+task-children = 子のタスク { $count }
+task-look = 詳細を表示
+task-folder = フォルダ
+task-copy-branch = ブランチ名をコピー
+task-parent = 親のタスク
+task-parent-none = なし
+task-choose-children = 子のタスクも選択
+time-now = 今
+project-group = グループ
+project-group-new = 新しいグループ…
+project-group-leave = グループから外す
+project-group-title = グループの名前
+project-group-label = 名前
+project-group-submit = 決定
+project-group-rename = 名前を変更…
+project-group-dissolve = グループを解除
+project-hide = 一覧から隠す
+port-open = { $port } を開く
+port-copy = アドレスをコピー
+port-stop = { $program } を終了…
+port-stop-title = { $program }（ポート { $port }）を終了しますか？
+port-stop-detail = ポートを開いているプロセスを終了します。タブは残ります。
+port-stop-submit = 終了
 sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
@@ -375,7 +442,8 @@ project-inside-none = すべて選択解除
 task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
-task-title-example = 例: ログイン後のリダイレクトを直す
+task-title-example = 空欄なら、中の会話の題になります
+task-untitled = 新しいタスク
 task-worktree = worktree を作る
 task-branch = ブランチ名
 task-branch-example = 空欄なら自動で付けます
@@ -417,6 +485,48 @@ task-restore = 一覧に戻す
 task-archive-named = 「{ $task }」を片付ける
 task-restore-named = 「{ $task }」を一覧に戻す
 task-running = 実行中: { $programs }
+task-unread = 未読にする
+task-read = 既読にする
+task-unread-mark = 未読
+task-mute = 通知を止める
+task-unmute = 通知を再開
+task-muted-mark = 通知を止めています
+task-snooze = スヌーズ
+task-snooze-hour = 1 時間後
+task-snooze-hours = 3 時間後
+task-snooze-evening = 今日の 18:00
+task-snooze-tomorrow = 明日の 9:00
+task-snooze-monday = 月曜日の 9:00
+task-snooze-pick = 日時を指定…
+task-snooze-open = 確認待ちになるまで
+task-snooze-title = いつまでスヌーズしますか？
+task-snooze-time = 日時
+task-snoozed-until = { $time } まで
+task-snoozed-open = 確認待ちになるまで
+task-wake = スヌーズを解除
+task-state = 状態
+task-state-none = なし
+task-state-todo = 未着手
+task-state-in-progress = 進行中
+task-state-in-review = レビュー中
+task-state-done = 完了
+task-note = メモ…
+task-note-title = 「{ $task }」のメモ
+task-note-label = メモ
+task-note-submit = 保存
+task-note-changed = 開いている間に書き換えられたので、そのメモを下に足しました。確かめてから、もう一度保存してください。
+task-note-unsaved = 保存していません。もう一度閉じると、書いた分は消えます。
+task-copy = コピー
+task-copy-path = フォルダのパス
+task-copy-name = 名前
+task-copy-number = 番号
+task-stop = ターミナルを終了…
+task-stop-title = { $count ->
+    [1] 「{ $task }」のターミナルを終了しますか？
+   *[other] { $count } 件のタスクのターミナルを終了しますか？
+  }
+task-stop-detail = 中で動いているコマンドも終了します。タブは残り、開くと新しいシェルで始まります。
+task-stop-submit = 終了
 undo-archive = { $count ->
     [1] 片付けました
    *[other] { $count } 件を片付けました
@@ -437,6 +547,18 @@ undo-move = { $count ->
     [1] 移動しました
    *[other] { $count } 件を移動しました
   }
+undo-snooze = { $count ->
+    [1] スヌーズしました
+   *[other] { $count } 件をスヌーズしました
+  }
+undo-state = { $count ->
+    [1] 状態を変更しました
+   *[other] { $count } 件の状態を変更しました
+  }
+undo-parent = { $count ->
+    [1] 親のタスクを変更しました
+   *[other] { $count } 件の親のタスクを変更しました
+  }
 undo-running = { $programs } は動いたままです
 undo-submit = 元に戻す
 task-move-out = worktree に移す…
@@ -445,7 +567,10 @@ task-move-out-detail = 開いているターミナルと、コミットしてい
 task-move-out-submit = 移す
 task-promote = プロジェクトにする
 task-remove = 削除…
-task-remove-title = 「{ $task }」を削除しますか？
+task-remove-title = { $count ->
+    [1] 「{ $task }」を削除しますか？
+   *[other] { $count } 件のタスクを削除しますか？
+  }
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
 task-remove-worktree = worktree も削除
 task-remove-unsaved = 保存していないファイルが { $count } 件あります。変更は失われます。
@@ -1224,16 +1349,18 @@ cli-usage =
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
+    project group <番号> <グループ>     同じグループのものを、まとめて出す。'' を渡すと外す
     project relocate <番号> <フォルダ>  フォルダを付け替える（動かしたか、名前を変えたとき）
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived、
-                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped）
-    task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
+                                        場所: listed・pinned・snoozed・archived、
+                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped、状態、メモ）
+    task add <名前> [--project 番号] [--parent 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
-                                        タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
+                                        タブで始め、--prompt の指示を渡す。名前を '' にすると、中の会話の題に合わせる。
+                                        中のターミナルから足すと、今いるタスクの下に入る（--parent 0 で、入れない）
     task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
                                         専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
                                         自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
@@ -1254,7 +1381,14 @@ cli-usage =
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
     task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
     task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
-    task restore <番号>                 片付けたタスクを一覧に戻す
+    task snooze <番号> [--for 長さ]     スヌーズする（長さは 30m・2h・3d など。省略すると、確認待ちになるまで）
+    task restore <番号>                 片付けたか、スヌーズしたタスクを、一覧に戻す
+    task unread <番号>                  未読にする。task read で既読にする
+    task mute <番号>                    中のプログラムのことを通知しない。task unmute で戻す
+    task state <状態> [--task 番号]     状態を付ける（標準は todo・in-progress・in-review・done）。'' を渡すと外す
+    task note <メモ> [--task 番号]      今していることなどのメモを付ける。'' を渡すと消す
+    task parent <番号> <親の番号>       ほかのタスクの下に入れる。0 を渡すと外す
+    task stop <番号> [--force]          中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる
     task remove <番号> [--force] [--keep] [--stash] [--worktree]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
                                         残っていると断る。--stash を付けると、変更を git stash に、どのブランチにも無い
@@ -1266,6 +1400,8 @@ cli-usage =
                                         merged、変更などがあって消せなければ kept
     worktree remove <フォルダ> [--stash]
                                         どのタスクも使っていない worktree を消す
+
+    port list                           中で動いているものが待ち受けているポートの一覧（ポート、タブ、プログラム）
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -1406,6 +1542,7 @@ cli-usage =
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
     plugin rows <名前> [--task 番号]    サイドバーに出す行（見出し、値、割合、説明、色）
+    plugin cards <名前>                 タスクのカードに出すもの（タスクの番号、文字、説明、色、URL）
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす
@@ -1419,7 +1556,7 @@ cli-usage =
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.*・changes.base・changes.message_note・editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
-    削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
+    削除・task stop・tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。help --json は、この説明をコマンドごとに分けて出します。
@@ -1505,6 +1642,10 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-state = 使えない状態です: { $state }（使える状態: { $choices }）
+error-task-note = メモが長すぎます。4000 文字までにしてください
+error-task-parent = その下には入れられません。同じプロジェクトの、自分より下にないタスクを指定してください
+error-length = 長さの書き方が違います: { $length }。30m・2h・3d のように書いてください
 error-task-making = タスクを準備しています。終わってから、もう一度お試しください
 error-task-housed = このタスクは、もう worktree で作業しています: { $folder }
 error-task-not-scratch = プロジェクトなしで始めたタスクではありません
@@ -1634,6 +1775,14 @@ menu-task = タスク
 menu-task-rename = 名前を変更
 menu-task-pin = ピン留め・外す
 menu-task-archive = 片付ける・戻す
+menu-task-snooze = スヌーズ…
+menu-task-unread = 未読にする
+menu-task-note = メモ…
+menu-task-stop = ターミナルを終了…
+menu-task-back = 前に開いたタスクに戻る
+menu-task-forward = 次に開いたタスクに進む
+menu-task-reveal = 一覧で今のタスクを表示
+menu-projects-fold = すべて折りたたむ・展開
 menu-task-up = 上へ移動
 menu-task-remove = 削除…
 menu-task-down = 下へ移動

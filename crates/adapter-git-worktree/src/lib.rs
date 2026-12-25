@@ -22,7 +22,9 @@ pub use source::{CloneError, clone, init, is_managed, name_of, repositories, wor
 pub use branch::slug;
 
 use branch::Target;
-use git::{LOOK, default_branch, exists, fetch, git, git_offline, git_until, real, split, stopped, tracked};
+use git::{
+    LOOK, current_branch, default_branch, exists, fetch, git, git_offline, git_until, real, split, stopped, tracked,
+};
 use listed::ADOPTED;
 use remove::{Found, discard, registration, set_aside};
 use task::{Base, Branch, Known, Listed, Made, Place, Rules, WorktreeError, Worktrees};
@@ -261,6 +263,10 @@ impl Worktrees for GitWorktrees {
             WorktreeError::NotCommitted(project.display().to_string())
         })?;
         Ok(Made { folder: place.display().to_string(), incomplete })
+    }
+
+    fn branch(&self, folder: &Path) -> Option<String> {
+        current_branch(folder)
     }
 
     fn check(&self, project: &Path, folder: &Path, save: bool) -> Result<(), WorktreeError> {

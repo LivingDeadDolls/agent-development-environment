@@ -9,11 +9,11 @@
   const { tidy } = getWorkspace();
   /** 出しておく時間（ミリ秒） */
   const STAY = 8000;
-  const SAID = { archive: 'undo-archive', restore: 'undo-restore', pin: 'undo-pin', unpin: 'undo-unpin', move: 'undo-move' } as const;
+  const SAID = { archive: 'undo-archive', restore: 'undo-restore', snooze: 'undo-snooze', pin: 'undo-pin', unpin: 'undo-unpin', state: 'undo-state', parent: 'undo-parent', move: 'undo-move' } as const;
   let held = $state(false);
   const count = $derived(tidy.last?.tasks.length ?? 0);
-  /** 片付けても、中のものは止まらない */
-  const programs = $derived(tidy.last?.act === 'archive' ? programsOf(tidy.last.tasks.map(({ id }) => id)) : []);
+  /** 一覧から除いても、中のものは止まらない */
+  const programs = $derived(tidy.last?.act === 'archive' || tidy.last?.act === 'snooze' ? programsOf(tidy.last.tasks.map(({ id }) => id)) : []);
 
   $effect(() => {
     if (!tidy.last || held) return;

@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { Plugin, PluginChoice, PluginRow } from '../../domain/plugin.ts';
+import type { Plugin, PluginCard, PluginChoice, PluginRow } from '../../domain/plugin.ts';
 import type { PluginPort } from '../../ports/plugins.ts';
 
 /** CLI と同じ名前と引数で頼む（crates/app-core/src/commands.rs）。 */
@@ -15,5 +15,6 @@ export const tauriPlugins: PluginPort = {
   runFromPage: (plugin, command, task, args) => invoke('run_page_command', { plugin, command, task, args }),
   write: (how) => run<string>('text.write', { how }),
   rows: (plugin, task) => run<PluginRow[]>('plugin.rows', { plugin, task }),
+  cards: (plugin) => run<PluginCard[]>('plugin.cards', { plugin }),
   openFolder: (plugin) => invoke('open_plugins', { plugin }),
 };

@@ -113,7 +113,7 @@ impl Core {
 
     /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
     pub(crate) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
-        self.typed.add(self.find_chat(chat)?.task);
+        self.watched.typed(self.find_chat(chat)?.task);
         Ok(())
     }
 
