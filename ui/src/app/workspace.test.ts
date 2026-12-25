@@ -89,7 +89,7 @@ test('作ったタスクは、返事より先に一覧を読み直しても 1 �
   assert.equal(workspace.draft.title, 'a');
   refused = false;
   assert.equal(await workspace.addTask(1, 'a', making.plan), 3);
-  assert.deepEqual([workspace.board.tasks.length, workspace.draft.title, workspace.added], [1, '', 3]);
+  assert.deepEqual([workspace.board.tasks.length, workspace.draft.title, workspace.added], [1, '', { project: 1, task: 3 }]);
   assert.equal(workspace.making, null, 'まだ開いていない');
   workspace.task = 3;
   assert.equal(workspace.making.step, 'fetch', '後から届いた返事で、進み具合を戻さない');

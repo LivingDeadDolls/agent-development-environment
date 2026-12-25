@@ -8,12 +8,15 @@ use crate::{Database, failed};
 
 /// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
 pub(crate) fn unknown() -> Plan {
-    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+    Plan { place: Place::new("", ""), launch: None }
 }
 
 fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
     plan.map(serde_json::to_string).transpose().map_err(failed)
 }
+
+/// 下に入れ子になっていたものを、1 つ上のものの下に入れる。
+const UP: &str = "UPDATE tasks SET parent = (SELECT parent FROM tasks WHERE id = ?1) WHERE parent = ?1";
 
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
@@ -79,6 +82,18 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET grouped = ?2 WHERE id = ?1", (project.0, group))? > 0))
     }
 
+    fn set_project_path(&self, project: ProjectId, path: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE OR IGNORE projects SET path = ?2 WHERE id = ?1", (project.0, path))? > 0))
+    }
+
+    fn rehome_task(&self, task: TaskId, project: ProjectId) -> Result<bool, StoreError> {
+        let sql = "UPDATE tasks SET project = ?2, folder = NULL, parent = NULL WHERE id = ?1";
+        self.run(|tx| {
+            tx.execute(UP, [task.0])?;
+            Ok(tx.execute(sql, (task.0, project.0))? > 0)
+        })
+    }
+
     fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
         let plan = written(plan)?;
         self.run(|tx| {
@@ -132,8 +147,7 @@ impl TaskRepository for Database {
 
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
         self.run(|tx| {
-            let up = "UPDATE tasks SET parent = (SELECT parent FROM tasks WHERE id = ?1) WHERE parent = ?1";
-            tx.execute(up, [task.0])?;
+            tx.execute(UP, [task.0])?;
             tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop)
         })
     }

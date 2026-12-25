@@ -12,7 +12,7 @@ use std::{
 use kernel::{Message, TaskId};
 use serde::{Deserialize, Serialize};
 
-use crate::{Branch, Made, ProjectId, Task, TaskError, Tasks, WorktreeError};
+use crate::{Branch, Made, ProjectId, Rules, Task, TaskError, Tasks, WorktreeError};
 
 /// 新しいタスクで作業する所。
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,19 +29,39 @@ pub enum Place {
         /// 起点にするブランチかコミット。空なら、origin の既定のブランチ
         #[serde(default)]
         base: String,
+        /// 中にいくつものリポジトリがあるプロジェクトで、使うもの（プロジェクトからのパス）。空なら、全部
+        #[serde(default)]
+        only: Vec<String>,
     },
     /// 今あるブランチの worktree。リモートのもの（`origin/…`）なら、手元にも作る
-    Existing { branch: String },
+    Existing {
+        branch: String,
+        #[serde(default)]
+        only: Vec<String>,
+    },
+}
+
+impl Place {
+    pub fn new(branch: &str, base: &str) -> Self {
+        Self::New { branch: branch.into(), base: base.into(), only: vec![] }
+    }
+
+    pub fn existing(branch: &str) -> Self {
+        Self::Existing { branch: branch.into(), only: vec![] }
+    }
 }
 
 /// 作業する所ができたら始めるもの。中身は、始める側だけが知っている。
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Launch {
     pub command: String,
     /// 最初の指示。空なら、渡さない
     #[serde(default)]
     pub prompt: String,
+    /// この 1 回だけ変える、始めるものの設定（項目 → 値）
+    #[serde(default)]
+    pub with: BTreeMap<String, String>,
 }
 
 /// タスクを使えるようにするまでに、残っていること。
@@ -216,8 +236,74 @@ impl Tasks {
     }
 
     /// 作業する所と、残っていることを覚える。もう無いタスクなら false。
-    fn settle(&self, task: TaskId, folder: Option<&str>, plan: &Plan) -> Result<bool, TaskError> {
+    pub(crate) fn settle(&self, task: TaskId, folder: Option<&str>, plan: &Plan) -> Result<bool, TaskError> {
         Ok(self.repository.settle_task(task, folder, Some(plan).filter(|plan| !plan.is_done()))?)
+    }
+}
+
+/// worktree を作る相手と、作り方。
+struct Site<'a> {
+    task: &'a Task,
+    /// プロジェクトのフォルダ
+    project: &'a Path,
+    rules: &'a Rules,
+    stop: &'a AtomicBool,
+}
+
+impl Tasks {
+    /// `place` の worktree を作り、タスクで作業する所にして、残っていることを `rest` にする。`next` は、起点が決まったときに呼ぶ。
+    fn build(
+        &self,
+        Site { task, project, rules, stop }: &Site,
+        place: &Place,
+        rest: &Plan,
+        suggest: impl FnOnce(&AtomicBool) -> Option<String>,
+        next: impl FnOnce(),
+    ) -> Result<Finished, TaskError> {
+        let (from, named, only) = match place {
+            Place::Project => return Ok(Finished::default()),
+            Place::New { branch, base, only } => {
+                (base.trim(), Some(branch.trim()).filter(|name| !name.is_empty()).map(Branch::Exact), only)
+            }
+            Place::Existing { branch, only } => (branch.trim(), Some(Branch::Existing(branch.trim())), only),
+        };
+        let base = self.worktrees.base(project, from, only, stop)?;
+        let suggested = if named.is_none() { suggest(stop) } else { None };
+        next();
+        let branch = named.unwrap_or(Branch::Near(suggested.as_deref().unwrap_or(&task.title)));
+        let Made { folder, incomplete } = self.worktrees.create(project, &base, branch, rules, stop)?;
+        let kept = self.settle(task.id, Some(&folder), rest);
+        if !matches!(kept, Ok(true)) {
+            // 覚えられないか、その間にタスクが消された。今作ったものを残さない
+            let _ = self.worktrees.remove(project, Path::new(&folder));
+            return Err(kept.err().unwrap_or(WorktreeError::Stopped.into()));
+        }
+        Ok(Finished { stale: base.stale, incomplete })
+    }
+
+    /// プロジェクトのフォルダで作業しているタスクを、worktree に移す。できるまで戻らない（`stop_making` で、やめさせられる）。
+    /// 中のものは、元のフォルダで動き続ける。
+    pub fn move_out(
+        &self,
+        task: TaskId,
+        place: &Place,
+        rules: &Rules,
+        suggest: impl FnOnce(&AtomicBool) -> Option<String>,
+    ) -> Result<Finished, TaskError> {
+        let (task, project) = self.find(task)?;
+        if let Some(folder) = task.folder {
+            return Err(TaskError::Housed(folder));
+        }
+        if task.making.is_some() {
+            return Err(TaskError::Making);
+        }
+        let project = Path::new(&project);
+        self.worktrees.check_place(project, place)?;
+        let stop = self.jobs.begin(task.id, Step::Create).ok_or(TaskError::Making)?;
+        let site = Site { task: &task, project, rules, stop: &stop };
+        let done = self.build(&site, place, &Plan::default(), suggest, || {});
+        self.jobs.end(task.id, None);
+        done
     }
 }
 
@@ -232,33 +318,19 @@ impl Maker<'_> {
     /// （案が無ければ、タスクの名前から付ける）。`tell` は、次に進んだときに呼ぶ。
     pub fn make_worktree(
         &mut self,
+        rules: &Rules,
         suggest: impl FnOnce(&AtomicBool) -> Option<String>,
         tell: impl Fn(),
     ) -> Result<Finished, TaskError> {
-        let Tasks { worktrees, jobs, .. } = self.tasks;
-        let project = Path::new(&self.project);
-        let (from, named) = match &self.plan.place {
-            Place::Project => return Ok(Finished::default()),
-            Place::New { branch, base } => {
-                (base.trim(), Some(branch.trim()).filter(|name| !name.is_empty()).map(Branch::Exact))
-            }
-            Place::Existing { branch } => (branch.trim(), Some(Branch::Existing(branch.trim()))),
+        let next = || {
+            self.tasks.jobs.step(self.task.id, Step::Create);
+            tell();
         };
-        let base = worktrees.base(project, from, &self.stop)?;
-        let suggested = if named.is_none() { suggest(&self.stop) } else { None };
-        jobs.step(self.task.id, Step::Create);
-        tell();
-        let branch = named.unwrap_or(Branch::Near(suggested.as_deref().unwrap_or(&self.task.title)));
-        let Made { folder, incomplete } = worktrees.create(project, &base, branch, &self.stop)?;
         let rest = Plan { place: Place::Project, launch: self.plan.launch.clone() };
-        let kept = self.tasks.settle(self.task.id, Some(&folder), &rest);
-        if !matches!(kept, Ok(true)) {
-            // 覚えられないか、その間にタスクが消された。今作ったものを残さない
-            let _ = worktrees.remove(project, Path::new(&folder));
-            return Err(kept.err().unwrap_or(WorktreeError::Stopped.into()));
-        }
+        let site = Site { task: &self.task, project: Path::new(&self.project), rules, stop: &self.stop };
+        let finished = self.tasks.build(&site, &self.plan.place, &rest, suggest, next)?;
         self.plan = rest;
-        Ok(Finished { stale: base.stale, incomplete })
+        Ok(finished)
     }
 
     /// 作業する所ができたので、決めてあるものを始める。
@@ -284,8 +356,8 @@ mod tests {
     use crate::tests::{Shelf, tasks_on};
 
     fn plan(branch: &str, base: &str, start: bool) -> Plan {
-        let launch = Launch { command: "x.start".into(), prompt: "\n  go now \nplease".into() };
-        Plan { place: Place::New { branch: branch.into(), base: base.into() }, launch: start.then_some(launch) }
+        let launch = Launch { command: "x.start".into(), prompt: "\n  go now \nplease".into(), ..Launch::default() };
+        Plan { place: Place::new(branch, base), launch: start.then_some(launch) }
     }
 
     fn shown(t: &Tasks, task: TaskId) -> Task {
@@ -307,7 +379,8 @@ mod tests {
         assert!(t.make(task.id).unwrap().is_none(), "もう動いている");
         assert_eq!(step(&t, task.id), Some(Step::Fetch));
         let told = Cell::new(None);
-        let finished = maker.make_worktree(|_| Some("fix/a".into()), || told.set(step(&t, task.id))).unwrap();
+        let finished =
+            maker.make_worktree(&Rules::default(), |_| Some("fix/a".into()), || told.set(step(&t, task.id))).unwrap();
         assert_eq!((told.get(), finished), (Some(Step::Create), Finished { stale: true, incomplete: true }));
         // 始めるものは、もうここで動く
         assert_eq!(t.folder(task.id).unwrap(), r#"/w/web Near("fix/a")"#);
@@ -324,14 +397,14 @@ mod tests {
     fn the_place_to_start_from_and_a_branch_that_exists_are_handed_over() {
         let t = tasks_on(&Shelf::default());
         let web = t.add_project("/w/web").unwrap().id;
-        let existing = Plan { place: Place::Existing { branch: " main ".into() }, launch: None };
+        let existing = Plan { place: Place::existing(" main "), launch: None };
         for (plan, folder, stale) in [
             (plan("x", " dev ", false), r#"/w/web Exact("x")dev"#, false),
             (existing, r#"/w/web Existing("main")main"#, false),
             (plan("", "", false), r#"/w/web Near("a")"#, true),
         ] {
             let task = t.add_task(web, "a", plan).unwrap().id;
-            let finished = t.make(task).unwrap().unwrap().make_worktree(|_| None, || {}).unwrap();
+            let finished = t.make(task).unwrap().unwrap().make_worktree(&Rules::default(), |_| None, || {}).unwrap();
             assert_eq!((t.folder(task).unwrap().as_str(), finished.stale), (folder, stale));
         }
         // すぐに分かる間違いは、足す前に断る
@@ -348,7 +421,10 @@ mod tests {
         let task = t.add_task(web, "", plan("", "gone", true)).unwrap();
         assert_eq!(task.title, "go now", "名前が無ければ、指示の 1 行目");
         let mut maker = t.make(task.id).unwrap().unwrap();
-        assert_eq!(maker.make_worktree(|_| None, || {}), Err(WorktreeError::UnknownBase("gone".into()).into()));
+        assert_eq!(
+            maker.make_worktree(&Rules::default(), |_| None, || {}),
+            Err(WorktreeError::UnknownBase("gone".into()).into())
+        );
         let why = Message { key: "why".into(), args: BTreeMap::new() };
         maker.error = Some(why.clone());
         drop(maker);
@@ -364,6 +440,27 @@ mod tests {
     }
 
     #[test]
+    fn moving_into_a_worktree_can_be_stopped_and_tried_again() {
+        let shelf = Shelf::default();
+        let t = tasks_on(&shelf);
+        let web = t.add_project("/w/web").unwrap().id;
+        let task = t.add_task(web, "a", Plan::default()).unwrap().id;
+        let go = |branch: &str| t.move_out(task, &Place::new(branch, ""), &Rules::default(), |_| None);
+        std::thread::scope(|scope| {
+            let moving = scope.spawn(|| go("slow"));
+            while t.jobs.lock().is_empty() {
+                std::thread::yield_now();
+            }
+            assert_eq!(go("x"), Err(TaskError::Making), "もう移している");
+            t.stop_making(Some(task));
+            assert_eq!(moving.join().unwrap(), Err(WorktreeError::Stopped.into()));
+        });
+        assert_eq!((shown(&t, task).folder, shelf.0.lock().unwrap().len()), (None, 0));
+        go("x").unwrap();
+        assert_eq!(t.folder(task).unwrap(), r#"/w/web Exact("x")"#);
+    }
+
+    #[test]
     fn a_task_that_goes_away_while_it_is_being_made_leaves_nothing() {
         let shelf = Shelf::default();
         let t = tasks_on(&shelf);
@@ -371,7 +468,8 @@ mod tests {
         let add = |title: &str, branch: &str| t.add_task(web, title, plan(branch, "", false)).unwrap().id;
         let slow = add("a", "slow");
         std::thread::scope(|scope| {
-            let making = scope.spawn(|| t.make(slow).unwrap().unwrap().make_worktree(|_| None, || {}));
+            let making =
+                scope.spawn(|| t.make(slow).unwrap().unwrap().make_worktree(&Rules::default(), |_| None, || {}));
             while step(&t, slow) != Some(Step::Create) {
                 std::thread::yield_now();
             }
@@ -383,9 +481,9 @@ mod tests {
         let gone = add("b", "");
         let mut maker = t.make(gone).unwrap().unwrap();
         t.remove_task(gone).unwrap();
-        assert_eq!(maker.make_worktree(|_| None, || {}), Err(WorktreeError::Stopped.into()));
+        assert_eq!(maker.make_worktree(&Rules::default(), |_| None, || {}), Err(WorktreeError::Stopped.into()));
         let full = add("full", "");
-        let made = t.make(full).unwrap().unwrap().make_worktree(|_| None, || {});
+        let made = t.make(full).unwrap().unwrap().make_worktree(&Rules::default(), |_| None, || {});
         assert_eq!(made, Err(StoreError::Full.into()), "場所を覚えられない");
         assert!(shelf.0.lock().unwrap().is_empty());
     }

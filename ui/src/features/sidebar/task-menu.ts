@@ -23,11 +23,13 @@ export interface TaskOps {
   /** 詳しい中身を出し、キーボードを移す */
   look: (task: Task) => void;
   copy: (text: string) => void;
+  /** 選ばずに始めたタスクのフォルダを、プロジェクトにする */
+  promote: (task: Task) => void;
   ask: (dialog: SidebarDialog) => void;
 }
 
-/** タスクの右クリックのメニュー。tasks は、選んだ全部。isNew は、未読か、まだ見ていない結果があるか。states は、設定で決めた状態の名前。 */
-export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, states, folderOf }: { all: Task[]; isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string }, ops: TaskOps): MenuItem[] {
+/** タスクの右クリックのメニュー。tasks は、選んだ全部。isNew は、未読か、まだ見ていない結果があるか。states は、設定で決めた状態の名前。isLoose は、プロジェクトを選ばずに始めたものか。 */
+export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, states, folderOf, isLoose }: { all: Task[]; isNew: (task: Task) => boolean; states: string[]; folderOf: (task: Task) => string; isLoose: (task: Task) => boolean }, ops: TaskOps): MenuItem[] {
   if (!tasks.length) return [];
   const all = (test: (task: Task) => boolean) => tasks.every(test);
   const badge = tasks.length > 1 ? String(tasks.length) : null;
@@ -77,6 +79,8 @@ export function taskMenu(t: Translate, tasks: Task[], { all: board, isNew, state
           { label: t('task-look'), icon: 'eye', lined: true, onclick: () => ops.look(task) },
           { label: t('task-rename'), icon: 'pencil', onclick: () => ops.rename(task) },
           { label: t('task-note'), icon: 'note', onclick: () => ops.ask({ kind: 'note', task }) },
+          ...(task.folder === null && task.making === null ? [{ label: t('task-move-out'), icon: 'branch' as const, onclick: () => ops.ask({ kind: 'move-out', task }) }] : []),
+          ...(isLoose(task) ? [{ label: t('task-promote'), icon: 'folder-plus' as const, onclick: () => ops.promote(task) }] : []),
           {
             label: t('task-copy'),
             icon: 'copy',

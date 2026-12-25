@@ -11,6 +11,18 @@ interface Opener {
   picks: PluginChoice[] | null;
 }
 
+/** 新しいタスクで、一緒に始めるもの 1 つ。 */
+interface Launcher {
+  /** 頼むときの名前（crates/app-core/src/commands/plugins.rs の starter） */
+  command: string;
+  plugin: string;
+  title: string;
+  /** 画面のある会話 */
+  chat: boolean;
+  /** 始めるときに、選んで変えられる設定がある */
+  optional: boolean;
+}
+
 /** 開けるページ 1 つ。 */
 interface OpenPage {
   /** ペインの中身の種類としての名前（`<プラグイン>.<ページ>`） */
@@ -92,9 +104,16 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
-  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。 */
+  /** 指示を渡して始められる、エージェント。command は、頼むときの名前（`claude.start`）。 */
   get starters(): { plugin: string; command: string; title: string; icon: string | null }[] {
     return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ plugin, command: `${plugin}.${id}`, title, icon })));
+  }
+
+  /** 新しいタスクで、一緒に始めるものとして選べるもの。プラグインのコマンドと、画面のある会話。 */
+  get launchers(): Launcher[] {
+    const optional = (plugin: string) => this.#usable.some(({ id, settings }) => id === plugin && settings.some(({ choices, asks }) => choices.length > 0 || asks));
+    const chats = this.agents.map(({ id, name }) => ({ command: `chat.${id}`, plugin: id, title: name, chat: true, optional: false }));
+    return [...this.starters.map(({ plugin, command, title }) => ({ command, plugin, title, chat: false, optional: optional(plugin) })), ...chats];
   }
 
   /** 指示を打ち込める、エージェントのコマンドか。 */

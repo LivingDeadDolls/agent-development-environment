@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
-  import { getHost, getLayouts, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getLayouts, getPlugins, getProjects, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import { single } from '../../components/clicks.ts';
@@ -10,12 +10,16 @@
   import SearchField from '../../components/SearchField.svelte';
   import { ARCHIVED, childrenKey, PINNED, spotOf, stateOf } from '../../domain/sections.ts';
   import { filterCount, type Task } from '../../domain/workspace.ts';
+  import AddProjectMenu from './AddProjectMenu.svelte';
   import { Chosen } from './chosen.svelte.ts';
+  import CloneRow from './CloneRow.svelte';
   import type { SidebarDialog } from './dialog.ts';
+  import DropZone from './DropZone.svelte';
   import Edge from './Edge.svelte';
   import GroupDialog from './GroupDialog.svelte';
   import { Listing } from './listing.svelte.ts';
   import { Live } from './live.svelte.ts';
+  import MoveOutDialog from './MoveOutDialog.svelte';
   import NoteDialog from './NoteDialog.svelte';
   import PluginRows from './PluginRows.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
@@ -37,6 +41,7 @@
   const terminals = getTerminals();
   const host = getHost();
   const plugins = getPlugins();
+  const adding = getProjects();
   const { tidy, view } = workspace;
   const live = new Live(getLayouts(), workspace, plugins);
   onMount(() => live.watch());
@@ -98,6 +103,7 @@
     rename: (task) => void rename(task),
     look: (task) => void details.open(list.querySelector<HTMLElement>(`[data-task="${task.id}"]`)!),
     copy: host.copy,
+    promote: (task) => void workspace.promoteTask(task.id).catch(failed),
     ask: (asked) => (dialog = asked),
   };
   const openLink = (task: Task, url: string) => void terminals.openLink(task.id, 0, url, []).catch(failed);
@@ -196,24 +202,20 @@
     aimed = task ? chosen.with(task) : [];
     if (task && !chosen.has(task.id)) chosen.clear();
   }
-  const folderOf = ({ project, folder }: Task) => folder ?? workspace.board.projects.find(({ id }) => id === project)?.path ?? '';
-  const menu = $derived(taskMenu(t, aimed, { all: workspace.board.tasks, isNew: live.isNew, states: settings.config.tasks.states, folderOf }, ops));
+  const pathOf = ({ project }: Task) => workspace.board.projects.find(({ id }) => id === project)?.path ?? '';
+  const folderOf = (task: Task) => task.folder ?? pathOf(task);
+  /** プロジェクトを選ばずに始めたもの。そのプロジェクトのすぐ下に、フォルダがある */
+  const isLoose = (task: Task) => task.folder !== null && task.folder.slice(0, task.folder.lastIndexOf('/')) === pathOf(task);
+  const menu = $derived(taskMenu(t, aimed, { all: workspace.board.tasks, isNew: live.isNew, states: settings.config.tasks.states, folderOf, isLoose }, ops));
 
-  // 足したものが、検索や折りたたみで隠れないように
-  async function addProject() {
-    // メニューからは、選んでいる途中でも頼める
-    if (workspace.adding) return;
-    listing.query = '';
-    const project = await workspace.addProject();
-    // 続けて、その中のタスクを作れるように。開いているタスクのプロジェクトに、間違えて作らない
-    if (project) workspace.creating = project;
-  }
+  /** 最後に見せた、足したもの */
+  let shown = untrack(() => workspace.added);
   // 作ったタスクは、開いてから見せる（開いているものは、絞り込みに合わなくても出るので、絞り込みを外さずに済む）。サイドバーを隠していれば、隠したまま
   $effect(() => {
     const { added } = workspace;
-    if (added === null || added !== workspace.task) return;
-    workspace.added = null;
-    untrack(() => void listing.reveal(taskOf(added)!, true));
+    if (!added || added === shown || (added.task && added.task !== workspace.task)) return;
+    shown = added;
+    untrack(() => (added.task ? void listing.reveal(taskOf(added.task)!, true) : listing.revealProject(added.project)));
   });
 
   /** 押しても、使っているターミナルからキーボードを奪わない */
@@ -225,7 +227,7 @@
   const onClose = () => (dialog = null);
   /** 新しいタスクを作る画面を出す。プロジェクトが無ければ、先に追加してもらう */
   export function newTask(title = '') {
-    if (!current) return void addProject();
+    if (!current) return void adding.choose();
     if (title) workspace.draft.title = title;
     workspace.creating = current;
   }
@@ -251,7 +253,8 @@
       if (document.querySelector('dialog[open]')) return;
       // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
       if (command === 'task-new' || (command === 'tab-new' && workspace.task === null && current)) return newTask();
-      if (command === 'project-add') return void addProject();
+      if (command === 'project-add') return void adding.choose();
+      if (command === 'project-clone' || command === 'project-new') return void (adding.asking = { kind: command === 'project-clone' ? 'clone' : 'new' });
       if (command === 'sidebar') return view.change({ hidden: !view.now.hidden });
       if (command === 'projects-fold') return listing.toggleAll();
       if (command === 'task-next' || command === 'task-previous') return step(command === 'task-next' ? 1 : -1);
@@ -285,7 +288,7 @@
     {#if workspace.board.projects.length}
       <div class="tools">
         <SearchField label={t('sidebar-search')} bind:value={listing.query} onkeydown={toList} />
-        <IconButton icon="folder-plus" size={16} label={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+        <AddProjectMenu first={false} />
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
       </div>
     {/if}
@@ -305,18 +308,21 @@
             <p>{t('sidebar-search-none')}</p>
           {:else}
             <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
-            <Button icon="folder-plus" size="wide" label={t('project-add')} data-tooltip={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
+            <AddProjectMenu first />
           {/if}
         {/each}
       </div>
     </ContextMenu>
     <UndoBar programsOf={live.programsOf} />
+    {#each adding.clones as clone (clone.id)}<CloneRow {clone} />{/each}
     {#if !view.now.hidden}{#each plugins.sidebars as plugin (plugin.id)}<PluginRows {plugin} />{/each}{/if}
+    <DropZone />
   </nav>
   <Edge {view} />
 </div>
 <TaskDetails bind:this={details} {live} {acts} onDialog={(d) => (dialog = d)} />
 {#if dialog?.kind === 'remove-project'}<RemoveProjectDialog project={dialog.project} {onClose} />
+{:else if dialog?.kind === 'move-out'}<MoveOutDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'remove-task'}<RemoveTaskDialog tasks={dialog.tasks} {onClose} />
 {:else if dialog?.kind === 'note'}<NoteDialog task={dialog.task} {onClose} />
 {:else if dialog?.kind === 'stop-port'}<StopPortDialog port={dialog.port} {onClose} />

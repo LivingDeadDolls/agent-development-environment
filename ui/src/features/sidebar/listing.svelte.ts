@@ -95,6 +95,15 @@ export class Listing {
     await this.show(task);
   }
 
+  /** 隠れているわけを外して、プロジェクトを出す。 */
+  revealProject(project: number): void {
+    const { view, board } = this.#workspace;
+    this.query = '';
+    const group = board.projects.find(({ id }) => id === project)?.group;
+    const folds = { ...view.now.folds, [project]: false, ...(group && { [groupKey(group)]: false }) };
+    view.change({ folds, hiddenProjects: view.now.hiddenProjects.filter((id) => id !== project) });
+  }
+
   focusRow(task: number): void {
     this.#list().querySelector<HTMLElement>(`[data-task="${task}"] button`)?.focus();
   }

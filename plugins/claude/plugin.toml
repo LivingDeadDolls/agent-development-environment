@@ -105,6 +105,13 @@ default = true
 project = true
 
 [[settings]]
+key = "branch_rule"
+title = { ja = "ブランチ名の決まり", en = "Branch name rule" }
+detail = { ja = "例: チケット番号から始める。空欄なら「種類/短い英語」で付けます。", en = "e.g. Start with the ticket number. If blank, names look like <type>/<short English>." }
+default = ""
+project = true
+
+[[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
 detail = { ja = "空欄なら、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }

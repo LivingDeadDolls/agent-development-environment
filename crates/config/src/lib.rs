@@ -1,11 +1,13 @@
 //! 設定の形と、設定ファイルの中身。
 
+mod dotenv;
 mod model;
 mod quick;
 
+pub use dotenv::{is_env_name, read_env};
 pub use model::{
-    Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Tasks, Terminal, Theme,
+    Active, Appearance, Config, Cursor, CustomTheme, EnvValue, General, Inactive, Language, Notifications, OwnWorktree,
+    PluginSettings, Plugins, Project, Tasks, Terminal, Theme, Worktree,
 };
 pub use quick::{Allowed, Offered, Place, QUICK_FILE, Quick, Quicks, parse_quicks};
 pub use toml::Value;
@@ -246,6 +248,37 @@ mod tests {
         config.plugins.enabled.clear();
         settings.save(config.clone()).unwrap();
         assert_eq!(settings.get().unwrap(), Config::default());
+    }
+
+    #[test]
+    fn a_project_makes_worktrees_in_its_own_way_and_otherwise_as_usual() {
+        let text = "[worktree]\nprefix = \"{user}/\"\nbase = \"dev\"\n\n[projects.\"/w/web\".worktree]\nbase = \"\" # default\ncreate = false\n";
+        let (settings, file) = settings(text);
+        let mut config = settings.get().unwrap();
+        let usual = Worktree { prefix: "{user}/".into(), base: "dev".into(), ..Worktree::default() };
+        assert_eq!(config.worktree_in("/w/api"), usual);
+        assert_eq!(config.worktree_in("/w/web"), Worktree { base: "".into(), create: false, ..usual });
+        let own = &mut config.projects.get_mut("/w/web").unwrap().worktree;
+        (own.create, own.place) = (None, Some("/x".into()));
+        settings.save(config.clone()).unwrap();
+        assert_eq!(file.read().unwrap(), text.replace("create = false", "place = \"/x\""));
+        assert_eq!(settings.get().unwrap(), config);
+    }
+
+    #[test]
+    fn variables_of_a_project_are_a_text_or_a_command() {
+        let (settings, file) = settings("");
+        let mut config = settings.get().unwrap();
+        let env = &mut config.projects.entry("/w/web".into()).or_default().env;
+        env.insert("MODE".into(), EnvValue::Text("dev".into()));
+        env.insert("KEY".into(), EnvValue::Run { run: "op read x".into() });
+        settings.save(config.clone()).unwrap();
+        assert_eq!(settings.get().unwrap(), config, "{}", file.read().unwrap());
+        config.projects.get_mut("/w/web").unwrap().env.insert("KEY".into(), EnvValue::Text("1".into()));
+        settings.save(config.clone()).unwrap();
+        assert_eq!(settings.get().unwrap(), config, "{}", file.read().unwrap());
+        let file = Memory(Arc::new(Mutex::new("[projects.\"/w\".env]\nA = 1\n".into())));
+        assert!(Settings::new(Box::new(file)).get().is_err(), "数は、文字で書く");
     }
 
     #[test]

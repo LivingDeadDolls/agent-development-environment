@@ -14,6 +14,7 @@
   import AppearancePage from './AppearancePage.svelte';
   import ChatPage from './ChatPage.svelte';
   import EditorPage from './EditorPage.svelte';
+  import EnvironmentPage from './EnvironmentPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
@@ -24,6 +25,7 @@
   import ShortcutsPage from './ShortcutsPage.svelte';
   import TasksSection from './TasksSection.svelte';
   import UpdateSection from './UpdateSection.svelte';
+  import WorktreePage from './WorktreePage.svelte';
 
   /** 設定の画面。変えたものは、すぐに保存して反映する。at は、開いたときに見せる所。 */
   let { at = { page: 'general' }, onClose }: { at?: Place; onClose: () => void } = $props();
@@ -48,7 +50,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project', 'quick') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'chat', 'notifications', 'shortcuts', 'quick');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree', 'environment', 'quick') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'chat', 'notifications', 'worktree', 'shortcuts', 'quick');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -249,6 +251,10 @@
       <QuickPage project={chosen ?? null} />
     {:else if page === 'plugins'}
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
+    {:else if page === 'worktree'}
+      <WorktreePage project={chosen ?? null} />
+    {:else if page === 'environment' && chosen}
+      {#key chosen.id}<EnvironmentPage project={chosen} />{/key}
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}

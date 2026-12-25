@@ -422,8 +422,9 @@ mod tests {
         assert_eq!(db.rename_project(web, Some("サイト")), Ok(true));
         assert_eq!(db.set_project_icon(api, Some("/w/logo.png")), Ok(true));
         assert_eq!(db.add_project("/w/web").unwrap(), web);
-        let launch = task::Launch { command: "x.start".into(), prompt: "直して\n\"急ぎ\"".into() };
-        let place = task::Place::New { branch: "fix/a".into(), base: "origin/dev".into() };
+        let with = [("model".into(), "a".into())].into();
+        let launch = task::Launch { command: "x.start".into(), prompt: "直して\n\"急ぎ\"".into(), with };
+        let place = task::Place::new("fix/a", "origin/dev");
         let plan = Plan { place, launch: Some(launch) };
         let task = db.add_task(api, "ログインを直す", Some(&plan)).unwrap();
         let folder = "/w/api.worktrees/a";
@@ -473,6 +474,18 @@ mod tests {
         assert_eq!(projects[0].group, "仕事");
         db.remove_task(a).unwrap();
         assert_eq!(board(&db).unwrap().tasks[0].parent, None);
+        // 別のプロジェクトに移すと、どの親子でもなくなる（親子は、いつも同じプロジェクトのもの）
+        let [x, y] = ["x", "y"].map(|title| db.add_task(project, title, None).unwrap());
+        db.edit_tasks(&mut |all| {
+            all.iter_mut().find(|task| task.id == x).unwrap().parent = Some(c);
+            all.iter_mut().find(|task| task.id == y).unwrap().parent = Some(x);
+        })
+        .unwrap();
+        let other = db.add_project("/w/other").unwrap();
+        assert_eq!(db.rehome_task(x, other), Ok(true));
+        let moved = board(&db).unwrap().tasks.into_iter().filter(|task| [x, y].contains(&task.id));
+        let moved: Vec<_> = moved.map(|task| (task.id, task.project, task.parent)).collect();
+        assert_eq!(moved, [(x, other, None), (y, project, Some(c))]);
     }
 
     #[test]
