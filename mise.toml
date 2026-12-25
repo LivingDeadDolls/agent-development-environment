@@ -30,8 +30,8 @@ run = "node scripts/dist.mjs"
 
 [tasks.e2e]
 description = "試験用のアプリを作り、各機能を画面と CLI から一通り操作して確かめる（cua-driver が要る）"
-# 別の作業場所で動いていれば、終わるのを待つ（同時に動かすと、機械が混んで、互いに落とし合う）
-run = "command -v cua-driver > /dev/null || { echo 'cua-driver が要る。https://github.com/trycua/cua から入れ、アクセシビリティと画面収録を許可する' >&2; exit 1; }; echo '別の作業場所の e2e が終わるのを待っています（動いていなければ、すぐ始まります）'; lockf -k -t 7200 /tmp/local.verify.e2e.lock sh -c 'trap \"bash scripts/verify.sh stop\" EXIT; bash scripts/verify.sh start fresh && node --test --test-reporter=spec scripts/e2e/e2e.test.mjs'"
+# 別の作業場所で動いていれば、終わるのを待つ（同時に動かすと、機械が混んで、互いに落とし合う）。E2E_ONLY は、動かす試験の名前（正規表現）
+run = "command -v cua-driver > /dev/null || { echo 'cua-driver が要る。https://github.com/trycua/cua から入れ、アクセシビリティと画面収録を許可する' >&2; exit 1; }; echo '別の作業場所の e2e が終わるのを待っています（動いていなければ、すぐ始まります）'; lockf -k -t 7200 /tmp/local.verify.e2e.lock sh -c 'trap \"bash scripts/verify.sh stop\" EXIT; bash scripts/verify.sh start fresh && node --test --test-reporter=spec --test-name-pattern=\"${E2E_ONLY:-.}\" scripts/e2e/e2e.test.mjs'"
 
 [tasks.verify]
 description = "本物とは別のデータで .app を起動して確かめる（start / tty / shells / restart / stop）"
