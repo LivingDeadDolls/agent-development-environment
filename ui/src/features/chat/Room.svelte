@@ -126,7 +126,7 @@
           <IconButton icon="close" size={12} label={t('error-close')} onclick={() => (chat.error = null)} />
         </div>
       {/if}
-      <Composer bind:this={composer} {chat} {view} {agent} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
+      <Composer bind:this={composer} {chat} {task} {view} {agent} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => show({ agent })} onSend={() => timeline?.toEnd()} />
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>

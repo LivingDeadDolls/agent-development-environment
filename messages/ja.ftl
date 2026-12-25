@@ -412,6 +412,9 @@ chat-attachments = 添付
 chat-detach = { $name } を外す
 chat-draft = 下書き
 chat-drop = ドロップして添付
+chat-mention-text =
+    会話「{ $title }」の内容は、必要なときに次のコマンドで読めます。
+    "$TASK_CLI" chat read { $chat } --turns 20
 chat-pasted = { $count ->
    *[other] 貼り付けた文（{ $count } 行）
 }

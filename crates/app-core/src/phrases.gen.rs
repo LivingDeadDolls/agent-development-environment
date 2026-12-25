@@ -1521,6 +1521,10 @@ pub fn chat_drop() -> Message {
     Message { key: "chat-drop".into(), args: [].into() }
 }
 
+pub fn chat_mention_text(arg_chat: Arg, arg_title: Arg) -> Message {
+    Message { key: "chat-mention-text".into(), args: [("chat".into(), arg_chat), ("title".into(), arg_title)].into() }
+}
+
 pub fn chat_pasted(arg_count: Arg) -> Message {
     Message { key: "chat-pasted".into(), args: [("count".into(), arg_count)].into() }
 }

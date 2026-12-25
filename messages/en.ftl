@@ -438,6 +438,9 @@ chat-attachments = Attachments
 chat-detach = Remove { $name }
 chat-draft = Draft
 chat-drop = Drop to attach
+chat-mention-text =
+    Read the chat “{ $title }” with this command when you need it:
+    "$TASK_CLI" chat read { $chat } --turns 20
 chat-pasted = { $count ->
     [one] Pasted text ({ $count } line)
    *[other] Pasted text ({ $count } lines)

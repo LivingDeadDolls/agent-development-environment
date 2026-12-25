@@ -20,6 +20,7 @@
   /** 入力欄。上に付けたもの、下に、エージェントが選ばせるもの（モデル、権限モードなど）を並べる。agents は、まだ替えられる相手の一覧。 */
   interface Props {
     chat: Chat;
+    task: number;
     view: View;
     agent: string;
     agents: Pick<Plugin, 'id' | 'name' | 'icon'>[];
@@ -29,7 +30,7 @@
     onAgent: (agent: string) => void;
     onSend: () => void;
   }
-  let { chat, view, agent, agents, finder, dragging, onAgent, onSend }: Props = $props();
+  let { chat, task, view, agent, agents, finder, dragging, onAgent, onSend }: Props = $props();
   const t = getTranslate();
   const host = getHost();
   const id = $props.id();
@@ -40,8 +41,10 @@
   let area: TextArea;
   export const focus = () => area.focus();
 
+  /** `@` で指せる、このタスクのほかの会話 */
+  const others = async () => (await port.list(task)).filter((one) => one.chat !== chat.id && one.title && one.updated > 0);
   // svelte-ignore state_referenced_locally
-  const suggestions = new Suggestions(() => draft.commands, finder);
+  const suggestions = new Suggestions(() => draft.commands, finder, others);
   const recall = new Recall((before) => port.sent(chat.id, before));
   const suggested = $derived(suggestions.rows.length > 0);
 
@@ -92,6 +95,10 @@
   function pick(row: Suggestion) {
     const place = suggestions.pick(row);
     if (!place) return;
+    if (row.chat) {
+      area.replace(place.from, place.to, '');
+      return void draft.quote({ source: 'reply', name: row.label, text: t('chat-mention-text', { title: row.label, chat: String(row.chat) }) });
+    }
     const spaced = row.deeper || draft.text[place.to] === ' ';
     area.replace(place.from, place.to, spaced ? place.text : `${place.text} `);
   }
@@ -146,9 +153,7 @@
   let guarded = $state(false);
   let secret = $state(false);
 
-  function pasteText(text: string) {
-    const raw = asIs;
-    asIs = false;
+  function pasteText(text: string, raw: boolean) {
     if (raw) return area.insert(text);
     const secrets = view.attachments.filter((one) => one.type === 'excerpt' && one.source === 'secret').length;
     const { text: safe, found } = guard(text, secrets + 1);
@@ -162,6 +167,8 @@
 
   async function onpaste(event: ClipboardEvent) {
     const { clipboardData: data } = event;
+    const raw = asIs;
+    asIs = false;
     // 読めるのは、この出来事の間だけ
     const text = data?.getData('text/plain').replace(/\r\n?/g, '\n');
     const images = [...(data?.files ?? [])].filter(({ type }) => type.startsWith('image/'));
@@ -170,14 +177,14 @@
     const paths = await host.pastedFiles().catch(() => []);
     if (paths.length) void draft.addFiles(paths);
     // 表計算ソフトなどは、文字と一緒に画像も入れる。文字があれば、文字を貼り付ける
-    else if (text) pasteText(text);
+    else if (text) pasteText(text, raw);
     else images.forEach(draft.addImage);
   }
 
   const items = ({ id, value, picks }: Choice): MenuItem[] =>
     picks.map((pick) => ({ label: pick.name, detail: pick.detail && pick.detail !== pick.name ? pick.detail : undefined, selected: pick.value === value, onclick: () => void chat.choose(id, pick.value) }));
   const now = ({ value, picks }: Choice) => picks.find((pick) => pick.value === value)?.name ?? String(value);
-  const others = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && void change(id) })));
+  const agentItems = $derived(agents.map(({ id, name, icon }): MenuItem => ({ label: name, icon: icon ? { image: icon } : 'chat', selected: id === agent, onclick: () => id !== agent && void change(id) })));
   const own = $derived(agents.find(({ id }) => id === agent));
 </script>
 
@@ -213,7 +220,7 @@
       ]}
     />
     <div class="options">
-      {#if agents.length > 1 && own}<ChoiceButton label={t('chat-agent')} value={own.name} image={own.icon} items={others} />{/if}
+      {#if agents.length > 1 && own}<ChoiceButton label={t('chat-agent')} value={own.name} image={own.icon} items={agentItems} />{/if}
       {#each view.options as option (option.id)}
         {#if typeof option.value === 'boolean'}
           <button type="button" class="switch" tabindex="0" aria-pressed={option.value} data-tooltip={option.detail || undefined} onclick={() => chat.choose(option.id, !option.value)}>{option.name}</button>

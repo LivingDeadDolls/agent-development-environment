@@ -136,4 +136,15 @@ test('候補は、名前の一部で絞る。閉じた後も、次の指示で�
   assert.deepEqual(list.rows.map(({ detail }: { detail: string }) => detail), ['src', 'src/日本 語', '']);
   look('直して @日本 ');
   assert.deepEqual([labels(), closed], [[], 1]);
+
+  // ほかの会話も、題で指せる
+  const chats = [{ chat: 1, title: 'ログインを直す', updated: 1 }, { chat: 2, title: 'ログの見方', updated: 2 }];
+  const both = new Suggestions(() => commands, files, async () => chats);
+  const seen = async (text: string) => {
+    both.look(text, text.length);
+    await later(1);
+    return both.rows.map(({ label, chat }: { label: string; chat?: number }) => (chat ? `${label} ${chat}` : label));
+  };
+  assert.deepEqual(await seen('@ログイン'), ['ログインを直す 1', 'login.ts', 'a.md']);
+  assert.deepEqual(await seen('@'), ['ログの見方 2', 'ログインを直す 1']);
 });

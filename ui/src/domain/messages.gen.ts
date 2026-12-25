@@ -380,6 +380,7 @@ export type MessageCall =
   | [key: 'chat-detach', args: { name: string | number }]
   | [key: 'chat-draft']
   | [key: 'chat-drop']
+  | [key: 'chat-mention-text', args: { chat: string | number; title: string | number }]
   | [key: 'chat-pasted', args: { count: string | number }]
   | [key: 'chat-secret-title']
   | [key: 'chat-secret-detail']
