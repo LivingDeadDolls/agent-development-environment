@@ -82,6 +82,8 @@
 
   .tools {
     display: flex;
+    /* スマートフォンの大きさの画面では、1 行に入らない */
+    flex-wrap: wrap;
     gap: var(--space-2);
     align-items: center;
   }
