@@ -2,10 +2,10 @@
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 use task::{ProjectId, TaskChange};
 
-use super::{Ask, Change, DONE, Nothing, OfTask, name};
+use super::{Ask, Change, DONE, OfTask};
 use crate::{Core, errors::task_error, phrases, tidy::now};
 
 #[derive(Deserialize)]
