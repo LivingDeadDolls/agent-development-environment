@@ -104,10 +104,18 @@ function pointOf(role, name, left) {
   const [x, y] = [frame.x - window.x + (left ?? frame.w / 2), frame.y - window.y + frame.h / 2].map((at) => Math.round((at * state.screenshot_width) / window.w));
   return { file, x, y };
 }
-/** マウスで右クリックする。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。 */
+/**
+ * マウスで右クリックし、メニューを開く。読み上げ用の操作（名前で頼む right_click）だと、開かないことがある。
+ * 裏の窓に送る 1 回目のマウスの操作は、届かないことがあるので、開かなければ押し直す。
+ */
 export function menu(role, name) {
-  const { x, y } = pointOf(role, name);
-  act({ right_click: { x, y } });
+  for (let i = 0; i < 3; i++) {
+    const { x, y } = pointOf(role, name);
+    act({ right_click: { x, y } });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400);
+    if (screen().includes('AXMenuItem "')) return;
+  }
+  assert.fail(`「${name}」のメニューが開かない\n${screen()}`);
 }
 /** メニューバーの項目を選ぶ。 */
 export const choose = (...path) => driver('invoke_menu', { ...target(), path });
