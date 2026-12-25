@@ -44,6 +44,8 @@ export interface FileData {
   preview?: boolean;
   /** 選んだ見せ方。無ければ、種類ごとの初めの見せ方（view.ts の modesOf） */
   mode?: string;
+  /** 見ていた所。書き方は、見せる画面が決める */
+  place?: string;
 }
 
 /** CLI からは何でも渡せるので、形を確かめる。 */
