@@ -50,7 +50,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], sidebars: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -95,16 +95,17 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
-  const kinds = { x: { view: () => {}, icon: 'terminal', title: () => mark('tab-title') } };
+  const kindOf = () => ({ view: () => {}, icon: 'terminal', title: () => mark('tab-title') });
   const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), badge: () => '8', status: () => 'done', message: () => null };
   assert.match(
-    await drawPart('/src/features/tabs/TabStrip.svelte', { kinds, tabs }),
+    await drawPart('/src/features/tabs/TabStrip.svelte', { kindOf, tabs }),
     /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦tab-new-other⟧.*>3<.*⟦tab-new-more⟧.*>5<(?!.*⟦tab-new-more⟧).*>8</s,
   );
-  const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, kinds, focused: true };
+  const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, kindOf, focused: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-title⟧.*⟦pane-zoom⟧/s);
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
-  assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kinds, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
+  assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
+  assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);

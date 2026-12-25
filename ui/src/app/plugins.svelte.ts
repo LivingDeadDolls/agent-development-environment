@@ -1,4 +1,4 @@
-import type { PageAction, PageRow, Plugin, PluginChoice, PluginCommand } from '../domain/plugin.ts';
+import { pageUrl, type PageAction, type PageRow, type Plugin, type PluginChoice, type PluginCommand } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
@@ -9,6 +9,17 @@ interface Opener {
   icon: string | null;
   /** 横に並べて選んでもらうもの。選ばずに動かすなら null */
   picks: PluginChoice[] | null;
+}
+
+/** 開けるページ 1 つ。 */
+interface OpenPage {
+  /** ペインの中身の種類としての名前（`<プラグイン>.<ページ>`） */
+  kind: string;
+  title: string;
+  /** プラグインのアイコン */
+  icon: string | null;
+  url: string;
+  menu: 'tab-new' | null;
 }
 
 /** 置いてあるプラグイン。 */
@@ -59,7 +70,7 @@ export class Plugins {
   async askRows(plugin: string, page: string): Promise<void> {
     const name = `${plugin}.${page}`;
     const turn = (this.#turns[name] = (this.#turns[name] ?? 0) + 1);
-    const rows = await this.port.rows(plugin, page);
+    const rows = await this.port.pageRows(plugin, page);
     // 先に聞いたものが、後から届くことがある
     if (turn === this.#turns[name]) this.#rows = { ...this.#rows, [name]: rows };
   }
@@ -98,6 +109,16 @@ export class Plugins {
 
   get #usable(): Plugin[] {
     return this.all.filter(({ enabled, problem }) => enabled && !problem);
+  }
+
+  /** 有効なプラグインのページ。 */
+  get pages(): OpenPage[] {
+    return this.#usable.flatMap(({ id: plugin, icon, pages }) => pages.map(({ id, title, file, menu }) => ({ kind: `${plugin}.${id}`, title, icon, url: pageUrl(plugin, file), menu })));
+  }
+
+  /** サイドバーに行を出すもの。 */
+  get sidebars(): Plugin[] {
+    return this.#usable.filter(({ sidebar }) => sidebar);
   }
 
   /** そのコマンドが動いているタブを受け持つもの。 */

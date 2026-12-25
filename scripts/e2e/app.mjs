@@ -166,7 +166,8 @@ export function prepare() {
   mkdirSync(join(bin, 'fake'), { recursive: true });
   writeFileSync(join(home, '.zshrc'), `PS1='%1~ %# '\nPATH=${bin}:$PATH\n`);
   const models = ['default', 'opus', 'haiku'].map((value) => ({ value, resolvedModel: `claude-${value === 'haiku' ? 'haiku-9' : 'opus-9-1'}`, supportedEffortLevels: value === 'haiku' ? ['low'] : ['low', 'high'] }));
-  const answer = JSON.stringify({ type: 'control_response', response: { subtype: 'success', response: { models } } });
+  const reply = (response) => JSON.stringify({ type: 'control_response', response: { subtype: 'success', response } });
+  const limits = [['session', 42, 'normal'], ['weekly_all', 81, 'warning']].map(([kind, percent, severity]) => ({ kind, percent, severity, resets_at: '2031-01-03T00:05:00Z' })).concat({ kind: 'weekly_scoped', percent: 16, severity: 'normal', resets_at: '2031-01-03T00:05:00Z', scope: { model: { display_name: 'Fable' } } });
   // タブの名前は、動いている実行ファイルの名前になる
   for (const name of ['claude', 'codex']) {
     copyFileSync('/bin/zsh', join(bin, 'fake', name));
@@ -188,8 +189,13 @@ export function prepare() {
   # ブラウザーでログインするふり。bin/hold がある間は、終わらない
   "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
   *--system-prompt*) echo fix/named; exit ;;
-  # 使用量は、行で聞かれる
-  *stream-json*--verbose) read -r line; case $line in *get_usage*) echo '{"type":"control_response","response":{"response":{"rate_limits":{"limits":[{"kind":"session","percent":41,"severity":"normal"},{"kind":"weekly_all","percent":26,"severity":"normal"},{"kind":"weekly_scoped","percent":16,"severity":"normal","scope":{"model":{"display_name":"Fable"}}}]}}}}'; exit ;; esac; echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
+  *stream-json*)
+    read -r request
+    case $request in
+      *get_usage*) echo asked >> ${bin}/asked-usage; echo '${reply({ rate_limits_available: true, rate_limits: { limits } })}' ;;
+      *) echo asked >> ${bin}/asked; echo '${reply({ models })}' ;;
+    esac
+    exit ;;
 esac
 say() { printf '\\e]7501;state=%s:app=x%s\\e\\\\' "$1" "\${2:+:msg=$(printf %s "$2" | base64)}"; }
 # 会話の番号。分岐しない再開なら、元のまま
@@ -211,13 +217,15 @@ done
   chmodSync(join(bin, 'claude'), 0o755);
   const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
   const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
+  const window = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: 1925167500 });
+  const usage = JSON.stringify({ id: 2, result: { rateLimits: { primary: window(100, 300), secondary: window(7, 10080) } } });
   writeFileSync(
     join(bin, 'codex'),
     `#!${bin}/fake/codex
 # 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
 [ "\${1-}" = debug ] && echo '${catalog}' && exit
 if [ "\${1-}" = app-server ]; then
-  while read -r line; do case $line in *rateLimits*) echo '{"id":2,"result":{"rateLimits":{"primary":{"usedPercent":12,"windowDurationMins":300},"secondary":{"usedPercent":85,"windowDurationMins":10080}}}}' ;; *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
+  while read -r line; do case $line in *rateLimits*) echo '${usage}'; exit ;; *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
   exit
 fi
 given=("$@")
@@ -242,7 +250,7 @@ done
   setVersion('1');
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
-/** claude に一覧を聞いた回数。 */
-export const asked = () => (existsSync(join(home, 'bin/asked')) ? readFileSync(join(home, 'bin/asked'), 'utf8').trim().split('\n').length : 0);
+/** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */
+export const asked = (what = 'asked') => (existsSync(join(home, 'bin', what)) ? readFileSync(join(home, 'bin', what), 'utf8').trim().split('\n').length : 0);
 /** 偽の claude のタブに、状態を知らせさせる。title なら、題を付けさせる。 */
 export const say = (tab, state, message = '') => cli(['tab', 'send', tab, '--enter', '--', `${state} ${message}`]);

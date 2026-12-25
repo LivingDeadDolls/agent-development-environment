@@ -1,0 +1,91 @@
+//! ペインの中身の種類。
+
+use kernel::{Arg, Message};
+use layout::Content;
+
+use crate::{Core, phrases};
+
+/// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
+/// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
+pub const KINDS: &[&str] = &["terminal"];
+/// ターミナル。中のターミナルの番号には、ペインの番号を使う。
+pub const TERMINAL: &str = KINDS[0];
+
+impl Core {
+    /// 開ける種類か確かめる。無ければ、ターミナル。
+    pub fn content(&self, content: Option<Content>) -> Result<Content, Message> {
+        let content = content.unwrap_or_else(|| TERMINAL.into());
+        if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
+            return Ok(content);
+        }
+        Err(phrases::error_tab_kind(Arg::Text(content.kind)))
+    }
+
+    /// 有効なプラグインのページか。
+    fn has_page(&self, kind: &str) -> bool {
+        let Some((plugin, id)) = kind.split_once('.') else { return false };
+        self.enabled(plugin).is_some_and(|(_, manifest)| manifest.pages.iter().any(|page| page.id == id))
+    }
+
+    /// プラグインのページが使うファイルの中身。ページのある、有効なプラグインの、フォルダの中のものだけ。
+    pub fn page_file(&self, plugin: &str, path: &str) -> Option<Vec<u8>> {
+        let (folder, _) = self.enabled(plugin).filter(|(_, manifest)| !manifest.pages.is_empty())?;
+        adapter_plugin_folder::file(&folder, path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    #[test]
+    fn a_page_of_a_plugin_is_a_tab_that_needs_no_shell() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        let run = |id: &str, args: Value| core.run(id, args);
+        let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = "id = 'hi'\n[[pages]]\nid = 'main'\ntitle = 'Main'\nfile = './a.html'\nmenu = 'tab-new'\n";
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("a.html"), "hello").unwrap();
+        let page = json!({ "task": task, "kind": "hi.main", "data": { "a": 1 } });
+        assert_eq!(key("tab.open", page.clone()), "error-tab-kind", "有効にしていない");
+        assert_eq!(core.page_file("hi", "/a.html"), None);
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(core.page_file("hi", "/a.html").as_deref(), Some(&b"hello"[..]));
+        let listed = json!([{ "id": "main", "title": "Main", "file": "./a.html", "menu": "tab-new" }]);
+        assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["pages"], listed);
+        for kind in ["hi.other", "hi", "other.main", ".", ""] {
+            assert_eq!(key("tab.open", json!({ "task": task, "kind": kind })), "error-tab-kind", "{kind}");
+        }
+
+        // 端末ホストと話せなくても、開けて、閉じられる
+        std::fs::create_dir(data.path().join("terminals")).unwrap();
+        std::fs::write(data.path().join("terminals/socket"), "").unwrap();
+        assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
+        let tab = run("tab.open", page).unwrap();
+        let beside = run("tab.split", json!({ "tab": tab, "side": "down", "kind": "hi.main" })).unwrap();
+        let tabs = run("tab.list", Value::Null).unwrap();
+        let found = tabs.as_array().unwrap().iter().find(|one| one["tab"] == tab).unwrap();
+        assert_eq!(
+            [&found["kind"], &found["data"], &found["front"]],
+            [&json!("hi.main"), &json!({ "a": 1 }), &json!(false)]
+        );
+        for (id, args) in [("tab.send", json!({ "tab": tab, "text": "x" })), ("tab.read", json!({ "tab": tab }))] {
+            assert_eq!(key(id, args), "error-tab-not-terminal");
+        }
+        run("tab.close", json!({ "tab": beside })).unwrap();
+
+        // 無効にしても、タブは残り、閉じられる
+        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!(run("tab.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
+        assert_eq!(core.page_file("hi", "/a.html"), None);
+        run("tab.close", json!({ "tab": tab })).unwrap();
+        assert_eq!(run("tab.list", Value::Null).unwrap().as_array().unwrap().len(), 1);
+    }
+}
