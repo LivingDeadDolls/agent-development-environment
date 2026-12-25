@@ -54,8 +54,18 @@ export interface Panel {
   width: number;
   /** 前に出している中身の名前 */
   view: string;
+  /** 利用者が並べた順（中身の名前）。無いものは、後ろに並ぶ */
+  order: string[];
+  /** 上のタブに出さないもの */
+  hidden: string[];
   /** 中身が覚えておくもの（中身の名前 → 値） */
   data: Record<string, unknown>;
+}
+
+/** 利用者が決めた順に並べる。order に無いもの（後から足したプラグインなど）は、元の順で後ろに置く。 */
+export function inOrderOf<T extends { id: string }>(all: T[], order: string[]): T[] {
+  const place = ({ id }: T) => (order.includes(id) ? order.indexOf(id) : order.length);
+  return all.toSorted((a, b) => place(a) - place(b));
 }
 
 /** 動いているターミナル */

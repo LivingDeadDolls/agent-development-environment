@@ -35,6 +35,12 @@ run = "./media.pl"
 page_only = true
 
 [[commands]]
+id = "conflicts"
+title = { ja = "競合するファイルを調べる", en = "List conflicting files" }
+run = "./conflicts.pl"
+page_only = true
+
+[[commands]]
 id = "keep"
 title = { ja = "一覧の見方を覚える", en = "Remember how a list is shown" }
 run = "./keep.pl"
@@ -56,6 +62,18 @@ page_only = true
 id = "signin"
 title = { ja = "ターミナルでサインインする", en = "Sign in from a terminal" }
 run = "./signin.pl"
+page_only = true
+
+[[commands]]
+id = "attach"
+title = { ja = "貼り付けた画像を、送るまで手元に置く", en = "Keep a pasted image until it is sent" }
+run = "./attach.pl"
+page_only = true
+
+[[commands]]
+id = "start"
+title = { ja = "PR か Issue のタスクを始める", en = "Start a task for a pull request or an issue" }
+run = "./start.pl"
 page_only = true
 
 # CLI からも使う

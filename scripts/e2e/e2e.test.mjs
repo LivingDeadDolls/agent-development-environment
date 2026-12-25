@@ -461,6 +461,83 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   rmSync(at);
 });
 
+/** 1 つ目のタスクのタブ */
+const tabsNow = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+/** before（前の tabsNow）の後に開いたタブを、全部閉じる */
+const closeNew = (before) => tabsNow().filter((tab) => !before.includes(tab)).forEach((tab) => cli(['tab', 'close', tab]));
+
+test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
+  const web = join(home, 'work/web-app');
+  const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
+  for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
+  execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
+  cli(['task', 'open', 1]);
+  const before = tabsNow();
+  const open = (name) => cli(['tab', 'focus', cli(['file', 'open', `work/web-app/${name}`, '--task', 1])]);
+  try {
+    // HTML のスクリプトは、見た目を選んでから動き、本体の口には届かない
+    open('page.html');
+    click('radiobutton', 'プレビュー');
+    await sees('動いた undefined');
+    open('list.csv');
+    await sees('みかん');
+    type('ab');
+    key('return');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'list.csv'), 'utf8'), '名前,数\nab,3\nみかん,5\n'));
+    shot('表を直す');
+    open('guide.md');
+    cli(['panel', 'open', 'outline']);
+    await until(() => click('button', '次の見出し'));
+    await sees('5 行 1 列');
+    // ZIP の中は、取り出さずに、別のタブで見る
+    open('pack.zip');
+    await sees('1 件');
+    key('return');
+    await sees('閲覧のみ（圧縮ファイルの中）');
+  } finally {
+    cli(['panel', 'close']);
+    closeNew(before);
+    for (const name of [...Object.keys(names), 'pack.zip']) rmSync(join(web, name), { force: true });
+  }
+});
+
+test('エディターで定義へ移って戻れ、保存すると整い、行に付けたメモが残る', async () => {
+  const web = join(home, 'work/web-app');
+  writeFileSync(join(web, 'one.ts'), 'export function showOne() {}\n');
+  writeFileSync(join(web, 'two.ts'), "import './one.ts';\nshowOne();\n");
+  cli(['config', 'set', 'editor.format', "*.ts: sed -i '' 's/  */ /g'", '--project', 1]);
+  cli(['task', 'open', 1]);
+  const before = tabsNow();
+  cli(['tab', 'focus', cli(['file', 'open', 'work/web-app/two.ts:2:3', '--task', 1])]);
+  try {
+    await sees('2 行 3 列');
+    key('f12');
+    await sees('1 行 17 列');
+    // ⌃- で、移る前の所へ
+    key('-', 'ctrl');
+    await sees('2 行 1 列');
+    type('x');
+    key('space');
+    key('space');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'two.ts'), 'utf8'), "import './one.ts';\nx showOne();\n"));
+    key('a', 'cmd', 'shift');
+    await sees('2 行目のメモ');
+    type('naose');
+    key('return', 'cmd');
+    await gone('エージェントに伝えること');
+    await sees('naose');
+    assert.match(cli(['note', 'list', '--task', 1]), /two\.ts\t2\t.*naose/s);
+    shot('ファイルのメモ');
+  } finally {
+    cli(['config', 'reset', 'editor.format', '--project', 1]);
+    for (const [note] of rows('note', 'list', '--task', 1)) cli(['note', 'remove', note, '--task', 1]);
+    closeNew(before);
+    for (const name of ['one.ts', 'two.ts']) rmSync(join(web, name), { force: true });
+  }
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -1643,8 +1720,8 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
-test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
-  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+/** GitHub のプラグインを、偽の gh と、送り先が隣のフォルダのリポジトリで動かす。外には何も届かない */
+async function withGitHub(use) {
   const gh = join(home, 'gh');
   cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
   const app = repository(join(home, 'work/github'));
@@ -1655,6 +1732,18 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
   try {
     cli(['plugin', 'enable', 'github']);
     cli(['task', 'open', task]);
+    await use({ gh, app, inside });
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
+}
+
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', () =>
+  withGitHub(async ({ gh, app, inside }) => {
     cli(['panel', 'open', 'github.side']);
     await sees('ログインの後に、開いていたページへ戻す');
     await sees('変更を依頼されています');
@@ -1682,14 +1771,61 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     await sees('#12・たった今');
     assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
     assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
-  } finally {
-    cli(['panel', 'close']);
-    cli(['project', 'remove', added, '--force']);
-    cli(['plugin', 'disable', 'github']);
-    cli(['config', 'reset', 'plugins.github.command']);
-    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
-  }
-});
+  }));
+
+test('GitHub の PR の行に提案を書いてレビューを送り、マージし、PR と Issue からタスクを始めると、押したものだけが書き込まれる', () =>
+  withGitHub(async ({ gh, app, inside }) => {
+    cli(['tab', 'focus', cli(['github', 'open', 12], inside)]);
+    await sees('安全な文');
+    click('radiobutton', 'コード 4');
+    await sees('確認済み 0 / 4');
+    click('button', '11 行目にコメント');
+    click('button', '変更を提案');
+    click('button', 'レビューに追加');
+    await sees('未送信');
+    shot('GitHub のコード');
+    click('button', 'レビューを送信…（1）');
+    await sees('行へのコメント 1 件も送信します。');
+    assert.deepEqual(writtenTo(gh), [], 'ためただけでは、送らない');
+    click('button', 'コメント');
+    await until(() => assert.equal(writtenTo(gh).length, 1));
+    const [[name, { event, threads }]] = writtenTo(gh);
+    assert.deepEqual([name, event, threads], ['addPullRequestReview', 'COMMENT', [{ path: 'src/login.ts', line: 11, side: 'RIGHT', body: '```suggestion\n  const next = query.next;\n```\n' }]]);
+    const state = gitHub(gh);
+    Object.assign(state.pulls[0], { mergeStateStatus: 'CLEAN', reviewDecision: 'APPROVED' });
+    setGitHub(gh, state);
+    click('button', '更新');
+    await sees('マージできます');
+    click('button', 'マージ…');
+    await sees('コミットのタイトル');
+    shot('GitHub のマージ');
+    click('button', 'マージ');
+    await sees('マージ済み');
+    /** 画面から、専用の worktree のタスクを始める。GitHub には何も書かない。返すのは、使っているブランチと、その送り先 */
+    const start = async (number, words, title) => {
+      cli(['tab', 'focus', cli(['github', 'open', number], inside)]);
+      await sees(title);
+      click('button', 'タスクを始める…');
+      await sees(words);
+      shot('GitHub からタスクを始める');
+      click('button', '始める');
+      const [task, , , folder] = await until(() => {
+        const found = rows('task', 'list').find(([, , name]) => name === `#${number} ${title}`);
+        assert.ok(found?.[3]);
+        return found;
+      }, 20000);
+      const branch = app.git('-C', folder, 'symbolic-ref', '--short', 'HEAD');
+      const upstream = app.git('for-each-ref', '--format=%(upstream:short)', `refs/heads/${branch}`);
+      cli(['task', 'open', inside.from]);
+      cli(['task', 'remove', task, '--force']);
+      return [branch, upstream];
+    };
+    // まだ手元に無いブランチの PR
+    app.git('push', '-q', app.bare, 'main:refs/heads/fix/11');
+    assert.deepEqual(await start(11, 'に、ブランチ fix/11 の worktree で作業するタスクを作成します。', '一覧の読み込みを速くする'), ['fix/11', 'origin/fix/11']);
+    assert.deepEqual(await start(7, 'に、新しいブランチ issue-7 の worktree で作業するタスクを作成します。', 'ログインすると、いつもトップページに戻る'), ['issue-7', '']);
+    assert.deepEqual(writtenTo(gh).slice(1).map(([name, { mergeMethod, expectedHeadOid }]) => [name, mergeMethod, expectedHeadOid]), [['mergePullRequest', 'SQUASH', state.pulls[0].headRefOid]]);
+  }));
 
 /** 会話の番号と、出ているタブ */
 const chats = () => rows('chat', 'list').map(([chat, , tab]) => ({ chat, tab }));

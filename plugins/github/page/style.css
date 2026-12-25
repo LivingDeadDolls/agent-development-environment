@@ -176,6 +176,67 @@ input[type='checkbox'] {
   accent-color: var(--focus);
 }
 
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--small);
+}
+
+label.check {
+  flex-direction: row;
+  align-items: center;
+  color: var(--fg);
+  font-size: var(--middle);
+}
+
+select {
+  padding: 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+/* 探して選ぶ一覧 */
+.pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pick ul {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.pick label.check {
+  padding: 4px 2px;
+}
+
+.pick input[type='search'] {
+  width: 100%;
+}
+
+.pick .muted {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.chosen > .pick {
+  width: 100%;
+}
+
 /* 押すと開く一覧 */
 .menu {
   --gap: 4px;
@@ -461,572 +522,51 @@ code,
   color: var(--err);
 }
 
-/* サイドパネル */
-.side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 6px 12px 24px;
-}
-
-.side .tools {
-  gap: 0;
-  color: var(--muted);
-  font-size: var(--small);
-}
-
-.side section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-section > header {
+/* 画面の下の知らせ */
+.notice {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  z-index: 10;
   display: flex;
   gap: 8px;
   align-items: center;
-  min-height: 24px;
-}
-
-.side .head {
-  gap: 2px;
-  font-size: var(--middle);
-}
-
-.title {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.title:hover {
-  text-decoration: underline;
-}
-
-.branches code {
-  padding: 0 4px;
-  border-radius: 4px;
-  background: var(--raised);
-}
-
-.checks,
-.people {
-  font-size: var(--middle);
-}
-
-.checks li,
-ul.people li {
-  padding: 2px 0;
-}
-
-.checks .plain {
-  flex: 1;
-  align-items: center;
-}
-
-.name {
-  flex: 1;
-  min-width: 0;
-}
-
-ul.people li {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
-
-.log,
-.hunk {
-  overflow: auto;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 12px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  background: var(--bg);
-  tab-size: 4;
+  background: var(--raised);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+  font-size: var(--middle);
+  translate: -50%;
 }
 
-.log {
-  max-height: 320px;
-  margin-block: 4px 8px;
-  padding: 6px 8px;
-  white-space: pre-wrap;
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.log > * {
+fieldset .check {
+  align-items: flex-start;
+}
+
+fieldset small {
   display: block;
-}
-
-.log .failed {
-  color: var(--err);
-}
-
-.log i {
-  color: var(--muted);
-}
-
-.compose {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
   color: var(--muted);
   font-size: var(--small);
 }
 
-label.check {
-  flex-direction: row;
-  align-items: center;
-  color: var(--fg);
-  font-size: var(--middle);
+input[type='radio'] {
+  width: auto;
+  margin: 2px 0 0;
+  accent-color: var(--focus);
 }
 
-/* タブの画面 */
-.page {
-  height: 100vh;
-  overflow-y: auto;
-}
-
-.list-page {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-.inner {
-  max-width: 960px;
-  margin: 0 auto;
-  padding: 12px 20px 60px;
-}
-
-.back {
-  align-items: center;
-  margin-block-end: 8px;
-  font-size: var(--middle);
-}
-
-.page-head {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.page-head .band {
-  margin-block-start: 4px;
-}
-
-.who {
-  display: inline-flex;
-  gap: 3px;
-  align-items: center;
-  margin-inline-end: 10px;
-}
-
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-  padding: 8px 12px 0;
-}
-
-.tabs,
-.views {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-
-:is(.tabs, .views) button {
-  display: inline-flex;
-  gap: 6px;
-  align-items: center;
-  height: 26px;
-  padding-inline: 10px;
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: var(--middle);
-}
-
-:is(.tabs, .views) button:hover {
-  background: color-mix(in srgb, var(--raised) 60%, transparent);
-  color: var(--fg);
-}
-
-:is(.tabs, .views) button[aria-selected='true'] {
-  background: var(--raised);
-  color: var(--fg);
-}
-
-.tabs button {
-  font-weight: 600;
-}
-
-.views {
-  padding: 6px 12px;
-  border-block-end: 1px solid var(--line);
-}
-
-.inner .views {
-  margin-block: 12px;
-  padding-inline: 0;
-}
-
-.scroll {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.scroll > :is(.note, .problem) {
-  margin: 12px;
-}
-
-.item {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
+.conflicts {
   width: 100%;
-  padding: 8px 14px;
-  border-block-end: 1px solid var(--line);
-}
-
-.item:hover {
-  background: color-mix(in srgb, var(--raised) 60%, transparent);
-}
-
-.item:focus-visible {
-  outline-offset: -2px;
-}
-
-.state-icon {
-  display: inline-flex;
-  padding-block-start: 2px;
-}
-
-.what {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.what b {
-  font-weight: 600;
-}
-
-.what .muted {
-  font-size: var(--small);
-}
-
-.facts {
-  display: flex;
-  flex: none;
-  gap: 10px;
-  align-items: center;
-  padding-block-start: 2px;
-}
-
-.more {
-  padding: 12px;
-  text-align: center;
-}
-
-/* 会話 */
-.talk {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.comment {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-}
-
-.comment > header {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  min-height: 32px;
-  padding: 2px 6px 2px 12px;
-  border-block-end: 1px solid var(--line);
-  border-radius: 8px 8px 0 0;
-  background: color-mix(in srgb, var(--raised) 60%, transparent);
-  font-size: var(--middle);
-}
-
-.comment > header:last-child {
-  border-block-end: 0;
-  border-radius: 8px;
-}
-
-.comment > .markup {
-  padding: 10px 12px;
-}
-
-.comment > .plain {
-  padding: 8px 12px;
-}
-
-.minor {
-  border: 0;
-  border-block-start: 1px solid var(--line);
-  border-radius: 0;
-}
-
-.minor > header {
-  border: 0;
-  background: none;
-}
-
-.minor > .markup {
-  padding-block-start: 0;
-}
-
-.verdict {
-  display: inline-flex;
-  gap: 4px;
-  align-items: center;
-}
-
-.review {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.review > .thread {
-  margin-inline-start: 20px;
-}
-
-.thread {
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  overflow: hidden;
-}
-
-.thread .where {
-  display: flex;
-  align-items: center;
-  width: 100%;
-  padding: 6px 12px 6px 8px;
-}
-
-.thread .hunk {
-  border-width: 1px 0 0;
-  border-radius: 0;
-}
-
-.resolved {
-  opacity: 0.75;
-}
-
-.hunk {
-  padding: 4px 0;
-}
-
-.hunk span {
-  display: block;
-  width: fit-content;
-  min-width: 100%;
-  padding-inline: 12px;
-}
-
-.added,
-.blob-code-addition {
-  background: color-mix(in srgb, var(--done) 14%, transparent);
-}
-
-.removed,
-.blob-code-deletion {
-  background: color-mix(in srgb, var(--err) 14%, transparent);
-}
-
-.event {
-  display: flex;
-  gap: 8px;
-  align-items: flex-start;
-  padding-inline: 12px;
-  color: var(--muted);
-  font-size: var(--middle);
-}
-
-.event > svg {
-  margin-block-start: 2px;
-}
-
-/* 本文（markup.js が作る要素） */
-.markup > :first-child {
-  margin-block-start: 0;
-}
-
-.markup > :last-child {
-  margin-block-end: 0;
-}
-
-.markup :is(p, ul, ol, pre, blockquote, table, details, dl) {
-  margin-block: 0 10px;
-}
-
-.markup :is(h1, h2, h3, h4, h5, h6) {
-  margin-block: 16px 8px;
-  font-size: 14px;
-}
-
-.markup :is(h1, h2) {
-  padding-block-end: 4px;
-  border-block-end: 1px solid var(--line);
-  font-size: 15px;
-}
-
-.markup :is(ul, ol) {
-  padding-inline-start: 24px;
-}
-
-.markup ul {
-  list-style: disc;
-}
-
-.markup .task-list-item {
-  list-style: none;
-}
-
-.markup .task-list-item input {
-  margin-inline: -18px 6px;
-  vertical-align: -1px;
-}
-
-.markup pre {
-  overflow-x: auto;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--bg);
-  tab-size: 4;
-}
-
-.markup :not(pre) > code,
-.markup kbd {
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: var(--raised);
-}
-
-.markup blockquote {
-  margin-inline: 0;
-  padding-inline-start: 12px;
-  border-inline-start: 3px solid var(--line);
-  color: var(--muted);
-}
-
-.markup table {
-  display: block;
-  overflow-x: auto;
-  width: fit-content;
-  max-width: 100%;
-  border-collapse: collapse;
-}
-
-.markup :is(th, td) {
-  padding: 4px 10px;
-  border: 1px solid var(--line);
-}
-
-/* 提案（suggestion）は、GitHub が表にして返す */
-.markup :is(.blob-num-addition, .blob-num-deletion, .blob-code-addition, .blob-code-deletion) {
-  padding: 0 8px;
-  border: 0;
-  font: var(--mono);
-  white-space: pre;
-}
-
-.markup [data-line]::before {
-  color: var(--muted);
-  content: attr(data-line);
-}
-
-.markup :is(img, video) {
-  max-width: 100%;
-  height: auto;
-}
-
-.markup video {
-  display: block;
-  max-height: 70vh;
-}
-
-.markup .picture {
-  display: inline-block;
-  max-width: 100%;
-  border-radius: 4px;
-  background: var(--raised);
-}
-
-.markup hr {
-  height: 1px;
-  border: 0;
-  background: var(--line);
-}
-
-.markup .markdown-alert {
-  margin-block: 0 10px;
-  padding: 4px 12px;
-  border-inline-start: 3px solid var(--focus);
-}
-
-.markup :is(.markdown-alert-warning, .markdown-alert-important) {
-  border-color: var(--warn);
-}
-
-.markup .markdown-alert-caution {
-  border-color: var(--err);
-}
-
-.markup .markdown-alert-title {
-  margin-block-end: 4px;
-  font-weight: 600;
-}
-
-/* コードの色。GitHub の名前（pl-…）に、アプリの色を当てる */
-.markup :is(.pl-k, .pl-ent) {
-  color: var(--err);
-}
-
-.markup :is(.pl-s, .pl-pds, .pl-s1 .pl-s) {
-  color: var(--done);
-}
-
-.markup :is(.pl-c, .pl-c span) {
-  color: var(--muted);
-}
-
-.markup :is(.pl-c1, .pl-en, .pl-smi) {
-  color: var(--warn);
-}
-
-/* 分割して狭いとき */
-@media (width < 560px) {
-  .inner {
-    padding-inline: 12px;
-  }
-
-  input[type='search'] {
-    flex: 1 1 140px;
-    width: auto;
-  }
-
-  .item {
-    flex-wrap: wrap;
-  }
-
-  .facts {
-    width: 100%;
-    padding-inline-start: 26px;
-  }
-
-  .review > .thread {
-    margin-inline-start: 0;
-  }
+  color: var(--fg);
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
-  import { getFiles, getFormat, getHost, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getDocuments, getFormat, getHost, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import IconButton from '../../components/IconButton.svelte';
   import SearchField from '../../components/SearchField.svelte';
@@ -14,7 +14,7 @@
   let { task, focused }: { task: number; focused: boolean } = $props();
   const t = getTranslate();
   const format = getFormat();
-  const files = getFiles();
+  const documents = getDocuments();
   const workspace = getWorkspace();
   const host = getHost();
   const search = untrack(() => getSearches().of(task));
@@ -45,7 +45,7 @@
     if (row.kind === 'names' || row.kind === 'file') return search.toggle(row.path);
     if (!preview) workspace.toTerminal();
     const { line, column } = row.kind === 'hit' ? row.hit : { line: 0, column: 0 };
-    void files.port.show(task, row.path, { line, column }, preview).catch((e) => (workspace.error = toMessage(e)));
+    void documents.go(task, row.path, { line, column }, preview).catch((e) => (workspace.error = toMessage(e)));
   }
   function select(index: number) {
     search.current = Math.max(0, Math.min(search.rows.length - 1, index));

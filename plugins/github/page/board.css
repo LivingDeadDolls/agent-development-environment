@@ -1,0 +1,193 @@
+/* GitHub Projects の、板・表・時間の表 */
+.dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+}
+
+.board {
+  display: flex;
+  gap: 10px;
+  min-height: 100%;
+  padding: 12px;
+}
+
+.board > section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 264px;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--raised) 45%, transparent);
+}
+
+.board > .over {
+  border-color: var(--focus);
+}
+
+.board header {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  padding: 0 4px;
+}
+
+.board header .dot {
+  margin: 0;
+}
+
+.board ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 6px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: grab;
+}
+
+.card > .row {
+  font-size: var(--small);
+}
+
+.card > .facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: auto;
+  padding: 0;
+  font-size: var(--small);
+}
+
+.moving {
+  z-index: 5;
+  opacity: 0.85;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  cursor: grabbing;
+  pointer-events: none;
+}
+
+.sheet table {
+  min-width: 100%;
+  border-collapse: collapse;
+  font-size: var(--middle);
+}
+
+.sheet :is(th, td) {
+  padding: 6px 12px;
+  border-block-end: 1px solid var(--line);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.sheet thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sheet .group th {
+  background: color-mix(in srgb, var(--raised) 60%, var(--panel));
+}
+
+.sheet .state-icon {
+  display: inline-block;
+  margin-inline-end: 4px;
+  vertical-align: -2px;
+}
+
+.sheet .plain {
+  display: inline;
+}
+
+.sheet .tail {
+  width: 32px;
+  padding: 0 4px;
+}
+
+.roadmap {
+  overflow-x: auto;
+  min-height: 100%;
+  font-size: var(--middle);
+}
+
+.roadmap :is(.months, li) {
+  position: relative;
+  width: calc(var(--day) * var(--days) + 240px);
+  height: 30px;
+  border-block-end: 1px solid var(--line);
+}
+
+.roadmap .months {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--panel);
+  color: var(--muted);
+}
+
+.roadmap :is(.months > *, .span) {
+  position: absolute;
+  inset-inline-start: calc(240px + var(--day) * var(--at));
+}
+
+.roadmap .months span {
+  padding: 5px 6px;
+  border-inline-start: 1px solid var(--line);
+  white-space: nowrap;
+}
+
+/* 今日の線 */
+.roadmap .months i {
+  top: 0;
+  width: 1px;
+  height: 100vh;
+  background: var(--focus);
+  opacity: 0.6;
+}
+
+.roadmap .span {
+  top: 7px;
+  width: calc(var(--day) * var(--long));
+  min-width: 8px;
+  height: 16px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--focus) 55%, var(--panel));
+}
+
+.roadmap .name {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 240px;
+  height: 100%;
+  padding-inline: 12px 8px;
+  border-inline-end: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.roadmap .name > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

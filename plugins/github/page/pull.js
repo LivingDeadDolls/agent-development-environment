@@ -151,5 +151,9 @@ export function viewOf(url, host) {
   return repo ? { view: kind === 'pull' ? 'pull' : 'issue', host, repo, number: Number(number), title: `#${number}` } : null;
 }
 
-/** PR か Issue を見せる画面か。タブに覚えたものは、CLI からも渡せるので、使う前に形を確かめる */
-export const isView = (kept) => ['pull', 'issue'].includes(kept?.view) && /^[\w.-]+$/.test(kept.host) && /^[\w.-]+\/[\w.-]+$/.test(kept.repo) && Number.isInteger(kept.number);
+/** PR か Issue を見せる・作る画面か。タブに覚えたものは、CLI からも渡せるので、使う前に形を確かめる */
+export function isView(kept) {
+  const { view, host, repo, number } = kept ?? {};
+  if (typeof host !== 'string' || typeof repo !== 'string' || !/^[\w.-]+$/.test(host) || !/^[\w.-]+\/[\w.-]+$/.test(repo)) return false;
+  return view === 'new' || (['pull', 'issue'].includes(view) && Number.isInteger(number));
+}

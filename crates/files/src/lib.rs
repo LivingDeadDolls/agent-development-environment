@@ -1,5 +1,6 @@
 //! 作業フォルダの中のファイル。
 
+mod blame;
 mod change;
 mod document;
 mod draft;
@@ -7,18 +8,21 @@ mod marks;
 mod names;
 mod place;
 mod search;
+mod serve;
 mod symbols;
 mod text;
 mod tree;
 
+pub use blame::Blame;
 pub use change::Moved;
 pub use document::{Document, Locked};
 pub use draft::{Draft, Drafts, Recents};
 pub use marks::{Mark, marks};
 pub use names::{Found, FoundFiles, FoundSymbol, Name, find};
 pub use search::{Hit, Hits, Query, Searched, cut, globs};
+pub use serve::{mime, range};
 pub use symbols::{Symbol, SymbolKind, has_symbols, symbols};
-pub use text::{Format, plain};
+pub use text::{Coding, Format, plain};
 pub use tree::{Entry, Folders, Item, Listing, listing};
 
 use std::{
@@ -57,7 +61,7 @@ pub enum FileError {
 }
 
 impl FileError {
-    fn new(path: &str, e: &io::Error) -> Self {
+    pub fn new(path: &str, e: &io::Error) -> Self {
         match e.kind() {
             // 途中のフォルダが、ファイルに替わった
             io::ErrorKind::NotFound | io::ErrorKind::NotADirectory => Self::Missing(path.into()),

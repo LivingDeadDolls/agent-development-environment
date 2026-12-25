@@ -27,17 +27,18 @@ export const askedOf = (folder) =>
     .map((line) => JSON.parse(line));
 /** 書き込みの頼みだけ。[名前, 中身] */
 export const writtenTo = (folder) =>
-  askedOf(folder).flatMap(({ args, query, variables }) => {
+  askedOf(folder).flatMap(({ args, query, variables, ...body }) => {
     const name = /^\s*mutation[^{]*\{\s*(\w+)/.exec(query ?? '')?.[1];
     if (name) return [[name, variables.input]];
     const method = args[args.findIndex((word) => word === '--method' || word === '-X') + 1];
-    return args.some((word) => word === '--method' || word === '-X') && method !== 'GET' ? [[`${method} ${args.find((word) => word.startsWith('repos/'))}`, null]] : [];
+    const { reviewers, team_reviewers } = body ?? {};
+    return args.some((word) => word === '--method' || word === '-X') && method !== 'GET' ? [[`${method} ${args.find((word) => /^(repos\/|https:)/.test(word))}`, reviewers ? { reviewers, team_reviewers } : null]] : [];
   });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [folder, ...args] = process.argv.slice(2);
   const state = gitHub(folder);
-  const body = args.includes('--input') ? JSON.parse(readFileSync(0, 'utf8')) : {};
+  const body = args[args.indexOf('--input') + 1] === '-' ? JSON.parse(readFileSync(0, 'utf8')) : {};
   appendFileSync(join(folder, 'asked.jsonl'), `${JSON.stringify({ args, ...body })}\n`);
   /** 本物と同じ形で返して終わる。GraphQL の errors があると、返事を出したうえで失敗する */
   const reply = (status, content, headers = {}) => {
@@ -63,8 +64,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   else if (state.broken) reply(state.broken, { message: `HTTP ${state.broken}` });
   else if (state.limited) reply(200, { data: null, errors: [{ type: 'RATE_LIMITED', message: 'API rate limit exceeded' }] }, { 'X-Ratelimit-Remaining': 0, 'X-Ratelimit-Reset': state.limited });
   else {
+    const before = JSON.stringify(state);
     const said = answer(state, { args, ...body });
-    setGitHub(folder, state);
+    // 読むだけの頼みで書き戻すと、その間に試験が変えたものを消してしまう
+    if (JSON.stringify(state) !== before) setGitHub(folder, state);
     if (said.error) errors(...said.error);
     else if (said.escape && !args.includes('--allow-escape-sequences')) fail(1, 'the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway');
     else reply(said.status ?? 200, state.partly ? { ...said.content, errors: [{ type: 'FORBIDDEN', message: 'Resource protected by organization SAML enforcement.' }] } : said.content);
