@@ -370,7 +370,8 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
   await reads(front(2), '引数: --model|haiku');
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'Claude Code（会話を再開）');
+  click('menuitem', 'Claude Code のほかの項目');
+  click('menuitem', '会話を再開');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
   await reads(front(2), '引数: --model|haiku|--resume');
 });
@@ -422,7 +423,8 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   cli(['tab', 'send', second, '\x03']);
   await idle(second);
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'Claude Code（中断した会話をすべて再開）');
+  click('menuitem', 'Claude Code のほかの項目');
+  click('menuitem', '中断した会話をすべて再開');
   await reads(second, `引数: --model|haiku|--resume|${stopped}`);
   assert.equal(talk(second), stopped);
   await idle(third);
@@ -449,10 +451,10 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('"claude 仕事"');
   shot('タブのアカウント');
   // このプロジェクトのものと違うアカウントを、メニューで選ぶ
-  const usual = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '指定なし');
+  const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', '指定なし');
   await accounts(usual, 'なし');
   await badge(usual, null);
-  const home2 = await openFrom(3, 'Claude Code（アカウントを選ぶ）', '個人');
+  const home2 = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', '個人');
   await accounts(home2, '.claude-home');
   await badge(home2, '個人');
   cli(['tab', 'close', home2, '--force']);
@@ -474,7 +476,8 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await idle(forked);
   await badge(work, null);
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'Claude Code（中断した会話をすべて再開）');
+  click('menuitem', 'Claude Code のほかの項目');
+  click('menuitem', '中断した会話をすべて再開');
   await accounts(work, '.claude-work', '.claude-work');
   await badge(work, '仕事');
   await accounts(forked, 'なし', 'なし');
@@ -491,8 +494,10 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
   // 選べるものが無くなれば、メニューに並べない
   click('popupbutton', 'プラグインで開く');
-  await sees('Claude Code（会話を再開）');
-  await gone('Claude Code（アカウントを選ぶ）');
+  click('menuitem', 'Claude Code のほかの項目');
+  await sees('会話を再開');
+  await gone('アカウントを選ぶ');
+  key('escape');
   key('escape');
 });
 
@@ -693,7 +698,8 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).find(([tab]) => tab === started)[2], 'codex'));
   cli(['task', 'open', 1]);
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'Codex（会話を再開）');
+  click('menuitem', 'Codex のほかの項目');
+  click('menuitem', '会話を再開');
   await until(() => assert.notEqual(front(1), started));
   await reads(front(1), `引数: ${options}|resume`);
   shot('Codex');
@@ -726,7 +732,8 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   cli(['tab', 'send', forked, '\x03']);
   await idle(forked);
   click('popupbutton', 'プラグインで開く');
-  click('menuitem', 'Codex（中断した会話をすべて再開）');
+  click('menuitem', 'Codex のほかの項目');
+  click('menuitem', '中断した会話をすべて再開');
   await accounts(forked, '.codex-work', '.codex-work');
   await reads(forked, `|resume|${stopped}`);
   await idle(second);

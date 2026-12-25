@@ -937,6 +937,10 @@ pub fn tab_new_other() -> Message {
     Message { key: "tab-new-other".into(), args: [].into() }
 }
 
+pub fn tab_new_more(arg_name: Arg) -> Message {
+    Message { key: "tab-new-more".into(), args: [("name".into(), arg_name)].into() }
+}
+
 pub fn tab_terminal(arg_number: Arg) -> Message {
     Message { key: "tab-terminal".into(), args: [("number".into(), arg_number)].into() }
 }

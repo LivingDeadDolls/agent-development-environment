@@ -234,6 +234,7 @@ export type MessageCall =
   | [key: 'dialog-close']
   | [key: 'tab-new']
   | [key: 'tab-new-other']
+  | [key: 'tab-new-more', args: { name: string | number }]
   | [key: 'tab-terminal', args: { number: string | number }]
   | [key: 'tab-command', args: { command: string | number; number: string | number }]
   | [key: 'tab-close', args: { tab: string | number }]

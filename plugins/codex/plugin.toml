@@ -12,20 +12,20 @@ menu = "tab-new"
 
 [[commands]]
 id = "pick"
-title = { ja = "Codex（アカウントを選ぶ）", en = "Codex (Choose an Account)" }
+title = { ja = "アカウントを選ぶ", en = "Choose an Account" }
 run = "./pick.sh"
 menu = "tab-new"
 choices = "config_dir"
 
 [[commands]]
 id = "resume"
-title = { ja = "Codex（会話を再開）", en = "Codex (Resume a Conversation)" }
+title = { ja = "会話を再開", en = "Resume a Conversation" }
 run = "./resume.sh"
 menu = "tab-new"
 
 [[commands]]
 id = "reopen"
-title = { ja = "Codex（中断した会話をすべて再開）", en = "Codex (Resume All Interrupted Conversations)" }
+title = { ja = "中断した会話をすべて再開", en = "Resume All Interrupted Conversations" }
 run = "./reopen.sh"
 menu = "tab-new"
 

@@ -47,7 +47,16 @@
     void plugins.all;
     void plugins.askPicks(project);
   });
-  const openers = $derived(items(plugins.openers));
+  /** プラグインごとに 1 行。1 つ目のコマンドが行そのもので、残りは、右端の「›」で横に開く */
+  const openers = $derived(
+    [...new Set(plugins.openers.map(({ plugin }) => plugin))].flatMap((id): MenuItem[] => {
+      const all = items(plugins.openers.filter(({ plugin }) => plugin === id));
+      const [first, ...rest] = all;
+      // 1 つ目が選ばせるものだと、行を押して動かせないので、まとめない
+      if (!first || !rest.length || first.submenu) return all;
+      return [{ ...first, more: { label: t('tab-new-more', { name: first.label }), items: rest.map((item) => ({ ...item, icon: undefined })) } }];
+    }),
+  );
   const groups = $derived(tabs.layout?.groups ?? []);
   const divided = (group: Group) => 'split' in group.root;
   const ids = (group: Group) => panesOf(group).map((pane) => pane.id);

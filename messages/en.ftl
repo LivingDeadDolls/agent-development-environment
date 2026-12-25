@@ -239,6 +239,7 @@ dialog-close = Close
 
 tab-new = New Tab
 tab-new-other = Open with a Plugin
+tab-new-more = More for { $name }
 tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }

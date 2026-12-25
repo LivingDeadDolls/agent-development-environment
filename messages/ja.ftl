@@ -238,6 +238,7 @@ dialog-close = 閉じる
 
 tab-new = 新しいタブ
 tab-new-other = プラグインで開く
+tab-new-more = { $name } のほかの項目
 tab-terminal = { $number ->
     [1] Terminal
    *[other] Terminal { $number }
