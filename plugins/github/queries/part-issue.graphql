@@ -12,7 +12,7 @@ fragment Issue on Issue {
   updatedAt
   closedAt
   comments { totalCount }
-  labels(first: 20) { nodes { name color } }
-  assignees(first: 10) { nodes { login } }
+  labels(first: 20) { nodes { id name color } }
+  assignees(first: 10) { nodes { id login } }
   issueDependenciesSummary { blockedBy }
 }

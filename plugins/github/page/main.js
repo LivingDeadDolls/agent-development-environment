@@ -1,13 +1,22 @@
 // タブの画面。一覧と、PR・Issue 1 つ。何を見せているかは、タブに覚えておく（アプリを開き直しても残る。CLI の github open も、これを渡す）
 import { useEffect, useState } from './vendor/hooks.js';
 import { ago, begin, browse, html, number, run, t, useLoad, when } from './base.js';
+import { Notices, Writer, writer } from './act.js';
 import { CheckCounts, Checks } from './checks.js';
+import { Code } from './code.js';
 import { keepView, Labels, List, readView } from './list.js';
+import { useChoices } from './choose.js';
+import { NewIssue, useIssue } from './issue.js';
+import { canWrite, Rerun, Standing, useActions } from './merge.js';
 import { Icon, IconButton, Menu, Problem, State } from './parts.js';
-import { isView, mergeOf, paceOf, reviewersOf, stateOf, viewOf } from './pull.js';
-import { Talk } from './talk.js';
+import { isView, paceOf, reviewersOf, stateOf, viewOf } from './pull.js';
+import { useStart } from './start.js';
+import { lookItems, Talk } from './talk.js';
+import { Editing, Now, useEdit } from './thread.js';
 
-function Head({ one, busy, reload, children }) {
+/** 題と、リンク・操作のメニュー。acts は、{ button, main, items, dialog } の並び（useActions など） */
+function Head({ one, kind, place, busy, reload, write, acts, children }) {
+  const edit = useEdit({ place, write, id: one.id, kind, key: 'title', part: 'title' });
   return html`
     <div class="page-head">
       <div class="row">
@@ -16,12 +25,25 @@ function Head({ one, busy, reload, children }) {
         <span class="grow"></span>
         <${IconButton} icon="reload" label=${t('reload')} disabled=${busy} onClick=${reload} />
         <${IconButton} icon="link" label=${t('open-in-browser')} onClick=${() => void browse(one.url)} />
-        <${Menu} label=${t('pull-menu')} items=${[{ label: t('copy-link'), icon: 'copy', onClick: () => void run('copy', one.url) }]} />
+        ${acts.map(({ button, main }) => html`${button}${main}`)}
+        <${Menu} label=${t('pull-menu')} items=${[{ label: t('copy-link'), icon: 'copy', onClick: () => void run('copy', one.url) }, one.viewerCanUpdate && edit.begin && { label: t('edit-title'), icon: 'edit', onClick: () => void edit.begin() }, ...acts.flatMap(({ items = [] }) => items)]} />
+        ${acts.map(({ dialog }) => dialog)}
       </div>
-      <h1>${one.title}</h1>
+      ${edit.text === undefined ? html`<h1>${one.title}</h1>` : html`<${Writer} own=${edit.own} place=${place} submit=${t('save')} hint=${t('pull-title')} autofocus onSend=${edit.save} onCancel=${edit.cancel}><${Now} text=${edit.now} /><//>`}
       ${children}
     </div>
   `;
+}
+
+/** PR の頭。acting は、操作に要るもの（useActions） */
+function PullHead({ acting, ...rest }) {
+  const { one, place, write } = rest;
+  return html`<${Head} ...${rest} acts=${[useStart({ one, place }), useActions(acting), useChoices({ one, place, write, reviewers: canWrite(acting.place) })]} />`;
+}
+/** Issue の頭。look は、会話の表示方法の行 */
+function IssueHead({ look, ...rest }) {
+  const { one, place, write } = rest;
+  return html`<${Head} ...${rest} acts=${[useStart({ one, place, primary: one.state === 'OPEN' }), useChoices({ one, place, write }), useIssue({ issue: one, place, write }), { items: look }]} />`;
 }
 
 /** 読み終えたら、タブの名前を、番号と題にする */
@@ -39,20 +61,28 @@ function Pull({ state, onChange, onLink, look, onLook }) {
   const pull = said?.data?.repository?.pullRequest;
   useName(pull, state, onChange);
   if (!pull) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
-  const merge = mergeOf(pull);
   const people = reviewersOf(pull);
-  const tabs = { talk: t('tab-talk'), checks: html`${t('checks')} <${CheckCounts} pull=${pull} />` };
+  const repository = said.data.repository;
+  const place = { host, repo, number: id };
+  const write = writer(place, reload);
+  const tabs = { talk: t('tab-talk'), code: html`${t('tab-code')} <span class="count">${pull.changedFiles}</span>`, checks: html`${t('checks')} <${CheckCounts} pull=${pull} />` };
   return html`
+    <${Editing} key=${pull.id} id=${pull.id}>
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
-    <${Head} one=${pull} busy=${busy} reload=${reload}>
+    <${PullHead} one=${pull} kind="pull" place=${place} busy=${busy} reload=${reload} write=${write} acting=${{ host, pull, place: repository, write, look, onLook }}>
       <p class="muted branches">${by(pull)}・<code>${pull.baseRefName}</code> ← <code>${pull.isCrossRepository ? `${pull.headRepositoryOwner?.login ?? '?'}:` : ''}${pull.headRefName}</code></p>
       <p class="muted">${t('changed-files', { count: pull.changedFiles })} <span class="plus">+${number(pull.additions)}</span> <span class="minus">−${number(pull.deletions)}</span> <${Labels} labels=${pull.labels} /></p>
       ${people.length > 0 && html`<p class="muted people">${t('reviews')}: ${people.map(({ name, word }) => html`<span key=${name} class=${`who ${word}`} title=${t(`review-${word}`)}><${Icon} name=${{ approved: 'check', changes: 'close', asked: 'dot', dismissed: 'skip' }[word] ?? 'chat'} size=${12} />${name}</span>`)}</p>`}
-      ${merge && html`<p class=${`band ${merge.tone}`}>${t(`merge-${merge.word}`, { base: pull.baseRefName })}</p>`}
+      <${Standing} host=${host} pull=${pull} place=${repository} write=${write} />
     <//>
-    <div class="views" role="tablist">${Object.entries(tabs).map(([name, label]) => html`<button type="button" role="tab" tabindex="0" aria-selected=${tab === name} onClick=${() => onChange({ ...state, tab: name })}>${label}</button>`)}</div>
-    ${tab === 'talk' && html`<${Talk} key=${pull.id} one=${pull} name="pull" host=${host} onLink=${onLink} look=${look} onLook=${onLook} />`}
-    ${tab === 'checks' && (pull.statusCheckRollup ? html`<${Checks} host=${host} pull=${pull} />` : html`<p class="empty">${t('no-checks')}</p>`)}
+    <div class="views">
+      <div class="grow" role="tablist">${Object.entries(tabs).map(([name, label]) => html`<button type="button" role="tab" tabindex="0" aria-selected=${tab === name} onClick=${() => onChange({ ...state, tab: name })}>${label}</button>`)}</div>
+      ${tab === 'talk' && html`<${Menu} label=${t('talk-look')} items=${lookItems({ look, onLook, threads: true })} />`}
+    </div>
+    ${tab === 'talk' && html`<${Talk} key=${pull.id} one=${pull} name="pull" place=${place} write=${write} onLink=${onLink} look=${look} />`}
+    ${tab === 'code' && html`<${Code} key=${pull.id} host=${host} pull=${pull} viewer=${said.data.viewer.login} write=${write} reload=${reload} onLink=${onLink} look=${look} onLook=${onLook} />`}
+    ${tab === 'checks' && (pull.statusCheckRollup ? html`<${Checks} host=${host} pull=${pull} actions=${html`<${Rerun} pull=${pull} place=${repository} write=${write} />`} files />` : html`<p class="empty">${t('no-checks')}</p>`)}
+    <//>
   `;
 }
 
@@ -63,14 +93,18 @@ function Issue({ state, onChange, onLink, look, onLook }) {
   useName(issue, state, onChange);
   if (!issue) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
   const pulls = issue.closedByPullRequestsReferences?.nodes ?? [];
+  const place = { host, repo, number: id };
+  const write = writer(place, reload);
   return html`
+    <${Editing} key=${issue.id} id=${issue.id}>
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
-    <${Head} one=${issue} busy=${busy} reload=${reload}>
+    <${IssueHead} one=${issue} kind="issue" place=${place} busy=${busy} reload=${reload} write=${write} look=${lookItems({ look, onLook })}>
       <p class="muted">${by(issue)}${issue.milestone && html`・${issue.milestone.title}`} <${Labels} labels=${issue.labels} /></p>
-      ${issue.assignees.nodes.length > 0 && html`<p class="muted">${t('assignees')}: ${issue.assignees.nodes.map(({ login }) => login).join(', ')}</p>`}
+      ${issue.assignees.nodes.length > 0 && html`<p class="muted">${t('choose-assignees-new')}: ${issue.assignees.nodes.map(({ login }) => login).join(', ')}</p>`}
       ${pulls.map((pull) => html`<p class="muted" key=${pull.url}><button type="button" tabindex="0" class="plain link" onClick=${() => onLink(pull.url)}>#${pull.number} ${pull.title}</button> ${t(`state-${stateOf(pull)}`)}</p>`)}
     <//>
-    <${Talk} key=${issue.id} one=${issue} name="issue" host=${host} onLink=${onLink} look=${look} onLook=${onLook} />
+    <${Talk} key=${issue.id} one=${issue} name="issue" place=${place} write=${write} onLink=${onLink} look=${look} />
+    <//>
   `;
 }
 
@@ -103,13 +137,14 @@ function Main({ first, list: before, look: liked }) {
     void run('keep', 'look', JSON.stringify(next)).catch(() => {});
   };
   if (state.view === 'list')
-    return html`<main class="page list-page"><${List} state=${list} onChange=${(next) => (setList(next), void keepView(next))} onOpen=${go} /></main>`;
-  const Shown = state.view === 'pull' ? Pull : Issue;
+    return html`<main class="page list-page"><${List} state=${list} onChange=${(next) => (setList(next), void keepView(next))} onOpen=${go} /><${Notices} /></main>`;
+  const made = (number) => show({ view: 'issue', host: state.host, repo: state.repo, number, title: `#${number}` });
   return html`
     <main class="page">
       <div class="inner">
         <button type="button" tabindex="0" class="plain muted back" onClick=${back}><${Icon} name="back" size=${12} />${past.length && past.at(-1).view !== 'list' ? past.at(-1).title : t('back-to-list')}</button>
-        <${Shown} key=${`${state.view} ${state.host} ${state.repo} ${state.number}`} state=${state} onChange=${show} onLink=${link} look=${look} onLook=${like} />
+        <${Notices} />
+        ${state.view === 'new' ? html`<${NewIssue} key=${`${state.host} ${state.repo}`} host=${state.host} repo=${state.repo} onMade=${made} />` : html`<${state.view === 'pull' ? Pull : Issue} key=${`${state.view} ${state.host} ${state.repo} ${state.number}`} state=${state} onChange=${show} onLink=${link} look=${look} onLook=${like} />`}
       </div>
     </main>
   `;
@@ -117,6 +152,6 @@ function Main({ first, list: before, look: liked }) {
 
 await begin(async () => {
   const [kept, list, look] = await Promise.all([plugin.load(), readView(), run('keep', 'look').then((said) => JSON.parse(said || '{}'), () => ({}))]);
-  const first = isView(kept) ? { ...kept, title: typeof kept.title === 'string' ? kept.title : `#${kept.number}` } : { view: 'list' };
+  const first = isView(kept) ? { ...kept, title: typeof kept.title === 'string' ? kept.title : kept.view === 'new' ? t('new-issue') : `#${kept.number}` } : { view: 'list' };
   return html`<${Main} first=${first} list=${{ kind: 'pulls', name: 'mine', ...list }} look=${look} />`;
 });

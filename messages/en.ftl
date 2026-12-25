@@ -36,6 +36,11 @@ settings-autosave-words = auto save
 settings-wrap-words = word wrap line break
 settings-whitespace-words = spaces tabs invisibles
 file-show-words = hidden dotfiles gitignore explorer
+settings-markdown-words = preview source md
+settings-final-newline-words = trailing newline eof
+settings-format-words = formatter prettier rustfmt on save
+settings-minimap-words = overview scrollbar
+settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-chat-continue-words = continue resume automatic limit quota restart
@@ -250,6 +255,13 @@ settings-autosave-detail = Saves shortly after you stop typing.
 settings-autosave-delay = Time before saving
 settings-editor-font-detail = Leave blank to use the same as the terminal.
 settings-wrap = Wrap long lines
+settings-final-newline = Add a missing final newline when saving
+settings-format = Format on Save
+settings-format-hint = *.ts, *.tsx: npx prettier --write
+settings-format-note = One “files: command” per line. The file’s path is added to the end of the command.
+settings-minimap = Show Minimap
+settings-vim = Vim Key Bindings
+settings-markdown = Markdown view
 settings-whitespace = Show spaces and tabs
 settings-shift-enter = Shift+Enter inserts a new line
 settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
@@ -661,7 +673,9 @@ running-stop = End
 
 panel-label = Side Panel
 panel-open = Open Side Panel
+panel-choose = Side Panel Items
 panel-close = Close Side Panel
+panel-outline = Outline
 panel-search = Search
 panel-files = Files
 panel-changes = Source Control
@@ -682,7 +696,6 @@ file-open = Open
 file-reveal = Show in Finder
 file-none = No file to show
 file-binary = This kind of file can’t be shown here
-file-large = This file is too large to show here
 file-open-outside = Open in Default App
 file-save = Save
 file-conflict-changed = This file was changed elsewhere
@@ -697,6 +710,7 @@ file-compare-close = Stop Comparing
 file-keep-mine = Keep my edit
 file-take-theirs = Use the other version
 file-locked-outside = View only (outside the folder of the task)
+file-locked-packed = Read-only (inside an archive)
 file-locked-denied = View only (no permission to write)
 file-locked-encoding = View only (saving would change other characters)
 file-bom = { $encoding } with BOM
@@ -728,6 +742,112 @@ search-exclude = Files to exclude (e.g. *.test.ts, docs)
 search-ignored = Include files ignored by git
 search-folder = In { $folder }
 search-folder-clear = Search all folders
+editor-menu = Editor Menu
+editor-define = Go to Definition
+editor-use = Find Usages
+editor-cut = Cut
+editor-copy = Copy
+editor-copy-place = Copy with Location
+editor-copy-line = Copy Path and Line Number
+editor-note = Add Note…
+editor-paste = Paste
+definition-choose = Choose a definition
+blame-line = { $author }, { $when }: { $summary }
+view-modes = Change view
+view-rich = Edit
+view-source = Source
+view-both = Side by side
+view-view = Preview
+zoom-in = Zoom in
+zoom-out = Zoom out
+zoom-fit = Fit to view
+zoom-actual = Actual size
+zoom-scale = { $percent }%
+zoom-size = { $width } × { $height }
+image-copy = Copy image
+diagram-label = Diagram
+diagram-problem = There is a mistake in the diagram: { $detail }
+notebook-output = Output
+notebook-failed = This file can’t be read as a notebook
+outline-none = No headings or functions
+outline-no-file = Open a file to see its headings and functions
+outline-fold = Expand or collapse
+media-failed = This format can’t be played here
+office-wait = Preparing the preview…
+archive-filter = Filter by name
+archive-count = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+archive-more = { $count } more not shown
+archive-locked = Password-protected
+archive-password-title = Enter Password
+archive-password-submit = Open
+archive-password = Password
+book-before = Previous Chapter
+book-after = Next Chapter
+book-place = Chapter { $at } of { $all }
+database-table = Table
+database-view = { $name } (view)
+database-empty = No tables
+database-none = No rows
+database-rows = Rows { $from }–{ $to }
+database-before = Previous Rows
+database-after = Next Rows
+database-null = NULL
+database-bytes = Binary ({ $size })
+page-offline = Loading from other sites is blocked
+page-online = Allow and Load
+font-sample = The quick brown fox jumps over the lazy dog 0123456789
+font-letters = Ææ Œœ ßç ñü “…” – €£
+font-failed = This file can’t be read as a font
+link-open-title = Open in your browser?
+link-open = Open
+error-view-large = This file is too large to show here
+error-view-convert = This document can’t be shown here
+error-view-password = The password is missing or wrong
+error-view-archive = This file is damaged or in an unsupported format
+error-view-database = Could not read this file as an SQLite database
+error-format-rule = Invalid format-on-save rule. Write it like “*.ts: command”: { $detail }
+error-format-failed = Saved, but could not format: { $detail }
+error-view-image = This file can’t be read as an image
+md-bold = Bold
+md-italic = Italic
+md-strike = Strikethrough
+md-code = Code
+md-link = Link
+md-lines = Headings and lists
+md-check = Done
+md-h1 = Heading 1
+md-h2 = Heading 2
+md-h3 = Heading 3
+md-list = Bulleted list
+md-numbers = Numbered list
+md-checks = Checklist
+md-quote = Quote
+md-code-block = Code block
+md-table = Table
+md-diagram = Diagram (Mermaid)
+md-math = Math (TeX)
+md-fold = Collapsible section
+md-rule = Divider
+table-filter = Filter the table
+table-rows = { $count ->
+    [one] 1 row
+   *[other] { $count } rows
+}
+table-found = { $count } of { $all } rows
+table-columns = Showing the first { $count } columns
+table-large = Too large to edit here
+table-menu = Table menu
+table-cell = Cell content
+table-sort = Sort by this column
+table-row-above = Insert Row Above
+table-row-below = Insert Row Below
+table-row-remove = Delete Row
+table-column-left = Insert Column Left
+table-column-right = Insert Column Right
+table-column-remove = Delete Column
 error-search-regex = Invalid regular expression: { $detail }
 error-search-glob = Invalid file name pattern: { $detail }
 file-find = Find in this file
@@ -1144,6 +1264,7 @@ cli-usage =
     chat restart <chat>                 Restart the agent. The chat goes on
     chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -1180,7 +1301,7 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
     means the current task (tab list and chat list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
+    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
@@ -1408,6 +1529,7 @@ menu-focus-down = Select Split Below
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
+menu-panel-outline = Show Outline
 menu-panel-files = Show Files
 menu-panel-changes = Show Source Control
 menu-window = Window

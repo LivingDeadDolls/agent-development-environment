@@ -1,0 +1,233 @@
+/* コード */
+.code-bar {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 6px 0;
+  background: var(--panel);
+}
+
+.breakdown {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-block-end: 10px;
+  font-size: var(--middle);
+}
+
+.code-tab > :is(.band, .problem, .unsent) {
+  margin-block-end: 10px;
+}
+
+.code-body {
+  display: grid;
+  gap: 16px;
+}
+
+.files {
+  display: none;
+}
+
+.files .plain {
+  width: 100%;
+  align-items: center;
+  padding: 3px 6px;
+  font-size: var(--middle);
+}
+
+.files .plain:hover {
+  background: var(--raised);
+}
+
+.files small {
+  display: block;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ファイルの変わり方（A・M・D・R・C）。アプリの「ソース管理」と同じ */
+.letter {
+  flex: none;
+  width: 12px;
+  color: var(--warn);
+  font-size: var(--small);
+  font-weight: 600;
+  text-align: center;
+}
+
+.letter:is(.A, .R, .C) {
+  color: var(--done);
+}
+
+.letter.D {
+  color: var(--err);
+}
+
+.diffs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.file {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  /* 飛んだ先が、上に残る帯に隠れないように */
+  scroll-margin-top: 44px;
+  /* 見えていないファイルは、大きさだけを取っておく */
+  content-visibility: auto;
+  contain-intrinsic-height: auto 200px;
+}
+
+.file > header {
+  position: sticky;
+  top: 40px;
+  z-index: 3;
+  padding: 2px 6px 2px 8px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
+.file > .note {
+  padding: 10px 12px;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+.code {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--bg);
+  font: var(--mono);
+  tab-size: 4;
+}
+
+.code td {
+  padding: 0 10px;
+  white-space: pre;
+}
+
+.code.wrap td {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.code.split {
+  table-layout: fixed;
+}
+
+.numbers {
+  width: 52px;
+}
+
+.code .line {
+  width: 1%;
+  min-width: 40px;
+  padding: 0 8px;
+  color: var(--muted);
+  text-align: end;
+  /* macOS 27.2 までの WebKit は、前置きの無いものを読まない */
+  -webkit-user-select: none;
+  user-select: none;
+  vertical-align: top;
+}
+
+.code .can:hover {
+  background: var(--focus);
+  color: var(--panel);
+}
+
+.code .line:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.code .chosen {
+  background: color-mix(in srgb, var(--focus) 30%, transparent);
+  color: var(--fg);
+}
+
+:is(tr, td).added {
+  background: color-mix(in srgb, var(--done) 13%, transparent);
+}
+
+:is(tr, td).removed {
+  background: color-mix(in srgb, var(--err) 13%, transparent);
+}
+
+tr:is(.added, .removed) > td {
+  background: none;
+}
+
+.code mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--done) 32%, transparent);
+  color: inherit;
+}
+
+:is(tr, td).removed mark {
+  background: color-mix(in srgb, var(--err) 36%, transparent);
+}
+
+.code .none {
+  background: color-mix(in srgb, var(--raised) 50%, transparent);
+}
+
+.gap td {
+  padding: 2px 10px;
+  background: color-mix(in srgb, var(--focus) 7%, var(--bg));
+}
+
+.talks td {
+  padding: 8px 10px;
+  background: var(--panel);
+  font: 13px/1.5 -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+  white-space: normal;
+}
+
+:is(.talks td > div, .talks.loose) {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 760px;
+}
+
+.talks.loose {
+  padding: 8px 10px;
+}
+
+.unsent {
+  padding: 8px 12px;
+  border: 1px dashed var(--warn);
+  border-radius: 8px;
+}
+
+.unsent pre {
+  margin-block: 4px 8px;
+  font: inherit;
+  white-space: pre-wrap;
+}
+
+@media (width >= 900px) {
+  .inner:has(.code-tab) {
+    max-width: 1500px;
+  }
+
+  .code-body {
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+
+  .files {
+    position: sticky;
+    top: 44px;
+    display: block;
+    max-height: calc(100vh - 60px);
+    overflow-y: auto;
+  }
+}
