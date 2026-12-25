@@ -11,6 +11,7 @@
   import { isOver, type Choice, type View } from '../../domain/chat.ts';
   import type { Plugin } from '../../domain/plugin.ts';
   import { guard } from '../../domain/secret.ts';
+  import { nextLine, piecesOf } from '../../domain/writing.ts';
   import Attachments from './Attachments.svelte';
   import { Recall } from './recall.ts';
   import SecretDialog from './SecretDialog.svelte';
@@ -103,6 +104,12 @@
     suggestions.close();
   }
 
+  /** 改行する。箇条書きや番号の途中なら、続ける */
+  function breakLine(caret: number) {
+    const { insert, erase } = nextLine(draft.text, caret);
+    area.replace(caret - erase, caret, insert);
+  }
+
   /** 矢印で、前後の指示に移るか。呼び出した指示が何行もあれば、端に着くまでは、その中を動く */
   function leaves(up: boolean): boolean {
     const { text } = draft;
@@ -120,6 +127,7 @@
     // もう全部打ってあれば、Enter は送る
     else if (suggested && (key === 'Tab' || (key === 'Enter' && !suggestions.isTyped(draft.text)))) pick(suggestions.rows[suggestions.at]!);
     else if (key === 'Enter' && !event.shiftKey && !event.altKey) void send();
+    else if (key === 'Enter' && event.shiftKey && !event.altKey && !event.metaKey && area.caret() !== null) breakLine(area.caret()!);
     else if (key === 'Escape' && working && !draft.text) void stop();
     else if (step && leaves(step < 0)) void older(step < 0);
     else if (key.toLowerCase() === 'v' && event.metaKey && event.shiftKey) {
@@ -185,6 +193,7 @@
       label={t('chat-input')}
       placeholder={dragging ? t('chat-drop') : t('chat-input-example')}
       bind:value={draft.text}
+      pieces={piecesOf(draft.text)}
       aria-autocomplete="list"
       aria-controls={suggested ? `${id}-suggest` : undefined}
       aria-activedescendant={suggested ? `${id}-suggest-${suggestions.at}` : undefined}

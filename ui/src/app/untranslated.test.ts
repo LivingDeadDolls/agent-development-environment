@@ -273,7 +273,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('Now', { chat, view: { ...talk, phase: 'starting', asks: [] } }, 'chat-starting');
   await draws('Composer', { chat, view: talk, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop', 'chat-send-later');
   const attached = [...items[0].attachments!, { id: 2, name: '1', type: 'file', path: '1', folder: false }, { id: 3, name: '1', type: 'excerpt', source: 'diff', uri: '', brief: '1', lines: 1, bytes: 1, note: '1' }];
-  await draws('ExcerptDialog', { chat, item: attached[2], editable: true }, 'chat-excerpt-note-example', 'chat-excerpt-note', 'dialog-close', 'chat-excerpt-save');
+  await draws('ExcerptDialog', { chat, item: attached[2], editable: true }, 'chat-excerpt-note', 'chat-excerpt-note-example', 'dialog-close', 'chat-excerpt-save');
   await draws('Composer', { chat: { ...chat, draft: { ...chat.draft, adding: 1 } }, view: { ...talk, takes: { images: false }, attachments: attached }, agent: '1', agents: [] }, 'chat-attachments', 'chat-detach', 'chat-detach', 'chat-attaching', 'error-chat-no-images', 'chat-attach', 'chat-attach-files', 'chat-attach-secret');
   await draws('SecretDialog', { chat }, 'chat-secret-title', 'chat-secret-detail', 'chat-secret-name', 'chat-secret-value', 'chat-secret-submit');
   await draws('SecretCard', { chat, ask: { id: 1, name: '1', detail: '2' } }, 'chat-secret-ask', 'chat-secret-detail', 'chat-secret-refuse', 'chat-secret-give');

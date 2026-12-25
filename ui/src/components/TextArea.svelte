@@ -1,12 +1,16 @@
 <script lang="ts">
   import type { HTMLTextareaAttributes } from 'svelte/elements';
 
-  /** 何行でも書ける入力欄。書いた分だけ伸びる（高さの上限は、置く側が決める）。枠は無い。label は読み上げの名前。 */
+  /**
+   * 何行でも書ける入力欄。書いた分だけ伸びる（高さの上限は、置く側が決める）。枠は無い。label は読み上げの名前。
+   * pieces は、目立たせる所の分け方。後ろに同じ文字を重ねて、背景の色だけを付ける（文字は欄のものが見えるので、変換の下線なども、ふつうに出る）。
+   */
   interface Props extends Omit<HTMLTextareaAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value'> {
     label: string;
     value: string;
+    pieces?: { text: string; marked: boolean }[];
   }
-  let { label, value = $bindable(), ...rest }: Props = $props();
+  let { label, value = $bindable(), pieces, ...rest }: Props = $props();
   let area: HTMLTextAreaElement;
 
   export const focus = () => area.focus();
@@ -35,10 +39,47 @@
   });
 </script>
 
+<div class={{ layered: pieces }}>
+{#if pieces?.length}<span class="back" aria-hidden="true">{#each pieces as { text, marked }, i (i)}{#if marked}<mark>{text}</mark>{:else}{text}{/if}{/each}</span>{/if}
 <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
 <textarea bind:this={area} bind:value aria-label={label} rows="1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest}></textarea>
+</div>
 
 <style>
+  /* 高さの上限は、置く側から欄へ、そのまま渡す */
+  div {
+    display: contents;
+    max-height: inherit;
+  }
+
+  /* 欄の中で送ると、後ろの色とずれる。欄は全部の高さにして、置く側が送る */
+  .layered {
+    display: grid;
+    max-height: none;
+  }
+
+  .back,
+  textarea {
+    grid-area: 1 / 1;
+  }
+
+  /* 欄と、1 文字もずれないように。折り返し方もそろえる */
+  .back {
+    color: transparent;
+    line-height: 1.6;
+    overflow-wrap: break-word;
+    pointer-events: none;
+    white-space: pre-wrap;
+    user-select: none;
+  }
+
+  mark {
+    border-radius: var(--radius-s);
+    background: var(--raised);
+    box-shadow: 0 0 0 1px var(--line);
+    color: transparent;
+  }
+
   textarea {
     field-sizing: content;
     display: block;
