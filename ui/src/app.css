@@ -54,6 +54,8 @@
   /* スイッチのつまみ */
   --knob: #ffffff;
   --paper: #ffffff;
+  /* 紙の上の文字。画面がダークでも、紙は白いまま */
+  --ink: #1b2026;
   --scrim: rgb(0 0 0 / 0.5);
   --shadow-float: 0 8px 24px rgb(0 0 0 / 0.25);
   --shadow-dialog: 0 25px 50px -12px rgb(0 0 0 / 0.25);

@@ -38,12 +38,27 @@ const KINDS: &[(&[&str], &str)] = &[
     (&["txt", "md", "csv"], "text/plain; charset=utf-8"),
 ];
 
+const UNKNOWN: &str = "application/octet-stream";
+
 /// 知らないものは、画面が中身から推測して動かさないように、ただのバイト列とする。
 pub fn mime(path: &str) -> &'static str {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
     let known = KINDS.iter().find(|(names, _)| names.contains(&extension));
-    known.map_or("application/octet-stream", |(_, kind)| kind)
+    known.map_or(UNKNOWN, |(_, kind)| kind)
+}
+
+/// 文字のファイルでなくても、画面で見せられるもののうち、`KINDS` に無いもの。
+const OTHERS: &[&str] = &[
+    "docx", "doc", "docm", "odt", "xlsx", "xls", "xlsm", "pptx", "ppt", "pptm", "pages", "numbers", "key", "zip",
+    "jar", "war", "apk", "aar", "ipa", "whl", "vsix", "xpi", "crx", "nupkg", "cbz", "epub", "db", "db3", "sqlite",
+    "sqlite3",
+];
+
+/// 文字のファイルでなくても、画面で見せられる種類か。見せ方は、ui/src/domain/view.ts が決める。
+pub fn viewable(path: &str) -> bool {
+    let extension = path.rsplit_once('.').map_or(String::new(), |(_, extension)| extension.to_ascii_lowercase());
+    mime(path) != UNKNOWN || OTHERS.contains(&extension.as_str())
 }
 
 /// `Range: bytes=…` の範囲（始まりと、終わりの次）。範囲が無いか、読めなければ None。始まりが終わりを越えていれば、空。
@@ -70,6 +85,25 @@ mod tests {
         for path in ["a.exe", "Makefile", "png", ".env", "a.png/raw"] {
             assert_eq!(mime(path), "application/octet-stream", "{path}");
         }
+    }
+
+    #[test]
+    fn everything_the_screen_can_show_is_known() {
+        let table = include_str!("../../../ui/src/domain/view.ts");
+        let table = table.split("const EXTENSIONS").nth(1).unwrap().split("};").next().unwrap();
+        let mut count = 0;
+        for line in table.lines().filter(|line| line.contains(": '")) {
+            let (viewer, names) = line.trim().split_once(": '").unwrap();
+            // 中の文字を見せるもの。文字のファイルでなければ、見せられない
+            if ["markdown", "table", "diagram", "notebook", "rtf"].contains(&viewer) {
+                continue;
+            }
+            for name in names.trim_end_matches("',").split(' ') {
+                assert!(viewable(&format!("a.{name}")), "{name}");
+                count += 1;
+            }
+        }
+        assert!(count > 60 && !viewable("a.exe") && !viewable("zip"));
     }
 
     #[test]

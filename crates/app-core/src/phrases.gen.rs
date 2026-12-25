@@ -133,6 +133,10 @@ pub fn settings_trim_words() -> Message {
     Message { key: "settings-trim-words".into(), args: [].into() }
 }
 
+pub fn settings_writer_words() -> Message {
+    Message { key: "settings-writer-words".into(), args: [].into() }
+}
+
 pub fn settings_autosave_words() -> Message {
     Message { key: "settings-autosave-words".into(), args: [].into() }
 }
@@ -201,6 +205,10 @@ pub fn settings_page_terminal() -> Message {
     Message { key: "settings-page-terminal".into(), args: [].into() }
 }
 
+pub fn settings_page_changes() -> Message {
+    Message { key: "settings-page-changes".into(), args: [].into() }
+}
+
 pub fn settings_page_editor() -> Message {
     Message { key: "settings-page-editor".into(), args: [].into() }
 }
@@ -259,6 +267,74 @@ pub fn settings_scope_all() -> Message {
 
 pub fn settings_inherit_value(arg_value: Arg) -> Message {
     Message { key: "settings-inherit-value".into(), args: [("value".into(), arg_value)].into() }
+}
+
+pub fn settings_secret_kept() -> Message {
+    Message { key: "settings-secret-kept".into(), args: [].into() }
+}
+
+pub fn settings_secret_remove() -> Message {
+    Message { key: "settings-secret-remove".into(), args: [].into() }
+}
+
+pub fn settings_section_writing() -> Message {
+    Message { key: "settings-section-writing".into(), args: [].into() }
+}
+
+pub fn settings_writer() -> Message {
+    Message { key: "settings-writer".into(), args: [].into() }
+}
+
+pub fn settings_writer_detail(arg_name: Arg) -> Message {
+    Message { key: "settings-writer-detail".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_writer_none() -> Message {
+    Message { key: "settings-writer-none".into(), args: [].into() }
+}
+
+pub fn settings_writer_auto(arg_name: Arg) -> Message {
+    Message { key: "settings-writer-auto".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_writer_try() -> Message {
+    Message { key: "settings-writer-try".into(), args: [].into() }
+}
+
+pub fn settings_writer_trying() -> Message {
+    Message { key: "settings-writer-trying".into(), args: [].into() }
+}
+
+pub fn settings_writer_answer(arg_name: Arg, arg_text: Arg) -> Message {
+    Message { key: "settings-writer-answer".into(), args: [("name".into(), arg_name), ("text".into(), arg_text)].into() }
+}
+
+pub fn settings_message_style() -> Message {
+    Message { key: "settings-message-style".into(), args: [].into() }
+}
+
+pub fn settings_message_recent() -> Message {
+    Message { key: "settings-message-recent".into(), args: [].into() }
+}
+
+pub fn settings_message_conventional() -> Message {
+    Message { key: "settings-message-conventional".into(), args: [].into() }
+}
+
+pub fn settings_message_plain() -> Message {
+    Message { key: "settings-message-plain".into(), args: [].into() }
+}
+
+pub fn settings_message_note() -> Message {
+    Message { key: "settings-message-note".into(), args: [].into() }
+}
+
+pub fn settings_message_note_detail() -> Message {
+    Message { key: "settings-message-note-detail".into(), args: [].into() }
+}
+
+pub fn settings_project_message() -> Message {
+    Message { key: "settings-project-message".into(), args: [].into() }
 }
 
 pub fn settings_none() -> Message {
@@ -495,6 +571,34 @@ pub fn settings_cli_detail() -> Message {
 
 pub fn settings_cli_help() -> Message {
     Message { key: "settings-cli-help".into(), args: [].into() }
+}
+
+pub fn settings_cli_outside() -> Message {
+    Message { key: "settings-cli-outside".into(), args: [].into() }
+}
+
+pub fn settings_cli_outside_detail(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-detail".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_ready(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-ready".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_outside_taken(arg_path: Arg) -> Message {
+    Message { key: "settings-cli-outside-taken".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn settings_cli_add() -> Message {
+    Message { key: "settings-cli-add".into(), args: [].into() }
+}
+
+pub fn settings_cli_remove() -> Message {
+    Message { key: "settings-cli-remove".into(), args: [].into() }
+}
+
+pub fn error_command_link(arg_path: Arg) -> Message {
+    Message { key: "error-command-link".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn settings_project_name() -> Message {
@@ -2949,6 +3053,18 @@ pub fn zoom_size(arg_height: Arg, arg_width: Arg) -> Message {
     Message { key: "zoom-size".into(), args: [("height".into(), arg_height), ("width".into(), arg_width)].into() }
 }
 
+pub fn pdf_page(arg_count: Arg, arg_page: Arg) -> Message {
+    Message { key: "pdf-page".into(), args: [("count".into(), arg_count), ("page".into(), arg_page)].into() }
+}
+
+pub fn pdf_fit() -> Message {
+    Message { key: "pdf-fit".into(), args: [].into() }
+}
+
+pub fn pdf_failed() -> Message {
+    Message { key: "pdf-failed".into(), args: [].into() }
+}
+
 pub fn image_copy() -> Message {
     Message { key: "image-copy".into(), args: [].into() }
 }
@@ -3521,6 +3637,18 @@ pub fn change_message_hint() -> Message {
     Message { key: "change-message-hint".into(), args: [].into() }
 }
 
+pub fn change_write(arg_name: Arg) -> Message {
+    Message { key: "change-write".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn change_writing() -> Message {
+    Message { key: "change-writing".into(), args: [].into() }
+}
+
+pub fn change_naming() -> Message {
+    Message { key: "change-naming".into(), args: [].into() }
+}
+
 pub fn change_commit() -> Message {
     Message { key: "change-commit".into(), args: [].into() }
 }
@@ -3555,6 +3683,54 @@ pub fn change_amend_pushed() -> Message {
 
 pub fn change_publish() -> Message {
     Message { key: "change-publish".into(), args: [].into() }
+}
+
+pub fn change_ship() -> Message {
+    Message { key: "change-ship".into(), args: [].into() }
+}
+
+pub fn change_ship_write() -> Message {
+    Message { key: "change-ship-write".into(), args: [].into() }
+}
+
+pub fn change_ship_then(arg_first: Arg, arg_then: Arg) -> Message {
+    Message { key: "change-ship-then".into(), args: [("first".into(), arg_first), ("then".into(), arg_then)].into() }
+}
+
+pub fn change_ship_more() -> Message {
+    Message { key: "change-ship-more".into(), args: [].into() }
+}
+
+pub fn change_ship_title(arg_branch: Arg) -> Message {
+    Message { key: "change-ship-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_ship_to() -> Message {
+    Message { key: "change-ship-to".into(), args: [].into() }
+}
+
+pub fn change_ship_move() -> Message {
+    Message { key: "change-ship-move".into(), args: [].into() }
+}
+
+pub fn change_ship_stay(arg_branch: Arg) -> Message {
+    Message { key: "change-ship-stay".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn change_fix() -> Message {
+    Message { key: "change-fix".into(), args: [].into() }
+}
+
+pub fn change_fix_request(arg_what: Arg) -> Message {
+    Message { key: "change-fix-request".into(), args: [("what".into(), arg_what)].into() }
+}
+
+pub fn change_fix_message(arg_message: Arg) -> Message {
+    Message { key: "change-fix-message".into(), args: [("message".into(), arg_message)].into() }
+}
+
+pub fn change_fix_files(arg_files: Arg) -> Message {
+    Message { key: "change-fix-files".into(), args: [("files".into(), arg_files)].into() }
 }
 
 pub fn change_push(arg_count: Arg) -> Message {
@@ -3811,6 +3987,14 @@ pub fn change_resolve() -> Message {
 
 pub fn change_resolve_one(arg_file: Arg) -> Message {
     Message { key: "change-resolve-one".into(), args: [("file".into(), arg_file)].into() }
+}
+
+pub fn change_resolve_ask() -> Message {
+    Message { key: "change-resolve-ask".into(), args: [].into() }
+}
+
+pub fn change_resolve_request(arg_files: Arg, arg_what: Arg) -> Message {
+    Message { key: "change-resolve-request".into(), args: [("files".into(), arg_files), ("what".into(), arg_what)].into() }
 }
 
 pub fn change_continue() -> Message {
@@ -4209,8 +4393,20 @@ pub fn error_plugin_failed(arg_command: Arg, arg_detail: Arg) -> Message {
     Message { key: "error-plugin-failed".into(), args: [("command".into(), arg_command), ("detail".into(), arg_detail)].into() }
 }
 
+pub fn error_writer_none() -> Message {
+    Message { key: "error-writer-none".into(), args: [].into() }
+}
+
+pub fn error_writer_silent(arg_name: Arg) -> Message {
+    Message { key: "error-writer-silent".into(), args: [("name".into(), arg_name)].into() }
+}
+
 pub fn error_config_shared(arg_key: Arg) -> Message {
     Message { key: "error-config-shared".into(), args: [("key".into(), arg_key)].into() }
+}
+
+pub fn error_secret(arg_detail: Arg) -> Message {
+    Message { key: "error-secret".into(), args: [("detail".into(), arg_detail)].into() }
 }
 
 pub fn error_config_project(arg_key: Arg) -> Message {
@@ -4411,6 +4607,14 @@ pub fn error_shortcut_taken(arg_by: Arg, arg_keys: Arg) -> Message {
 
 pub fn error_tab_ended(arg_tab: Arg) -> Message {
     Message { key: "error-tab-ended".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_select_none(arg_text: Arg) -> Message {
+    Message { key: "error-select-none".into(), args: [("text".into(), arg_text)].into() }
+}
+
+pub fn error_select_many(arg_ids: Arg, arg_text: Arg) -> Message {
+    Message { key: "error-select-many".into(), args: [("ids".into(), arg_ids), ("text".into(), arg_text)].into() }
 }
 
 pub fn error_unexpected() -> Message {

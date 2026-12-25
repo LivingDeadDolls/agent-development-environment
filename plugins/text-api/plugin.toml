@@ -1,0 +1,45 @@
+id = "text-api"
+name = { ja = "文を書く API", en = "Text API" }
+version = "1.0.0"
+detail = { ja = "コミットメッセージとブランチ名を、OpenAI・Anthropic・Ollama などの API で書きます。", en = "Writes commit messages and branch names with an API such as OpenAI, Anthropic or Ollama." }
+text_run = "./text.pl"
+branch_run = "./branch.pl"
+
+# 表示名は choices.pl が出す
+[[settings]]
+key = "service"
+title = { ja = "接続先", en = "Service" }
+default = "openai"
+choices = ["openai", "anthropic", "openrouter", "ollama", "other"]
+choices_run = "./choices.pl"
+
+[[settings]]
+key = "url"
+title = "URL"
+detail = { ja = "OpenAI と同じ形の API を使えます。例: http://localhost:1234/v1", en = "Any API compatible with OpenAI works, e.g. http://localhost:1234/v1" }
+default = ""
+when = { service = "other" }
+
+[[settings]]
+key = "api_key"
+title = { ja = "API キー", en = "API key" }
+detail = { ja = "macOS のキーチェーンに保存します。Ollama などでは、空欄のままで使えます。", en = "Saved in the macOS keychain. Leave blank for services such as Ollama." }
+default = ""
+secret = true
+# 接続先を変えたときに、前の接続先の鍵を送らないように
+secret_for = ["service", "url"]
+
+# 選んだ接続先に聞く
+[[settings]]
+key = "model"
+title = { ja = "モデル", en = "Model" }
+default = ""
+choices = [""]
+choices_run = "./choices.pl"
+
+[[settings]]
+key = "name_branches"
+title = { ja = "ブランチ名を付ける", en = "Name branches" }
+detail = { ja = "worktree を作るとき、タスク名を接続先に送って付けます。", en = "Sends the task name to the service to name the branch of a new worktree." }
+default = true
+project = true

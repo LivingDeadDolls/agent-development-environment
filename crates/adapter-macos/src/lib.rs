@@ -1,5 +1,6 @@
 //! macOS に頼むこと。
 
+mod keychain;
 pub mod notice;
 mod preview;
 mod reading;
@@ -8,6 +9,7 @@ pub use preview::preview;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 
+pub use keychain::Keychain;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSArray, NSBundle, NSLocale, NSString, NSURL};
 use open::{Kind, System};
@@ -91,6 +93,11 @@ pub fn language<'a>(offered: &[&'a str]) -> Option<&'a str> {
     offered.iter().copied().find(|name| *name == chosen)
 }
 
+/// 濁点などの分かれた文字（Finder で作ったフォルダの名前）を、キーボードで打った文字と同じ形にする。
+pub fn composed(text: &str) -> String {
+    NSString::from_str(text).precomposedStringWithCanonicalMapping().to_string()
+}
+
 pub struct MacOs;
 
 impl System for MacOs {
@@ -134,6 +141,20 @@ impl System for MacOs {
     }
 }
 
+/// AppleScript の文の中に書く文字。
+fn quoted(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', r"\\").replace('"', r#"\""#))
+}
+
+/// 管理者として、シェルの文を動かす。macOS が、パスワードを聞く画面を出す。取りやめたら、何もせずに成功とする。
+pub fn as_admin(script: &str) -> Result<(), String> {
+    let line = format!("do shell script {} with administrator privileges", quoted(script));
+    let output = Command::new("/usr/bin/osascript").args(["-e", &line]).output().map_err(|e| e.to_string())?;
+    let problem = String::from_utf8_lossy(&output.stderr);
+    // -128: 利用者が取りやめた
+    if output.status.success() || problem.contains("(-128)") { Ok(()) } else { Err(problem.trim().into()) }
+}
+
 /// Finder のエイリアス。ふつうのファイルなので、リンクのようにはたどれず、開くと指す先（アプリかもしれない）が開く。
 /// shortcut: 今の Finder が作る形（先頭が bookmark の印）だけを見る。古い形のものが問題になったら、Finder の属性を読む
 fn is_alias(path: &Path) -> bool {
@@ -158,6 +179,18 @@ mod tests {
     use std::fs::{Permissions, create_dir_all, set_permissions, write};
 
     use super::*;
+
+    #[test]
+    fn a_name_made_in_finder_is_the_same_as_the_typed_one() {
+        assert_eq!(composed("フ\u{3099}ログ é"), "ブログ é");
+    }
+
+    #[test]
+    fn a_script_reaches_the_shell_as_it_is() {
+        let line = format!("do shell script {}", quoted(r#"printf %s 'a "b" \ $(id) 日本'"#));
+        let output = Command::new("/usr/bin/osascript").args(["-e", &line]).output().unwrap();
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim_end(), r#"a "b" \ $(id) 日本"#);
+    }
 
     #[test]
     fn what_could_run_is_told_apart() {

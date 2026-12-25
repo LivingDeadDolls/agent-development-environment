@@ -32,12 +32,17 @@ impl Repository {
         files.truncate(MOST);
         let look = &self.look;
         let has = |area| files.iter().any(|file| file.area == area);
-        let (counts, base, upstream, remote) = thread::scope(|scope| {
+        let (counts, (base, direct), upstream, remote) = thread::scope(|scope| {
             // 数えられなくても、一覧は見せる
             let staged =
                 has(Area::Staged).then(|| scope.spawn(|| self.counts(&["diff-index", "--cached", &self.head()?])));
             let unstaged = has(Area::Unstaged).then(|| scope.spawn(|| self.counts(&["diff-files"])));
-            let base = scope.spawn(|| self.base(base));
+            let base = scope.spawn(|| {
+                let base = self.base(base);
+                let name = base.as_ref().map(|base| base.name.as_str());
+                let direct = branch.as_deref().is_some_and(|branch| self.is_direct(branch, name));
+                (base, direct)
+            });
             let upstream = scope.spawn(|| self.upstream(branch.as_deref()?, upstream));
             let remote = look.text(&["remote"]).is_ok_and(|names| !names.is_empty());
             let counts =
@@ -66,6 +71,7 @@ impl Repository {
             more,
             staged,
             remote,
+            direct,
             next: None,
         };
         changes.next = changes.decide();
@@ -114,7 +120,8 @@ impl Repository {
             return Some(chosen.into());
         }
         let look = &self.look;
-        let head = look.text(&["symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"]).ok();
+        let head = self.points_to("refs/remotes/origin/HEAD");
+        let head = head.and_then(|full| Some(full.strip_prefix("refs/remotes/")?.to_owned()));
         // `git clone` していないリポジトリには、HEAD の記録が無い
         let mut names = head.into_iter().chain(["origin/main", "origin/master", "main", "master"].map(str::to_owned));
         names.find(|name| {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getPlugins, getTranslate } from '../../app/context.ts';
+  import IconButton from '../../components/IconButton.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
@@ -54,8 +55,11 @@
   {/each}
 </Section>
 
-{#snippet control({ key, title: label, choices, value, own }: PluginSetting)}
-  {#if choices.length || (project !== null && typeof value === 'boolean')}
+{#snippet control({ key, title: label, choices, value, own, secret }: PluginSetting)}
+  {#if secret}
+    <ValueField {label} type="password" value="" placeholder={value ? t('settings-secret-kept') : undefined} commit={(text) => set(key, text)} />
+    {#if value}<IconButton icon="close" size={12} label={t('settings-secret-remove')} onclick={() => void set(key, null)} />{/if}
+  {:else if choices.length || (project !== null && typeof value === 'boolean')}
     <SelectField inline {label} bind:value={() => (project === null ? value : own), (chosen) => void set(key, chosen)} options={options({ key, choices, value, own })} />
   {:else if typeof value === 'boolean'}
     <Switch {label} checked={value} onchange={(on) => void set(key, on)} />

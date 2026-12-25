@@ -2,10 +2,14 @@
 
 use std::{
     collections::BTreeMap,
+    io::Write,
     os::unix::process::CommandExt,
     path::{Path, PathBuf},
-    process::{Command, Output, Stdio},
-    sync::mpsc::{RecvTimeoutError, channel},
+    process::{Child, Command, Output, Stdio},
+    sync::{
+        Arc, Mutex, MutexGuard, PoisonError,
+        mpsc::{RecvTimeoutError, channel},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -82,6 +86,30 @@ pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, S
     said(program, command(program, cwd, env).args(args).output())
 }
 
+/// 動いているスクリプトを、途中でやめさせる口。写したものも、同じものを止める。1 回止めたら、続きも動かない。
+#[derive(Debug, Clone, Default)]
+pub struct Stop(Arc<Mutex<(bool, Option<u32>)>>);
+
+impl Stop {
+    /// やめるように頼まれたか、と、動いているもの
+    fn state(&self) -> MutexGuard<'_, (bool, Option<u32>)> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// 中で動かしたものごと止める。
+    pub fn stop(&self) {
+        let mut state = self.state();
+        state.0 = true;
+        if let Some(script) = state.1 {
+            stop(script);
+        }
+    }
+
+    pub fn stopped(&self) -> bool {
+        self.state().0
+    }
+}
+
 /// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める（決めた間隔で動かすものが、たまっていかないように）。
 pub fn read_within(
     limit: Duration,
@@ -89,32 +117,53 @@ pub fn read_within(
     cwd: &Path,
     env: &BTreeMap<String, String>,
 ) -> Result<String, String> {
-    read(limit, program, command(program, cwd, env))
+    answer(limit, program, &[], "", cwd, env, &Stop::default())
 }
 
 /// シェルの 1 行を動かして、終わるまで待つ。ほかは `read_within` と同じ。
 pub fn ask_within(limit: Duration, line: &str, cwd: &Path, env: &BTreeMap<String, String>) -> Result<String, String> {
-    let shell = Path::new("/bin/sh");
-    let mut command = command(shell, cwd, env);
-    command.args(["-c", line]);
-    read(limit, shell, command)
+    answer(limit, Path::new("/bin/sh"), &["-c".into(), line.into()], "", cwd, env, &Stop::default())
 }
 
-fn read(limit: Duration, program: &Path, mut command: Command) -> Result<String, String> {
+/// `read_within` と同じ。`input` を標準入力に渡し、`stopping` で頼まれたときも止める。
+pub fn answer(
+    limit: Duration,
+    program: &Path,
+    args: &[String],
+    input: &str,
+    cwd: &Path,
+    env: &BTreeMap<String, String>,
+    stopping: &Stop,
+) -> Result<String, String> {
+    let mut command = command(program, cwd, env);
     // 止めるときに、中で動かしたものを、まとめて指せるように
-    command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let output = command.spawn().and_then(|script| {
-        let id = script.id();
-        let (ended, end) = channel::<()>();
-        thread::spawn(move || {
-            if end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
-                stop(id);
-            }
-        });
-        let output = script.wait_with_output();
-        drop(ended);
-        output
+    command.args(args).process_group(0).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut state = stopping.state();
+    if state.0 {
+        return Err("stopped".into());
+    }
+    let mut script = match command.spawn() {
+        Ok(script) => script,
+        failed => return said(program, failed.and_then(Child::wait_with_output)),
+    };
+    state.1 = Some(script.id());
+    drop(state);
+    // 読まずに終わるスクリプトもあるので、書き終わるのを待たない
+    let (input, stdin) = (input.to_owned(), script.stdin.take());
+    thread::spawn(move || stdin.map(|mut stdin| stdin.write_all(input.as_bytes())));
+    let (ended, end) = channel::<()>();
+    let late = stopping.clone();
+    thread::spawn(move || {
+        if end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout)
+            && let Some(script) = late.state().1
+        {
+            stop(script);
+        }
     });
+    let output = script.wait_with_output();
+    // 終わった後に、同じ番号の、ほかのものを止めないように
+    stopping.state().1 = None;
+    drop(ended);
     said(program, output)
 }
 
@@ -243,6 +292,33 @@ mod tests {
         assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
         assert_eq!(go("bad"), Err("no".into()));
         assert!(go("quiet").unwrap_err().contains('3'));
+    }
+
+    #[test]
+    fn a_script_answers_what_it_was_told_and_can_be_stopped() {
+        let root = tempfile::tempdir().unwrap();
+        let env = [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
+        let input = "あ\n".repeat(100_000);
+        let go = |name: &str, body: &str, stop: &Stop| {
+            let script = root.path().join(name);
+            std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
+            std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
+            answer(Duration::from_secs(60), &script, &["a b".into()], &input, root.path(), &env, stop)
+        };
+        let stop = Stop::default();
+        assert_eq!(go("count", "echo \"$1\" $(wc -l)", &stop), Ok("a b 100000".into()));
+        assert_eq!(go("short", "echo why >&2; exit 1", &stop), Err("why".into()), "読まずに終わる");
+        let start = Instant::now();
+        thread::scope(|scope| {
+            let slow = scope.spawn(|| go("slow", "touch started; sleep 300 & wait", &stop));
+            while !root.path().join("started").exists() {
+                thread::sleep(Duration::from_millis(10));
+            }
+            stop.clone().stop();
+            assert!(slow.join().unwrap().is_err() && stop.stopped());
+        });
+        assert!(start.elapsed() < Duration::from_secs(50));
+        assert!(go("again", "touch ran", &stop).is_err() && !root.path().join("ran").exists(), "やめた後は、動かない");
     }
 
     #[test]

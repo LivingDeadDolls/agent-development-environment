@@ -14,6 +14,8 @@ export interface PluginPort {
   run(plugin: string, command: string, task: number | null, args: string[]): Promise<string | null>;
   /** `run` と同じことを、そのプラグインのページから頼まれたものとしてする。ページからだけ動かせるコマンド（page_only）も動く */
   runFromPage(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
+  /** how の書き方で、短い文を書いてもらう（設定で選んだもの） */
+  write(how: string): Promise<string>;
   /** サイドバーに出す行。task は、見ているタスク。スクリプトが終わるまで待つ */
   rows(plugin: string, task: number | null): Promise<PluginRow[]>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */

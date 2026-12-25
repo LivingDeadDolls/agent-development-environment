@@ -15,7 +15,7 @@ use crate::{
     core::background,
     errors::shortcut_error,
     phrases,
-    plugins::{own, put, shared},
+    plugins::{Secret, own, put, shared},
     shortcuts::usual,
 };
 
@@ -25,15 +25,23 @@ const SECTIONS: &[&str] =
 /// そのうち、プロジェクトごとにも決められるもの。
 const WORKTREE: &str = "worktree.";
 
-/// プロジェクトごとにだけ決める、標準の項目。無ければ None
+/// プロジェクトごとに決める、標準の項目。無ければ None
 fn own_item<'a>(project: &'a mut config::Project, key: &str) -> Option<&'a mut String> {
     match key {
         "changes.base" => Some(&mut project.base),
+        NOTE => Some(&mut project.message_note),
         "editor.format" => Some(&mut project.format),
         _ => None,
     }
 }
-const OWN: &[&str] = &["changes.base", "editor.format"];
+const OWN: &[&str] = &["changes.base", NOTE, "editor.format"];
+/// 全体の値もあるもの。プロジェクトで決めていなければ、そちらを使う
+const NOTE: &str = "changes.message_note";
+
+/// プロジェクトの値を変えるのか。
+fn is_own(key: &str, project: Option<ProjectId>) -> bool {
+    OWN.contains(&key) && (key != NOTE || project.is_some())
+}
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -92,7 +100,10 @@ impl Core {
                     let items = values.as_object().into_iter().flatten();
                     all.extend(items.map(|(item, v)| json!({ "key": format!("{WORKTREE}{item}"), "value": v })));
                     let mut own = config.projects.get(path).cloned().unwrap_or_default();
-                    all.extend(OWN.iter().map(|key| json!({ "key": key, "value": own_item(&mut own, key) })));
+                    all.extend(OWN.iter().map(|key| {
+                        let value = own_item(&mut own, key).cloned().filter(|value| *key != NOTE || !value.is_empty());
+                        json!({ "key": key, "value": value.unwrap_or_else(|| config.changes.message_note.clone()) })
+                    }));
                 } else {
                     let values = json!(config);
                     for section in SECTIONS {
@@ -119,9 +130,7 @@ impl Core {
                 let Set { key, value, project } = ask.read()?;
                 match (key.strip_prefix("plugins."), project) {
                     (Some(name), _) => self.set_plugin(&key, name, value, project),
-                    (None, _) if OWN.contains(&key.as_str()) => {
-                        self.set_own(&key, value.as_str().unwrap_or_default(), project)
-                    }
+                    (None, _) if is_own(&key, project) => self.set_own(&key, &value, project),
                     (None, Some(project)) => self.set_worktree(&key, project, Some(&value)),
                     (None, None) => self.set_standard(&key, value),
                 }
@@ -129,14 +138,15 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
-                if OWN.contains(&key.as_str()) {
-                    return self.set_own(&key, "", project).and(DONE);
+                if is_own(&key, project) {
+                    return self.set_own(&key, &json!(""), project).and(DONE);
                 }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
-                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                    let kept = if setting.secret { self.keep_secret(&config, &plugin, &setting, "")? } else { None };
+                    put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
                 } else if let Some(project) = project {
                     return self.set_worktree(&key, project, None).and(DONE);
                 } else {
@@ -151,17 +161,18 @@ impl Core {
         }
     }
 
-    /// プロジェクトごとにだけ決める項目を変え、保存した値を返す。空なら、決めていないことにする。
-    fn set_own(&self, key: &str, value: &str, project: Option<ProjectId>) -> Result<Value, Message> {
+    /// プロジェクトごとに決める項目を変え、保存した値を返す。空なら、決めていないことにする。
+    fn set_own(&self, key: &str, value: &Value, project: Option<ProjectId>) -> Result<Value, Message> {
         let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(key.into())))?;
+        let text = value.as_str().ok_or_else(|| wrong(key, value, false, &[]))?;
         let path = self.project_path(project)?;
         let mut config = self.config_now()?;
         let own = config.projects.entry(path).or_default();
-        *own_item(own, key).ok_or_else(|| unknown(key))? = value.into();
+        *own_item(own, key).ok_or_else(|| unknown(key))? = text.into();
         config.projects.retain(|_, project| *project != config::Project::default());
         self.save_config(config)?;
         self.tell(Change::Config);
-        Ok(value.into())
+        Ok(text.into())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
@@ -263,12 +274,38 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
+        if setting.secret {
+            let kept = self.keep_secret(&config, &plugin, &setting, read.as_str().unwrap_or_default())?;
+            put(&mut config, None, &plugin, &setting.key, kept);
+            self.save_config(config)?;
+            self.tell(Change::Config);
+            return DONE;
+        }
         // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
         let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
         put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(json!(read))
+    }
+
+    /// 鍵やパスワードを、キーチェーンに置く。空なら消す。返すのは、設定ファイルに書く値。
+    fn keep_secret(
+        &self,
+        config: &Config,
+        plugin: &str,
+        setting: &Setting,
+        secret: &str,
+    ) -> Result<Option<config::Value>, Message> {
+        let settings = self.plugin(plugin).and_then(|plugin| plugin.manifest.ok()).map(|manifest| manifest.settings);
+        let one = Secret::new(config, plugin, &settings.unwrap_or_default(), setting);
+        if secret.is_empty() {
+            self.keychain.forget(&one.place());
+        } else {
+            let failed = |problem| phrases::error_secret(Arg::Text(problem));
+            self.keychain.keep(&one.place(), secret).map_err(failed)?;
+        }
+        Ok(Some(one.after(!secret.is_empty())).filter(|kept| !kept.is_empty()).map(Into::into))
     }
 
     /// `<プラグイン>.<項目>` の指す項目。
