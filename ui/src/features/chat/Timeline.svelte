@@ -2,7 +2,7 @@
   import { onMount, tick } from 'svelte';
   import type { Chat, Entry } from '../../app/chat.svelte.ts';
   import { getTranslate } from '../../app/context.ts';
-  import { holdPlace, nearbyIn } from '../../components/nearby.ts';
+  import { holdPlace, nearbyIn, whenResized } from '../../components/nearby.ts';
   import { rowsOf, type Row } from '../../domain/chat.ts';
   import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
@@ -110,23 +110,18 @@
   }
 
   onMount(() => {
-    const resized = new ResizeObserver(() => {
+    const resized = () => {
       if (following) box.scrollTop = box.scrollHeight;
       look();
       // 読んだ分が短くて、送る余地が無い
       if (box.scrollHeight < box.clientHeight + EARLY) void older();
-    });
-    resized.observe(content);
-    resized.observe(box);
+    };
     // 見えていなかった行は、近くまで送ると、仮の高さから伸びる
     const release = holdPlace(box, content, 0, { free: () => following, grows: true });
     const { nearby, stop } = nearbyIn(box);
     near.nearby = nearby;
-    return () => {
-      resized.disconnect();
-      release();
-      stop();
-    };
+    const stops = [release, stop, whenResized(content, resized), whenResized(box, resized)];
+    return () => stops.forEach((stop) => stop());
   });
 </script>
 

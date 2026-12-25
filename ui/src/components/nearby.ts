@@ -21,6 +21,20 @@ export function nearbyIn(box: HTMLElement): { nearby: Nearby; stop: () => void }
 }
 
 /**
+ * 大きさが変わるたびに act を呼ぶ。中のもの（content-visibility）が、近くまで送られて描かれ、仮の高さから伸びたときも。
+ * WebKit は、これを ResizeObserver には、次に送るまで知らせない。返した口でやめる。
+ */
+export function whenResized(el: HTMLElement, act: () => void): () => void {
+  const observer = new ResizeObserver(act);
+  observer.observe(el);
+  el.addEventListener('contentvisibilityautostatechange', act);
+  return () => {
+    observer.disconnect();
+    el.removeEventListener('contentvisibilityautostatechange', act);
+  };
+}
+
+/**
  * 上のほうの高さが変わっても、見ている所を動かさない（WebKit には、この仕組みが無い）。
  * 見ている所の目印は、data-hold の付いた要素のうち、一番上に見えているもの。below は、枠の上に重なって止まっている見出しの高さ（px）。
  * free は、ほかの所が送る場所を決めているので、手を出さない間（一番下に付いていくなど）。
@@ -36,16 +50,16 @@ export function holdPlace(box: HTMLElement, content: HTMLElement, below: number,
     if (next && el!.getBoundingClientRect().top < top && next.getBoundingClientRect().top < bottom) el = next;
     mark = el ? { el, top: el.getBoundingClientRect().top } : null;
   };
-  const observer = new ResizeObserver(() => {
+  const hold = () => {
     if (!mark?.el.isConnected) return remember();
     if (free()) return;
     const moved = mark.el.getBoundingClientRect().top - mark.top;
     if (moved) box.scrollTop += moved;
-  });
-  observer.observe(content);
+  };
+  const stop = whenResized(content, hold);
   box.addEventListener('scroll', remember, { passive: true });
   return () => {
-    observer.disconnect();
+    stop();
     box.removeEventListener('scroll', remember);
   };
 }
