@@ -1,0 +1,8 @@
+# 選ぶ一覧。ラベルと、担当やレビューを頼める人・チーム
+query ($owner: String!, $name: String!, $words: String!, $labels: Boolean!, $people: Boolean!, $teams: Boolean!) {
+  repository(owner: $owner, name: $name) {
+    labels(first: 100, query: $words, orderBy: { field: NAME, direction: ASC }) @include(if: $labels) { totalCount nodes { id name color description } }
+    assignableUsers(first: 100, query: $words) @include(if: $people) { totalCount nodes { id login name } }
+  }
+  organization(login: $owner) @include(if: $teams) { teams(first: 50, query: $words) { nodes { id slug name } } }
+}

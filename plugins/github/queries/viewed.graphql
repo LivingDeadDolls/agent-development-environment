@@ -1,0 +1,8 @@
+# ファイルに付けた「確認済み」の印。100 ずつ
+query ($owner: String!, $name: String!, $number: Int!, $after: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequest(number: $number) {
+      files(first: 100, after: $after) { pageInfo { hasNextPage endCursor } nodes { path viewerViewedState } }
+    }
+  }
+}

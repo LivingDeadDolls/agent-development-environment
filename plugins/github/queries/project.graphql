@@ -1,0 +1,30 @@
+# GitHub Projects 1 つの、欄と、GitHub で作った見方（板・表・時間の表）
+query ($id: ID!) {
+  node(id: $id) {
+    ... on ProjectV2 {
+      id
+      title
+      url
+      viewerCanUpdate
+      fields(first: 50) {
+        nodes {
+          ... on ProjectV2FieldCommon { id name dataType }
+          ... on ProjectV2SingleSelectField { options { id name color } }
+          ... on ProjectV2IterationField { configuration { iterations { id title startDate duration } completedIterations { id title startDate duration } } }
+        }
+      }
+      views(first: 30) {
+        nodes {
+          id
+          name
+          layout
+          filter
+          fields(first: 30) { nodes { ... on ProjectV2FieldCommon { id } } }
+          groupByFields(first: 1) { nodes { ... on ProjectV2FieldCommon { id } } }
+          verticalGroupByFields(first: 1) { nodes { ... on ProjectV2FieldCommon { id } } }
+          sortByFields(first: 3) { nodes { direction field { ... on ProjectV2FieldCommon { id } } } }
+        }
+      }
+    }
+  }
+}
