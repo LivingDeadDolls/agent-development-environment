@@ -1827,8 +1827,8 @@ cli-usage =
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
     tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
-    tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
-                                        waiting for an answer
+    tab prompt <tab> <text> [--idle]    Paste into the input of the running agent and send. Refused if no agent is running, or it is
+                                        waiting for an answer. With --idle, also refused while the user has unsent text there
     tab read [tab] [--lines count] [--since place]
                                         Print the text on the screen. With --lines, print that many of the last lines,
                                         including those scrolled away (up to 10000). With --since, print only what
@@ -2149,6 +2149,7 @@ error-tab-label = This tab can’t be labeled. A label needs a running command: 
 error-tab-full-screen = Can't clear the screen while a full-screen program is running: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
+error-tab-writing = Tab { $tab } has text that you haven’t sent yet
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
 error-tab-border = There is no split border to move: { $tab }
 error-unsaved = There are unsaved changes. To discard them, add --force: { $files }

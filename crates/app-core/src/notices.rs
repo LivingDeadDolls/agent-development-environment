@@ -107,6 +107,8 @@ impl Core {
         // （忘れると、次に答えたときに、全部をもう一度知らせる）
         let terminals = if self.terminals.reach() { self.fronts()? } else { None };
         if let Some(fronts) = &terminals {
+            self.unsent
+                .ask(fronts.iter().filter(|(_, f)| f.status == Some(Status::Blocked)).map(|(id, _)| *id).collect());
             self.settle(fronts);
             let (more, called) = self.announce(&self.notices.watch, fronts, active, &config, &screen)?;
             count += more;

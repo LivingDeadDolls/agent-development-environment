@@ -6537,6 +6537,10 @@ pub fn error_tab_blocked(arg_tab: Arg) -> Message {
     Message { key: "error-tab-blocked".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
+pub fn error_tab_writing(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-writing".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn error_agent_unknown(arg_plugin: Arg) -> Message {
     Message { key: "error-agent-unknown".into(), args: [("plugin".into(), arg_plugin)].into() }
 }

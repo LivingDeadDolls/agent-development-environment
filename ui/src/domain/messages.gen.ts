@@ -1634,6 +1634,7 @@ export type MessageCall =
   | [key: 'error-tab-full-screen', args: { tab: string | number }]
   | [key: 'error-tab-agent', args: { tab: string | number }]
   | [key: 'error-tab-blocked', args: { tab: string | number }]
+  | [key: 'error-tab-writing', args: { tab: string | number }]
   | [key: 'error-agent-unknown', args: { plugin: string | number }]
   | [key: 'error-tab-border', args: { tab: string | number }]
   | [key: 'error-unsaved', args: { files: string | number }]

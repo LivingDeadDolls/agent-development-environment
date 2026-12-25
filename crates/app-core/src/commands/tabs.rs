@@ -78,6 +78,9 @@ struct Send {
 struct Prompt {
     tab: String,
     text: String,
+    /// 利用者が打っている途中なら断る（自動で送るもの）
+    #[serde(default)]
+    idle: bool,
 }
 
 #[derive(Deserialize)]
@@ -208,7 +211,10 @@ impl Core {
                 DONE
             }
             "prompt" => {
-                let Prompt { tab, text } = ask.read()?;
+                let Prompt { tab, text, idle } = ask.read()?;
+                if idle && self.unsent.has(self.tab(&tab)?) {
+                    return Err(phrases::error_tab_writing(Arg::Text(tab)));
+                }
                 self.prompt(&tab, &text)?;
                 DONE
             }

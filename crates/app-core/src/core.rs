@@ -47,6 +47,7 @@ use crate::{
     phrases, programs,
     projects::Cloning,
     tidy::{Watched, enters},
+    unsent::Unsent,
 };
 
 /// 動いているターミナル。
@@ -160,6 +161,7 @@ pub struct Core {
     pub(crate) cloning: Cloning,
     pub(crate) watched: Watched,
     pub(crate) fetched: Fetched,
+    pub(crate) unsent: Unsent,
     pub(crate) events: Events,
     /// 利用者がエージェントに渡す、秘密の値
     pub(crate) secrets: SecretFiles,
@@ -268,6 +270,7 @@ impl Core {
             cloning: Cloning::default(),
             watched: Watched::default(),
             fetched: Fetched::default(),
+            unsent: Unsent::default(),
             events: Events::default(),
             secrets: SecretFiles::new(secrets),
             program,
@@ -744,9 +747,12 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
-        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
-        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && enters(data)) {
-            self.watched.typed(terminal.task);
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply) {
+            self.unsent.hear(terminal, data);
+            // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+            if enters(data) {
+                self.watched.typed(terminal.task);
+            }
         }
         self.terminals.write(listener, data, reply);
     }

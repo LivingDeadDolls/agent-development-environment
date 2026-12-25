@@ -29,7 +29,7 @@ const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
     "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
-    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile", "all",
+    "chat", "fresh", "idle", "files", "later", "html", "double", "right", "add", "full", "mobile", "all",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read", "chat.secret"];

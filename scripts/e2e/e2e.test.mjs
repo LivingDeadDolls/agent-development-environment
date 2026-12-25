@@ -86,8 +86,12 @@ test('ターミナルに打つと動き、名前が変わる', async () => {
   await sees('Terminal');
   await reads('1.1', '%');
   type('echo hi');
+  // 自動で送る文は、打ちかけの続きに入れない。送った後なら、エージェントがいないという断りになる
+  const prompt = () => cli(['tab', 'prompt', '--idle', '1.1', '--', '自動の文']);
+  await until(() => assert.throws(prompt, /書きかけがあります/));
   key('return');
   await reads('1.1', '\nhi');
+  assert.throws(prompt, /エージェントが動いていません/);
   cli(['tab', 'send', '1.1', '--enter', 'sleep 30']);
   await sees('sleep');
   // 動いているものは、確かめてから閉じる
