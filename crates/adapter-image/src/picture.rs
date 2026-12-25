@@ -48,7 +48,9 @@ fn size(path: &Path, patience: Duration) -> Option<(u32, u32)> {
     sips.args(["-g", "pixelWidth", "-g", "pixelHeight"]).arg(path);
     let sips = sips.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let said = String::from_utf8(ended(sips, patience)?.wait_with_output().ok()?.stdout).ok()?;
-    let side = |name: &str| said.lines().find_map(|line| line.trim().strip_prefix(name)?.trim().parse().ok());
+    // SVG の大きさは、小数で返る
+    let side = |name: &str| said.lines().find_map(|line| line.trim().strip_prefix(name)?.trim().parse::<f64>().ok());
+    let side = |name: &str| side(name).map(|side| side.round() as u32);
     Some((side("pixelWidth:")?, side("pixelHeight:")?)).filter(|(width, height)| *width > 0 && *height > 0)
 }
 

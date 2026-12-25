@@ -158,12 +158,13 @@ fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     assert_eq!((place.changes().doing, all(&place.changes().files)), (None, vec!["? A new +0 -0".to_owned()]));
     fs::remove_file(place.at("new")).unwrap();
     // マージしたコミットも打ち消せる
-    place.git(&["switch", "-q", "-c", "side", "HEAD~2"]);
+    place.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
     place.write("side", "x");
     place.commit("side");
     place.git(&["merge", "-q", "--no-edit", "fix"]);
-    pick("HEAD", true).unwrap();
     assert_eq!(read(&place, "a"), "1\n2\n3\n");
+    pick("HEAD", true).unwrap();
+    assert_eq!(read(&place, "a"), "1\nmain\n3\n");
     assert_eq!(pick("none", false), Err(ChangeError::Unknown("none".into())));
     assert_eq!(place.does(|hand| hand.step(Step::Abort)), Err(ChangeError::Moved));
 }
