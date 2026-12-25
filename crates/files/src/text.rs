@@ -43,7 +43,7 @@ pub fn version(bytes: &[u8]) -> String {
 pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     let (text, _) = encoding.decode_without_bom_handling(&bytes[mark..]);
     // UTF-8 でないものは推測なので、文字のファイルに出てこない制御文字があれば、文字ではなかったとみなす
@@ -59,16 +59,38 @@ pub fn decode(bytes: &[u8]) -> Option<Decoded> {
     Some(Decoded { text, format, faithful })
 }
 
+/// 大きいファイルを、行ごとに読むときの、文字コード。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Coding(&'static Encoding);
+
+impl Coding {
+    /// 初めの部分から決める。文字のファイルでないか、行ごとに分けられない文字コード（UTF-16）なら None。
+    pub fn of(head: &[u8]) -> Option<Self> {
+        // 途中で切れた文字は、間違いとみなさない
+        let cut = std::str::from_utf8(head).err().filter(|e| e.error_len().is_none()).map(|e| e.valid_up_to());
+        let encoding = match Encoding::for_bom(head) {
+            Some((found, _)) => found,
+            None => guess(&head[..cut.unwrap_or(head.len())], false)?,
+        };
+        (encoding != UTF_16LE && encoding != UTF_16BE).then_some(Self(encoding))
+    }
+
+    pub fn decode(self, line: &[u8]) -> String {
+        self.0.decode_with_bom_removal(line).0.into_owned()
+    }
+}
+
 /// 探すための文字。文字のファイルでなければ None。改行は元のまま。ほとんどのファイルは、写さずに済む。
 pub fn plain(bytes: &[u8]) -> Option<Cow<'_, str>> {
     let (encoding, mark) = match Encoding::for_bom(bytes) {
         Some(found) => found,
-        None => (guess(bytes)?, 0),
+        None => (guess(bytes, true)?, 0),
     };
     Some(encoding.decode_without_bom_handling(&bytes[mark..]).0)
 }
 
-fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
+/// `whole` でなければ、途中で切れている（最後の文字が半分でも、間違いとみなさない）。
+fn guess(bytes: &[u8], whole: bool) -> Option<&'static Encoding> {
     if bytes[..bytes.len().min(HEAD)].contains(&0) {
         return None;
     }
@@ -76,7 +98,7 @@ fn guess(bytes: &[u8]) -> Option<&'static Encoding> {
         return Some(UTF_8);
     }
     let mut detector = EncodingDetector::new(Iso2022JpDetection::Deny);
-    detector.feed(bytes, true);
+    detector.feed(bytes, whole);
     Some(detector.guess(None, Utf8Detection::Deny))
 }
 

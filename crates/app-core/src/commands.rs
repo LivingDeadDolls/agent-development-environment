@@ -962,6 +962,7 @@ mod tests {
             let one = |key: &str, value: Value| json!({ "key": key, "value": value });
             json!([
                 one("changes.base", json!(base)),
+                one("editor.format", json!("")),
                 one("browser.profile", json!("")),
                 one("browser.automation", json!(true)),
                 one("plugins.hi.word", json!("yo")),

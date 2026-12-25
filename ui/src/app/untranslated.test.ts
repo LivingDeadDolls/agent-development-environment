@@ -74,9 +74,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
+    panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
     settings: { ...settings, usual },
     plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
-    panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
     updates: { possible: true, port: {}, ...updates },
@@ -91,8 +91,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const hit = { line: 1, column: 1, text: '1', marks: [[0, 1]] };
   const search = { query: { text: '1', folder: '1', include: '1', exclude: '', ignored: false }, rows: [{ kind: 'names', path: '', count: 1, open: true }, { kind: 'name', path: '1' }, { kind: 'file', path: '1/2', count: 1, open: true }, { kind: 'hit', path: '1/2', hit }], count: { lines: 1, files: 1 }, current: 0, more: true, error: { key: 'error-search-regex' } };
   Object.assign(tree, { selected: new Set(), chosen: [] });
-  Object.assign(settings.config, { editor: { autosave: true, autosave_delay: 1, font: '', font_size: 0 }, files: { hidden: true, ignored: false } });
-  const withFiles = (one: ReturnType<typeof app>) => ({ ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
+  Object.assign(settings.config, { projects: {}, editor: { autosave: true, autosave_delay: 1, font: '', font_size: 0 }, files: { hidden: true, ignored: false } });
+  const withFiles = (one: ReturnType<typeof app>) => ({ reviews: { of: () => ({ now: { notes: [] }, port: {}, task: 1 }) }, changes: { of: () => ({ port: {} }) }, ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -152,7 +152,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-theme-back⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
-  assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
+  assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-final-newline⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-vim⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
   assert.match(await settingsPage('browser'), new RegExp(`${pages}⟦settings-browser-search⟧.*⟦settings-browser-search-url⟧.*⟦settings-browser-links⟧.*⟦settings-browser-profile⟧.*⟦settings-browser-profile-remove⟧.*⟦settings-browser-automation⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
@@ -165,7 +165,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await quickDialog(quick), /⟦quick-edit-title⟧.*⟦quick-name⟧.*⟦quick-to⟧.*⟦quick-to-tab⟧.*⟦quick-to-insert⟧.*⟦quick-prompt⟧.*⟦quick-save⟧/s);
   assert.match(await quickDialog({ name: '', run: '', to: '' }, ['']), /⟦quick-add-title⟧.*⟦quick-run⟧.*⟦quick-save⟧/s);
   const projectPage = (icon: string | null) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'project', project: 1 } }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
-  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-note⟧.*⟦settings-project-name⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-note⟧.*⟦settings-project-name⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧.*⟦settings-format⟧.*⟦settings-format-hint⟧.*⟦settings-format-note⟧/s);
   assert.match(await projectPage('/3'), /⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
   const shortcut = (more: object) => drawPart('/src/features/settings/ShortcutRow.svelte', { title: '1', keys: '1', changed: true, waiting: false, error: null, ...more });
   assert.match(await shortcut({}), /⟦settings-shortcut-clear⟧.*⟦settings-shortcut-reset⟧/s);
@@ -193,6 +193,20 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
   const browser = (page: object, more?: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, zoom: 100, ...page } }, undefined, undefined, more);
+  // ファイルに付けたメモ
+  const taken = { id: 1, path: '1', old: false, from: 1, to: 1, quote: '', before: [], after: [], text: '1', sent: null };
+  const noted = { of: () => ({ now: { notes: [taken, { ...taken, id: 2, sent: 1 }] }, port: {}, task: 1 }) };
+  assert.match(await drawPart('/src/features/file/FileNotes.svelte', { task: 1, file: { path: '1', text: '' }, onNotes: () => {} }, {}, {}, { reviews: noted, changes: { of: () => ({ port: {} }) } }), /⟦note-menu⟧.*⟦note-send-new⟧.*⟦note-list⟧.*⟦note-sent⟧.*⟦note-remove-sent⟧/s);
+  // 文字でないファイル
+  const seen = (path: string, text: string | null = null) => ({ task: 1, url: '/1', focused: false, at: { path }, file: { path, text, changes: 0, kept: null, document: { text, locked: null } } });
+  const seeing = (name: string, props: object) => drawPart(`/src/features/file/view/${name}.svelte`, props);
+  assert.match(await drawPart('/src/features/file/ViewSwitch.svelte', { modes: ['rich', 'source', 'both', 'view'], mode: 'view' }), /⟦view-modes⟧.*⟦view-rich⟧.*⟦view-source⟧.*⟦view-both⟧.*⟦view-view⟧/s);
+  assert.match(await drawPart('/src/features/file/markdown/MarkdownTools.svelte', { run: () => {} }), /⟦md-bold⟧.*⟦md-link⟧/s);
+  assert.match(await seeing('ImageView', seen('1')), /⟦zoom-out⟧.*⟦zoom-in⟧.*⟦image-copy⟧/s);
+  assert.match(await seeing('TableView', seen('1', '1,2\n3,4\n')), /⟦table-filter⟧.*⟦table-rows⟧.*⟦table-row-above⟧/s);
+  assert.match(await seeing('NotebookView', seen('1', '')), /⟦notebook-failed⟧/);
+  assert.match(await seeing('Unshown', { task: 1, path: '1', reason: mark('file-binary') }), /⟦file-binary⟧.*⟦file-open-outside⟧.*⟦file-reveal⟧/s);
+  assert.match(await drawPart('/src/features/outline/OutlinePanel.svelte', { task: 1, focused: false }), /⟦outline-no(ne|-file)⟧/);
   assert.match(await browser({}), /⟦browser-back⟧.*⟦browser-forward⟧.*⟦browser-reload⟧.*⟦browser-address(-example)?⟧/s);
   assert.match(await browser({ url: 'http://1', loading: true }), /⟦browser-stop⟧/);
   assert.match(await browser({ url: 'http://1' }), /⟦page-pick⟧.*⟦page-shot⟧.*⟦page-find-open⟧.*⟦page-size-phone⟧.*⟦page-scheme-dark⟧.*⟦page-private⟧.*⟦history-forget-all⟧.*⟦page-record⟧.*⟦page-devtools⟧/s);

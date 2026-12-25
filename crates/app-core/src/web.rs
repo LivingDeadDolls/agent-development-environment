@@ -473,7 +473,7 @@ impl Core {
         if !self.load_config().config.browser.link_preview {
             return None;
         }
-        let adapter_macos::Preview { title, detail, image } = adapter_macos::preview(url)?;
+        let adapter_macos::Preview { title, detail, image } = adapter_macos::link_preview(url)?;
         let image = image.map(|(kind, bytes)| adapter_image::url(&kind, &bytes));
         Some(LinkPreview { title, detail, image })
     }

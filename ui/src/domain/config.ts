@@ -19,8 +19,8 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ。commands は、そのプロジェクトだけの、よく使うコマンド */
-  projects: Record<string, { base?: string; commands: Record<string, QuickConfig>; browser: { profile?: string; automation?: boolean } }>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド */
+  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig>; browser: { profile?: string; automation?: boolean } }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
@@ -98,10 +98,16 @@ export interface ChatConfig {
 }
 
 export interface EditorConfig {
+  /** Markdown の、初めの見せ方（view.ts の Mode） */
+  markdown: 'rich' | 'source' | 'both' | 'view';
   autosave: boolean;
   autosave_delay: number;
   wrap: boolean;
   whitespace: boolean;
+  /** 保存するとき、最後が改行でなければ足す */
+  final_newline: boolean;
+  minimap: boolean;
+  vim: boolean;
   font: string;
   font_size: number;
 }

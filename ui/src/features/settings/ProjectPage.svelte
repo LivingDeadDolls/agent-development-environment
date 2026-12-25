@@ -1,23 +1,31 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getAttempt, getPages, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttempt, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
   import SelectField from '../../components/SelectField.svelte';
+  import TextArea from '../../components/TextArea.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { Project } from '../../domain/workspace.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  /** プロジェクトの表示名とアイコンと、ブラウザーの、このプロジェクトだけの設定。 */
+  /** プロジェクトの表示名とアイコン、保存したときに整える道具と、ブラウザーの、このプロジェクトだけの設定。 */
   let { project }: { project: Project } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
-  const { port } = getPages();
-  const { browser, projects } = $derived(getSettings().config);
   const { id, name, folder_name, icon } = $derived(project);
-  const own = $derived(projects[project.path]?.browser);
+  const settings = getSettings();
+  const { browser, projects } = $derived(settings.config);
+  const own = $derived(projects[project.path]);
+  const format = $derived(own?.format ?? '');
+  /** 打っている途中のもの */
+  let typed = $state<string | null>(null);
+  async function keepFormat() {
+    if (typed !== null && typed.trim() !== format.trim()) await settings.setOwn(id, 'editor.format', typed.trim());
+    typed = null;
+  }
   let error = $state<string | null>(null);
   /** 頼んだ順に行うための列（大きな写真は、選んだ後の変換に時間がかかる） */
   let turn = Promise.resolve();
@@ -51,7 +59,7 @@
     <SelectField
       inline
       label={t('settings-project-profile')}
-      bind:value={() => own?.profile ?? null, (profile) => void act(() => port.setOwn(id, 'profile', profile))}
+      bind:value={() => own?.browser.profile ?? null, (profile) => void settings.setOwn(id, 'browser.profile', profile)}
       options={[
         { value: null, label: t('settings-inherit-value', { value: browser.profiles[browser.profile] ?? t('settings-browser-profile-usual') }) },
         { value: '', label: t('settings-browser-profile-usual') },
@@ -63,7 +71,7 @@
     <SelectField
       inline
       label={t('settings-project-automation')}
-      bind:value={() => own?.automation ?? null, (on) => void act(() => port.setOwn(id, 'automation', on))}
+      bind:value={() => own?.browser.automation ?? null, (on) => void settings.setOwn(id, 'browser.automation', on)}
       options={[
         { value: null, label: t('settings-inherit-value', { value: browser.automation ? t('settings-on') : t('settings-off') }) },
         { value: true, label: t('settings-on') },
@@ -71,6 +79,12 @@
       ]}
     />
   </Row>
+</Section>
+<Section title={t('settings-format')}>
+  <div class="rules" data-item={t('settings-format')}>
+    <TextArea label={t('settings-format')} placeholder={t('settings-format-hint')} bind:value={() => typed ?? format, (text) => (typed = text)} onblur={() => void keepFormat()} />
+  </div>
+  <p class="note">{t('settings-format-note')}</p>
 </Section>
 
 <style>
@@ -80,9 +94,30 @@
     align-items: center;
   }
 
+  .rules {
+    display: block;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg);
+    font-family: Menlo, 'Terminal CJK', monospace;
+  }
+
+  .rules:focus-within {
+    border-color: var(--focus);
+  }
+
+  .note {
+    margin-block: var(--space-2) 0;
+    color: var(--muted);
+  }
+
+  [role='alert'] {
+    color: var(--err);
+  }
+
   p {
     margin: 0 0 var(--space-4);
-    color: var(--err);
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;

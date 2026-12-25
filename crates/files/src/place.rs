@@ -20,8 +20,8 @@ impl Files {
         self.disk.real(at).map_err(|e| FileError::new(path, &e))
     }
 
-    /// 中身を書き換える所。リンクは、たどった先にする（リンクそのものは残る）。
-    pub(crate) fn target(&self, root: &Path, path: &str) -> Result<PathBuf, FileError> {
+    /// 中身を書き換える所か、画面に配る所。リンクは、たどった先にする（リンクそのものは残る）。
+    pub fn target(&self, root: &Path, path: &str) -> Result<PathBuf, FileError> {
         let at = self.real(path, &inside(root, path)?)?;
         if at.starts_with(self.real(path, root)?) { Ok(at) } else { Err(FileError::Outside(path.into())) }
     }

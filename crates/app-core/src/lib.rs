@@ -3,6 +3,7 @@
 mod changes;
 mod chats;
 mod commands;
+mod contents;
 mod control;
 mod core;
 mod documents;
@@ -20,6 +21,8 @@ mod reviews;
 mod routes;
 mod shortcuts;
 mod tidy;
+mod tidying;
+mod views;
 mod web;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
@@ -31,6 +34,7 @@ pub mod phrases;
 pub use self::core::{Active, Core, LoadedConfig, Opened, Running};
 pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
+pub use contents::Archive;
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use documents::Place;
 pub use language::{language, table};
@@ -38,7 +42,10 @@ pub use making::Branch;
 pub use notices::Notice;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
 pub use terminal::quoted;
+pub use views::{Converted, Part};
 pub use web::{LinkPreview, Page, PageNews, Picture};
+
+pub use adapter_files::{DataRows, DataTable, Portion};
 
 use std::path::Path;
 
