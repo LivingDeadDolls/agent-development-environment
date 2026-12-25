@@ -49,8 +49,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
+  const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
+  const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
   const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] }, panel: { open: true, width: 1, view: 'files', data: () => null }, files: { tree: () => tree, follow: () => () => {} }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -63,9 +65,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
-  assert.match(await draw({ board }), /⟦terminal-none⟧/);
+  assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-rename⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-project⟧.*⟦task-worktree⟧.*⟦task-branch⟧.*⟦task-create⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RenameTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-rename-submit⟧/);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);

@@ -47,6 +47,7 @@ project = true                    # プロジェクトごとに変えられる
 id = "main"
 title = "あいさつ帳"
 file = "./page/index.html"        # このフォルダの中の HTML
+menu = "tab-new"                  # 「+」の隣のメニューに出す（省略できる）。"panel" なら、右のサイドパネルに出す
 menu = "tab-new"                  # 「+」の隣のメニューに出す（省略できる）
 
 ```
