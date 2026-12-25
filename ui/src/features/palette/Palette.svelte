@@ -4,13 +4,13 @@
   import type { Found, Source } from '../../app/sources.ts';
   import { toMessage } from '../../app/to-message.ts';
   import PickDialog from '../../components/PickDialog.svelte';
-  import { gather, parse, rowsOf, type Loaded, type Row } from './gather.ts';
+  import { gather, parse, type Loaded, type Row } from './gather.ts';
 
   /** 探す画面。どの元からも探し、選んだものへ移るか、動かす。 */
   interface Props {
     sources: Source[];
-    /** どれとも違う名前でできること（その名前のタスクを作るなど）。一番下に出す */
-    otherwise: (text: string) => Found | null;
+    /** 打ったものでできること（その名前のタスクを作るなど）。見つかったものの下に出す */
+    otherwise: (text: string) => Found[];
     /** run は、閉じてからすること */
     onClose: (run?: () => unknown) => void;
   }
@@ -45,12 +45,16 @@
         await readings.learn(found.map(({ label }) => label));
       })().catch(fail);
     }
-    return host.onMenu((command) => {
+    const stop = host.onMenu((command) => {
       const [, number] = numbered.exec(command) ?? [];
       if (number) picker.pickAt(Number(number) - 1);
       // もう一度押したら、閉じる
       else if (command === 'palette') picker.close();
     });
+    return () => {
+      stop();
+      sources.forEach(({ close }) => close?.());
+    };
   });
 
   /** 打つのが止まってから聞くまで（ミリ秒） */
@@ -78,13 +82,12 @@
 
   const other = $derived.by(() => {
     const { only, word } = parse(sources, query);
-    return word && !only && !inside ? otherwise(word) : null;
+    return word && !only && !inside ? otherwise(word) : [];
   });
   const more = (count: number) => t('palette-more', { count });
-  const groups = $derived([
-    ...(inside ? gather([{ id: 'next', title: () => '', first: (all) => all }], { next: inside.found }, {}, query, readings.all, more) : gather(sources, loaded, asked, query, readings.all, more)),
-    ...(other ? [{ title: '', rows: rowsOf('other', [other]) }] : []),
-  ]);
+  const groups = $derived(
+    inside ? gather([{ id: 'next', title: () => '', first: (all) => all }], { next: inside.found }, {}, query, readings.all, more) : gather(sources, loaded, asked, query, readings.all, more, other),
+  );
 
   async function pick({ label, asking = label, run, next }: Row) {
     if (!next) return onClose(run);

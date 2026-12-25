@@ -82,7 +82,7 @@ export interface PluginCommand {
   id: string;
   title: string;
   /** 画面で並べる所（crates/plugin/src/lib.rs の Menu） */
-  menu: 'tab-new' | 'tab' | 'changes' | null;
+  menu: 'tab-new' | 'tab' | 'task' | 'changes' | null;
   /** メニューで、横に並べて選んでもらう設定の項目。選ばずに動かすなら null */
   choices: string | null;
   /** エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる */

@@ -32,6 +32,7 @@
   import QuitHint from './features/notices/QuitHint.svelte';
   import OutlinePanel from './features/outline/OutlinePanel.svelte';
   import { operations } from './features/palette/operations.ts';
+  import { otherwise } from './features/palette/otherwise.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
   import SidePanel from './features/panel/SidePanel.svelte';
@@ -39,6 +40,7 @@
   import PluginPage from './features/plugin-page/PluginPage.svelte';
   import AllowDialog from './features/quick/AllowDialog.svelte';
   import { quickItems } from './features/quick/quick-items.ts';
+  import { fileItems } from './features/quick-open/file-items.ts';
   import QuickOpen from './features/quick-open/QuickOpen.svelte';
   import SearchPanel from './features/search/SearchPanel.svelte';
   import { settingItems, type Place } from './features/settings/items.ts';
@@ -96,7 +98,7 @@
   }
   const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
-  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
+  const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting), fileItems(app)];
   let sidebar = $state<Sidebar>();
   /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、worktree の整理か、初めての案内か、設定） */
   let shown = $state<'palette' | 'file-open' | 'terminals' | 'worktrees' | 'welcome' | 'settings' | null>(null);
@@ -166,6 +168,7 @@
       else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
+      else if (change.kind === 'project') void pickWanted();
       else {
         const { task } = change;
         // 足したばかりのタスクかもしれない
@@ -173,6 +176,16 @@
       }
     }),
   );
+  /** 外から頼まれた、タスクの無いプロジェクトを選ぶ。画面より先に頼まれていることがあるので、開いたときにも聞く */
+  async function pickWanted() {
+    const project = await app.host.wantedProject();
+    if (project === null) return;
+    await workspace.reload();
+    workspace.project = project;
+    // 画面から追加したときと同じく、続けてタスクを作れるようにする
+    if (!document.querySelector('dialog[open]')) sidebar?.newTask();
+  }
+  onMount(() => void pickWanted());
   /** 今の画面の言語の設定 */
   let spoken = untrack(() => settings.config.general.language);
   // 言語を変えたら、画面の文と、プラグインの文を読み直す
@@ -283,7 +296,7 @@
 {#if shown === 'palette'}
   <Palette
     {sources}
-    otherwise={(title) => (workspace.board.projects.length ? { id: 'task', label: t('palette-task-new', { title }), icon: 'compose', run: () => sidebar?.newTask(title) } : null)}
+    otherwise={(text) => otherwise(app, text, (title) => sidebar?.newTask(title))}
     onClose={(run) => void closeShown().then(run).catch((e) => (workspace.error = toMessage(e)))}
   />
 {/if}

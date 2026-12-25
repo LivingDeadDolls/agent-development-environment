@@ -87,7 +87,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     layouts: {},
     terminals: {},
     chats: {},
-    host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
+    host: {
+      version: async () => '1',
+      commandLink: async () => ({ path: '1', ready: false, taken: false }),
+      onNoticeOpened: () => () => {},
+      onNotice: () => () => {},
+    },
   });
   // ファイルを直す・探す画面
   const hit = { line: 1, column: 1, text: '1', marks: [[0, 1]] };
@@ -143,7 +148,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
-  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => null }), /⟦palette-search⟧.*⟦palette-none⟧/s);
+  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => [] }), /⟦palette-search⟧.*⟦palette-none⟧/s);
   const picking = { label: mark('palette-search'), value: '', none: '', inside: { title: '1', back: mark('palette-back') }, groups: [{ title: mark('palette-tasks'), rows: [{ id: '1', label: '1', detail: '2', icon: { project: '3', image: null }, keys: '⌘T', deeper: true }] }] };
   assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;

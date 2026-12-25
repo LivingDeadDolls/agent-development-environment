@@ -151,6 +151,13 @@ settings-file-open = 開く
 settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
+settings-cli-outside = ほかのターミナルでも使う
+settings-cli-outside-detail = コマンドを { $path } に追加します。
+settings-cli-outside-ready = { $path } に追加済みです。
+settings-cli-outside-taken = { $path } に別のものがあるため、追加できません。
+settings-cli-add = 追加
+settings-cli-remove = 削除
+error-command-link = { $path } を変更できませんでした。
 settings-project-name = 表示名
 settings-project-folder = フォルダ
 settings-project-folder-choose = 選び直す…
@@ -506,6 +513,7 @@ palette-operations = 操作
 palette-settings = 設定
 palette-theme = テーマを変更
 palette-more = ほか { $count } 件
+palette-page-open = 「{ $text }」をブラウザーで開く
 palette-task-new = 新しいタスク「{ $title }」を作成…
 
 tab-new = 新しいタブ
@@ -1197,6 +1205,8 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project open [フォルダ]             フォルダをアプリで開く。まだ無ければ、プロジェクトに追加する。
+                                        タスクが無ければ、作る画面を出す。アプリが起動していなければ、起動する
     project clone <URL> [--folder 場所] [--name 名前]
                                         リポジトリを今いるフォルダ（か、その場所）にクローンして追加し、その番号を出す
     project new <名前> [--folder 場所] [--plain]
@@ -1260,8 +1270,16 @@ cli-usage =
     tab focus <タブ>                    タブを画面に出す
     tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
     tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。会話のタブにも送れる。エージェントが動いていないか、確認待ちなら断る
-    tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
-                                        （10000 行まで）
+    tab read [タブ] [--lines 行数] [--since 位置]
+                                        画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
+                                        （10000 行まで）。--since を付けると、その位置より後に出た分だけ
+    tab mark <タブ>                     今の出力の位置を出す。後で --since に渡すと、続きだけを見られる
+    tab wait <タブ> [--text 文字] [--since 位置] [--quiet 秒] [--seconds 秒]
+                                        動いているコマンドが終わるか、エージェントの手が空くまで待ち、状態を出す
+                                        （idle・done・blocked・error。省略すると 600 秒まで。時間切れなら working）。
+                                        --text を付けると、その文字が出力に出たとき（text）も終わる。探すのは、
+                                        最後に tab send で打ち込んだ所か、--since の位置から。
+                                        --quiet を付けると、出力がその秒数だけ止まったとき（quiet）も終わる
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
     tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
@@ -1288,6 +1306,7 @@ cli-usage =
                                         （--chat を付けると、ターミナルではなく会話で始める）
 
     file open <ファイル> [--task 番号]  ファイルをタブで開き、その番号を出す。a.rs:12 のように書くと、その行を見せる
+
     browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
     browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
     browser go <タブ> <URL>             そのタブで、別のページを開く
@@ -1297,6 +1316,7 @@ cli-usage =
     browser stop <タブ>                 読み込みを中止する
     browser answer <タブ> <yes|no> [--text 文字]
                                         ページが出した確認に答える。--text は、入力の欄に入れる文字
+
     chat list [--task 番号]             エージェントとの会話の一覧（番号、タスク、タブ、相手、状態、名前）
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
@@ -1313,6 +1333,7 @@ cli-usage =
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
     text write <書き方> [--task 番号]   標準入力の材料から、短い文を書いて出す（設定の「ソース管理」で選んだプラグインに頼む）
+
     chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
     chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
     chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
@@ -1365,19 +1386,20 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。<会話> は、会話の番号か、出ているタブの番号です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open・chat open の --task は
-    今いるタスク（tab list・browser list・chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
-    task add の --project は今いるフォルダのプロジェクトになります。
+    タスクとプロジェクトは、番号のほかに、名前か path:<フォルダ> でも指せます。タスクは branch:<ブランチ> でも指せます。
+    どれも、current と書くと、今いるものになります。
+    省略すると、[タブ] と notice show の --tab は今いるタブ、--task は今いるタスク（tab list・browser list・chat list は、
+    すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.*・changes.base・changes.message_note・editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
-    --json を付けると、結果を JSON で出します。
+    --json を付けると、結果を JSON で出します。help --json は、この説明をコマンドごとに分けて出します。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
-    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
-    ファイルに書かせます（例: tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter）。
+    コマンドの出力だけを読むには、打ち込む前の位置を覚えておきます
+    （例: at=$(… tab mark 3.7); … tab send 3.7 'npm test' --enter; … tab wait 3.7; … tab read 3.7 --since $at）。
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください
@@ -1443,6 +1465,8 @@ error-shortcut-input = { $keys } はターミナルの入力に使うため、�
 error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
 error-shortcut-taken = { $keys } は、すでに shortcuts.{ $by } で使っています
 error-tab-ended = タブのシェルはもう終了しています: { $tab }
+error-select-none = 当てはまるものが見つかりません: { $text }
+error-select-many = いくつも当てはまります（{ $ids }）。番号で指定してください: { $text }
 error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください

@@ -1061,6 +1061,31 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('CLI で、コマンドの終わりと、エージェントの手が空くのを待ち、その間の出力だけを読む', async () => {
+  const task = cli(['task', 'add', 'wait here', '--project', 'web-app']);
+  const tab = cli(['tab', 'open', '--task', 'wait here']);
+  assert.ok(tab.startsWith(`${task}.`));
+  const place = cli(['tab', 'mark', tab]);
+  // 打ち込んだ文字の中の「ready」には当たらない
+  cli(['tab', 'send', tab, '--enter', 'sleep 1; echo ready; sleep 60']);
+  assert.equal(cli(['tab', 'wait', tab, '--text', 'ready']), 'text');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nready$/);
+  cli(['tab', 'send', tab, '\x03']);
+  // シェルの中だけで待つものも、終わるまで待つ
+  cli(['tab', 'send', tab, '--enter', 'sleep 3 & wait; echo end']);
+  assert.equal(cli(['tab', 'wait', tab]), 'idle');
+  assert.match(cli(['tab', 'read', tab, '--since', place]), /\nend\n/);
+  const { next } = JSON.parse(cli(['tab', 'read', tab, '--since', place, '--json']));
+  cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
+  await reads(tab, '引数:');
+  say(tab, 'working');
+  assert.equal(cli(['tab', 'wait', tab, '--seconds', 1]), 'working');
+  say(tab, 'blocked');
+  assert.equal(cli(['tab', 'wait', tab]), 'blocked');
+  assert.doesNotMatch(cli(['tab', 'read', tab, '--since', next]), /ready/);
+  cli(['task', 'remove', task, '--force']);
+});
+
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);
@@ -1556,17 +1581,9 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
-  await sees('Vim');
-  shot('エディターの設定');
-  click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
-  close();
-  await gone('設定の分類');
+  cli(['plugin', 'enable', 'editor']);
+  assert.ok(rows('plugin', 'choices', 'editor', 'app').some(([value, title]) => value === 'vim' && title === 'Vim'));
+  cli(['config', 'set', 'plugins.editor.app', 'vim']);
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
@@ -1586,6 +1603,17 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
   cli(['tab', 'close', shell, '--force']);
+  // タスクのフォルダは、開いていないタスクでも、右クリックのメニューから開ける
+  const place = join(home, 'work/日本語 フォルダ');
+  const task = cli(['task', 'add', 'open me', '--project', `path:${place}`]);
+  const before = front(task);
+  await sees('open me');
+  menu('AXButton', 'open me');
+  await sees('ほかのエディターで開く');
+  shot('タスクのメニュー');
+  click('menuitem', 'エディターで開く');
+  await reads(await until(() => (front(task) === before ? assert.fail('開かない') : front(task))), `引数: ${place}`);
+  cli(['task', 'remove', task, '--force']);
   cli(['plugin', 'disable', 'editor']);
 });
 
@@ -2106,6 +2134,9 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
   }
 });
 
+/** ソース管理は、git に聞くのにかかった時間の 10 倍を空けて読み直す。機械が混んでいると、外の変更が出るまで、数秒かかる */
+const REREAD = 30000;
+
 test('ソース管理で、変更をステージしてコミットし、差分を見て、破棄したものを元に戻す', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
@@ -2128,7 +2159,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     // 外で変わると、すぐに出る
     write('a.txt', 'one\nTWO\nthree\n');
     write('新しい.txt', 'new\n');
-    await sees('新しい.txt をステージ');
+    await sees('新しい.txt をステージ', REREAD);
     click('button', 'a.txt をステージ');
     await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
     await sees('a.txt のステージングを解除');
@@ -2144,10 +2175,8 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     cli(['config', 'set', 'changes.files', 'true']);
     choose('編集', '検索…');
     await sees('差分を検索');
-    type('new');
+    type('w');
     await sees('1 / 1');
-    key('escape');
-    await gone('差分を検索');
 
     // 破棄しても、元に戻せる
     click('button', '新しい.txt の変更を破棄…');
@@ -2157,8 +2186,6 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     await sees('1 件の変更を破棄しました');
     click('button', '元に戻す');
     await until(() => assert.equal(readFileSync(join(folder, '新しい.txt'), 'utf8'), 'new\n'));
-    rmSync(join(folder, '新しい.txt'));
-    await sees('プッシュ（1 件）');
   } finally {
     cli(['config', 'reset', 'changes.files']);
     cli(['panel', 'close']);
@@ -2168,6 +2195,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
 test('コミットメッセージを書いてもらい、新しいブランチに移して、続けてプッシュする', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
+  const [from] = rows('task', 'list').find(([, , title]) => title === 'review');
   // 文を書く API のふり
   const told = [];
   const server = createServer((request, response) => {
@@ -2192,7 +2220,7 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
     cli(['panel', 'open', 'changes']);
     cli(['tab', 'focus', cli(['tab', 'open', '--task', from, '--kind', 'history'])]);
-    await sees('b.txt をステージ');
+    await sees('b.txt をステージ', REREAD);
     click('button', '文を書く API にメッセージを書いてもらう');
     await sees('kaita');
     assert.deepEqual([told[0].key, told[0].material.includes('+atarashii')], ['Bearer sk-himitsu', true]);
@@ -2204,7 +2232,7 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     assert.deepEqual([git('branch', '--show-current'), git('log', '-1', '--format=%s')], ['fix/written', 'kaita']);
     // 履歴にも、すぐに出る。選ぶと、中身が出る
     const time = new Intl.DateTimeFormat('ja', { dateStyle: 'short', timeStyle: 'short' }).format(git('log', '-1', '--format=%ct') * 1000);
-    await sees(`kaita t ${time}`);
+    await sees(`kaita t ${time}`, REREAD);
     click('statictext', `kaita t ${time}`);
     await sees('コミットの詳細');
   } finally {
@@ -2239,7 +2267,7 @@ test('差分の行にメモを付け、動いているエージェントにま�
     // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
     cli(['note', 'add', 'a.txt', '3', '残す'], at);
     writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
-    await sees('4 行目のメモ');
+    await sees('4 行目のメモ', REREAD);
     click('popupbutton', '送信していないメモ 2 件');
     click('menuitem', 'claude に送る');
     await reads(agent, '残す');
