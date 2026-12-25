@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
-import type { Board, Task, TaskChange } from '../domain/workspace.ts';
+import { FIRST_VIEW, type Board, type Task, type TaskChange } from '../domain/workspace.ts';
 
 // ほかのテストと同時に動くので、キャッシュを分ける
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-tidy-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
@@ -11,8 +11,8 @@ after(() => vite.close());
 /** core のふり。タスクは 1〜5 で、どれも同じプロジェクトのもの */
 async function start(more: Record<number, Partial<Task>> = {}) {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, ...more[id] }));
-  const board = (): Board => ({ projects: [{ id: 9, name: 'p', path: '/p', folder_name: 'p', icon: null }], tasks, opened: 2 });
+  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, snoozed: null, unread: false, muted: false, state: '', note: '', active: 0, parent: null, by_cli: false, auto: false, ...more[id] }));
+  const board = (): Board => ({ projects: [{ id: 9, name: 'p', path: '/p', folder_name: 'p', icon: null, group: '' }], tasks, opened: 2 });
   const asked: [number[], TaskChange][] = [];
   const workspace = new Workspace({
     board: async () => board(),
@@ -56,7 +56,7 @@ test('片付けると次のタスクを開き、続けて片付けたものは�
 test('前の値がそれぞれ違っても、元に戻る。変わらないものは、数えない', async () => {
   const { workspace, tidy, asked, first } = await start({ 1: { archived: 7 }, 3: { archived: 8 }, 4: { pinned: true } });
   await tidy.restore([1, 2, 3]);
-  assert.deepEqual([asked, tidy.last.tasks.length], [[[[1, 3], { archived: null }]], 2]);
+  assert.deepEqual([asked, tidy.last.tasks.length], [[[[1, 3], { archived: null, snoozed: null }]], 2]);
   await tidy.undo();
   assert.deepEqual(workspace.board.tasks, first);
   await tidy.pin([4], true);
@@ -77,13 +77,29 @@ test('動かしたものは、いくつでも元の並びに戻る', async () =>
   await tidy.move([2], 3);
   assert.equal(tidy.last, null, '元の場所に放した');
   // ほかの段に放した
-  await tidy.place(first[3], false, 1);
+  await tidy.place([first[3]], { pinned: false }, 1);
   assert.deepEqual([ids(), workspace.board.tasks[0], tidy.last.act], [[4, 1, 2, 3, 5], { ...first[3], pinned: false, archived: null }, 'restore']);
+  await tidy.undo();
+  assert.deepEqual(workspace.board.tasks, first);
+  // いくつかを一緒に。動かすものの前に放したら、その次のものの前に入る
+  await tidy.place([first[1], first[2]], { pinned: true }, 3);
+  assert.deepEqual([ids(), tidy.last.act, tidy.last.tasks.length], [[1, 2, 3, 4, 5], 'pin', 2]);
   await tidy.undo();
   assert.deepEqual(workspace.board.tasks, first);
 });
 
+test('スヌーズも、開いていたら次へ移り、状態と一緒に、別々に元に戻る', async () => {
+  const { workspace, tidy, first } = await start({ 3: { state: 'todo' } });
+  await tidy.state([2, 3], 'done');
+  await tidy.undo();
+  assert.deepEqual(workspace.board.tasks, first, '前の状態は、それぞれ違う');
+  await tidy.snooze([2], 9, 3);
+  assert.deepEqual([workspace.task, workspace.board.tasks[1].snoozed], [3, 9]);
+  await tidy.undo();
+  assert.deepEqual([workspace.task, workspace.board.tasks], [2, first]);
+});
+
 test('サイドバーの見せ方は、覚えてあるものに、無い項目を足して使う', async () => {
   const { workspace } = await start();
-  assert.deepEqual(workspace.view.now, { hidden: false, width: 300, folds: {}, starter: '' });
+  assert.deepEqual(workspace.view.now, { ...FIRST_VIEW, width: 300 });
 });

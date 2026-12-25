@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use kernel::{Arg, Message, TaskId};
 use serde::Serialize;
-use task::{Listed, ProjectId, TaskError};
+use task::{Listed, ProjectId, Task, TaskError};
 
 use crate::{Change, Core, errors::task_error, phrases, tidy::now};
 
@@ -29,7 +29,7 @@ pub struct Worktree {
     /// 失うものを、後で取り出せる所に移せば、消せる
     pub saveable: bool,
     /// 設定で決めた日数がたてば、自動で消す。このアプリが作り、取り込み済みで、変更が無い、片付けたタスクのもの。
-    /// タスクと一緒に消えてしまうもの（`holds_nothing`）があれば除く
+    /// タスクと一緒に消えてしまうもの（メモ、`holds_nothing`）があれば除く
     pub idle: bool,
 }
 
@@ -49,8 +49,9 @@ impl Core {
         let board = self.board()?;
         let tasks: Vec<_> = board.tasks.iter().filter_map(|t| Some((t.id, real(t.folder.as_deref()?)))).collect();
         let away = |task: TaskId| {
-            let archived = board.tasks.iter().any(|one| one.id == task && one.archived.is_some());
-            archived && self.holds_nothing(task)
+            // メモと、後で見るための印も、タスクと一緒に消える
+            let plain = |one: &Task| one.archived.is_some() && one.note.is_empty() && !one.unread;
+            board.tasks.iter().any(|one| one.id == task && plain(one)) && self.holds_nothing(task)
         };
         let mut all: Vec<Worktree> = vec![];
         for id in board.projects.iter().map(|one| one.id).filter(|id| project.is_none_or(|only| only == *id)) {
@@ -242,33 +243,34 @@ mod tests {
     fn only_what_is_merged_unused_and_put_away_is_removed_by_itself() {
         let room = Room::new();
         let add = |title: &str| room.add(json!({ "title": title, "worktree": true })).unwrap();
-        let [away, _, kept] = ["away", "used", "kept"].map(add);
+        let [away, _, kept, noted] = ["away", "used", "kept", "noted"].map(add);
         let folder = |task: &Value| room.task(kernel::TaskId(task.as_i64().unwrap())).folder.unwrap();
         // 変更のあるもの
         std::fs::write(std::path::Path::new(&folder(&kept)).join("new"), "1").unwrap();
-        for task in [&away, &kept] {
+        room.core.run("task.note", json!({ "task": noted, "text": "1" })).unwrap();
+        for task in [&away, &kept, &noted] {
             room.core.run("task.archive", json!({ "task": task })).unwrap();
         }
         // 40 日前から使っていないことにする
-        for name in ["away", "used", "kept"] {
+        for name in ["away", "used", "kept", "noted"] {
             let log = room.web().join(".git/worktrees").join(name).join("logs/HEAD");
             let then = std::time::SystemTime::now() - std::time::Duration::from_secs(40 * 24 * 60 * 60);
             std::fs::File::options().append(true).open(log).unwrap().set_modified(then).unwrap();
         }
         let left = || room.core.board().unwrap().tasks.into_iter().map(|task| task.title).collect::<Vec<_>>();
         room.core.tidy_worktrees();
-        assert_eq!(left().len(), 3, "初めは、消さない");
+        assert_eq!(left().len(), 4, "初めは、消さない");
         let set = |days: i64| {
             room.core.run("config.set", json!({ "key": "worktree.tidy_days", "value": days, "project": room.project }))
         };
         set(60).unwrap();
         room.core.tidy_worktrees();
-        assert_eq!(left().len(), 3, "まだ 60 日たっていない");
+        assert_eq!(left().len(), 4, "まだ 60 日たっていない");
         set(30).unwrap();
         room.core.tidy_worktrees();
         let mut left = left();
         left.sort();
-        assert_eq!(left, ["kept", "used"], "片付けていないものと、変更のあるものは残る");
+        assert_eq!(left, ["kept", "noted", "used"], "片付けていないものと、変更かメモのあるものは残る");
     }
 
     #[test]

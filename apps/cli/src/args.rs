@@ -7,24 +7,26 @@ use kernel::Message;
 use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
-const NUMBERS: &[&str] =
-    &["place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet"];
+const NUMBERS: &[&str] = &[
+    "parent", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet",
+    "down", "count", "download",
+];
 /// 番号か、それを指す文字（名前、`branch:…`、`path:…`）で渡す引数。文字のものは、アプリが番号にする。
 const NAMED: &[&str] = &["project", "task"];
 /// JSON で渡す引数。
 const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
-    "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "with", "only", "path", "commit",
-    "note", "since", "quiet",
+    "project", "task", "tab", "side", "lines", "folder", "branch", "parent", "for", "detail", "kind", "data", "agent",
+    "text", "turns", "seconds", "ask", "in", "gone", "url", "file", "note", "count", "since", "beside", "profile",
+    "download", "base", "checkout", "prompt", "name", "path", "commit", "to", "at", "place", "with", "only", "quiet",
 ];
 /// 今いるタブ・タスク・プロジェクトを指す語。
 const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
-    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
-    "chat", "fresh",
+    "enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh", "html", "double", "right",
+    "add", "full", "mobile", "plain", "now", "stash", "scratch", "run",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
@@ -34,6 +36,8 @@ const THIS_FOLDER: &[&str] = &["project.add", "project.open", "project.clone", "
 const THIS_TASK: &[&str] = &[
     "tab.open",
     "tab.equalize",
+    "task.state",
+    "task.note",
     "chat.open",
     "file.open",
     "diff.open",
@@ -44,6 +48,7 @@ const THIS_TASK: &[&str] = &[
     "note.send",
     "quick.run",
     "browser.open",
+    "browser.servers",
 ];
 
 /// パスを、呼んだフォルダから見たものとして受け取るもの。
@@ -153,12 +158,15 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         let folder = folder.unwrap_or_else(|| here.into());
         args.insert("folder".into(), json!(folder.canonicalize().unwrap_or(folder)));
     }
-    if let Some(file) = args.get("file").and_then(Value::as_str).map(|file| here.join(file)) {
-        args.insert("file".into(), json!(file));
+    if id == "task.add" {
+        // 中のターミナルから足したものは、そのタスクの下に入る
+        args.extend(task.map(|task| ("from".into(), json!(task))));
     }
     // 行番号が付いていることがあるので、リンクはたどらない
-    if let Some(path) = args.get("path").and_then(Value::as_str).map(|path| here.join(path)) {
-        args.insert("path".into(), json!(path));
+    for name in ["file", "path"] {
+        if let Some(path) = args.get(name).and_then(Value::as_str).map(|path| here.join(path)) {
+            args.insert(name.into(), json!(path));
+        }
     }
     // 空は、元に戻す指定
     if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
@@ -173,7 +181,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert("task".into(), this_task());
     }
     // 始めたエージェントを前に出すかを、呼んだ所で決める
-    if id == "note.send" {
+    if ["note.send", "browser.give"].contains(&id.as_str()) {
         args.extend(tab.map(|tab| ("from".into(), json!(tab))));
     }
     // エージェントへの指示は、呼んだ所の続きとして始まる（プラグインのコマンドを、直に呼んだときと同じ）
@@ -224,27 +232,32 @@ mod tests {
         ok("project icon 2 a/logo.png", "project.icon", json!({ "project": 2, "image": "/w/web/a/logo.png" }));
         ok("project icon 2 /logo.png", "project.icon", json!({ "project": 2, "image": "/logo.png" }));
         ok("project icon 2 ", "project.icon", json!({ "project": 2, "image": "" }));
-        ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web" }));
-        ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2 }));
-        ok("task add a --folder ../api", "task.add", json!({ "title": "a", "folder": "/w/web/../api" }));
+        ok("task add fix_login", "task.add", json!({ "title": "fix login", "folder": "/w/web", "from": 3 }));
+        ok("task add 123 --project 2", "task.add", json!({ "title": "123", "project": 2, "from": 3 }));
+        let elsewhere = json!({ "title": "a", "folder": "/w/web/../api", "parent": 0, "from": 3 });
+        ok("task add a --folder ../api --parent 0", "task.add", elsewhere);
         ok("task move 5 2", "task.move", json!({ "task": 5, "place": 2 }));
+        ok("task snooze 5 --for 2h", "task.snooze", json!({ "task": 5, "for": "2h" }));
+        ok("task state in-review", "task.state", json!({ "task": 3, "state": "in-review" }));
+        ok("task note now_testing --task 4", "task.note", json!({ "task": 4, "text": "now testing" }));
         ok("task remove 5 --force", "task.remove", json!({ "task": 5, "force": true }));
         ok("task remove 5 --keep", "task.remove", json!({ "task": 5, "keep": true }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12" });
+        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12", "task.add", named);
-        let mut given =
-            json!({ "title": "", "project": 2, "base": "origin/dev", "agent": "x", "prompt": "go now", "tab": "3.7" });
+        let mut given = json!({
+            "title": "", "project": 2, "base": "origin/dev", "agent": "x", "prompt": "go now", "tab": "3.7", "from": 3,
+        });
         ok("task add  --project 2 --base origin/dev --agent x --prompt go_now", "task.add", given.clone());
         given["tab"] = json!("4.1");
         ok("task add  --project 2 --base origin/dev --agent x --prompt go_now --tab 4.1", "task.add", given);
         ok(
             "task add a --checkout dev --project 2",
             "task.add",
-            json!({ "title": "a", "project": 2, "checkout": "dev" }),
+            json!({ "title": "a", "project": 2, "checkout": "dev", "from": 3 }),
         );
-        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7" });
+        let with = json!({ "title": "a", "project": 2, "agent": "x", "with": { "model": "big one", "args": "--a=b" }, "tab": "3.7", "from": 3 });
         ok("task add a --project 2 --agent x --with model=big_one --with args=--a=b", "task.add", with);
-        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"] });
+        let two = json!({ "title": "a", "project": 2, "worktree": true, "only": ["api", "web"], "from": 3 });
         ok("task add a --project 2 --worktree --only api --only web", "task.add", two);
         ok("env set A b_c --run", "env.set", json!({ "name": "A", "value": "b c", "run": true, "folder": "/w/web" }));
         ok("env import .env --project 2", "env.import", json!({ "file": "/w/web/.env", "project": 2 }));
@@ -255,7 +268,8 @@ mod tests {
         let made = json!({ "name": "new one", "folder": "/w/web", "plain": true });
         ok("project new new_one --plain", "project.new", made);
         ok("project find", "project.find", json!({ "folder": "/w/web" }));
-        let named = json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true });
+        let named =
+            json!({ "title": "a", "project": 2, "worktree": true, "branch": "fix/12", "wait": true, "from": 3 });
         ok("task add a --project 2 --worktree --branch fix/12 --wait", "task.add", named);
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
@@ -299,6 +313,18 @@ mod tests {
         let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
         ok("claude start --json a_b", "claude.start", called);
         ok("config reset terminal.font --project 2", "config.reset", json!({ "key": "terminal.font", "project": 2 }));
+        ok(
+            "browser type 3.8 e3 a_b --enter",
+            "browser.type",
+            json!({ "tab": "3.8", "target": "e3", "text": "a b", "enter": true }),
+        );
+        ok("browser scroll 3.8 -300", "browser.scroll", json!({ "tab": "3.8", "down": -300 }));
+        ok("browser wait 3.8 --in #a --seconds 5", "browser.wait", json!({ "tab": "3.8", "in": "#a", "seconds": 5 }));
+        ok(
+            "browser upload 3.8 #a a.csv",
+            "browser.upload",
+            json!({ "tab": "3.8", "target": "#a", "file": "/w/web/a.csv" }),
+        );
         ok("run a.b {\"x\":1}", "a.b", json!({ "x": 1 }));
         for wrong in [
             "task add",

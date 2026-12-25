@@ -6,11 +6,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use browser::{Gesture, Miss, PageId};
+use browser::{Gesture, Miss, News, PageId};
 use objc2::{msg_send, rc::Retained, runtime::AnyObject, sel};
 use objc2_app_kit::{NSEvent, NSEventModifierFlags as Flags, NSEventType as Kind};
 use objc2_foundation::{NSNotFound, NSObjectProtocol, NSPoint, NSProcessInfo, NSRange, NSString};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::{
     stage::Stage,
@@ -41,14 +41,31 @@ const NAMED: &[(&str, char, u16)] = &[
 const LETTERS: &str = "asdfhgzxcv\u{0}bqweryt123465=97-80]ou[ip\u{0}lj'k;\\,/nm.";
 
 pub fn gesture(page: PageId, gesture: Gesture) -> Result<(), Miss> {
-    let is_key = matches!(gesture, Gesture::Key(_));
-    let pressed = || ask(page, "pressed", &json!([])).ok();
-    let before = if is_key { pressed() } else { None };
-    wait(move |stage, done| stage.gesture(page, gesture, done))?;
-    // キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ
+    let (is_key, uploads) = (matches!(gesture, Gesture::Key(_)), matches!(gesture, Gesture::Upload { .. }));
+    let before = if is_key { ask(page, "pressed", &json!([])).ok() } else { None };
+    let done = wait(page, move |stage, done| stage.gesture(page, gesture, done)).and_then(|()| arrived(page, before));
+    // できなかったときも取り下げる。残しておくと、次に利用者がファイルを選ぶときに、これが渡る
+    let took = wait(page, move |stage, done| drop(done.send(Ok(stage.took(page)))));
+    done?;
+    match took? {
+        false if uploads => Err(Miss::Fileless),
+        true if !uploads => Err(Miss::Filing),
+        _ => Ok(()),
+    }
+}
+
+/// キーは、日本語入力を通ってから届く。続けて頼まれたことが先にならないように、離したことがページに届くまで待つ。
+/// `before` は、押す前に離されていたキーの数。キーでなければ None。
+fn arrived(page: PageId, before: Option<Value>) -> Result<(), Miss> {
     let end = Instant::now() + LATE;
-    while before.is_some() && pressed() == before && Instant::now() < end {
-        std::thread::sleep(Duration::from_millis(10));
+    while let Some(before) = &before
+        && Instant::now() < end
+    {
+        match ask(page, "pressed", &json!([])) {
+            Ok(now) if now == *before => std::thread::sleep(Duration::from_millis(10)),
+            Err(Miss::Asking(asking)) => return Err(Miss::Asking(asking)),
+            _ => break,
+        }
     }
     Ok(())
 }
@@ -101,9 +118,21 @@ impl Stage {
     fn gesture(&mut self, page: PageId, gesture: Gesture, done: Sender<Result<(), Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
         let mouse = |kind, point, count| send_mouse(&view, kind, point, count);
+        let at = match &gesture {
+            Gesture::Move { x, y } | Gesture::Click { x, y, .. } | Gesture::Upload { x, y, .. } => Some((*x, *y)),
+            Gesture::Drag { to, .. } => Some(*to),
+            Gesture::Text(_) | Gesture::Key(_) => None,
+        };
+        self.tell(page, News::Acted { page, at });
+        // ファイルを選ぶ画面は、利用者の画面に出さない
+        self.offer(page, vec![]);
+        view.lead(true);
         match gesture {
             Gesture::Move { x, y } => hover(&view, (x, y)),
             Gesture::Click { x, y, count, right } => {
+                if right {
+                    view.hush();
+                }
                 hover(&view, (x, y));
                 let [down, up] = if right {
                     [Kind::RightMouseDown, Kind::RightMouseUp]
@@ -126,12 +155,21 @@ impl Stage {
                 }
                 mouse(Kind::LeftMouseUp, to, 1);
             }
+            Gesture::Upload { x, y, files } => {
+                self.offer(page, files);
+                mouse(Kind::LeftMouseDown, (x, y), 1);
+                mouse(Kind::LeftMouseUp, (x, y), 1);
+            }
             Gesture::Text(text) => insert(&view, &text),
             Gesture::Key(text) => match key(&text) {
                 Some(key) => press(&view, &key),
-                None => return drop(done.send(Err(Miss::Key))),
+                None => {
+                    view.lead(false);
+                    return drop(done.send(Err(Miss::Key)));
+                }
             },
         }
+        view.lead(false);
         settle(&view, done);
     }
 }

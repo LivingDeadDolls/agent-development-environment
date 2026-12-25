@@ -5,8 +5,8 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Picture, Place,
-    Portion, Recipient, Running, Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, DiffImage, Inside, LinkPreview, LoadedConfig,
+    Opened, Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -16,7 +16,7 @@ use changes::{
 use chat::{Change, ChatId, Detail, Numbered};
 use config::{Config, Quick, Theme};
 use files::{Blame, Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched, Symbol};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
@@ -26,7 +26,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody, Response},
+    ipc::{Channel, InvokeBody, InvokeResponseBody, Request, Response},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -387,9 +387,9 @@ fn make_task(handle: &AppHandle, task: TaskId, skip: bool) {
     std::thread::spawn(move || handle.state::<Core>().resume_task(task, skip));
 }
 
-/// 付けた名前を返す。
+/// 名前を変え、変えた後の一覧を返す。空なら、中の会話の題に合わせる。
 #[command(async)]
-pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
+pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<Board, Message> {
     core.rename_task(task, title)
 }
 
@@ -403,6 +403,36 @@ pub fn change_tasks(core: State<Core>, tasks: Vec<TaskId>, change: TaskChange) -
 #[command(async)]
 pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>) -> Result<Board, Message> {
     core.move_tasks(&tasks, before)
+}
+
+/// 中のターミナルを全部止める。タブは残り、開くと新しいシェルで始まる。
+#[command(async)]
+pub fn stop_tasks(core: State<Core>, tasks: Vec<TaskId>) -> Result<(), Message> {
+    core.stop_tasks(&tasks)
+}
+
+/// 空なら、グループから外す。変えた後の一覧を返す。
+#[command(async)]
+pub fn group_project(core: State<Core>, project: ProjectId, group: &str) -> Result<Board, Message> {
+    core.group_project(project, group)
+}
+
+/// それぞれのタスクの作業フォルダで、今選んでいるブランチ。つながらないフォルダがあると、長く待つ。
+#[command]
+pub async fn task_branches(handle: AppHandle) -> Result<Vec<(TaskId, String)>, Message> {
+    spawn_blocking(move || handle.state::<Core>().task_branches()).await.expect("task_branches panicked")
+}
+
+/// 中で動いているものが待ち受けているポート。調べるのに 0.3 秒ほどかかる。
+#[command]
+pub async fn ports(handle: AppHandle) -> Vec<Port> {
+    spawn_blocking(move || handle.state::<Core>().ports()).await.expect("ports panicked")
+}
+
+/// そのポートを開いているプロセスを終わらせる。
+#[command]
+pub async fn stop_port(handle: AppHandle, pid: u32, port: u16) {
+    spawn_blocking(move || handle.state::<Core>().stop_port(pid, port)).await.expect("stop_port panicked");
 }
 
 /// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
@@ -963,7 +993,7 @@ pub async fn change_image(
     task: TaskId,
     at: Point,
     path: String,
-) -> Result<Option<Picture>, Message> {
+) -> Result<Option<DiffImage>, Message> {
     let read = move || handle.state::<Core>().change_image(task, &at, &path);
     spawn_blocking(read).await.expect("change_image panicked")
 }
@@ -1161,7 +1191,8 @@ pub async fn open_link(handle: AppHandle, task: TaskId, pane: u32, link: String,
 }
 
 /// 出力は `screen` に、生のバイトのまま届く（JSON の数の配列にすると 4 倍近くに膨らむ）。
-/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、シェルを持つプロセスごと無くなったことは "lost" で届く。
+/// 描き直し（`Output::Redraw`）は "redraw" に続けて 2 つのバイト列で、シェルの終わりは "exit"、頼まれて止めたことは "stopped"、
+/// シェルを持つプロセスごと無くなったことは "lost" で届く。
 /// 起動は長く待つことがある（つながらないネットワーク上のフォルダなど）ので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn open_terminal(
@@ -1179,6 +1210,7 @@ pub async fn open_terminal(
             Output::Redraw { seen, unseen } => vec![mark("\"redraw\""), bytes(seen), bytes(unseen)],
             Output::Data(data) => vec![bytes(data)],
             Output::Exit => vec![mark("\"exit\"")],
+            Output::Stopped => vec![mark("\"stopped\"")],
             Output::Lost => vec![mark("\"lost\"")],
         };
         for message in messages {
@@ -1224,6 +1256,55 @@ pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered
 #[command]
 pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
     core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
+}
+
+/// ページの中の道具を呼ぶ。返事を待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn page_tool(
+    handle: AppHandle,
+    task: TaskId,
+    pane: u32,
+    name: String,
+    args: Value,
+) -> Result<Value, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_tool(page, &name, args)).await.expect("page_tool panicked")
+}
+
+/// ページの見えている所か、その中の `area` を撮る。
+#[command]
+pub async fn shoot_page(handle: AppHandle, task: TaskId, pane: u32, area: Option<Rect>) -> Result<Picture, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().shoot_page(page, area)).await.expect("shoot_page panicked")
+}
+
+/// リンクの先のページの、題と説明と画像。分からなければ None。
+#[command]
+pub async fn link_preview(handle: AppHandle, url: String) -> Option<LinkPreview> {
+    spawn_blocking(move || handle.state::<Core>().link_preview(&url)).await.expect("link_preview panicked")
+}
+
+/// 動画の 1 コマ（画面に出せる URL）。
+#[command]
+pub async fn page_frame(handle: AppHandle, task: TaskId, pane: u32) -> Result<String, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_frame(page)).await.expect("page_frame panicked")
+}
+
+/// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+#[command(async)]
+pub fn keep_recording(core: State<Core>, request: Request) -> Result<String, Message> {
+    let InvokeBody::Raw(movie) = request.body() else {
+        return Err(phrases::error_page_file(Arg::Text(String::new())));
+    };
+    core.keep_recording(movie)
+}
+
+/// 書き込んだ画像（PNG）を、ファイルにする。
+#[command(async)]
+pub fn keep_picture(core: State<Core>, request: Request) -> Result<Picture, Message> {
+    let InvokeBody::Raw(png) = request.body() else { return Err(phrases::error_page_file(Arg::Text(String::new()))) };
+    core.keep_picture(png)
 }
 
 /// 会話に画面を付ける。今の状態と最後のほうのやり取りが最初に、続けて変わったものが、`screen` に届く（形は `chat::Change`）。

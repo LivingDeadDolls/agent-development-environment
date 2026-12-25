@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, commandClick, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
@@ -241,7 +241,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
   const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
-  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place === 'listed' ? id : `${id} ${place}`));
   const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
   await shows('1', '2', a, b);
   menu('AXButton', 'beta');
@@ -280,6 +280,92 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   key('b', 'cmd');
   await sees('プロジェクト・タスクを検索');
   for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('タスクに状態とメモを付け、スヌーズし、まとめて片付け、中のターミナルだけを止める', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const own = (task) => rows('task', 'list').find(([id]) => id === task);
+  // エージェントは、中のターミナルから、番号を書かずに付けられる
+  cli(['task', 'note', 'reproduced it'], { from: a });
+  cli(['task', 'state', 'in-review'], { from: a });
+  await sees('レビュー中');
+  await sees('reproduced it');
+  menu('AXButton', 'alpha');
+  click('menuitem', 'メモ…');
+  await sees('「alpha」のメモ');
+  key('a', 'cmd');
+  type('fixed');
+  key('return', 'cmd');
+  await until(() => assert.deepEqual(own(a).slice(4), ['listed', '', 'in-review', 'fixed']));
+  menu('AXButton', 'beta');
+  click('menuitem', 'スヌーズ');
+  click('menuitem', '1 時間後');
+  await until(() => assert.equal(own(b)[4], 'snoozed'));
+  shot('スヌーズしたすぐ後');
+  cli(['task', 'restore', b]);
+  cli(['task', 'unread', b]);
+  await sees('未読beta');
+  cli(['task', 'open', b]);
+  await gone('未読beta');
+  // 中のものだけを止める。タブは残り、開くと新しいシェルで始まる
+  cli(['tab', 'send', front(b), '--enter', 'sleep 300']);
+  await sees('sleep を閉じる');
+  assert.throws(() => cli(['task', 'stop', b]), /コマンドが動いています/);
+  choose('タスク', 'ターミナルを終了…');
+  await sees('実行中: sleep');
+  act({ click: { role: 'button', name: '終了' } });
+  await gone('sleep を閉じる');
+  assert.equal(rows('tab', 'list', '--task', b).length, 1);
+  cli(['task', 'open', b]);
+  await reads(front(b), '%');
+  // 2 つを選んで、まとめて片付ける
+  commandClick('AXButton', 'alpha');
+  commandClick('AXButton', 'beta');
+  menu('AXButton', 'beta');
+  shot('まとめて選ぶ');
+  click('menuitem', '片付ける');
+  await sees('2 件を片付けました');
+  await until(() => assert.deepEqual([own(a)[4], own(b)[4]], ['archived', 'archived']));
+  for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('中から分けたタスクは下に入り、カードの行から中のタブへ移り、開いたポートを止められる', async () => {
+  const parent = cli(['task', 'add', 'parent', '--project', 1]);
+  const child = cli(['task', 'add', 'child', '--project', 1], { from: parent });
+  await sees('子のタスク 1');
+  click('button', '子のタスク 1');
+  await gone('「child」を片付ける');
+  click('button', '子のタスク 1');
+  await sees('「child」を片付ける');
+  // 状態を知らせるものが、カードに 1 行出る。押すと、そのタブが出る
+  const tab = cli(['tab', 'open', '--task', child]);
+  cli(['task', 'open', 1]);
+  const serve = `require('http').createServer().listen(0)`;
+  // 撮る画像に、この Mac の利用者の名前（node のある所）を写さない
+  if (!existsSync(join(home, 'bin/node'))) symlinkSync(process.execPath, join(home, 'bin/node'));
+  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ~/bin/node -e "${serve}"`]);
+  await until(() => assert.equal(statusOf(tab), 'working'));
+  const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
+  // 後ろに、始まってからの時間が付く。乗せて出る詳細にも、同じ行がある
+  const row = await until(() => screen('serving').match(/"(作業中 serving[^"]*)"/)[1]);
+  click('button', row, { nth: 0 });
+  await until(() => assert.equal(front(child), tab));
+  shot('中のエージェントの行');
+  menu('AXButton', '作業中child');
+  click('menuitem', '詳細を表示');
+  await sees(`${port} を開く`);
+  shot('カードの詳細');
+  click('button', 'node を終了…');
+  await sees(`ポート ${port}`);
+  act({ click: { role: 'button', name: '終了' } });
+  await until(() => assert.deepEqual(rows('port', 'list'), []));
+  key('escape');
+  // 前に開いていたタスクへ戻り、続けて打てる
+  key('[', 'cmd', 'option');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  for (const task of [child, parent]) cli(['task', 'remove', task, '--force']);
 });
 
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
@@ -1497,6 +1583,63 @@ test('アプリの中のブラウザーで、ページを開き、進み、戻�
   click('button', '戻る');
   await sees('最初のページ');
   assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
+});
+
+test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り、要素に付けたメモを、動いているエージェントに渡す', async () => {
+  const go = `onclick="this.textContent = '送った: ' + document.querySelector('#name').value"`;
+  const shop = await serve({ '/': `<title>注文</title><label>品名 <input id=name></label> <button id=go ${go}>送信</button> <a id=save href="data:text/plain,a" download="伝票.txt">伝票</a>` });
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], { from: 1 });
+  const page = cli(['browser', 'open', shop.url('/'), '--task', 1]);
+  const run = (act, ...words) => cli(['browser', act, page, ...words]);
+  try {
+    const [, button] = /"送信" \[(e\d+)\]/.exec(run('read'));
+    run('type', '#name', 'りんご 2 個');
+    run('click', button);
+    run('wait', '--text', '送った: りんご 2 個', '--seconds', 5);
+    run('size', '390x844', '--mobile');
+    assert.match(run('eval', 'innerWidth'), /^390$/m);
+    assert.equal(readFileSync(run('shot')).readUInt32BE(16) % 390, 0, '画像の幅');
+    run('size', 'full');
+    run('eval', "document.body.style.width = '3000px'");
+    run('fit');
+    assert.match(run('eval', 'document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth'), /^true$/m);
+    run('zoom', 100);
+    run('click', '#save');
+    await until(() => assert.equal(readFileSync(join(home, 'Downloads/伝票.txt'), 'utf8'), 'a'));
+    assert.equal(rows('browser', 'downloads')[0][3], 'done');
+    cli(['config', 'set', 'browser.automation', 'false']);
+    assert.throws(() => run('read'), /設定で、CLI からのページの操作がオフ/);
+    cli(['config', 'reset', 'browser.automation']);
+
+    run('note', '#go', '大きくする');
+    cli(['tab', 'focus', page]);
+    await sees('大きくする');
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    say(agent, 'paste');
+    click('popupbutton', 'エージェントに渡す');
+    click('menuitem', 'claude に送る');
+    await reads(agent, '大きくする');
+    assert.match(read(agent), /selector: #go/);
+    await gone('大きくする');
+
+    // ターミナルに出た URL も、設定すれば、アプリの中で開く
+    cli(['config', 'set', 'browser.links', 'tab']);
+    const shell = cli(['tab', 'open', '--task', 1]);
+    cli(['tab', 'focus', shell]);
+    cli(['tab', 'send', shell, '--enter', `clear; printf '${shop.url('/')}'; cat`]);
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+    await sees('cat を閉じる');
+    await openLinkAtCursor(() => sees(`クリックで開く: ${shop.url('/')}`));
+    await sees('注文 を閉じる');
+    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+    assert.equal(rows('browser', 'list').find(([tab]) => tab === opened)[1], shop.url('/'));
+    for (const tab of [opened, shell]) cli(['tab', 'close', tab, '--force']);
+  } finally {
+    cli(['config', 'reset', 'browser.links']);
+    for (const tab of [agent, page]) cli(['tab', 'close', tab, '--force']);
+    await shop.close();
+  }
 });
 
 test('アプリを開き直しても、動いているものと並びが残る', async () => {

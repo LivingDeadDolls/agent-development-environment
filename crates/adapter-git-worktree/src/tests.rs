@@ -155,6 +155,21 @@ fn a_task_gets_its_own_branch_and_folder_that_go_away_only_when_nothing_is_lost(
 }
 
 #[test]
+fn the_branch_of_a_folder_is_read_without_running_git() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    assert_eq!(current_branch(&project), Some("main".into()));
+    // worktree では、.git がファイル。中のフォルダからも分かる
+    let made = make(&project, Branch::Exact("fix/a")).unwrap();
+    for folder in [made.clone(), made.join("packages/a")] {
+        assert_eq!(current_branch(&folder), Some("fix/a".into()), "{folder:?}");
+    }
+    run(&made, &["checkout", "-q", "--detach"]);
+    assert_eq!(current_branch(&made), None, "ブランチを選んでいない");
+    assert_eq!(current_branch(root.path()), None, "git で管理していない");
+}
+
+#[test]
 fn what_was_set_aside_and_the_empty_place_are_cleaned_up() {
     let root = tempfile::tempdir().unwrap();
     let project = repository(root.path());

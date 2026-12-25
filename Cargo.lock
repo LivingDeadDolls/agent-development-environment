@@ -137,6 +137,7 @@ dependencies = [
 name = "adapter-sqlite"
 version = "0.0.0"
 dependencies = [
+ "browser",
  "changes",
  "chat",
  "files",

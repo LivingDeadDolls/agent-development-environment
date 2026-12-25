@@ -94,6 +94,11 @@ export class Plugins {
     return this.#usable.filter(({ sidebar }) => sidebar);
   }
 
+  /** タスクのカードに短い文字を足すもの。 */
+  get carding(): Plugin[] {
+    return this.#usable.filter(({ cards }) => cards);
+  }
+
   /** そのコマンドが動いているタブを受け持つもの。 */
   #of = (command: string | null): Plugin[] => this.#usable.filter(({ programs }) => command !== null && programs.includes(command));
 

@@ -145,8 +145,10 @@ impl Core {
                         themes,
                         pages,
                         sidebar,
+                        cards,
                         ..
                     } = manifest;
+                    let turn = |one: plugin::Sidebar| json!({ "every": one.every });
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
@@ -168,20 +170,21 @@ impl Core {
                     let shown = settings.iter().filter(|s| in_use(&config, &id, &settings, s));
                     let settings: Vec<_> = shown.map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(|sidebar| json!({ "every": sidebar.every })) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(turn), "cards": cards.map(turn) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
-            "rows" => {
+            // サイドバーの下の行と、タスクのカードに足すもの
+            "rows" | "cards" => {
                 let Rows { plugin, task } = ask.read()?;
                 let Installed { id, folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
-                let Manifest { sidebar, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
+                let Manifest { sidebar, cards, settings, .. } = manifest.map_err(|problem| broken(&id, problem))?;
                 let (cwd, env) = self.prepare(&id, &folder, &settings, Call { task, ..Call::default() })?;
-                let Some(sidebar) = sidebar else { return Ok(json!([])) };
-                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(sidebar.run), &cwd, &env);
+                let Some(shown) = (if action == "rows" { sidebar } else { cards }) else { return Ok(json!([])) };
+                let said = adapter_plugin_folder::read_within(ROWS, &folder.join(shown.run), &cwd, &env);
                 let said = said.map_err(|problem| phrases::error_plugin_failed(Arg::Text(id), Arg::Text(problem)))?;
-                Ok(json!(plugin::rows(&said)))
+                Ok(if action == "rows" { json!(plugin::rows(&said)) } else { json!(plugin::cards(&said)) })
             }
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;

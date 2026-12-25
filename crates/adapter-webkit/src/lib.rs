@@ -1,8 +1,12 @@
 //! ページを、macOS の WebKit で動かす。Tauri の子の webview は使わない: ページの側にも、アプリを操作する口が入る。
 
+mod apart;
 mod asker;
 mod downloads;
+mod ear;
 mod gesture;
+mod private;
+mod settings;
 mod stage;
 mod tools;
 mod view;
@@ -13,7 +17,7 @@ use std::{
     sync::{Arc, OnceLock, mpsc::Sender},
 };
 
-use browser::{Act, Engine, Gesture, Hole, Miss, News, PageId, Rect, Shot};
+use browser::{Act, Engine, Gesture, Hole, Look, Miss, News, PageId, Rect, Shot, Store};
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_web_kit::WKWebView;
 use serde_json::Value;
@@ -50,13 +54,22 @@ impl WebKit {
 }
 
 impl Engine for WebKit {
-    fn load(&self, page: PageId, url: &str) {
+    fn load(&self, page: PageId, url: &str, store: Store, look: Look) {
         let url = url.to_owned();
-        stage::later(move |stage| stage.load(page, &url));
+        stage::later(move |stage| stage.load(page, &url, &store, look));
+    }
+
+    fn clear(&self, store: &Store, whole: bool) {
+        let store = store.clone();
+        stage::later(move |stage| settings::clear(&store, whole, stage.main));
     }
 
     fn act(&self, page: PageId, act: Act) {
         stage::later(move |stage| stage.act(page, act));
+    }
+
+    fn look(&self, page: PageId, look: Look) {
+        stage::later(move |stage| stage.look(page, look));
     }
 
     fn place(&self, holes: &[Hole], over: &[Rect], covered: bool) {
@@ -68,8 +81,16 @@ impl Engine for WebKit {
         stage::later(move |stage| stage.focus(page));
     }
 
-    fn answer(&self, page: PageId, yes: bool, text: Option<String>) {
-        stage::later(move |stage| stage.answer(page, yes, text));
+    fn stop_saving(&self, id: u32) {
+        stage::later(move |stage| stage.downloads.stop(id));
+    }
+
+    fn trust(&self, page: PageId) {
+        stage::later(move |stage| stage.trust(page));
+    }
+
+    fn answer(&self, page: PageId, turn: u32, yes: bool, text: Option<String>) {
+        stage::later(move |stage| stage.answer(page, turn, yes, text));
     }
 
     fn close(&self, page: PageId) {
@@ -88,6 +109,11 @@ impl Engine for WebKit {
     fn run(&self, page: PageId, script: &str) -> Result<Value, Miss> {
         self.ready()?;
         tools::run(page, script)
+    }
+
+    fn record(&self, page: PageId) -> Result<(), Miss> {
+        self.ready()?;
+        tools::record(page)
     }
 
     fn shoot(&self, page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {

@@ -6,7 +6,7 @@ mod repository;
 mod worktree;
 
 pub use making::{Finished, Launch, Maker, Making, Place, Plan, Step};
-pub use model::{Board, Project, ProjectId, Task, TaskChange};
+pub use model::{Board, Project, ProjectId, Shelf, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
 pub use worktree::{Base, Branch, Known, Listed, Made, Rules, WorktreeError, Worktrees};
 
@@ -25,6 +25,10 @@ pub enum TaskError {
     UnknownProject(ProjectId),
     /// 一覧に出せない画像
     UnusableImage(String),
+    /// メモが長すぎる
+    LongNote,
+    /// 自分か、自分の下のものか、別のプロジェクトのタスクの下には入れられない
+    WrongParent,
     /// 作業する所を、まだ用意している
     Making,
     /// もう worktree（中のフォルダ）で作業している
@@ -48,6 +52,9 @@ impl From<WorktreeError> for TaskError {
         Self::Worktree(e)
     }
 }
+
+/// メモの文字数の上限。一覧と一緒に、いつも読み書きするため。
+const NOTE: usize = 4000;
 
 pub struct Tasks {
     repository: Box<dyn TaskRepository>,
@@ -243,10 +250,56 @@ impl Tasks {
 
     /// ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす。
     pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, TaskError> {
+        if change.note.as_ref().is_some_and(|note| note.chars().count() > NOTE) {
+            return Err(TaskError::LongNote);
+        }
+        if let Some(Some(parent)) = change.parent {
+            let all = self.board()?.tasks;
+            let of = |id| all.iter().find(|task| task.id == id);
+            // 親をたどった先に自分がいると、どちらも一覧から消える
+            let above: Vec<_> = std::iter::successors(of(parent), |task| of(task.parent?)).take(all.len()).collect();
+            let fits = |task: &Task| {
+                above.first().is_some_and(|p| p.project == task.project) && above.iter().all(|p| p.id != task.id)
+            };
+            if !tasks.iter().filter_map(|id| of(*id)).all(fits) {
+                return Err(TaskError::WrongParent);
+            }
+        }
         self.repository.edit_tasks(&mut |all| {
             all.iter_mut().filter(|task| tasks.contains(&task.id)).for_each(|task| change.apply(task));
         })?;
         self.board()
+    }
+
+    /// それぞれのタスクの作業フォルダで、今選んでいるブランチ。無いものと、作業フォルダを用意している途中のものは飛ばす。
+    pub fn task_branches(&self) -> Result<Vec<(TaskId, String)>, TaskError> {
+        let Board { projects, tasks, .. } = self.board()?;
+        let branch = |task: &Task| {
+            let own = projects.iter().find(|project| project.id == task.project).map(|project| &project.path);
+            self.worktrees.branch(Path::new(task.folder.as_ref().or(own)?))
+        };
+        let ready = tasks.iter().filter(|task| task.making.is_none());
+        Ok(ready.filter_map(|task| Some((task.id, branch(task)?))).collect())
+    }
+
+    /// 空なら、グループから外す。変えた後の一覧を返す。
+    /// 並びでは、入ったグループ（外したなら、前のグループ）の最後のもののすぐ後ろに置く。同じグループのものが離れていると、
+    /// 1 つ目の所に集めて見せている並びと食い違い、見えているとおりには動かせない。
+    pub fn group_project(&self, project: ProjectId, group: &str) -> Result<Board, TaskError> {
+        let group = group.trim();
+        let before = self.project(project)?.ok_or(TaskError::UnknownProject(project))?.group;
+        self.repository.group_project(project, group)?;
+        let near = if group.is_empty() { before.as_str() } else { group };
+        let others = self.repository.load()?.projects.into_iter().filter(|other| other.id != project);
+        match others.collect::<Vec<_>>().iter().rposition(|other| !near.is_empty() && other.group == near) {
+            Some(last) => self.move_project(project, last + 1),
+            None => self.board(),
+        }
+    }
+
+    /// 決まりに沿って、自動で変える。`act` は、全部のタスクを受け取る。
+    pub fn tidy(&self, mut act: impl FnMut(&mut Task)) -> Result<(), TaskError> {
+        Ok(self.repository.edit_tasks(&mut |all| all.iter_mut().for_each(&mut act))?)
     }
 
     /// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
@@ -408,19 +461,29 @@ mod tests {
             Ok(found.map(|p| p.icon = image.map(Into::into)).is_some())
         }
 
+        fn group_project(&self, project: ProjectId, group: &str) -> Result<bool, StoreError> {
+            let projects = &mut self.0.lock().unwrap().projects;
+            let found = projects.iter_mut().find(|p| p.id == project);
+            Ok(found.map(|p| p.group = group.into()).is_some())
+        }
+
         fn set_project_path(&self, project: ProjectId, path: &str) -> Result<bool, StoreError> {
             let projects = &mut self.0.lock().unwrap().projects;
             if projects.iter().any(|p| p.path == path && p.id != project) {
                 return Ok(false);
             }
             let found = projects.iter_mut().find(|p| p.id == project);
-            Ok(found.map(|p| *p = Project::new(p.id, path.into(), None, p.icon.take())).is_some())
+            let moved = |p: &Project| Project {
+                group: p.group.clone(),
+                ..Project::new(p.id, path.into(), None, p.icon.clone())
+            };
+            Ok(found.map(|p| *p = moved(p)).is_some())
         }
 
         fn rehome_task(&self, task: TaskId, project: ProjectId) -> Result<bool, StoreError> {
             let tasks = &mut self.0.lock().unwrap().tasks;
             let found = tasks.iter_mut().find(|t| t.id == task);
-            Ok(found.map(|t| (t.project, t.folder) = (project, None)).is_some())
+            Ok(found.map(|t| (t.project, t.folder, t.parent) = (project, None, None)).is_some())
         }
 
         fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
@@ -449,6 +512,7 @@ mod tests {
         fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
             let board = &mut *self.0.lock().unwrap();
             board.opened = board.tasks.iter().map(|t| t.id).find(|id| *id == task);
+            board.tasks.iter_mut().filter(|t| t.id == task).for_each(|t| t.unread = false);
             Ok(())
         }
 
@@ -576,6 +640,10 @@ mod tests {
         fn check(&self, _: &Path, folder: &Path, save: bool) -> Result<(), WorktreeError> {
             let folder = folder.display().to_string();
             if folder.contains("dirty") && !save { Err(WorktreeError::Changed(folder)) } else { Ok(()) }
+        }
+
+        fn branch(&self, folder: &Path) -> Option<String> {
+            (folder != Path::new("/w/plain")).then(|| format!("on {}", folder.display()))
         }
 
         fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError> {
@@ -740,6 +808,21 @@ mod tests {
     }
 
     #[test]
+    fn projects_of_a_group_stay_next_to_each_other() {
+        let t = tasks();
+        let [a, b, c, d] = ["/a", "/b", "/c", "/d"].map(|path| t.add_project(path).unwrap().id);
+        let put = |project, group| {
+            t.group_project(project, group).unwrap().projects.into_iter().map(|p| p.id).collect::<Vec<_>>()
+        };
+        assert_eq!(put(a, "g"), [a, b, c, d], "1 つ目は、動かない");
+        assert_eq!(put(c, " g "), [a, c, b, d]);
+        assert_eq!(put(d, "g"), [a, c, d, b]);
+        assert_eq!(put(c, ""), [a, d, c, b], "真ん中から外すと、グループの後ろ");
+        assert_eq!(put(b, ""), [a, d, c, b], "入っていないもの");
+        assert_eq!(t.group_project(ProjectId(99), "g"), Err(TaskError::UnknownProject(ProjectId(99))));
+    }
+
+    #[test]
     fn a_task_opens_in_the_folder_of_its_project() {
         let t = tasks();
         t.add_project("/w/web").unwrap();
@@ -786,8 +869,41 @@ mod tests {
         let away = |task: &Task| Task { archived: Some(7), ..task.clone() };
         assert_eq!(after, [away(&a), b.clone(), Task { pinned: true, ..away(&c) }]);
         let after = t.change_tasks(&[a.id, c.id], &change(r#"{ "archived": null }"#)).unwrap().tasks;
-        assert_eq!(after, [a, b, Task { pinned: true, ..c }]);
+        assert_eq!(after, [a.clone(), b, Task { pinned: true, ..c }]);
         assert!(serde_json::from_str::<TaskChange>(r#"{ "title": "x" }"#).is_err());
+        let rest = r#"{ "snoozed": 0, "unread": true, "muted": true, "state": "todo", "note": " 1\n2\n " }"#;
+        let after = t.change_tasks(&[a.id], &change(rest)).unwrap().tasks;
+        let (state, note) = ("todo".into(), " 1\n2".into());
+        assert_eq!(after[0], Task { snoozed: Some(0), unread: true, muted: true, state, note, ..a.clone() });
+        t.open_task(a.id).unwrap();
+        assert!(!t.board().unwrap().tasks[0].unread, "開くと、未読でなくなる");
+        let long = TaskChange { note: Some("あ".repeat(NOTE + 1)), ..TaskChange::default() };
+        assert_eq!(t.change_tasks(&[a.id], &long), Err(TaskError::LongNote));
+    }
+
+    #[test]
+    fn a_task_goes_under_another_of_the_same_project_but_never_under_itself() {
+        let t = tasks();
+        let [web, api] = ["/w/web", "/w/plain"].map(|path| t.add_project(path).unwrap().id);
+        let [a, b, c, x] = [(web, "a"), (web, "b"), (web, "c"), (api, "x")].map(|(p, title)| add(&t, p, title).id);
+        let under = |tasks: &[TaskId], parent| {
+            let change = TaskChange { parent: Some(parent), ..TaskChange::default() };
+            t.change_tasks(tasks, &change).map(|board| board.tasks.iter().map(|t| t.parent).collect::<Vec<_>>())
+        };
+        assert_eq!(under(&[b], Some(a)).unwrap(), [None, Some(a), None, None]);
+        assert_eq!(under(&[c], Some(b)).unwrap(), [None, Some(a), Some(b), None]);
+        for (task, parent) in [(a, a), (a, c), (x, a), (a, TaskId(99))] {
+            assert_eq!(under(&[task], Some(parent)), Err(TaskError::WrongParent), "{task:?} {parent:?}");
+        }
+        assert_eq!(under(&[b, c], None).unwrap(), [None; 4]);
+        let place = Place::new("", "");
+        t.add_task(web, "d", Plan { place, launch: None }).unwrap();
+        let on = |id| (id, "on /w/web".to_owned());
+        assert_eq!(
+            t.task_branches().unwrap(),
+            [a, b, c].map(on),
+            "用意の途中のものに、プロジェクトのブランチを出さない"
+        );
     }
 
     #[test]

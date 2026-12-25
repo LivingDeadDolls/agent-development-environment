@@ -137,7 +137,7 @@
     </ContextMenu>
     {#if chosen}<CommitDetails {changes} commit={chosen} time={timeOf(chosen)} onShow={(path) => open(chosen, path)} onClose={() => (history.chosen = null)} />{/if}
   {:else if now}
-    <p>{t('history-none')}</p>
+    <p>{t('history-no-commits')}</p>
   {/if}
 </div>
 {#if asking}<CommitDialog {changes} commit={asking.commit} act={asking.act} branch={now?.branch ?? now?.head?.slice(0, 7) ?? ''} onClose={() => (asking = null)} />{/if}

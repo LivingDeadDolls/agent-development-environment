@@ -3,6 +3,7 @@
 mod chats;
 mod drafts;
 mod layouts;
+mod pages;
 mod recents;
 mod reviews;
 mod tasks;
@@ -82,6 +83,26 @@ const STEPS: &[&str] = &[
     )",
     // まだ使えないタスクの、残っていること（JSON）。使えるなら NULL
     "ALTER TABLE tasks ADD COLUMN plan TEXT",
+    // スヌーズが終わる時刻（0 なら、決めていない）・未読・知らせない・状態・メモ・最後に動いた時刻。前からあるタスクは、今動いたことにする
+    // （自動で片付けるまでの日数を、これから数える）
+    "ALTER TABLE tasks ADD COLUMN snoozed INTEGER;
+    ALTER TABLE tasks ADD COLUMN unread INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN state TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tasks ADD COLUMN note TEXT NOT NULL DEFAULT '';
+    ALTER TABLE tasks ADD COLUMN active INTEGER NOT NULL DEFAULT 0;
+    UPDATE tasks SET active = unixepoch()",
+    // 入れ子の親・CLI から足したか・名前を中の題に合わせるか。プロジェクトは、まとめて出すグループの名前
+    "ALTER TABLE tasks ADD COLUMN parent INTEGER;
+    ALTER TABLE tasks ADD COLUMN by_cli INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE tasks ADD COLUMN auto INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE projects ADD COLUMN grouped TEXT NOT NULL DEFAULT ''",
+    // アプリの中のブラウザーで見たページと、サイトごとに覚えること。data は JSON
+    "
+    CREATE TABLE visits (url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL);
+    CREATE INDEX visits_last ON visits (last);
+    CREATE TABLE sites (origin TEXT PRIMARY KEY, data TEXT NOT NULL);
+",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -178,8 +199,13 @@ mod tests {
 
     use super::*;
 
+    /// 時刻は、試すたびに違う
     fn board(db: &Database) -> Result<Board, StoreError> {
-        TaskRepository::load(db)
+        let mut board = TaskRepository::load(db)?;
+        for task in &mut board.tasks {
+            assert!(std::mem::take(&mut task.active) > 1_700_000_000, "動いた時刻が無い");
+        }
+        Ok(board)
     }
 
     #[test]
@@ -300,8 +326,15 @@ mod tests {
             all.rotate_right(1);
             all[0].pinned = true;
             all[2].archived = Some(7);
+            let (state, note) = ("todo".into(), "メモ".into());
+            all[1] = Task { snoozed: Some(0), unread: true, muted: true, state, note, ..all[1].clone() };
         })
         .unwrap();
+        let arranged = board(&db).unwrap().tasks[1].clone();
+        assert!(arranged.snoozed == Some(0) && arranged.unread && arranged.muted && arranged.note == "メモ");
+        db.open_task(b).unwrap();
+        assert!(board(&db).unwrap().tasks[1].unread, "開いたのは、別のもの");
+        db.open_task(a).unwrap();
         db.save_view("{}").unwrap();
         db.save_view("[1]").unwrap();
         let d = db.add_task(project, "d", None).unwrap();
@@ -309,6 +342,7 @@ mod tests {
         drop(db);
         let db = Database::open(&path).unwrap();
         let tasks = board(&db).unwrap().tasks;
+        assert_eq!(tasks[1], Task { unread: false, ..arranged });
         let shown: Vec<_> = tasks.iter().map(|t| (t.id, t.title.as_str(), t.pinned, t.archived)).collect();
         assert_eq!(
             shown,
@@ -424,6 +458,41 @@ mod tests {
                 opened: None,
             }
         );
+    }
+
+    #[test]
+    fn what_was_under_a_removed_task_goes_up_one() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|title| db.add_task(project, title, None).unwrap());
+        db.edit_tasks(&mut |all| {
+            (all[1].parent, all[2].parent, all[2].by_cli, all[2].auto) = (Some(a), Some(b), true, true)
+        })
+        .unwrap();
+        assert_eq!(db.group_project(project, "仕事"), Ok(true));
+        assert_eq!(db.group_project(ProjectId(99), "x"), Ok(false));
+        db.remove_task(b).unwrap();
+        drop(db);
+        let db = Database::open(&path).unwrap();
+        let Board { projects, tasks, .. } = board(&db).unwrap();
+        assert_eq!((tasks[1].id, tasks[1].parent, tasks[1].by_cli, tasks[1].auto), (c, Some(a), true, true));
+        assert_eq!(projects[0].group, "仕事");
+        db.remove_task(a).unwrap();
+        assert_eq!(board(&db).unwrap().tasks[0].parent, None);
+        // 別のプロジェクトに移すと、どの親子でもなくなる（親子は、いつも同じプロジェクトのもの）
+        let [x, y] = ["x", "y"].map(|title| db.add_task(project, title, None).unwrap());
+        db.edit_tasks(&mut |all| {
+            all.iter_mut().find(|task| task.id == x).unwrap().parent = Some(c);
+            all.iter_mut().find(|task| task.id == y).unwrap().parent = Some(x);
+        })
+        .unwrap();
+        let other = db.add_project("/w/other").unwrap();
+        assert_eq!(db.rehome_task(x, other), Ok(true));
+        let moved = board(&db).unwrap().tasks.into_iter().filter(|task| [x, y].contains(&task.id));
+        let moved: Vec<_> = moved.map(|task| (task.id, task.project, task.parent)).collect();
+        assert_eq!(moved, [(x, other, None), (y, project, Some(c))]);
     }
 
     #[test]
