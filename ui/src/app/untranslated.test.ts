@@ -70,10 +70,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     },
     error: { key: 'error-settings' },
   };
-  /** 標準の値。言語と、ブランチ名の先頭だけが違うので、その 2 つに戻すボタンが出る */
-  const usual = { ...settings.config, general: { language: 'en' }, terminal: { ...terminal, shell_args: [] }, worktree: { ...settings.config.worktree, prefix: '1' } };
   /** 標準の値。言語と、ブランチ名の先頭だけが違うので、その 2 つに戻すボタンが出る。並び（状態の名前）は、同じ中身なら出ない */
-  const usual = { ...settings.config, general: { language: 'en' }, worktree: { ...settings.config.worktree, prefix: '1' }, tasks: { states: [], archive_after: 0 } };
+  const usual = { ...settings.config, general: { language: 'en' }, terminal: { ...terminal, shell_args: [] }, worktree: { ...settings.config.worktree, prefix: '1' }, tasks: { states: [], archive_after: 0 } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
