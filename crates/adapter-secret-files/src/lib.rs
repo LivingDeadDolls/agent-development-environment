@@ -1,9 +1,9 @@
 //! 利用者がエージェントに渡す、鍵やパスワードなどの値を、短い間だけファイルに置く。
 
 use std::{
-    fs::{self, OpenOptions},
+    fs::{self, OpenOptions, Permissions},
     io::{self, Write},
-    os::unix::fs::{DirBuilderExt, OpenOptionsExt},
+    os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -27,8 +27,7 @@ impl SecretFiles {
     /// 値を書き、その場所を返す。1 つずつ別のフォルダに置くので、同じ名前でも重ならない。
     pub fn put(&self, name: &str, value: &str) -> io::Result<PathBuf> {
         fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.0)?;
-        // tempfile のフォルダは、初めから利用者だけのもの
-        let own = tempfile::Builder::new().prefix("").tempdir_in(&self.0)?;
+        let own = tempfile::Builder::new().permissions(Permissions::from_mode(0o700)).prefix("").tempdir_in(&self.0)?;
         let path = own.path().join(file_name(name));
         OpenOptions::new().write(true).create_new(true).mode(0o600).open(&path)?.write_all(value.as_bytes())?;
         let _ = own.keep();
@@ -63,7 +62,7 @@ impl SecretFiles {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::FileTimes, os::unix::fs::PermissionsExt, time::SystemTime};
+    use std::{fs::FileTimes, time::SystemTime};
 
     use super::*;
 
