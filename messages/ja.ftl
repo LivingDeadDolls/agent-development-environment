@@ -483,6 +483,8 @@ chat-pasted = { $count ->
 }
 chat-again = 同じ設定で新しい会話
 chat-again-detail = ⌥⌘ + Enter なら、送信してから開きます
+chat-quote = 会話に追加
+chat-quote-terminal = ターミナル { $tab }
 chat-shelve = 書きかけを取っておく
 chat-shelf = 取っておいた書きかけ
 chat-suggestion = Tab で入力

@@ -510,6 +510,8 @@ chat-pasted = { $count ->
 }
 chat-again = New Chat with These Settings
 chat-again-detail = ⌥⌘ + Enter sends first
+chat-quote = Add to Chat
+chat-quote-terminal = Terminal { $tab }
 chat-shelve = Set the draft aside
 chat-shelf = Drafts set aside
 chat-suggestion = Tab to use

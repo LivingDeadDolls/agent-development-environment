@@ -1781,6 +1781,14 @@ pub fn chat_again_detail() -> Message {
     Message { key: "chat-again-detail".into(), args: [].into() }
 }
 
+pub fn chat_quote() -> Message {
+    Message { key: "chat-quote".into(), args: [].into() }
+}
+
+pub fn chat_quote_terminal(arg_tab: Arg) -> Message {
+    Message { key: "chat-quote-terminal".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
 pub fn chat_shelve() -> Message {
     Message { key: "chat-shelve".into(), args: [].into() }
 }

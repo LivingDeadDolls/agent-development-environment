@@ -445,6 +445,8 @@ export type MessageCall =
   | [key: 'chat-pasted', args: { count: string | number }]
   | [key: 'chat-again']
   | [key: 'chat-again-detail']
+  | [key: 'chat-quote']
+  | [key: 'chat-quote-terminal', args: { tab: string | number }]
   | [key: 'chat-shelve']
   | [key: 'chat-shelf']
   | [key: 'chat-suggestion']
