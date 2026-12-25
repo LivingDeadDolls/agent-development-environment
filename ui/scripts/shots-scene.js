@@ -35,7 +35,7 @@ const workspace = new Workspace({
   openTask: async () => {},
   canHaveWorktrees: async () => true,
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
-  removeTask: () => Promise.reject({ key: 'error-cleanup-failed', args: { command: 'docker compose down', detail: 'Cannot connect to the Docker daemon.\nIs the docker daemon running?' } }),
+  removeTask: () => Promise.reject(scene === 'remove-refused' ? { key: 'error-cleanup-refused', args: { file: '.worktreecleanup', content: 'docker compose down --volumes\nrm -rf tmp/cache\n' } } : { key: 'error-cleanup-failed', args: { command: 'docker compose down', detail: 'Cannot connect to the Docker daemon.\nIs the docker daemon running?' } }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
 else workspace.board = board;
@@ -170,7 +170,7 @@ if (scene === 'dialog') {
 }
 
 // 一番下のタスクのメニュー、そこから開いた削除の確認
-if (['menu', 'remove', 'remove-stopped'].includes(scene)) {
+if (['menu', 'remove', 'remove-stopped', 'remove-refused'].includes(scene)) {
   await wait(100);
   const row = [...document.querySelectorAll('nav li')].at(-1);
   const { left, top } = row.getBoundingClientRect();
@@ -179,7 +179,7 @@ if (['menu', 'remove', 'remove-stopped'].includes(scene)) {
   if (scene !== 'menu') row.querySelector('[role="menu"] button:last-child').click();
   await wait(50);
   // 消す前のコマンドが失敗して、止まったところ
-  if (scene === 'remove-stopped') document.querySelector('dialog form').requestSubmit();
+  if (['remove-stopped', 'remove-refused'].includes(scene)) document.querySelector('dialog form').requestSubmit();
 }
 
 // タブのメニューと、横に開く一覧。前の版に無ければ、メニューだけ

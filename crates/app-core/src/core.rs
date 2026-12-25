@@ -28,7 +28,7 @@ use crate::{
     notices::Notices,
     panes::TERMINAL,
     phrases,
-    setup::Setups,
+    setup::{Cleanup, Setups},
 };
 
 /// 動いているターミナル。
@@ -267,17 +267,16 @@ impl Core {
 
     /// 中のターミナルを止められないときは、消さない（消すと、戻れない作業が残る）。
     /// worktree も消す。失うものがあるか、消す前のコマンドがうまくいかなければ、消さずに断る。`keep` なら、worktree は残す。
-    /// `skip_cleanup` なら、消す前のコマンドを動かさない。
-    pub fn remove_task(&self, task: TaskId, keep: bool, skip_cleanup: bool) -> Result<(), Message> {
-        self.remove_task_by(task, keep, skip_cleanup, &By::default())
+    pub fn remove_task(&self, task: TaskId, keep: bool, cleanup: &Cleanup) -> Result<(), Message> {
+        self.remove_task_by(task, keep, cleanup, &By::default())
     }
 
-    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, skip_cleanup: bool, by: &By) -> Result<(), Message> {
+    pub(crate) fn remove_task_by(&self, task: TaskId, keep: bool, cleanup: &Cleanup, by: &By) -> Result<(), Message> {
         let tasks = self.tasks()?;
         self.terminals.ready().map_err(host_error)?;
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
-        if with_worktree && !skip_cleanup {
-            self.clean_up(task)?;
+        if with_worktree {
+            self.clean_up(task, cleanup)?;
         }
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -618,7 +617,7 @@ mod tests {
         let size = Size { cols: 80, rows: 24 };
         let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
-        assert_eq!(second.remove_task(TaskId(1), false, false).unwrap_err().key, "error-store-in-use");
+        assert_eq!(second.remove_task(TaskId(1), false, &Cleanup::Run).unwrap_err().key, "error-store-in-use");
         assert!(!first.close_orphans(), "確かめられなければ、後でやり直す");
     }
 }

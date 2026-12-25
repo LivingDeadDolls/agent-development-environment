@@ -34,7 +34,7 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   await workspace.reload();
   assert.deepEqual([workspace.task, workspace.project], [null, 1], 'ほかで消された');
   workspace.task = 4;
-  await workspace.removeTask(4, false, false);
+  await workspace.removeTask(4, false, 'run');
   assert.deepEqual([workspace.task, workspace.project], [null, 2]);
   await workspace.removeProject(2);
   assert.equal(workspace.project, null);

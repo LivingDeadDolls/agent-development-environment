@@ -250,6 +250,7 @@ task-stopped-failed = The command before deletion failed. The task and its workt
 task-stopped-late = The command before deletion didn’t finish within 1 minute. The task and its worktree are still there.
 task-stopped-refused = { $file } wasn’t run because it isn’t allowed or has changed since you allowed it. The task and its worktree are still there.
 task-stopped-submit = Delete Anyway
+task-stopped-allow = Allow and Run
 
 setup-ask =
     Run this?

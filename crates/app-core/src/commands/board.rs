@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use task::{Board, Project, ProjectId, Task};
 
 use super::{Ask, Change, DONE, Nothing, OfTask};
-use crate::{Core, errors::task_error, events::LIMIT, phrases};
+use crate::{Cleanup, Core, errors::task_error, events::LIMIT, phrases};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -212,7 +212,8 @@ impl Core {
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;
                 }
-                self.remove_task_by(task, keep, skip_cleanup, by)?;
+                let cleanup = if skip_cleanup { Cleanup::Skip } else { Cleanup::Run };
+                self.remove_task_by(task, keep, &cleanup, by)?;
                 self.tell(Change::Board);
                 DONE
             }

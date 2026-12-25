@@ -143,22 +143,22 @@ fn a_task_is_removed_after_the_tidying_but_a_stuck_or_failed_one_does_not_keep_i
     app.plugin("a", &["task-removing"], "sleep 0.3; [ -d \"$TASK_WORKTREE\" ] && echo there >> \"$LOG\"");
     app.plugin("b", &["task-removing"], "echo why >&2; exit 1");
     let (task, folder) = app.task("x", json!({ "worktree": true }));
-    app.core.remove_task(task, false, false).unwrap();
+    app.core.remove_task(task, false, &crate::Cleanup::Run).unwrap();
     assert!(!folder.exists());
     assert_eq!(app.log(), ["there"]);
     app.plugin("a", &["task-removing"], STUCK);
     let (task, folder) = app.task("y", json!({ "worktree": true }));
-    app.core.remove_task(task, false, false).unwrap();
+    app.core.remove_task(task, false, &crate::Cleanup::Run).unwrap();
     assert!(!folder.exists());
     // 消せないタスクでは、片付けさせない
     let (task, folder) = app.task("z", json!({ "worktree": true }));
     std::fs::write(folder.join("new"), "").unwrap();
-    assert_eq!(app.core.remove_task(task, false, false).unwrap_err().key, "error-worktree-changed");
+    assert_eq!(app.core.remove_task(task, false, &crate::Cleanup::Run).unwrap_err().key, "error-worktree-changed");
     app.release();
     assert_eq!(app.log(), ["end", "start"], "待たずに消しても、片付けは続く");
     // worktree を残すときと、プロジェクトごと消すとき。どちらも worktree は残るので、伝えない
     app.plugin("a", &["task-removing"], "echo \"$TASK_ID ${TASK_WORKTREE-kept}\" >> \"$LOG\"");
-    app.core.remove_task(task, true, false).unwrap();
+    app.core.remove_task(task, true, &crate::Cleanup::Run).unwrap();
     assert_eq!(app.log(), [format!("{} kept", task.0)]);
     let (task, _) = app.task("z", json!({ "worktree": true }));
     let project = serde_json::from_value(app.project.clone()).unwrap();

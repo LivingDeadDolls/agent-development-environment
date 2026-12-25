@@ -25,6 +25,9 @@ export interface Added {
   incomplete: boolean;
 }
 
+/** worktree を消す前のコマンドの扱い。allow は、リポジトリのファイルを、その中身なら許可して動かす */
+export type Cleanup = 'run' | 'skip' | { allow: string };
+
 /** 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。 */
 export interface Board {
   projects: Project[];

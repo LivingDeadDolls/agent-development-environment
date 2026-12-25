@@ -1,5 +1,5 @@
 import { message, type Message } from '../domain/translate.ts';
-import type { Board, Project } from '../domain/workspace.ts';
+import type { Board, Cleanup, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { toMessage } from './to-message.ts';
 
@@ -148,8 +148,8 @@ export class Workspace {
     this.board = { ...this.board, tasks: this.board.tasks.map((t) => (t.id === task ? { ...t, title: renamed } : t)) };
   }
 
-  async removeTask(task: number, keep: boolean, skipCleanup: boolean): Promise<void> {
-    await this.#port.removeTask(task, keep, skipCleanup);
+  async removeTask(task: number, keep: boolean, cleanup: Cleanup): Promise<void> {
+    await this.#port.removeTask(task, keep, cleanup);
     this.#keep({ ...this.board, tasks: this.board.tasks.filter((t) => t.id !== task) });
   }
 

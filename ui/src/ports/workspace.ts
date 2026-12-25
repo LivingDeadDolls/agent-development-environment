@@ -1,4 +1,4 @@
-import type { Added, Board, Project } from '../domain/workspace.ts';
+import type { Added, Board, Cleanup, Project } from '../domain/workspace.ts';
 
 /** プロジェクトとタスクの一覧。失敗したら Message で reject する。 */
 export interface WorkspacePort {
@@ -23,8 +23,8 @@ export interface WorkspacePort {
   renameTask(task: number, title: string): Promise<string>;
   /** 次に起動したときに開くタスクとして覚える */
   openTask(task: number): Promise<void>;
-  /** ターミナルも止め、worktree も消す。keep なら、worktree は残す。skipCleanup なら、消す前のコマンドを動かさない */
-  removeTask(task: number, keep: boolean, skipCleanup: boolean): Promise<void>;
+  /** ターミナルも止め、worktree も消す。keep なら、worktree は残す */
+  removeTask(task: number, keep: boolean, cleanup: Cleanup): Promise<void>;
   /** 中のタスクも消し、ターミナルも止める。フォルダには触らない */
   removeProject(project: number): Promise<void>;
 }

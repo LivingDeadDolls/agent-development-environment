@@ -205,7 +205,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['config', 'set', 'worktree.cleanup', 'echo why; exit 1', '--project', 2]);
   const kept = add('--wait');
   rmSync(made(kept));
-  menu('AXButton', 'deps');
+  await sees('完了deps');
+  menu('AXButton', '完了deps');
   click('menuitem', '削除…');
   await sees('worktree も削除');
   act({ click: { role: 'button', name: '削除' } });
@@ -216,6 +217,20 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   click('button', 'それでも削除');
   await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === kept)));
   cli(['config', 'reset', 'worktree.cleanup', '--project', 2]);
+  // リポジトリのファイルが変わっていたら、中身を見せ、その場で許可して動かせる
+  writeFileSync(join(project, '.worktreecleanup'), 'echo again >> ../removed\n');
+  git('commit', '-qam', 'cleanup');
+  const changed = add('--branch', 'changed');
+  await sees('確認待ちdeps');
+  menu('AXButton', '確認待ちdeps');
+  click('menuitem', '削除…');
+  await sees('worktree も削除');
+  act({ click: { role: 'button', name: '削除' } });
+  await sees('echo again');
+  shot('消す前のファイルの許可');
+  click('button', '許可して実行');
+  await until(() => assert.ok(!rows('task', 'list').some(([id]) => id === changed)));
+  assert.ok(readFileSync(removed, 'utf8').endsWith('again\n'));
   // 残すと、後の試験の worktree でも動く
   git('rm', '-q', '.worktreesetup', '.worktreecleanup');
   git('commit', '-q', '-m', 'no setup');

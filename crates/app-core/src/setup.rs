@@ -15,12 +15,25 @@ use adapter_git_worktree::{CLEANUP, SETUP, Script, Scripts, Setup};
 use config::{Config, Run, Worktree};
 use kernel::{Arg, Message, TaskId};
 use layout::Layout;
+use serde::Deserialize;
 use terminal::{Front, Start, Status, TerminalId};
 
 use crate::{Change, Core, errors::task_error, events::By, panes::TERMINAL, phrases};
 
 /// 消す前のコマンドを待つ時間。超えたら止めて、消すのもやめる。
 const LIMIT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
+
+/// タスクと一緒に worktree を消すときの、消す前のコマンドの扱い。
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Cleanup {
+    #[default]
+    Run,
+    /// 動かさない
+    Skip,
+    /// リポジトリのファイルを、この中身なら許可して動かす。見せた後に変わっていたら、許可しない
+    Allow(String),
+}
 
 /// 何も動いていないのが、続けて何回（秒）までなら待つか。初めは、シェルの起動を待つ。
 const STARTING: u32 = 60;
@@ -165,18 +178,30 @@ impl Core {
     }
 
     /// 消す前のコマンドを、裏で動かして待つ。うまくいかなければ、その理由（消すのをやめる）。
-    pub(crate) fn clean_up(&self, task: TaskId) -> Result<(), Message> {
+    pub(crate) fn clean_up(&self, task: TaskId, cleanup: &Cleanup) -> Result<(), Message> {
+        if *cleanup == Cleanup::Skip {
+            return Ok(());
+        }
         // 読めないときに、コマンドが無いとみなして消さない
         let config = self.config_now()?;
         let Some((folder, own)) = self.worktree_of(task, &config)? else { return Ok(()) };
         let (folder, command) = if !own.cleanup.is_empty() {
             (folder, own.cleanup)
         } else if own.setup.is_empty() && own.run != Run::Never {
-            match self.setups.scripts.find(&folder, CLEANUP) {
-                Some(script) if script.allowed => (script.folder.clone(), script.command()),
-                Some(script) => return Err(phrases::error_cleanup_refused(Arg::Text(script.name.into()))),
-                None => return Ok(()),
+            let Some(script) = self.setups.scripts.find(&folder, CLEANUP) else { return Ok(()) };
+            if !script.allowed {
+                if *cleanup != Cleanup::Allow(script.content.clone()) {
+                    let mut refused = phrases::error_cleanup_refused(Arg::Text(script.name.into()));
+                    // 画面だけが使う。CLI の文に入れると、中の制御文字が、出した先のターミナルを動かしてしまう
+                    refused.args.insert("content".into(), Arg::Text(script.content));
+                    return Err(refused);
+                }
+                self.setups.scripts.allow(&script).map_err(|e| {
+                    log::error!("cannot remember what was allowed: {e}");
+                    phrases::error_store_failed()
+                })?;
             }
+            (script.folder.clone(), script.command())
         } else {
             // 許可を聞いていないので、リポジトリのものは使わない
             return Ok(());

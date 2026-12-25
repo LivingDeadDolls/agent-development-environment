@@ -250,6 +250,7 @@ task-stopped-failed = 消す前のコマンドが失敗しました。タスク�
 task-stopped-late = 消す前のコマンドが 1 分以内に終わりませんでした。タスクと worktree は残っています。
 task-stopped-refused = { $file } は、許可していないか、許可した後に変わったため、実行していません。タスクと worktree は残っています。
 task-stopped-submit = それでも削除
+task-stopped-allow = 許可して実行
 
 setup-ask =
     実行しますか？

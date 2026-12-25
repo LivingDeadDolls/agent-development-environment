@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use app_core::{Core, LoadedConfig, Running};
+use app_core::{Cleanup, Core, LoadedConfig, Running};
 use config::{Config, Theme};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Side};
@@ -189,8 +189,8 @@ pub fn open_task(core: State<Core>, task: TaskId) -> Result<(), Message> {
 
 /// プラグインの片付けや、worktree の確かめで、長く待つことがある。`remove_project` も同じ。
 #[command]
-pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool, skip_cleanup: bool) -> Result<(), Message> {
-    let remove = move || handle.state::<Core>().remove_task(task, keep, skip_cleanup);
+pub async fn remove_task(handle: AppHandle, task: TaskId, keep: bool, cleanup: Cleanup) -> Result<(), Message> {
+    let remove = move || handle.state::<Core>().remove_task(task, keep, &cleanup);
     spawn_blocking(remove).await.expect("remove_task panicked")
 }
 

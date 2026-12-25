@@ -18,13 +18,15 @@
     /** まだ実行できない（入力が足りないなど） */
     disabled?: boolean;
     run?: () => Promise<string | null>;
+    /** 実行するものが 2 つあるとき、もう 1 つの、いちばん押してほしいもの。submit の左に出す */
+    first?: { label: string; run: () => Promise<string | null> };
     /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
     stop?: () => void;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, first, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -37,8 +39,10 @@
     dialog.querySelector('input')?.select();
   });
 
-  async function onsubmit(event: SubmitEvent) {
-    event.preventDefault();
+  /** 失敗して押すものが入れ替わったときに、ダブルクリックの 2 回目で、別のものを押させない */
+  const once = (event: MouseEvent) => event.detail > 1 && event.preventDefault();
+
+  async function start(run?: () => Promise<string | null>) {
     if (busy || !run) return;
     busy = true;
     // やり直している間に、前の失敗が残っていると、もう失敗したように見える
@@ -83,13 +87,19 @@
   aria-labelledby={id}
 >
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
-  <form {onsubmit}>
+  <form
+    onsubmit={(event) => {
+      event.preventDefault();
+      void start(run);
+    }}
+  >
     <h2 {id}>{title}</h2>
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
-      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} />{/if}
+      {#if first}<Button label={first.label} primary disabled={disabled || busy} onclick={(event) => event.detail < 2 && void start(first.run)} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} onclick={once} />{/if}
     </div>
   </form>
 </dialog>

@@ -95,25 +95,26 @@ fn what_runs_on_creation_is_the_setting_or_else_the_files_after_they_are_allowed
 #[test]
 fn a_task_is_kept_when_the_command_before_deletion_goes_wrong() {
     let app = App::new();
-    let remove = |task, skip| app.core.remove_task(task, false, skip).map_err(|e| (e.key, format!("{:?}", e.args)));
+    let remove =
+        |task, cleanup| app.core.remove_task(task, false, &cleanup).map_err(|e| (e.key, format!("{:?}", e.args)));
     app.set("cleanup", "echo why; echo \"$PWD $TASK_ID\" > ../ran; exit 3");
     let (task, folder) = app.task();
-    let (key, args) = remove(task, false).unwrap_err();
+    let (key, args) = remove(task, Cleanup::Run).unwrap_err();
     assert!(key == "error-cleanup-failed" && args.contains("why"), "{key} {args}");
     let ran = folder.parent().unwrap().join("ran");
     assert_eq!(std::fs::read_to_string(&ran).unwrap(), format!("{} {}\n", folder.display(), task.0));
     assert!(folder.exists() && app.core.board().unwrap().tasks.len() == 1);
     std::fs::remove_file(&ran).unwrap();
     app.set("cleanup", "echo half; sleep 60");
-    let (key, args) = remove(task, false).unwrap_err();
+    let (key, args) = remove(task, Cleanup::Run).unwrap_err();
     assert!(key == "error-cleanup-late" && args.contains("half") && folder.exists(), "{key} {args}");
-    remove(task, true).unwrap();
+    remove(task, Cleanup::Skip).unwrap();
     assert!(!folder.exists());
 
     // worktree を残すときと、専用のものが無いとき
     app.set("cleanup", "exit 1");
     let (kept, _) = app.task();
-    app.core.remove_task(kept, true, false).unwrap();
+    app.core.remove_task(kept, true, &Cleanup::Run).unwrap();
     let plain = app.core.run("task.add", json!({ "title": "y", "project": app.project })).unwrap();
     app.core.run("task.remove", json!({ "task": plain })).unwrap();
 }
@@ -123,7 +124,7 @@ fn a_cleanup_file_runs_only_as_it_was_allowed() {
     let app = App::new();
     app.commit(CLEANUP, "touch ../cleaned\n");
     let (task, folder) = app.task();
-    let remove = |task| app.core.remove_task(task, false, false).map_err(|e| e.key);
+    let remove = |task| app.core.remove_task(task, false, &Cleanup::Run).map_err(|e| e.key);
     let cleaned = folder.parent().unwrap().join("cleaned");
     assert_eq!(remove(task), Err("error-cleanup-refused".into()));
     assert!(folder.exists() && !cleaned.exists());
@@ -138,6 +139,31 @@ fn a_cleanup_file_runs_only_as_it_was_allowed() {
     app.set("run", "never");
     assert_eq!(remove(task), Ok(()));
     assert!(!cleaned.exists());
+}
+
+#[test]
+fn a_cleanup_file_can_be_allowed_while_deleting_but_only_as_it_was_shown() {
+    let app = App::new();
+    app.commit(CLEANUP, "touch ../cleaned\n");
+    let (task, folder) = app.task();
+    let remove = |cleanup| app.core.remove_task(task, false, &cleanup);
+    let refused = remove(Cleanup::Run).unwrap_err();
+    assert_eq!(refused.args["content"], Arg::Text("touch ../cleaned\n".into()));
+    // 見ている間に変わった。git には、変わっていないと答えさせる
+    let git =
+        |args: &[&str]| assert!(Command::new("git").arg("-C").arg(&folder).args(args).status().unwrap().success());
+    git(&["update-index", "--assume-unchanged", CLEANUP]);
+    std::fs::write(folder.join(CLEANUP), "touch ../other\n").unwrap();
+    git(&["update-index", "--no-assume-unchanged", CLEANUP]);
+    app.core.clean_up(task, &Cleanup::Allow("touch ../cleaned\n".into())).unwrap_err();
+    let ran = |name: &str| folder.parent().unwrap().join(name).exists();
+    assert!(!ran("cleaned") && !ran("other"));
+    git(&["checkout", "-q", CLEANUP]);
+    remove(Cleanup::Allow("touch ../cleaned\n".into())).unwrap();
+    assert!(ran("cleaned") && !folder.exists());
+    // 許可は、次のタスクでも残る
+    let (next, _) = app.task();
+    app.core.remove_task(next, false, &Cleanup::Run).unwrap();
 }
 
 #[test]

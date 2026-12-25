@@ -23,6 +23,10 @@ pub struct Script {
     pub folder: PathBuf,
     /// 今の中身を許可してある
     pub allowed: bool,
+    /// 利用者に見せる中身
+    pub content: String,
+    /// 許可の名前
+    mark: String,
     repository: String,
 }
 
@@ -69,9 +73,17 @@ impl Scripts {
         if !file.is_file() {
             return None;
         }
-        let known = |content: Vec<u8>| self.allowed().join(mark(&repository, name, &content)).exists();
-        let allowed = std::fs::read(file).is_ok_and(known);
-        Some(Script { name, folder, allowed, repository })
+        let content = std::fs::read(file).inspect_err(|e| log::error!("cannot read {name}: {e}")).ok()?;
+        let mark = mark(&repository, name, &content);
+        let allowed = self.allowed().join(&mark).exists();
+        let content = String::from_utf8_lossy(&content).into_owned();
+        Some(Script { name, folder, allowed, content, mark, repository })
+    }
+
+    /// 見つけたときの中身を、許可したと覚える。
+    pub fn allow(&self, script: &Script) -> io::Result<()> {
+        std::fs::create_dir_all(self.allowed())?;
+        std::fs::write(self.allowed().join(&script.mark), "")
     }
 
     /// タブで、`shell` の代わりに起動するものと、足す環境変数。終わると `shell` に替わる。
