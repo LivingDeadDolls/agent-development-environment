@@ -148,7 +148,7 @@ impl Core {
                         cards,
                         ..
                     } = manifest;
-                    let shown = |one: plugin::Sidebar| json!({ "every": one.every });
+                    let turn = |one: plugin::Sidebar| json!({ "every": one.every });
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
@@ -170,7 +170,7 @@ impl Core {
                     let shown = settings.iter().filter(|s| in_use(&config, &id, &settings, s));
                     let settings: Vec<_> = shown.map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(shown), "cards": cards.map(shown) })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "agent": agent, "writes": writes, "commands": commands, "events": events, "settings": settings, "themes": themes, "pages": pages, "sidebar": sidebar.map(turn), "cards": cards.map(turn) })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
