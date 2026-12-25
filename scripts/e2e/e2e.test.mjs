@@ -341,7 +341,9 @@ test('中から分けたタスクは下に入り、カードの行から中の�
   const tab = cli(['tab', 'open', '--task', child]);
   cli(['task', 'open', 1]);
   const serve = `require('http').createServer().listen(0)`;
-  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ${process.execPath} -e "${serve}"`]);
+  // 撮る画像に、この Mac の利用者の名前（node のある所）を写さない
+  if (!existsSync(join(home, 'bin/node'))) symlinkSync(process.execPath, join(home, 'bin/node'));
+  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ~/bin/node -e "${serve}"`]);
   await until(() => assert.equal(statusOf(tab), 'working'));
   const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
   // 後ろに、始まってからの時間が付く。乗せて出る詳細にも、同じ行がある
