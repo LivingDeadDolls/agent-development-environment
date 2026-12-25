@@ -340,7 +340,7 @@ fn what_was_attached_survives_going_back_and_forth() {
         chats.move_to(chat, "/w", Aim::Undo, None).unwrap();
     }
     chats.detach(chat, 1).unwrap();
-    assert_eq!(attached(), []);
+    assert!(attached().is_empty());
     assert!(chats.body(chat, 1).unwrap().is_some(), "やり取りの中の指示に、まだ付いている");
 }
 
@@ -363,7 +363,7 @@ fn what_another_chat_changed_meanwhile_is_not_the_work_of_this_one() {
         let plan = desk.table.chats.plan(own, "/w", Aim::Before(1), beside).unwrap().unwrap();
         plan.files.into_iter().map(|one| (one.path, one.outside)).collect::<Vec<_>>()
     };
-    assert_eq!(plan(&[other]), [("mine".into(), false), ("theirs".into(), true)]);
+    assert_eq!(plan(&[other]), [("mine".to_owned(), false), ("theirs".to_owned(), true)]);
 }
 
 #[test]
