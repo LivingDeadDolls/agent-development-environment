@@ -1197,8 +1197,7 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・changes.message_note で使えます）。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・changes.message_note・editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
