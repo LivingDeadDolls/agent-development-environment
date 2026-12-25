@@ -25,6 +25,7 @@ mod projects;
 mod reviews;
 mod routes;
 mod secrets;
+mod servers;
 mod shortcuts;
 mod tidy;
 mod tidying;

@@ -18,6 +18,7 @@ mod page;
 mod page_notes;
 mod panel;
 mod plugins;
+mod ports;
 mod profiles;
 mod quick;
 mod select;
@@ -89,7 +90,9 @@ pub const COMMANDS: &[Command] = &[
     act("task.worktree", &["task"]),
     act("task.promote", &["task"]),
     act("task.remove", &["task"]),
-    list("port.list", &["port", "tab", "command"]),
+    list("port.list", &["port", "tab", "command", "url"]),
+    act("port.open", &["port"]),
+    act("port.stop", &["port"]),
     list("worktree.list", &["folder", "branch", "task", "state"]),
     act("worktree.remove", &["folder"]),
     list("tab.list", &["tab", "front", "command", "status"]),
@@ -215,6 +218,8 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
+    list("config.importable", &["app", "key", "value"]),
+    act("config.import", &["app"]),
     list("env.list", &["name", "value", "run"]),
     act("env.set", &["name", "value"]),
     act("env.remove", &["name"]),

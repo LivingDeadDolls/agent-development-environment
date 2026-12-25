@@ -203,6 +203,9 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
     if state.composing && !keys.cmd && keys.key != "tab" {
         return false;
     }
+    // 「+」は、⇧ を押して打つ配列が多い（英語は =、JIS は ;）。⇧ を忘れても、⌘+ とみなす
+    let plus = (first(event.charactersByApplyingModifiers(Flags::Shift)) == Some('+'))
+        .then(|| Keys { key: "+".into(), ..keys.clone() });
     if state.quit_twice && keys.to_string() == "cmd+q" {
         // 押し続けている間の繰り返しは、2 回目に数えない
         let second = !again && state.quitting.replace(Instant::now()).is_some_and(|at| at.elapsed() < QUIT_AGAIN);
@@ -214,7 +217,8 @@ fn take(app: &AppHandle, event: &NSEvent) -> bool {
         // 2 回目は、メニューの ⌘Q に任せる
         return !second;
     }
-    let Some(id) = [keys, other].iter().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
+    let typed = [Some(keys), Some(other), plus];
+    let Some(id) = typed.iter().flatten().find_map(|keys| state.operations.get(keys)).cloned() else { return false };
     drop(state);
     if !(again && once(&id)) {
         menu::act(app, &id);

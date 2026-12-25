@@ -2,6 +2,7 @@
 
 mod client;
 mod host;
+mod kept;
 mod launch;
 mod wire;
 

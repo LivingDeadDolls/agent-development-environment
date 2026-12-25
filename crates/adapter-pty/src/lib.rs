@@ -2,8 +2,11 @@
 
 mod environment;
 mod name;
+mod usage;
 
 pub use environment::environment;
+pub use name::command_name;
+pub use usage::{Usage, usage};
 
 use std::{
     collections::BTreeMap,
@@ -61,7 +64,7 @@ type Closing = Arc<Mutex<Vec<JoinHandle<()>>>>;
 impl Pty for LoginShell {
     fn spawn(
         &self,
-        Start { folder, shell, env }: &Start,
+        Start { folder, shell, args, env, .. }: &Start,
         size: Size,
         on_output: OnOutput,
         on_exit: OnExit,
@@ -70,17 +73,15 @@ impl Pty for LoginShell {
         if !Path::new(folder).is_dir() {
             return Err(PtyError::FolderMissing(folder.clone()));
         }
-        let mut command = CommandBuilder::new_default_prog();
+        let mut command = command_for(shell);
         command.cwd(folder);
-        command.env_clear();
-        inherited().iter().for_each(|(name, value)| command.env(name, value));
-        // portable-pty は、この変数のシェルを、ログインシェルとして起動する
-        if !shell.is_empty() {
-            command.env("SHELL", shell);
-        }
         command.env("TERM", "xterm-256color");
         command.env("COLORTERM", "truecolor");
         env.iter().for_each(|(name, value)| command.env(name, value));
+        if !args.is_empty() {
+            let shell = command.get_shell();
+            command.get_argv_mut().extend(std::iter::once(&shell).chain(args).map(Into::into));
+        }
         start(command, size, on_output, on_exit, self.closing.clone())
     }
 
@@ -88,6 +89,23 @@ impl Pty for LoginShell {
         let closing = std::mem::take(&mut *lock(&self.closing));
         closing.into_iter().for_each(|thread| drop(thread.join()));
     }
+}
+
+/// 環境変数を引き継いで、シェルを起動するもの。
+fn command_for(shell: &str) -> CommandBuilder {
+    let mut command = CommandBuilder::new_default_prog();
+    command.env_clear();
+    inherited().iter().for_each(|(name, value)| command.env(name, value));
+    // portable-pty は、この変数のシェルを、ログインシェルとして起動する
+    if !shell.is_empty() {
+        command.env("SHELL", shell);
+    }
+    command
+}
+
+/// 引数を付けて起動したシェルの、`ps` での見え方。付けていなければ None（ログインシェルは、名前が - で始まる）。
+pub fn line_of(shell: &str, args: &[String]) -> Option<String> {
+    (!args.is_empty()).then(|| [&[command_for(shell).get_shell()], args].concat().join(" "))
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -99,7 +117,7 @@ fn failed(e: impl std::fmt::Display) -> PtyError {
 }
 
 fn pty_size(size: Size) -> PtySize {
-    PtySize { cols: size.cols.max(1), rows: size.rows.max(1), pixel_width: 0, pixel_height: 0 }
+    PtySize { cols: size.cols.max(1), rows: size.rows.max(1), pixel_width: size.width, pixel_height: size.height }
 }
 
 fn start(
@@ -257,20 +275,28 @@ struct Shell {
     closing: Closing,
 }
 
-/// プロセスグループの中の、（番号, 親の番号）。
-fn members(group: i32) -> Vec<(i32, i32)> {
+/// プロセスの番号を、OS に聞く。`ask` は、渡した所に、渡した大きさ（バイト）まで書く。
+fn listed(ask: impl Fn(*mut libc::c_void, i32)) -> Vec<i32> {
     let mut pids = vec![0i32; if cfg!(test) { 1 } else { 256 }];
     loop {
-        // SAFETY: 渡した大きさまでしか書かれない。書かれなかった所は 0 のまま
-        unsafe { libc::proc_listpgrppids(group, pids.as_mut_ptr().cast(), size_of_val(&*pids) as i32) };
-        // 最後まで埋まったら、入り切っていないかもしれない
+        ask(pids.as_mut_ptr().cast(), size_of_val(&*pids) as i32);
+        // 書かれなかった所は 0 のまま。最後まで埋まったら、入り切っていないかもしれない
         if pids.last() == Some(&0) {
             break;
         }
         pids = vec![0; pids.len() * 2];
     }
-    let with_parent = |pid: i32| Some((pid, info(pid)?.pbi_ppid as i32));
-    pids.into_iter().filter(|&pid| pid > 0).filter_map(with_parent).collect()
+    pids.retain(|&pid| pid > 0);
+    pids
+}
+
+/// プロセスグループの中の、（番号, 親の番号）。
+fn members(group: i32) -> Vec<(i32, i32)> {
+    let pids = listed(|to, size| {
+        // SAFETY: 渡した大きさまでしか書かれない
+        unsafe { libc::proc_listpgrppids(group, to, size) };
+    });
+    pids.into_iter().filter_map(|pid| Some((pid, info(pid)?.pbi_ppid as i32))).collect()
 }
 
 fn info(pid: i32) -> Option<libc::proc_bsdinfo> {
@@ -398,6 +424,21 @@ pub fn folder(group: i32) -> Option<String> {
     first_known(group, folder_of)
 }
 
+/// プロセス（かプロセスグループ）のいる端末の番号。端末から離れたもの（自分のセッションで動くサーバーなど）は、親のいる端末。
+pub fn terminal_of(pid: i32) -> Option<u32> {
+    first_known(pid, |mut pid| {
+        // 親が 1 なら、もう切り離されている
+        while pid > 1 {
+            let info = info(pid)?;
+            if info.e_tdev != u32::MAX {
+                return Some(info.e_tdev);
+            }
+            pid = info.pbi_ppid as i32;
+        }
+        None
+    })
+}
+
 /// `folder` の中で動いているプログラムが、待ち受けているポート（開発サーバーなど）と、その名前。ポートの順。
 pub fn servers(folder: &str) -> Vec<(u16, String)> {
     let look = std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"]).output();
@@ -446,7 +487,7 @@ fn folder_of(pid: i32) -> Option<String> {
 mod tests {
     use super::*;
 
-    const SIZE: Size = Size { cols: 80, rows: 24 };
+    const SIZE: Size = Size::new(80, 24);
 
     /// 出力をためる受け口と、ためたものに文字が出るまで待つ口。
     #[derive(Clone, Default)]
@@ -506,7 +547,7 @@ mod tests {
             Closing::default(),
         );
         let shell = shell.unwrap();
-        shell.resize(Size { cols: 100, rows: 40 });
+        shell.resize(Size::new(100, 40));
         shell.write("日本語\r".as_bytes());
         seen.wait_for("got-日本語");
         seen.wait_for("40 100");
@@ -570,6 +611,40 @@ mod tests {
         let shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
         shell.write(b"echo \"[$0][$SHELL][$TASK_X]\"\r");
         seen.wait_for("[-ksh][/bin/ksh][a b]");
+        // シェルと、その中で動くものの合計
+        let used = || usage(shell.foreground().unwrap());
+        let before = used();
+        assert!(before.memory > 100_000, "{before:?}");
+        shell.write(b"while :; do :; done\r");
+        let start = Instant::now();
+        while used().cpu < before.cpu + Duration::from_millis(50) {
+            assert!(start.elapsed() < Duration::from_secs(30), "{:?}", used());
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    #[test]
+    fn programs_that_draw_images_can_know_the_size_in_pixels() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        // TIOCGWINSZ
+        let ask = "ioctl(STDIN, 0x40087468, my $size = ''); print join('x', unpack('S4', $size)), '.'; sleep 9";
+        let start = Start { shell: "/usr/bin/perl".into(), args: vec!["-e".into(), ask.into()], ..at(folder.path()) };
+        let size = Size { width: 640, height: 400, ..SIZE };
+        let _shell = LoginShell::default().spawn(&start, size, seen.on_output(), Box::new(|| {})).unwrap();
+        seen.wait_for("24x80x640x400.");
+    }
+
+    #[test]
+    fn the_shell_can_be_given_arguments() {
+        let folder = tempfile::tempdir().unwrap();
+        let seen = Seen::default();
+        let args = ["-c", "echo \"[$0][$1]\"; sleep 9", "me", "a b"].map(Into::into).into();
+        let start = Start { shell: "/bin/sh".into(), args, ..at(folder.path()) };
+        let _shell = LoginShell::default().spawn(&start, SIZE, seen.on_output(), Box::new(|| {})).unwrap();
+        seen.wait_for("[me][a b]");
+        assert_eq!(line_of("/bin/sh", &["-l".into(), "x".into()]).as_deref(), Some("/bin/sh -l x"));
+        assert_eq!(line_of("/bin/sh", &[]), None);
     }
 
     #[test]

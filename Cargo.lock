@@ -100,6 +100,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-lsof"
+version = "0.0.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "adapter-macos"
 version = "0.0.0"
 dependencies = [
@@ -163,6 +170,7 @@ name = "adapter-terminal-host"
 version = "0.0.0"
 dependencies = [
  "kernel",
+ "libc",
  "log",
  "serde",
  "serde_json",
@@ -257,6 +265,7 @@ dependencies = [
  "adapter-git-worktree",
  "adapter-image",
  "adapter-log-file",
+ "adapter-lsof",
  "adapter-macos",
  "adapter-plugin-folder",
  "adapter-pty",
@@ -269,6 +278,7 @@ dependencies = [
  "chat",
  "config",
  "files",
+ "import",
  "kernel",
  "layout",
  "log",
@@ -2055,6 +2065,14 @@ dependencies = [
  "same-file",
  "walkdir",
  "winapi-util",
+]
+
+[[package]]
+name = "import"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "toml",
 ]
 
 [[package]]

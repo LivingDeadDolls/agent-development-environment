@@ -247,6 +247,8 @@ const layout = {
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
   stopped: { groups: [single(1)], active: 101 },
   files: { groups: [single(1), single(2)], active: 101 },
+  ports: { groups: [single(1), single(2)], active: 101 },
+  'ports-stop': { groups: [single(1), single(2)], active: 101 },
   find: { groups: [single(1), single(2)], active: 101 },
   'quick-open': { groups: [single(1), single(2)], active: 101 },
   // 左にターミナル、右に開いたファイル
@@ -299,7 +301,7 @@ const layout = {
 if (layout) workspace.task = 1;
 if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
 if (scene.startsWith('making')) workspace.task = 1;
-const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
+const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude', memory: 412e6, cpu: 0 }, { task: 2, pane: 3, number: 2, busy: false, command: null, memory: 6.4e6, cpu: 0 }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
 const front = { command: null, title: null, label: null, status: null, message: null };
 /** 探す画面に出すタブ */
@@ -323,7 +325,7 @@ if (inside) {
     agent(6, 1, 'error', null, { since: null }),
   );
 }
-const layouts = { tabs: async () => opened, statuses: async () => statuses, active: async () => active, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null, ...(scene.startsWith('chat') ? chatFronts[id] : null) })) };
+const layouts = { tabs: async () => opened, statuses: async () => statuses, active: async () => active, running: async () => ((running[0].cpu += 260), running.map((one) => ({ ...one }))), layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null, ...(scene.startsWith('chat') ? chatFronts[id] : null) })) };
 // よく使うコマンド。登録したものと、リポジトリに書いてあるもの
 const written = {
   [own('開発サーバー', 'Dev server')]: { run: 'npm run dev' },
@@ -333,7 +335,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, tests: true, files: scene === 'changes-find', colors: scene === 'changes-find' ? 'blue-orange' : 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, tests: true, files: scene === 'changes-find', colors: scene === 'changes-find' ? 'blue-orange' : 'green-red', fetch: false, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', shell_args: [], restore_screen: true, word_separators: '()', hide_pointer: false, font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 // 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
 settings.usual = structuredClone(settings.config);
 if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;
@@ -351,6 +353,10 @@ settings.shortcuts = async () => [
   shortcut('claude.start', 'Claude Code', 'Claude Code', '⌃⇧C', { changed: true }),
   shortcut('claude.resume', 'Claude Code', own('Claude Code（会話を再開）', 'Claude Code (Resume)'), null),
 ];
+// ほかのターミナルの設定。前の版では使われない
+const found = (key, value) => ({ app: 'ghostty', title: 'Ghostty', key, value });
+const sixteen = { black: '#21222c', red: '#ff5555', green: '#50fa7b', yellow: '#f1fa8c', blue: '#bd93f9', magenta: '#ff79c6', cyan: '#8be9fd', white: '#f8f8f2', bright_black: '#6272a4', bright_red: '#ff6e6e', bright_green: '#69ff94', bright_yellow: '#ffffa5', bright_blue: '#d6acff', bright_magenta: '#ff92df', bright_cyan: '#a4ffff', bright_white: '#ffffff' };
+settings.importable = async () => [found('terminal.font', 'JetBrains Mono'), found('terminal.font_size', 13), found('terminal.cursor', 'bar'), found('terminal.option_as_alt', true), found('terminal.shell_args', ['--login', '-i']), found('themes.ghostty-dark', { title: 'Dracula', base: 'dark', colors: { panel: '#282a36', text: '#f8f8f2', ...sixteen } }), { app: 'kitty', title: 'Kitty', key: 'terminal.font_size', value: 12 }];
 settings.setShortcut = () => Promise.reject(phrase('error-shortcut-taken', { keys: '⌘W', by: 'pane-close' }));
 settings.environment = { list: async () => [{ name: 'API_KEY', value: 'op read op://dev/api/key', run: true }, { name: 'NODE_ENV', value: 'development', run: false }] };
 /** 新しいキーを聞かれた回数 */
@@ -431,6 +437,18 @@ if (scene === 'find') {
   searches.of(1).change({ text: 'greeting', folder: 'src', exclude: '*.test.ts' });
 }
 if (scene.startsWith('changes')) panel.show('changes');
+if (scene.startsWith('ports')) panel.show('ports');
+// 待ち受けているポート。前の版では使われない
+const server = (port, command, tab, more) => ({ port, command, tab, url: `http://localhost:${port}`, shared: false, pid: port, ...more });
+const servers = {
+  list: async () => [
+    server(3000, 'next', '2.1'),
+    server(5173, 'vite', '1.2'),
+    server(5432, 'postgres', null),
+    server(7000, 'ControlCenter', null, { shared: true }),
+    server(8080, 'とても長い名前のサーバーは、末尾が切れて、乗せるボタンに重ならない', '1.1', { shared: true }),
+  ],
+};
 // ソース管理と差分
 const doing = scene === 'changes-doing';
 const changed = (area, path, more) => ({ area, path, old: null, kind: 'changed', added: 4, deleted: 2, submodule: false, sides: null, ...more });
@@ -513,7 +531,7 @@ if (scene === 'project-clone' || scene === 'project-new') projects.asking = { ki
 if (scene === 'project-inside') projects.asking = { kind: 'inside', folder: '/work', inside: ['/work/api', '/work/tools/とても長い名前のリポジトリは、折り返すはずです', '/work/web-app'] };
 if (scene === 'project-cloning') projects.clones = [{ id: 1, name: 'api', percent: 42, error: null }, { id: 2, name: 'とても長い名前のリポジトリ', percent: 0, error: { key: 'error-clone-refused' } }];
 
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, projects, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, quicks, layouts, terminals, chats, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, projects, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, quicks, layouts, terminals, servers, chats, host } } });
 const called = { running: 'terminals', palette: 'palette', 'quick-open': 'file-open', 'welcome-again': 'welcome', 'quit-again': 'quit-again' }[scene.startsWith('palette') ? 'palette' : scene];
 if (called) {
   // 2 秒で消える案内は、撮る直前に出す（shots.mjs の --virtual-time-budget）
@@ -568,6 +586,13 @@ if (scene.startsWith('changes') && scene !== 'changes-message') {
     button?.click();
   }
 }
+// 行のボタンにキーボードを移すか、ほかのアプリのものを終了するか確かめる
+if (scene.startsWith('ports')) {
+  await wait(300);
+  const button = (name) => document.querySelector(`aside [aria-label="${t('ports-stop', { command: name })}"]`);
+  if (scene === 'ports') button('vite')?.closest('li').querySelector('button').focus();
+  else button('postgres')?.click();
+}
 // 履歴の 1 つを選ぶ。右クリックのメニューと、そこから開く確認
 if (scene.startsWith('history')) {
   await wait(300);
@@ -596,7 +621,7 @@ if (scene.startsWith('settings')) {
   document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
   await wait(50);
   // 分類の名前で開く。settings-project- で始まるものは、先にプロジェクトを選ぶ
-  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', tasks: 'general', 'quick-edit': 'quick', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
+  const page = { update: 'general', theme: 'appearance', 'theme-end': 'appearance', 'theme-remove': 'appearance', 'terminal-end': 'terminal', 'shortcuts-change': 'shortcuts', plugin: 'plugins', language: 'general', tasks: 'general', import: 'terminal', pick: 'appearance', 'quick-edit': 'quick', settings: 'general' }[scene.replace(/^settings-(project-)?/, '')] ?? scene.replace(/^settings-(project-)?/, '');
   if (scene.startsWith('settings-project')) {
     document.querySelector('dialog header [aria-haspopup="listbox"]')?.click();
     await wait(50);
@@ -614,6 +639,10 @@ if (scene.startsWith('settings')) {
     await wait(50);
     if (scene === 'settings-found') document.querySelector('dialog nav button')?.click();
   }
+  // ほかのターミナルの設定を取り込む確認
+  if (scene === 'settings-import') [...document.querySelectorAll('dialog button')].find((button) => button.textContent.trim() === 'Ghostty')?.click();
+  // 見本から選ぶ一覧
+  if (scene === 'settings-pick') document.querySelector('dialog [aria-haspopup="dialog"]')?.click();
   // 言語を選ぶ一覧
   if (scene === 'settings-language') document.querySelector('dialog .row [aria-haspopup="listbox"]')?.click();
   // よく使うコマンドの編集

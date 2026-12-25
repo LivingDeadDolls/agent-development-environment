@@ -62,6 +62,10 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+    /// 中の全部のプロセスが使っているメモリ（バイト）
+    pub memory: u64,
+    /// 今までに使った CPU の時間（ミリ秒）
+    pub cpu: u64,
 }
 
 /// 中で何かが動いているか、状態を知らせているペイン。
@@ -294,7 +298,9 @@ impl Core {
 
     /// 使える値に直したものを返す。
     pub(crate) fn save_config(&self, config: Config) -> Result<Config, Message> {
-        self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))
+        let saved = self.settings.save(config).map_err(|e| settings_error(e, &self.settings_path))?;
+        self.terminals.save_screens(saved.terminal.restore_screen);
+        Ok(saved)
     }
 
     /// 窓の背景にする画像の URL。選んでいなければ None。
@@ -534,8 +540,11 @@ impl Core {
             };
             for (pane, number) in panes.into_iter().filter(|(id, _)| here.clone().any(|here| here == *id)) {
                 let terminal = TerminalId { task: task.id, number: pane };
-                let Front { busy, command, title, .. } = self.terminals.front(terminal).map_err(host_error)?;
-                all.push(Running { task: task.id, pane, number, busy, command, title });
+                let Front { busy, command, title, foreground, .. } =
+                    self.terminals.front(terminal).map_err(host_error)?;
+                let used = foreground.map(adapter_pty::usage).unwrap_or_default();
+                let cpu = used.cpu.as_millis() as u64;
+                all.push(Running { task: task.id, pane, number, busy, command, title, memory: used.memory, cpu });
             }
         }
         Ok(all)
@@ -658,6 +667,7 @@ impl Core {
         if self.turn.is_err() {
             self.tasks()?;
         }
+        self.follow_settings();
         self.terminals.open(terminal, || self.start(terminal), size, restart, listener).map_err(host_error)
     }
 
@@ -679,7 +689,16 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        Ok(Start { folder, shell, env })
+        // 端末ホストごと終わる前の画面（Mac を再起動した、完全に終了した）
+        let kept = config.terminal.restore_screen.then(|| self.terminals.kept(terminal)).flatten();
+        let end = || self.text(&phrases::terminal_restored());
+        let before = kept.map(|kept| format!("{kept}\x1b[2m── {} ──\x1b[m\r\n", end())).unwrap_or_default();
+        Ok(Start { folder, shell, args: config.terminal.shell_args, env, before })
+    }
+
+    /// 設定ファイルは、直接書き換えられることもある。
+    fn follow_settings(&self) {
+        self.terminals.save_screens(self.load_config().config.terminal.restore_screen);
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -695,6 +714,7 @@ impl Core {
                 Output::Exit | Output::Stopped | Output::Lost => *ended = true,
             }
         };
+        self.follow_settings();
         let joined = self.terminals.join(terminal, || self.start(terminal), since, Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
         // 直前までの出力は、開けたという返事より先に届いている
@@ -731,8 +751,9 @@ impl Core {
 
     /// 前の版の端末ホストを、中で何も動いていなければ、今の版に入れ替える。
     pub fn renew_terminals(&self) {
+        let config::Terminal { shell, shell_args, .. } = self.load_config().config.terminal;
         if self.turn.is_ok()
-            && let Err(e) = self.terminals.renew()
+            && let Err(e) = self.terminals.renew(adapter_pty::line_of(&shell, &shell_args).as_deref())
         {
             log::error!("could not renew the terminal host: {e}");
         }
@@ -885,7 +906,7 @@ mod tests {
         assert!(first.find_terminals().is_err());
         assert!(second.find_terminals().unwrap().is_none());
         assert!(second.close_orphans());
-        let size = Size { cols: 80, rows: 24 };
+        let size = Size::new(80, 24);
         let refused = second.open_terminal(TerminalId { task: TaskId(1), number: 1 }, size, false, Box::new(|_| {}));
         assert_eq!(refused.unwrap_err().key, "error-store-in-use");
         assert_eq!(second.remove_task(TaskId(1), false).unwrap_err().key, "error-store-in-use");

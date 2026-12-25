@@ -222,6 +222,16 @@ pub fn board(core: State<Core>) -> Result<Board, Message> {
     core.board()
 }
 
+/// 文字を、利用者が選んだファイルに保存する。`name` は、初めに入れておく名前。選ばずに閉じたら、何もしない。
+#[command(async)]
+pub fn save_text(handle: AppHandle, name: &str, text: &str) -> Result<(), Message> {
+    let Some(file) = handle.dialog().file().set_file_name(name).blocking_save_file() else { return Ok(()) };
+    std::fs::write(file.to_string(), text).map_err(|e| {
+        log::error!("could not save the output: {e}");
+        phrases::error_save_file(Arg::Text(file.to_string()))
+    })
+}
+
 /// フォルダを選んでもらう。選ばずに閉じたら None。
 #[command(async)]
 pub fn choose_folder(handle: AppHandle, core: State<Core>) -> Result<Option<String>, Message> {
@@ -431,7 +441,7 @@ pub async fn ports(handle: AppHandle) -> Vec<Port> {
 
 /// そのポートを開いているプロセスを終わらせる。
 #[command]
-pub async fn stop_port(handle: AppHandle, pid: u32, port: u16) {
+pub async fn stop_port(handle: AppHandle, pid: i32, port: u16) {
     spawn_blocking(move || handle.state::<Core>().stop_port(pid, port)).await.expect("stop_port panicked");
 }
 
@@ -1156,6 +1166,12 @@ pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
 #[command]
 pub fn open_notice_settings(core: State<Core>) {
     core.open_notice_settings();
+}
+
+/// どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く。
+#[command]
+pub fn open_access_settings(core: State<Core>) {
+    core.open_access_settings();
 }
 
 /// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。

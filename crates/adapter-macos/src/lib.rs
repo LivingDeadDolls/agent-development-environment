@@ -3,7 +3,6 @@
 mod keychain;
 mod link;
 pub mod notice;
-pub mod ports;
 mod preview;
 mod reading;
 

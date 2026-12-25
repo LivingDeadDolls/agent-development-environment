@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
-    "parent", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet",
-    "number", "subagent", "down", "count", "download",
+    "parent", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid", "at", "waiting", "note", "since",
+    "quiet", "number", "subagent", "down", "count", "download",
 ];
 /// 上のものと同じ名前でも、文字のまま渡すもの（場所と、コメント）。
 const TEXTS: &[(&str, &str)] = &[("chat.attach", "at"), ("chat.attach", "note")];
@@ -29,7 +29,7 @@ const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
     "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
-    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile",
+    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile", "all",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read", "chat.secret"];

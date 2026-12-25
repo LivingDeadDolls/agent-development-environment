@@ -215,6 +215,11 @@ impl Core {
     pub fn open_notice_settings(&self) {
         notice::open_settings();
     }
+
+    /// どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く。
+    pub fn open_access_settings(&self) {
+        notice::open_access_settings();
+    }
 }
 
 #[cfg(test)]

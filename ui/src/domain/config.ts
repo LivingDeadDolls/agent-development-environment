@@ -171,21 +171,44 @@ export interface ChangesConfig {
 
 export interface TerminalConfig {
   shell: string;
+  shell_args: string[];
+  restore_screen: boolean;
   font: string;
   font_size: number;
+  font_weight: number;
+  bold_weight: number;
+  ligatures: boolean;
   line_height: number;
   padding: number;
   cursor: 'block' | 'bar' | 'underline';
   cursor_blink: boolean;
+  /** 文字と背景の、色の差の下限。0 は自動、1 は変えない */
+  contrast: number;
+  bright_bold: boolean;
   scrollback: number;
+  scroll_speed: number;
+  scroll_fast: number;
+  scroll_programs: number;
+  scroll_on_input: boolean;
   shift_enter_newline: boolean;
   option_as_alt: boolean;
   yen_as_backslash: boolean;
+  word_separators: string;
+  hide_pointer: boolean;
   copy_on_select: boolean;
   paste_on_right_click: boolean;
   paste_on_middle_click: boolean;
   trim_indent_on_copy: boolean;
   program_can_copy: boolean;
+  images: boolean;
+}
+
+/** ほかのターミナルの設定から取り込めるもの 1 つ。themes. で始まるものの値は、CustomTheme */
+export interface Importable {
+  app: string;
+  title: string;
+  key: string;
+  value: unknown;
 }
 
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */
