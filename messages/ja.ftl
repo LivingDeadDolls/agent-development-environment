@@ -1287,8 +1287,7 @@ cli-usage =
     chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
     chat restart <会話>                 エージェントを起動し直す。会話は続きから
     chat remove <会話> [--force]        会話を削除する
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、ports: ポート）
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、outline: 見出し）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、outline: 見出し、ports: ポート）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る

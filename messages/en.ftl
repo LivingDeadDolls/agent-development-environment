@@ -1347,8 +1347,7 @@ cli-usage =
     chat restart <chat>                 Restart the agent. The chat goes on
     chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search,
-                                        changes: Source Control, ports: Ports)
-    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
+                                        changes: Source Control, outline: Outline, ports: Ports)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
