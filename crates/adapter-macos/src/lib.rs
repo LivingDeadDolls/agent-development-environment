@@ -2,7 +2,10 @@
 
 pub mod notice;
 pub mod ports;
+mod preview;
 mod reading;
+
+pub use preview::preview;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 

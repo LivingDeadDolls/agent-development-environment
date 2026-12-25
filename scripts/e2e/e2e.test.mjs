@@ -544,6 +544,83 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   rmSync(at);
 });
 
+/** 1 つ目のタスクのタブ */
+const tabsNow = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+/** before（前の tabsNow）の後に開いたタブを、全部閉じる */
+const closeNew = (before) => tabsNow().filter((tab) => !before.includes(tab)).forEach((tab) => cli(['tab', 'close', tab]));
+
+test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
+  const web = join(home, 'work/web-app');
+  const names = { 'page.html': '<!doctype html><h1>本物のページ</h1><p id="a">止まったまま</p><script src="page.js"></script>', 'page.js': "document.getElementById('a').textContent = `動いた ${typeof window.__TAURI_INTERNALS__}`;", 'list.csv': '名前,数\nりんご,3\nみかん,5\n', 'guide.md': '# 初めの見出し\n\n本文\n\n## 次の見出し\n' };
+  for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
+  execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
+  cli(['task', 'open', 1]);
+  const before = tabsNow();
+  const open = (name) => cli(['tab', 'focus', cli(['file', 'open', `work/web-app/${name}`, '--task', 1])]);
+  try {
+    // HTML のスクリプトは、見た目を選んでから動き、本体の口には届かない
+    open('page.html');
+    click('radiobutton', 'プレビュー');
+    await sees('動いた undefined');
+    open('list.csv');
+    await sees('みかん');
+    type('ab');
+    key('return');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'list.csv'), 'utf8'), '名前,数\nab,3\nみかん,5\n'));
+    shot('表を直す');
+    open('guide.md');
+    cli(['panel', 'open', 'outline']);
+    await until(() => click('button', '次の見出し'));
+    await sees('5 行 1 列');
+    // ZIP の中は、取り出さずに、別のタブで見る
+    open('pack.zip');
+    await sees('1 件');
+    key('return');
+    await sees('閲覧のみ（圧縮ファイルの中）');
+  } finally {
+    cli(['panel', 'close']);
+    closeNew(before);
+    for (const name of [...Object.keys(names), 'pack.zip']) rmSync(join(web, name), { force: true });
+  }
+});
+
+test('エディターで定義へ移って戻れ、保存すると整い、行に付けたメモが残る', async () => {
+  const web = join(home, 'work/web-app');
+  writeFileSync(join(web, 'one.ts'), 'export function showOne() {}\n');
+  writeFileSync(join(web, 'two.ts'), "import './one.ts';\nshowOne();\n");
+  cli(['config', 'set', 'editor.format', "*.ts: sed -i '' 's/  */ /g'", '--project', 1]);
+  cli(['task', 'open', 1]);
+  const before = tabsNow();
+  cli(['tab', 'focus', cli(['file', 'open', 'work/web-app/two.ts:2:3', '--task', 1])]);
+  try {
+    await sees('2 行 3 列');
+    key('f12');
+    await sees('1 行 17 列');
+    // ⌃- で、移る前の所へ
+    key('-', 'ctrl');
+    await sees('2 行 1 列');
+    type('x');
+    key('space');
+    key('space');
+    key('s', 'cmd');
+    await until(() => assert.equal(readFileSync(join(web, 'two.ts'), 'utf8'), "import './one.ts';\nx showOne();\n"));
+    key('a', 'cmd', 'shift');
+    await sees('2 行目のメモ');
+    type('naose');
+    key('return', 'cmd');
+    await gone('エージェントに伝えること');
+    await sees('naose');
+    assert.match(cli(['note', 'list', '--task', 1]), /two\.ts\t2\t.*naose/s);
+    shot('ファイルのメモ');
+  } finally {
+    cli(['config', 'reset', 'editor.format', '--project', 1]);
+    for (const [note] of rows('note', 'list', '--task', 1)) cli(['note', 'remove', note, '--task', 1]);
+    closeNew(before);
+    for (const name of ['one.ts', 'two.ts']) rmSync(join(web, name), { force: true });
+  }
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -1846,6 +1923,48 @@ test('会話は、別のタスクにいても進んで知らせ、CLI だけで�
   cli(['chat', 'send', chat, 'fail']);
   assert.equal(cli(['chat', 'wait', chat]), 'error');
   assert.match(cli(['chat', 'read', chat]), /使える回数の上限に達しました/);
+});
+
+test('待たせた指示を直して途中で渡し、止めた作業を続け、返事から分岐して、圧縮できる', async () => {
+  const chat = cli(['chat', 'open', '--task', 1, '--agent', 'parrot', '--text', 'hi']);
+  try {
+    cli(['chat', 'wait', chat]);
+    cli(['chat', 'show', chat]);
+    await sees('hi を b が受け取りました');
+    cli(['chat', 'send', chat, 'wait']);
+    cli(['chat', 'send', chat, 'typo']);
+    // 直している間に、元のものが送られない
+    click('button', '編集');
+    await sees('編集するメッセージ');
+    act({ press_key: { key: 'a', modifiers: ['cmd'] } }, ...[...'fixed', 'return'].map((key) => ({ press_key: { key } })));
+    await until(() => assert.match(cli(['chat', 'queue', chat]), /\tfixed$/));
+    click('button', '今すぐ渡す');
+    await sees('途中で受け取りました: fixed');
+    assert.equal(cli(['chat', 'queue', chat]), '');
+    click('button', '停止');
+    await sees('停止しました');
+    shot('止めた会話');
+    click('button', '続ける');
+    await sees('続けてください。 を b が受け取りました');
+    cli(['chat', 'wait', chat]);
+    // 1 つ目の返事から分岐すると、そこまでのやり取りを持つ、別のタブが前に出る
+    const [[first]] = rows('chat', 'turns', chat);
+    const forked = cli(['chat', 'fork', chat, '--at', first]);
+    cli(['chat', 'show', forked]);
+    await sees('分岐した会話');
+    await gone('停止しました');
+    cli(['chat', 'send', forked, 'again']);
+    await sees('分岐（1 往復目の後）: again を b が受け取りました');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を圧縮' } });
+    await sees('会話を圧縮しました（120K → 18K トークン）');
+    shot('分岐した会話');
+    act({ click: { role: 'popupbutton', name: 'その他の操作' } }, { click: { role: 'menuitem', name: '会話を削除…' } });
+    await sees('「hi」を削除しますか？');
+    click('button', '削除');
+    await until(() => assert.ok(!chats().some((one) => one.chat === forked)));
+  } finally {
+    cli(['chat', 'remove', chat, '--force']);
+  }
 });
 
 test('会話は、開き直しても読めて続きから話せ、閉じても開き直せる', async () => {

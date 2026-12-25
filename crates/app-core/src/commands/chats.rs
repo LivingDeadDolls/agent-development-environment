@@ -48,6 +48,9 @@ struct OfChat {
 struct Send {
     chat: String,
     text: String,
+    /// 作業の途中でも、すぐに渡す
+    #[serde(default)]
+    now: bool,
 }
 
 #[derive(Deserialize)]
@@ -84,10 +87,17 @@ struct Set {
 }
 
 impl Core {
-    /// 指示を送る。片付けたタスクのものなら、一覧に戻る。
-    fn tell_chat(&self, chat: ChatId, text: &str) -> Result<(), Message> {
+    /// 指示を送る。`now` なら、作業の途中でも、すぐに渡す。
+    fn tell_chat(&self, chat: ChatId, text: &str, now: bool) -> Result<(), Message> {
         self.wake_chat(chat)?;
-        self.chats()?.send(chat, text).map_err(|e| chat_error(e, chat))?;
+        let chats = self.chats()?;
+        let sent = if now { chats.send_now(chat, text) } else { chats.send(chat, text) };
+        sent.map_err(|e| chat_error(e, chat))?;
+        self.used_chat(chat)
+    }
+
+    /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
+    pub(super) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
         self.watched.typed(self.find_chat(chat)?.task);
         Ok(())
     }
@@ -108,13 +118,13 @@ impl Core {
                 let tab = self.open_behind(task, "", Some(content), by, Layout::add)?;
                 let chat = self.chat_named(tab.as_str().unwrap_or_default())?.id;
                 if let Some(text) = text {
-                    self.tell_chat(chat, &text)?;
+                    self.tell_chat(chat, &text, false)?;
                 }
                 Ok(json!(chat))
             }
             "send" => {
-                let Send { chat, text } = ask.read()?;
-                self.tell_chat(self.shown_chat(&chat, by)?, &text)?;
+                let Send { chat, text, now } = ask.read()?;
+                self.tell_chat(self.shown_chat(&chat, by)?, &text, now)?;
                 DONE
             }
             "read" => {
@@ -164,12 +174,12 @@ impl Core {
                 self.set_up_chat(chat)?;
                 DONE
             }
-            _ => ask.unknown(),
+            _ => self.chat_operation(action, ask),
         }
     }
 
     /// `name` の指す会話。閉じてあれば、後ろのタブに出す（出ていない所でエージェントを動かすと、確認待ちにも気づけず、止めることもできない）。
-    fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
+    pub(super) fn shown_chat(&self, name: &str, by: &By) -> Result<ChatId, Message> {
         let chat = self.chat_named(name)?;
         if self.chat_tab(&chat).is_none() {
             let content = Shown { kind: CHAT.into(), data: json!({ "chat": chat.id }) };
@@ -220,7 +230,7 @@ impl Core {
             let page = chats.items(chat.id, before, 100).map_err(failed)?;
             let Some(first) = page.first().map(|one| one.number) else { break };
             for one in page.into_iter().rev() {
-                let started = matches!(one.item, Item::User { .. });
+                let started = matches!(one.item, Item::User { steered: false, .. });
                 all.push(one);
                 left -= usize::from(started);
                 if left == 0 {
@@ -234,7 +244,7 @@ impl Core {
         for Numbered { number, item } in all.into_iter().rev() {
             let part = match item {
                 Item::Agent { text } => Some(text),
-                Item::User { text } if turns.is_some() => Some(quoted(&text)),
+                Item::User { text, .. } if turns.is_some() => Some(quoted(&text)),
                 Item::Tool(tool) if turns.is_some() => Some(format!("- {}", tool.title.replace('\n', " "))),
                 Item::Permission(asked) if asks.contains(&number) => Some(self.permission_text(chat, number, &asked)?),
                 Item::Question(asked) if asks.contains(&number) => Some(self.question_text(number, &asked)),

@@ -11,6 +11,7 @@ mod menu;
 mod pages;
 mod quit;
 mod update;
+mod work;
 
 use app_core::Core;
 use clipboard::Dropped;
@@ -80,6 +81,10 @@ fn main() {
             let app = context.app_handle().clone();
             // ファイルを読むのを待つ間、画面を止めない
             spawn_blocking(move || responder.respond(pages::answer(&app.state::<Core>(), request.uri())));
+        })
+        .register_asynchronous_uri_scheme_protocol(work::SCHEME, |context, request, responder| {
+            let app = context.app_handle().clone();
+            spawn_blocking(move || responder.respond(work::answer(&app.state::<Core>(), &request)));
         })
         .menu(move |app| menu::build(app, language))
         .on_menu_event(|app, event| menu::act(app, event.id().as_ref()))
@@ -237,11 +242,27 @@ fn main() {
             commands::read_file,
             commands::save_file,
             commands::create_file,
+            commands::add_file,
             commands::rename_file,
             commands::shift_files,
             commands::copy_files,
             commands::trash_files,
             commands::undo_files,
+            commands::file_symbols,
+            commands::view_bytes,
+            commands::convert_file,
+            commands::page_online,
+            commands::archive_entries,
+            commands::tidy_file,
+            commands::blame,
+            commands::unlock_archive,
+            commands::book_chapters,
+            commands::database_tables,
+            commands::database_rows,
+            commands::long_lines,
+            commands::copy_image,
+            commands::copy_picture,
+            commands::open_url,
             commands::find_names,
             commands::find_symbols,
             commands::close_names,
@@ -290,6 +311,7 @@ fn main() {
             commands::chat_items,
             commands::chat_detail,
             commands::wake_chat,
+            commands::hold_waiting,
             commands::can_update,
             commands::check_update,
             commands::install_update,

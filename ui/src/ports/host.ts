@@ -24,6 +24,7 @@ export type MenuCommand =
   | 'pane-equalize'
   | 'panel'
   | 'panel-files'
+  | 'panel-outline'
   | 'panel-changes'
   | 'task-rename'
   | 'task-note'

@@ -9,6 +9,7 @@ export interface Config {
   files: FilesConfig;
   tasks: TasksConfig;
   notifications: NotificationsConfig;
+  chat: ChatConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -18,12 +19,12 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ。commands は、そのプロジェクトだけの、よく使うコマンド */
-  projects: Record<string, { base?: string; commands: Record<string, QuickConfig> }>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド */
+  projects: Record<string, { base?: string; format?: string; commands: Record<string, QuickConfig> }>;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'tasks' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'tasks' | 'chat' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 /** 設定に書いてある、よく使うコマンド。to は、空なら無い */
 interface QuickConfig {
@@ -80,11 +81,22 @@ export interface NotificationsConfig {
   badge: boolean;
 }
 
+export interface ChatConfig {
+  /** 作業の途中で送った指示の扱い。queue は、終わるまで待つ。steer は、途中でもすぐに渡す */
+  follow_up: 'queue' | 'steer';
+}
+
 export interface EditorConfig {
+  /** Markdown の、初めの見せ方（view.ts の Mode） */
+  markdown: 'rich' | 'source' | 'both' | 'view';
   autosave: boolean;
   autosave_delay: number;
   wrap: boolean;
   whitespace: boolean;
+  /** 保存するとき、最後が改行でなければ足す */
+  final_newline: boolean;
+  minimap: boolean;
+  vim: boolean;
   font: string;
   font_size: number;
 }

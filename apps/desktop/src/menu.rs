@@ -164,6 +164,7 @@ pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
                     &line()?,
                     &item("panel")?,
                     &item("panel-files")?,
+                    &item("panel-outline")?,
                     &item("panel-changes")?,
                 ],
             )?,

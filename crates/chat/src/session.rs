@@ -14,11 +14,14 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     model::{
-        Chat, Choice, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind, Progress, Question,
-        Status, Tool, View, Waiting,
+        Can, Chat, Choice, Compaction, Detail, End, Front, Item, Note, Permission, Phase, Problem, ProblemKind,
+        Progress, Question, Status, Tool, View,
     },
     ports::{Agent, ChatRepository, Exit, Numbered, Written},
 };
+
+mod branch;
+mod queue;
 
 /// 足りないものがあって始められないときの、スクリプトの終了コード（plugins/README.md）。
 const SETUP: i32 = 3;
@@ -39,7 +42,7 @@ const INVALID_PARAMS: i64 = -32602;
 pub enum Change<'a> {
     /// 付いたときに、必ず最初に届く。今の状態と、最後のほうのやり取り
     Start {
-        view: View,
+        view: Box<View>,
         items: Vec<Numbered>,
     },
     View(&'a View),
@@ -80,6 +83,12 @@ enum Asked {
         value: Value,
     },
     Prompt,
+    /// 作業の途中で、待っている指示を渡した
+    Steer {
+        id: u64,
+    },
+    /// 別の会話を写して始める
+    Fork,
 }
 
 /// 手元に置いている、やり取り 1 つ。
@@ -132,6 +141,19 @@ pub(crate) struct Session {
     /// `chat` に、保存していない変更がある
     unsaved: bool,
     listeners: Vec<(ListenerId, Listener)>,
+    /// 最後に待たせた指示の番号
+    last_waiting: u64,
+    /// 利用者が直している、待っている指示。ほかのタブへ移っても、直しかけのまま待つ
+    held: Option<u64>,
+    /// 失敗した後や、開き直した後は、利用者が送るまで、待っているものを送らない
+    paused: bool,
+    /// 許可を断って伝える指示。相手が作業を続けたら渡し、終わったら、ふつうに送る
+    instead: Option<u64>,
+    /// 送ったばかりで、まだ何も返ってきていない指示（やり取りの中の番号）
+    quiet: Option<u32>,
+    /// 会話の長さ（トークン）
+    used: Option<u64>,
+    compacting: Option<branch::Compacting>,
 }
 
 pub(crate) fn now() -> i64 {
@@ -159,6 +181,7 @@ fn explained(error: &Value) -> String {
 
 impl Session {
     pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>) -> Self {
+        let paused = !chat.notes.queue.is_empty();
         Self {
             chat,
             repository,
@@ -182,6 +205,13 @@ impl Session {
             changes: 0,
             unsaved: false,
             listeners: vec![],
+            last_waiting: 0,
+            held: None,
+            paused,
+            instead: None,
+            quiet: None,
+            used: None,
+            compacting: None,
         }
     }
 
@@ -195,14 +225,17 @@ impl Session {
             since: self.chat.notes.turn,
             options: self.chat.notes.options.clone(),
             queue: self.chat.notes.queue.clone(),
+            held: self.held,
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
             problem: self.problem.clone(),
+            can: self.chat.notes.can,
+            origin: self.chat.notes.origin,
         }
     }
 
     pub fn listen(&mut self, id: ListenerId, listener: Listener) -> Result<(), StoreError> {
         let items = self.items(u32::MAX, PAGE)?;
-        listener(&Change::Start { view: self.view(), items });
+        listener(&Change::Start { view: Box::new(self.view()), items });
         self.listeners.push((id, listener));
         Ok(())
     }
@@ -277,7 +310,7 @@ impl Session {
     pub fn busy(&self) -> bool {
         match self.phase {
             Phase::Working | Phase::Stopping => true,
-            Phase::Starting => !self.chat.notes.queue.is_empty(),
+            Phase::Starting => !self.paused && !self.chat.notes.queue.is_empty(),
             Phase::Idle | Phase::Ready => false,
         }
     }
@@ -339,7 +372,7 @@ impl Session {
     fn tidy(&mut self) {
         let asks: Vec<_> = self.asks.iter().map(|(number, _)| *number).collect();
         self.kept.retain(|number, kept| {
-            let going = matches!(&kept.item, Item::Tool(tool) if !tool.progress.is_over());
+            let going = matches!(&kept.item, Item::Tool(Tool { progress, .. }) | Item::Compaction(Compaction { progress, .. }) if !progress.is_over());
             kept.unsaved || going || asks.contains(number)
         });
     }
@@ -361,7 +394,7 @@ impl Session {
     // ---- やり取り ----
 
     fn push(&mut self, item: Item, detail: Option<Detail>) -> u32 {
-        self.open = None;
+        (self.open, self.quiet) = (None, None);
         self.chat.last += 1;
         let number = self.chat.last;
         self.kept.insert(number, Kept { item, detail, unsaved: true });
@@ -420,11 +453,11 @@ impl Session {
         Some(number)
     }
 
-    /// 終わっていない道具の呼び出しを、止められたことにする。
+    /// 終わっていない道具の呼び出しと要約を、止められたことにする。
     fn cancel_tools(&mut self) {
         let mut stopped = vec![];
         for (number, kept) in &mut self.kept {
-            if let Item::Tool(Tool { progress, .. }) = &mut kept.item
+            if let Item::Tool(Tool { progress, .. }) | Item::Compaction(Compaction { progress, .. }) = &mut kept.item
                 && !progress.is_over()
             {
                 *progress = Progress::Cancelled;
@@ -453,7 +486,14 @@ impl Session {
                     self.show();
                 }
             }
+            "available_commands_update" => {
+                self.chat.notes.can.compact = acp::compacts(&update["availableCommands"]);
+                self.show();
+            }
+            "cursor_update" => self.mark(update),
+            "usage_update" => self.measured(update["used"].as_u64()),
             _ if replaying => {}
+            "compaction_update" | "compaction_summary_chunk" => self.compaction(update),
             "agent_message_chunk" => self.say(false, update),
             "agent_thought_chunk" => self.say(true, update),
             "tool_call" | "tool_call_update" => drop(self.tool(update, false)),
@@ -529,6 +569,8 @@ impl Session {
         self.phase = Phase::Idle;
         self.asks.clear();
         self.asked.clear();
+        // 渡している途中のものは、返事が来ないので、順番に戻す
+        self.chat.notes.queue.iter_mut().for_each(|one| one.handed = false);
         self.tools.clear();
         self.cancel_tools();
     }
@@ -561,6 +603,7 @@ impl Session {
                 log::warn!("the agent of chat {} ended by itself: {code:?}", self.chat.id.0);
                 self.part();
                 self.finish(if phase == Phase::Stopping { End::Stopped } else { End::Failed }, said);
+                self.paused = !self.chat.notes.queue.is_empty();
                 self.show();
                 self.try_save();
                 self.tidy();
@@ -594,7 +637,16 @@ impl Session {
 
     fn notice(&mut self, method: &str, params: &Value) {
         match method {
-            "session/update" if self.is_ours(params) => self.update(&params["update"]),
+            "session/update" if self.is_ours(params) => {
+                let last = self.chat.last;
+                self.update(&params["update"]);
+                // 許可を断った後も、作業が続いている
+                if self.chat.last != last
+                    && let Some(id) = self.instead.take()
+                {
+                    let _ = self.deliver(id);
+                }
+            }
             // 頼んだほうが、答えを要らなくなった
             "$/cancel_request" => {
                 if let Some(at) = self.asks.iter().position(|(_, id)| *id == params["requestId"]) {
@@ -656,10 +708,13 @@ impl Session {
             }
             (Asked::Initialize, Ok(result)) => {
                 let can = &result["agentCapabilities"];
+                self.chat.notes.can = Can { compact: self.chat.notes.can.compact, ..acp::can(result) };
                 let place = json!({ "cwd": self.folder, "mcpServers": [] });
                 let mut params = place.clone();
                 params["sessionId"] = json!(self.chat.notes.session);
-                if self.chat.notes.session.is_none() {
+                if let Some(from) = self.chat.notes.from.clone() {
+                    self.copy_session(from);
+                } else if self.chat.notes.session.is_none() {
                     self.ask(Asked::New, "session/new", place);
                 } else if can["sessionCapabilities"]["resume"].is_object() {
                     self.ask(Asked::Again { replays: false }, "session/resume", params);
@@ -670,16 +725,24 @@ impl Session {
                 }
             }
             (Asked::Again { .. }, Err(error)) if error["code"] == NOT_FOUND => self.start_over(),
-            (Asked::Initialize | Asked::New | Asked::Again { .. }, Err(error)) => {
+            // 写す元が、もう無いか、写せない位置
+            (Asked::Fork, Err(error)) if [NOT_FOUND, INVALID_PARAMS].iter().any(|code| error["code"] == *code) => {
+                self.start_over();
+            }
+            (Asked::Steer { id }, answer) => self.handed(id, answer),
+            (Asked::Initialize | Asked::New | Asked::Again { .. } | Asked::Fork, Err(error)) => {
                 let kind = if error["code"] == AUTH_REQUIRED { ProblemKind::Auth } else { ProblemKind::Failed };
                 self.fail(kind, explained(error));
             }
-            (asked @ (Asked::New | Asked::Again { .. }), Ok(result)) => {
+            (asked @ (Asked::New | Asked::Again { .. } | Asked::Fork), Ok(result)) => {
                 match result["sessionId"].as_str() {
                     Some(session) => self.chat.notes.session = Some(session.into()),
-                    None if matches!(asked, Asked::New) => return self.fail(ProblemKind::Failed, String::new()),
+                    None if !matches!(asked, Asked::Again { .. }) => {
+                        return self.fail(ProblemKind::Failed, String::new());
+                    }
                     None => {}
                 }
+                self.chat.notes.from = None;
                 self.offer(result);
                 self.settle();
             }
@@ -717,9 +780,8 @@ impl Session {
                 self.phase = Phase::Ready;
                 self.finish(end, detail);
                 // 止めた後に待っているのは、止めてから送ったもの。失敗した後は、次に送るまで待つ（同じ理由で、続けて失敗しやすい）
-                if matches!(end, End::Done | End::Stopped) {
-                    self.pump();
-                }
+                self.paused = !matches!(end, End::Done | End::Stopped) && !self.chat.notes.queue.is_empty();
+                self.pump();
                 self.show();
                 self.try_save();
                 self.tidy();
@@ -729,7 +791,8 @@ impl Session {
 
     /// 前のやり取りを引き継げないので、エージェントの側では、新しい会話にする。
     fn start_over(&mut self) {
-        self.chat.notes.session = None;
+        let notes = &mut self.chat.notes;
+        (notes.session, notes.from, notes.end) = (None, None, None);
         // まだ何も話していなければ、引き継ぐものが無い
         if !self.chat.notes.title.is_empty() {
             self.push(Item::Note { note: Note::Fresh, name: String::new(), value: String::new() }, None);
@@ -792,48 +855,10 @@ impl Session {
 
     // ---- 利用者がすること ----
 
-    /// 指示を送る。作業している途中か、まだ動いていなければ、順番を待つ。
-    pub fn send(&mut self, text: &str) -> Result<(), ChatError> {
-        if text.trim().is_empty() {
-            return Err(ChatError::Blank);
-        }
-        let notes = &mut self.chat.notes;
-        let id = notes.queue.last().map_or(1, |last| last.id + 1);
-        notes.queue.push(Waiting { id, text: text.trim_end().into() });
-        (notes.seen, notes.updated) = (true, now());
-        self.unsaved = true;
-        // 書き留めてから送る
-        if let Err(e) = self.save() {
-            self.chat.notes.queue.pop();
-            return Err(ChatError::Store(e));
-        }
-        self.pump();
-        self.show();
-        self.try_save();
-        Ok(())
-    }
-
-    /// 待っている指示があり、受けられるなら、1 つ送る。
-    fn pump(&mut self) {
-        if self.phase != Phase::Ready || self.chat.notes.queue.is_empty() {
-            return;
-        }
-        let Waiting { text, .. } = self.chat.notes.queue.remove(0);
-        if self.chat.notes.title.is_empty() {
-            self.chat.notes.title = brief(&acp::plain(&text));
-        }
-        self.push(Item::User { text: text.clone() }, None);
-        (self.chat.notes.turn, self.chat.notes.updated) = (Some(now()), now());
-        self.phase = Phase::Working;
-        self.changes += 1;
-        self.plan = None;
-        let prompt = json!([{ "type": "text", "text": text }]);
-        self.ask(Asked::Prompt, "session/prompt", json!({ "sessionId": self.chat.notes.session, "prompt": prompt }));
-    }
-
     /// 往復を終える。始まっていなければ、何もしない。
     fn finish(&mut self, result: End, detail: String) {
         let Some(start) = self.chat.notes.turn.take() else { return };
+        self.instead = None;
         for ask in mem::take(&mut self.asks) {
             self.leave_unanswered(ask);
         }
@@ -850,7 +875,8 @@ impl Session {
         };
         // 開き直したときに終わったことにしたものは、いつ終わったか分からない
         let seconds = if result == End::Closed { 0 } else { now() - start };
-        self.push(Item::End { result, seconds, detail }, None);
+        let spot = self.chat.notes.end.clone();
+        self.push(Item::End { result, seconds, detail, spot }, None);
         let notes = &mut self.chat.notes;
         (notes.ended, notes.seen, notes.updated) = (Some(result), false, now());
         self.changes += 1;
@@ -860,6 +886,7 @@ impl Session {
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         let waiting = mem::take(&mut self.chat.notes.queue).into_iter().map(|one| one.text).collect();
+        self.held = None;
         match self.phase {
             // 往復が終わった後に、エージェントが自分で続けている作業も止まる
             Phase::Working | Phase::Ready => {

@@ -29,6 +29,8 @@ pub trait ChatRepository: Send + Sync {
     /// `before` より前の、最後の `count` 個。番号の順。
     fn items(&self, chat: ChatId, before: u32, count: u32) -> Result<Vec<Numbered>, StoreError>;
     fn detail(&self, chat: ChatId, number: u32) -> Result<Option<Detail>, StoreError>;
+    /// `last` 番までのやり取りを写した、新しい会話を足す。タスクと相手は、同じもの。
+    fn fork(&self, chat: ChatId, last: u32, notes: &Notes) -> Result<ChatId, StoreError>;
     fn remove(&self, chat: ChatId) -> Result<(), StoreError>;
 }
 

@@ -41,7 +41,13 @@ settings-autosave-words = auto save
 settings-wrap-words = word wrap line break
 settings-whitespace-words = spaces tabs invisibles
 file-show-words = hidden dotfiles gitignore explorer
+settings-markdown-words = preview source md
+settings-final-newline-words = trailing newline eof
+settings-format-words = formatter prettier rustfmt on save
+settings-minimap-words = overview scrollbar
+settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
+settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -51,6 +57,7 @@ settings-page-terminal = Terminal
 settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
+settings-page-chat = Chat
 settings-page-quick = Quick commands
 settings-page-plugins = Plugins
 settings-page-project = Project
@@ -259,6 +266,13 @@ settings-autosave-detail = Saves shortly after you stop typing.
 settings-autosave-delay = Time before saving
 settings-editor-font-detail = Leave blank to use the same as the terminal.
 settings-wrap = Wrap long lines
+settings-final-newline = Add a missing final newline when saving
+settings-format = Format on Save
+settings-format-hint = *.ts, *.tsx: npx prettier --write
+settings-format-note = One “files: command” per line. The file’s path is added to the end of the command.
+settings-minimap = Show Minimap
+settings-vim = Vim Key Bindings
+settings-markdown = Markdown view
 settings-whitespace = Show spaces and tabs
 settings-shift-enter = Shift+Enter inserts a new line
 settings-shift-enter-detail = Adds a line in prompts such as Claude Code’s instead of sending. When this is off, it works like Enter.
@@ -606,6 +620,39 @@ chat-stop = Stop
 chat-stop-force = Force Stop
 chat-queue = Waiting to be sent
 chat-queue-back = Move Back to the Message Box
+chat-queue-resume = Send
+chat-queue-now = Deliver Now
+chat-queue-edit = Edit
+chat-queue-save = Save
+chat-queue-cancel = Cancel
+chat-queue-remove = Remove
+chat-queue-move = Move (arrow keys work too)
+chat-queue-text = Message to edit
+chat-send-now = Deliver Now
+chat-send-instead = Reject and Send This Instead
+chat-instead-example = Tell the agent what to do instead of allowing this
+chat-continue = Continue
+chat-fork = Fork from Here
+chat-origin = Forked from another chat
+chat-origin-open = Open the Original Chat
+chat-more = More Actions
+chat-compact = Compact Conversation
+chat-restart = Restart Agent
+chat-clear = Clear the Agent’s Memory
+chat-remove = Delete Chat…
+chat-remove-title = Delete “{ $title }”?
+chat-remove-detail = What was said is deleted and can’t be restored.
+chat-remove-submit = Delete
+chat-compacting = Compacting the conversation
+chat-compacted = Compacted the conversation
+chat-compacted-size = Compacted the conversation ({ $before }K → { $after }K tokens)
+chat-compact-failed = Couldn’t compact the conversation
+chat-compact-cancelled = Compacting was canceled
+settings-chat-follow-up = Messages sent while the agent works
+settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
+settings-chat-follow-up-queue = Deliver after the work
+settings-chat-follow-up-steer = Deliver at once
+chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
 chat-took = { $minutes ->
@@ -648,7 +695,8 @@ chat-end-stopped = Stopped
 chat-end-limit = Stopped partway because the agent reached a limit
 chat-end-refused = The agent declined this request
 chat-end-failed = Ended with an error
-chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-end-closed = Ended partway
+chat-continue-prompt = Please continue.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
 chat-setup-title = Install what’s needed to chat with { $agent }
@@ -680,7 +728,9 @@ running-stop = End
 
 panel-label = Side Panel
 panel-open = Open Side Panel
+panel-choose = Side Panel Items
 panel-close = Close Side Panel
+panel-outline = Outline
 panel-search = Search
 panel-files = Files
 panel-changes = Source Control
@@ -701,7 +751,6 @@ file-open = Open
 file-reveal = Show in Finder
 file-none = No file to show
 file-binary = This kind of file can’t be shown here
-file-large = This file is too large to show here
 file-open-outside = Open in Default App
 file-save = Save
 file-conflict-changed = This file was changed elsewhere
@@ -716,6 +765,7 @@ file-compare-close = Stop Comparing
 file-keep-mine = Keep my edit
 file-take-theirs = Use the other version
 file-locked-outside = View only (outside the folder of the task)
+file-locked-packed = Read-only (inside an archive)
 file-locked-denied = View only (no permission to write)
 file-locked-encoding = View only (saving would change other characters)
 file-bom = { $encoding } with BOM
@@ -747,6 +797,112 @@ search-exclude = Files to exclude (e.g. *.test.ts, docs)
 search-ignored = Include files ignored by git
 search-folder = In { $folder }
 search-folder-clear = Search all folders
+editor-menu = Editor Menu
+editor-define = Go to Definition
+editor-use = Find Usages
+editor-cut = Cut
+editor-copy = Copy
+editor-copy-place = Copy with Location
+editor-copy-line = Copy Path and Line Number
+editor-note = Add Note…
+editor-paste = Paste
+definition-choose = Choose a definition
+blame-line = { $author }, { $when }: { $summary }
+view-modes = Change view
+view-rich = Edit
+view-source = Source
+view-both = Side by side
+view-view = Preview
+zoom-in = Zoom in
+zoom-out = Zoom out
+zoom-fit = Fit to view
+zoom-actual = Actual size
+zoom-scale = { $percent }%
+zoom-size = { $width } × { $height }
+image-copy = Copy image
+diagram-label = Diagram
+diagram-problem = There is a mistake in the diagram: { $detail }
+notebook-output = Output
+notebook-failed = This file can’t be read as a notebook
+outline-none = No headings or functions
+outline-no-file = Open a file to see its headings and functions
+outline-fold = Expand or collapse
+media-failed = This format can’t be played here
+office-wait = Preparing the preview…
+archive-filter = Filter by name
+archive-count = { $count ->
+    [one] { $count } file
+   *[other] { $count } files
+}
+archive-more = { $count } more not shown
+archive-locked = Password-protected
+archive-password-title = Enter Password
+archive-password-submit = Open
+archive-password = Password
+book-before = Previous Chapter
+book-after = Next Chapter
+book-place = Chapter { $at } of { $all }
+database-table = Table
+database-view = { $name } (view)
+database-empty = No tables
+database-none = No rows
+database-rows = Rows { $from }–{ $to }
+database-before = Previous Rows
+database-after = Next Rows
+database-null = NULL
+database-bytes = Binary ({ $size })
+page-offline = Loading from other sites is blocked
+page-online = Allow and Load
+font-sample = The quick brown fox jumps over the lazy dog 0123456789
+font-letters = Ææ Œœ ßç ñü “…” – €£
+font-failed = This file can’t be read as a font
+link-open-title = Open in your browser?
+link-open = Open
+error-view-large = This file is too large to show here
+error-view-convert = This document can’t be shown here
+error-view-password = The password is missing or wrong
+error-view-archive = This file is damaged or in an unsupported format
+error-view-database = Could not read this file as an SQLite database
+error-format-rule = Invalid format-on-save rule. Write it like “*.ts: command”: { $detail }
+error-format-failed = Saved, but could not format: { $detail }
+error-view-image = This file can’t be read as an image
+md-bold = Bold
+md-italic = Italic
+md-strike = Strikethrough
+md-code = Code
+md-link = Link
+md-lines = Headings and lists
+md-check = Done
+md-h1 = Heading 1
+md-h2 = Heading 2
+md-h3 = Heading 3
+md-list = Bulleted list
+md-numbers = Numbered list
+md-checks = Checklist
+md-quote = Quote
+md-code-block = Code block
+md-table = Table
+md-diagram = Diagram (Mermaid)
+md-math = Math (TeX)
+md-fold = Collapsible section
+md-rule = Divider
+table-filter = Filter the table
+table-rows = { $count ->
+    [one] 1 row
+   *[other] { $count } rows
+}
+table-found = { $count } of { $all } rows
+table-columns = Showing the first { $count } columns
+table-large = Too large to edit here
+table-menu = Table menu
+table-cell = Cell content
+table-sort = Sort by this column
+table-row-above = Insert Row Above
+table-row-below = Insert Row Below
+table-row-remove = Delete Row
+table-column-left = Insert Column Left
+table-column-right = Insert Column Right
+table-column-remove = Delete Column
 error-search-regex = Invalid regular expression: { $detail }
 error-search-glob = Invalid file name pattern: { $detail }
 file-find = Find in this file
@@ -1123,7 +1279,7 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text>             Send a prompt. If the agent is working, it is delivered after that
+    chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
     chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
@@ -1136,7 +1292,22 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
+    chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
+    chat instead <chat> <text>          Reject what is being asked for and say what to do instead
+    chat queue <chat>                   List the prompts waiting to be sent (number, text)
+    chat requeue <chat> <number> [--text text] [--place position] [--now]
+                                        Rewrite or move a waiting prompt. --now delivers it in the middle of the work
+    chat unqueue <chat> <number>        Cancel a waiting prompt
+    chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
+    chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
+                                        is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat compact <chat>                 Compact the chat so that the agent has less to remember
+    chat clear <chat>                   Clear only the memory of the agent. What is shown stays
+    chat restart <chat>                 Restart the agent. The chat goes on
+    chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control)
+    panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
                                         Show a notification. "Notifications" in the settings decides where it appears and
@@ -1170,7 +1341,7 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, browser open,
     chat open, task state, and task note means the current task (tab list, browser list, and chat list show those of every
     task), [folder] means the current folder, and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings and changes.base, the base branch).
+    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
@@ -1205,6 +1376,9 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-not-waiting = This prompt was already sent or canceled
+error-chat-busy = The agent is working. Try again after it finishes or you stop it.
+error-chat-unable = This agent can’t do that
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
@@ -1399,6 +1573,7 @@ menu-focus-down = Select Split Below
 menu-pane-zoom = Maximize or Restore Tab
 menu-pane-equalize = Equalize Splits
 menu-panel = Open or Close Side Panel
+menu-panel-outline = Show Outline
 menu-panel-files = Show Files
 menu-panel-changes = Show Source Control
 menu-window = Window

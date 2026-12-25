@@ -9,14 +9,14 @@ use std::{
 };
 
 use objc2::{
-    ClassType, MainThreadMarker,
+    AnyThread, ClassType, MainThreadMarker,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject},
     sel,
 };
 use objc2_app_kit::{
-    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSPasteboard, NSPasteboardTypePNG, NSPasteboardTypeString,
-    NSPasteboardTypeTIFF,
+    NSApplication, NSBitmapImageFileType, NSBitmapImageRep, NSImage, NSPasteboard, NSPasteboardTypePNG,
+    NSPasteboardTypeString, NSPasteboardTypeTIFF,
 };
 use objc2_foundation::{NSArray, NSData, NSDictionary, NSString, NSURL};
 
@@ -33,6 +33,23 @@ pub fn copy_files(files: &[String]) {
     board.clearContents();
     let url = |file: &String| ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(file)));
     board.writeObjects(&NSArray::from_retained_slice(&files.iter().map(url).collect::<Vec<_>>()));
+}
+
+/// 画像を入れる。画像として読めなければ false。
+pub fn copy_image(file: &Path) -> bool {
+    let path = NSString::from_str(&file.to_string_lossy());
+    let Some(image) = NSImage::initWithContentsOfFile(NSImage::alloc(), &path) else { return false };
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(image)]))
+}
+
+/// PNG の画像を入れる。
+pub fn copy_png(png: &[u8]) {
+    let board = NSPasteboard::generalPasteboard();
+    board.clearContents();
+    // SAFETY: AppKit が持つ、変わらない文字列
+    board.setData_forType(Some(&NSData::with_bytes(png)), unsafe { NSPasteboardTypePNG });
 }
 
 /// 入っているファイルの、絶対パス。ファイルが入っていなければ、空。

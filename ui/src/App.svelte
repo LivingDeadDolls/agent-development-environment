@@ -28,6 +28,7 @@
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import QuitHint from './features/notices/QuitHint.svelte';
+  import OutlinePanel from './features/outline/OutlinePanel.svelte';
   import { operations } from './features/palette/operations.ts';
   import Palette from './features/palette/Palette.svelte';
   import { projects, tabs, tasks } from './features/palette/places.ts';
@@ -79,6 +80,7 @@
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
     { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
+    { id: 'outline', title: t('panel-outline'), icon: 'list', view: OutlinePanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -129,6 +131,7 @@
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-search') panel.enter('search');
+      else if (command === 'panel-outline') panel.enter('outline');
       else if (command === 'panel-changes') panel.enter('changes');
       else if (command === 'file-open' && workspace.task !== null) shown = command;
     }),
