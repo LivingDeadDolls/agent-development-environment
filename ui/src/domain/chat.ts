@@ -21,6 +21,12 @@ export interface View {
   held: number | null;
   /** 答えを待っているもの（やり取りの中の番号） */
   asks: number[];
+  /** エージェントが頼んでいる、秘密の値 */
+  secrets: SecretAsk[];
+  /** 次の指示の候補。無ければ空 */
+  suggestion: string;
+  /** 取っておいた書きかけの、名前。後に置いたものが、後ろ */
+  shelf: string[];
   /** そのうち、サブエージェントの中のものの中身。許可なら、頼まれた道具も。会話そのもののやり取りには出ない */
   asked: Numbered[];
   /** 動いているサブエージェント */
@@ -115,6 +121,13 @@ export interface Can {
   fork: boolean;
   /** 会話を要約して、短くできる */
   compact: boolean;
+}
+
+export interface SecretAsk {
+  id: number;
+  name: string;
+  /** 何に使うか。無ければ空 */
+  detail: string;
 }
 
 /** idle は、エージェントが動いていない（指示を送ると起動する）。stopping は、止めるように頼んで、終わるのを待っている */

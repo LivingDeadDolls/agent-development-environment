@@ -23,6 +23,9 @@
       ]}
     />
   </Row>
+  <Row label={t('settings-chat-suggest')} detail={t('settings-chat-suggest-detail')}>
+    <Switch label={t('settings-chat-suggest')} checked={config.suggest} onchange={(suggest) => void settings.set('chat', { suggest })} />
+  </Row>
   <Row label={t('settings-chat-after-limit')}>
     <Switch label={t('settings-chat-after-limit')} checked={config.continue_after_limit} onchange={(continue_after_limit) => void settings.set('chat', { continue_after_limit })} />
   </Row>

@@ -1,4 +1,5 @@
 mod draft;
+mod secret;
 
 use std::{sync::Weak, thread};
 

@@ -1,5 +1,7 @@
 //! 会話の途中からの分岐と、会話の要約。エージェントの側での位置を覚えておき、そこまでを写して始める。
 
+use std::mem;
+
 use serde_json::{Value, json};
 
 use super::{Asked, Kept, PAGE, Session, handoff::agent_before, now};
@@ -151,10 +153,12 @@ impl Session {
     }
 
     fn change_compaction(&mut self, number: u32, change: impl FnOnce(&mut Compaction)) {
-        let Some(kept) = self.keep(number) else { return };
-        let Item::Compaction(compaction) = &mut kept.item else { return };
+        let hidden = self.hidden.clone();
+        let Some(Kept { item: Item::Compaction(compaction), unsaved, held, .. }) = self.keep(number) else { return };
+        compaction.summary.push_str(&mem::take(held));
         change(compaction);
-        kept.unsaved = true;
+        hidden.join(&mut compaction.summary, held, "");
+        *unsaved = true;
         self.show_item(number);
     }
 

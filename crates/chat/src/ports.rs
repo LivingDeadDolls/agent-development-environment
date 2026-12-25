@@ -78,6 +78,8 @@ pub struct Start {
     pub folder: String,
     /// 環境変数の全部
     pub env: BTreeMap<String, String>,
+    /// 次の指示の候補を、出してもらう
+    pub suggests: bool,
 }
 
 /// エージェントが終わった。

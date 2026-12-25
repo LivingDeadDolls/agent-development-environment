@@ -216,14 +216,14 @@ impl Core {
         let prompt = Some(prompt.trim()).filter(|prompt| !prompt.is_empty());
         let by = asked.by.env().map(|(_, by)| by);
         let started = if let Some(agent) = command.strip_prefix(CHAT_WITH) {
-            self.run("chat.open", json!({ "task": task, "agent": agent, "text": prompt, "by": by }))
+            self.start_chat(task, agent, prompt.unwrap_or_default(), &asked.by)
         } else {
             // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
             let args = prompt.map(|prompt| if prompt.starts_with('-') { format!(" {prompt}") } else { prompt.into() });
             let args: Vec<String> = args.into_iter().collect();
-            self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "with": with, "by": by }))
+            let args = json!({ "task": task, "tab": asked.tab, "args": args, "with": with, "by": by });
+            self.run(command, args).map(drop)
         };
-        let started = started.map(drop);
         // 何も開かれなければ、いつものターミナルを出す
         let layout = self.arrange(task, |layout| {
             if layout.groups.is_empty() {

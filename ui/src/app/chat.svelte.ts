@@ -169,6 +169,7 @@ export class Chat {
     return this.draft.send(way);
   };
   detach = (id: number) => this.#attempt(() => this.port.detach(this.id, id));
+  answerSecret = (id: number, value: string | null) => this.#attempt(() => this.port.answerSecret(this.id, id, value));
   requeue = (waiting: number, change: Parameters<ChatPort['requeue']>[2]) => this.#attempt(() => this.port.requeue(this.id, waiting, change));
   unqueue = (waiting: number) => this.#attempt(() => this.port.unqueue(this.id, waiting));
   merge = () => this.#attempt(() => this.port.merge(this.id));
@@ -179,6 +180,8 @@ export class Chat {
   show = (chat: number) => this.#attempt(() => this.port.show(chat));
   switchAgent = (agent: string) => this.#attempt(() => this.port.switchAgent(this.id, agent));
   waitForQuota = (on: boolean) => this.#attempt(() => this.port.waitForQuota(this.id, on));
+  /** 同じ相手・同じ選択の新しい会話を、前に出す。 */
+  again = () => this.#attempt(async () => this.port.show(await this.port.again(this.id)));
   side = () => this.#attempt(async () => this.port.show(await this.port.side(this.id)));
   /** 最後の返事を、元の会話の入力欄に足して、そちらを前に出す。 */
   bring = (origin: number) => this.#attempt(async () => (await this.port.bring(this.id), this.port.show(origin)));

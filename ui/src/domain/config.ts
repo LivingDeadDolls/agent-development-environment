@@ -125,6 +125,8 @@ export interface ChatConfig {
   continue_after_limit: boolean;
   /** アプリを終えて途中で止まった作業を、開き直したときに自動で続ける */
   continue_after_restart: boolean;
+  /** 作業が終わると、次の指示の候補を出す */
+  suggest: boolean;
 }
 
 export interface EditorConfig {

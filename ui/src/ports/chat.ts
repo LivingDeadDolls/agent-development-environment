@@ -1,4 +1,5 @@
 import type { Change, Detail, Listed, Numbered, Plan, Way } from '../domain/chat.ts';
+import type { Context } from '../domain/draft.ts';
 
 /** エージェントとの会話。失敗したら Message で reject する。 */
 export interface ChatPort {
@@ -18,6 +19,12 @@ export interface ChatPort {
   sendDraft(chat: number, text: string, way: Way): Promise<void>;
   /** 書きかけの文を覚える */
   keep(chat: number, text: string): Promise<void>;
+  /** 書きかけの指示を、付けたものごと取っておく */
+  shelve(chat: number, text: string): Promise<void>;
+  /** 取っておいた at 番目を書きかけに戻し、その文を返す。今の書きかけ（text）があれば、代わりに取っておく */
+  unshelve(chat: number, at: number, text: string): Promise<string>;
+  /** 書きかけの指示を、付けたものと一緒に、いくつかのエージェントに送る。相手ごとに、worktree のあるタスクを作って、その番号を返す */
+  sendToMany(chat: number, text: string, agents: string[]): Promise<number[]>;
   /** 書きかけの指示に、ファイルかフォルダ（絶対パス）を付ける */
   attachFiles(chat: number, paths: string[]): Promise<void>;
   /** 書きかけの指示に、ファイルになっていない画像（base64）を付ける */
@@ -25,6 +32,16 @@ export interface ChatPort {
   /** 付けるファイルを選んでもらう。選ばずに閉じたら空 */
   chooseAttachments(): Promise<string[]>;
   detach(chat: number, id: number): Promise<void>;
+  /** 文脈を、送らずに入力欄に付ける。会話を決めなければ、タスクで使っているもの（無ければ開く）。付けた会話のタブを返す */
+  attach(to: { task: number } | { to: string }, context: Context): Promise<string>;
+  /** 秘密の値を、会話に残さずに付ける（値はファイルに置き、場所だけを渡す） */
+  attachSecret(chat: number, name: string, value: string): Promise<void>;
+  /** エージェントに頼まれた秘密の値を渡す。断るなら null */
+  answerSecret(chat: number, id: number, value: string | null): Promise<void>;
+  /** 付けた、抜き出した文 */
+  text(chat: number, id: number): Promise<string | null>;
+  /** 抜き出した文に付けたコメントを変える */
+  annotate(chat: number, id: number, note: string): Promise<void>;
   /** 付けた画像の URL。small なら、小さいもの */
   image(chat: number, id: number, small: boolean): Promise<string | null>;
   /** before 番より前に送った指示を、新しいほうから 1 回分。番号の順。もう無ければ空 */
@@ -43,6 +60,8 @@ export interface ChatPort {
   fork(chat: number, number: number): Promise<number>;
   /** 相手（プラグイン）を替える。作業の途中なら、終わってから。今の相手を選ぶと、替えるのをやめる */
   switchAgent(chat: number, agent: string): Promise<void>;
+  /** 同じ相手・同じ選択（モデルなど）の、新しい会話を作って、その番号を返す */
+  again(chat: number): Promise<number>;
   /** 会話の要点を引き継ぐ、新しい会話を作って、その番号を返す */
   hand(chat: number, agent: string): Promise<number>;
   /** 横で質問する会話を、右に並べて開いて、その番号を返す。元の作業は止まらない */
@@ -73,6 +92,8 @@ export interface ChatPort {
   answer(chat: number, number: number, answer: unknown): Promise<void>;
   /** エージェントが選ばせるもの（モデルなど）の値を変える */
   choose(chat: number, option: string, value: string | boolean): Promise<void>;
+  /** タスクが今いるブランチ。git で管理していないか、どのブランチにもいなければ null */
+  branch(task: number): Promise<string | null>;
   /** タスクの会話の全部 */
   list(task: number): Promise<Listed[]>;
 }

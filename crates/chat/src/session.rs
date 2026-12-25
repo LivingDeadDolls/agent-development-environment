@@ -14,7 +14,8 @@ use serde_json::{Value, json};
 use crate::{
     ChatError, acp,
     checkpoint::Snapshot,
-    draft::Command,
+    draft::{Command, Draft},
+    hidden::Hidden,
     model::{
         Can, Chat, Choice, Compaction, Content, Detail, End, Front, Item, Note, Permission, Phase, Problem,
         ProblemKind, Progress, Question, Status, Subagent, Tool, View,
@@ -29,6 +30,7 @@ mod queue;
 mod quota;
 mod record;
 mod rewind;
+mod secret;
 mod team;
 
 pub(crate) use record::{Job, Recorded};
@@ -76,6 +78,8 @@ pub enum Change<'a> {
         text: &'a str,
     },
 }
+
+pub use secret::SecretAsk;
 
 pub type Listener = Box<dyn Fn(&Change) + Send>;
 /// 付いている画面の番号。
@@ -131,6 +135,8 @@ struct Kept {
     /// None なら、中身が無いか、まだ読んでいない（保存してあるものは変えない）
     detail: Option<Detail>,
     unsaved: bool,
+    /// 残さない値の書き出しかもしれず、続きが届くまで除けている文字（`Hidden::join`）
+    held: String,
 }
 
 impl Kept {
@@ -172,6 +178,10 @@ pub(crate) struct Session {
     repository: Arc<dyn ChatRepository>,
     /// `initialize` で名乗る、アプリの名前と版
     client: Arc<Value>,
+    /// 残さない値
+    hidden: Arc<Hidden>,
+    /// 利用者に頼んでいる、秘密の値
+    wanted_secrets: Vec<secret::Wanted>,
     agent: Option<Box<dyn Agent>>,
     /// エージェントを起動した回数。前のものから遅れて届いたものを見分ける
     pub run: u64,
@@ -231,6 +241,8 @@ pub(crate) struct Session {
     before: Option<Snapshot>,
     /// 会話とファイルを戻している途中
     pub moving: bool,
+    /// エージェントの考えた、次の指示の候補。無ければ空
+    suggestion: String,
 }
 
 pub(crate) fn now() -> i64 {
@@ -257,12 +269,14 @@ fn explained(error: &Value) -> String {
 }
 
 impl Session {
-    pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>) -> Self {
+    pub fn new(chat: Chat, repository: Arc<dyn ChatRepository>, client: Arc<Value>, hidden: Arc<Hidden>) -> Self {
         let paused = !chat.notes.queue.is_empty();
         Self {
             chat,
             repository,
             client,
+            hidden,
+            wanted_secrets: vec![],
             agent: None,
             run: 0,
             folder: String::new(),
@@ -298,6 +312,7 @@ impl Session {
             preparing: None,
             before: None,
             moving: false,
+            suggestion: String::new(),
         }
     }
 
@@ -315,6 +330,7 @@ impl Session {
             queue: self.chat.notes.queue.clone(),
             held: self.held,
             asks: self.asks.iter().map(|(number, _)| *number).collect(),
+            secrets: self.secret_asks(),
             asked: self.asked_within(),
             subagents: self.running_subagents(),
             problem: self.problem.clone(),
@@ -326,6 +342,8 @@ impl Session {
             briefing: self.chat.notes.brief.as_ref().is_some_and(|brief| brief.given.is_none()),
             quota: self.chat.notes.quota.clone(),
             undo: self.chat.notes.undo.is_some(),
+            suggestion: self.suggestion.clone(),
+            shelf: self.chat.notes.shelf.iter().map(Draft::title).collect(),
         }
     }
 
@@ -397,6 +415,9 @@ impl Session {
         if let Some((number, _)) = self.asks.first() {
             return (Some(Status::Blocked), self.asking(*number));
         }
+        if let Some(ask) = self.secret_asks().first() {
+            return (Some(Status::Blocked), ask.name.clone());
+        }
         let title = |kept: &Kept| match &kept.item {
             Item::Tool(tool) if !tool.progress.is_over() => Some(brief(&tool.title)),
             Item::Subagent(one) if one.progress == Progress::InProgress => Some(brief(&one.title)),
@@ -438,7 +459,7 @@ impl Session {
 
     /// 待つのをやめてよければ、今の状態。何もしていなければ None。
     pub fn settled(&self) -> Option<Option<Status>> {
-        if !self.asks.is_empty() {
+        if !self.asks.is_empty() || !self.secret_asks().is_empty() {
             Some(Some(Status::Blocked))
         } else if self.busy() || (self.recording > 0 && !self.slow) {
             // 往復の後の様子を残し終えるまで待つ。その前に変えたファイルは、エージェントが変えたように見える
@@ -508,7 +529,8 @@ impl Session {
         let open = self.threads.values().chain([&self.thread]);
         let open = open.flat_map(|one| [one.open.as_ref().map(|open| open.number), one.plan]).flatten();
         let needed: Vec<_> = asks.chain(open).collect();
-        self.kept.retain(|number, kept| kept.unsaved || kept.is_going() || needed.contains(number));
+        self.kept
+            .retain(|number, kept| kept.unsaved || kept.is_going() || !kept.held.is_empty() || needed.contains(number));
     }
 
     /// 前に起動したときの続き。裏で動いていたものは、アプリと一緒に止まっている。往復の途中だったら、そこで終わったことにする。
@@ -519,7 +541,7 @@ impl Session {
         let interrupted = self.chat.notes.turn.is_some();
         if interrupted {
             for Numbered { number, within, item } in self.repository.items(self.chat.id, None, u32::MAX, PAGE)? {
-                self.kept.insert(number, Kept { item, within, detail: None, unsaved: false });
+                self.kept.insert(number, Kept { item, within, detail: None, unsaved: false, held: String::new() });
             }
             self.finish(End::Closed, String::new());
         }
@@ -542,7 +564,7 @@ impl Session {
         }
         self.chat.last += 1;
         let number = self.chat.last;
-        self.kept.insert(number, Kept { item, within, detail, unsaved: true });
+        self.kept.insert(number, Kept { item, within, detail, unsaved: true, held: String::new() });
         self.show_item(number);
         number
     }
@@ -553,7 +575,7 @@ impl Session {
             // 戻して見えなくなったものは、無いものとして扱う
             let Numbered { within, item, .. } = self.repository.item(self.chat.id, number).ok()??;
             let detail = self.repository.detail(self.chat.id, number).ok()?;
-            let kept = Kept { item, within, detail, unsaved: false };
+            let kept = Kept { item, within, detail, unsaved: false, held: String::new() };
             self.kept.insert(number, kept);
         }
         self.kept.get_mut(&number)
@@ -570,25 +592,34 @@ impl Session {
         if let Some(open) = &self.thread.open
             && open.thought == thought
             && (message.is_none() || open.message.is_none() || open.message.as_deref() == message)
-            && let Some(Kept { item: Item::Agent { text: all } | Item::Thought { text: all }, unsaved, .. }) =
+            && let Some(Kept { item: Item::Agent { text: all } | Item::Thought { text: all }, unsaved, held, .. }) =
                 self.kept.get_mut(&open.number)
         {
-            all.push_str(&text);
+            let (number, before) = (open.number, all.len());
             *unsaved = true;
-            let number = open.number;
-            return self.tell(self.thread.within, &Change::Text { number, text: &text });
+            if self.hidden.join(all, held, &text) {
+                return self.show_item(number);
+            }
+            let more = all[before..].to_owned();
+            return self.tell(self.thread.within, &Change::Text { number, text: &more });
         }
-        let number = self.push(if thought { Item::Thought { text } } else { Item::Agent { text } }, None);
+        let (mut all, mut held) = (String::new(), String::new());
+        self.hidden.join(&mut all, &mut held, &text);
+        let number = self.push(if thought { Item::Thought { text: all } } else { Item::Agent { text: all } }, None);
+        self.withhold(number, held);
         self.thread.open = Some(Open { number, thought, message: message.map(str::to_owned) });
     }
 
     /// 道具の呼び出しを足すか、書かれている項目だけを変えて、その番号を返す。
     /// 知らない呼び出しの続き（題が無い）は、`needed` でなければ捨てる。
     fn tool(&mut self, update: &Value, needed: bool) -> Option<u32> {
-        let (call, folder) = (update["toolCallId"].as_str()?, self.folder.clone());
+        let (call, folder, hidden) = (update["toolCallId"].as_str()?, self.folder.clone(), self.hidden.clone());
         if let Some(&number) = self.thread.tools.get(call) {
-            let Kept { item: Item::Tool(tool), detail, unsaved, .. } = self.keep(number)? else { return None };
-            acp::update_tool(update, &folder, tool, detail.get_or_insert_default());
+            let Kept { item: Item::Tool(tool), detail, unsaved, held, .. } = self.keep(number)? else { return None };
+            let detail = detail.get_or_insert_default();
+            detail.log.push_str(&mem::take(held));
+            acp::update_tool(update, &folder, tool, detail);
+            hidden.join(&mut detail.log, held, "");
             *unsaved = true;
             self.show_item(number);
             return Some(number);
@@ -596,9 +627,11 @@ impl Session {
         if !needed && update["title"].is_null() {
             return None;
         }
-        let (mut tool, mut detail) = (acp::blank_tool(), Detail::default());
+        let (mut tool, mut detail, mut held) = (acp::blank_tool(), Detail::default(), String::new());
         acp::update_tool(update, &folder, &mut tool, &mut detail);
+        hidden.join(&mut detail.log, &mut held, "");
         let number = self.push(Item::Tool(tool), Some(detail));
+        self.withhold(number, held);
         self.thread.tools.insert(call.into(), number);
         Some(number)
     }
@@ -647,6 +680,10 @@ impl Session {
             "cursor_update" => self.mark(update),
             "usage_update" => self.measured(update),
             _ if replaying => {}
+            "prompt_suggestions_update" => {
+                self.suggestion = acp::suggestion(update);
+                self.show();
+            }
             "subagent_update" => self.subagent(update),
             "compaction_update" | "compaction_summary_chunk" => self.compaction(update),
             "agent_message_chunk" => self.say(false, update),
@@ -703,15 +740,15 @@ impl Session {
         self.agent.is_some()
     }
 
-    /// 起動した。`folder` は、エージェントが作業するフォルダ。
-    pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String) {
+    /// 起動した。`folder` は、エージェントが作業するフォルダ。`suggests` なら、次の指示の候補を出してもらう。
+    pub fn begin(&mut self, agent: Box<dyn Agent>, folder: String, suggests: bool) {
         (self.agent, self.folder) = (Some(agent), folder);
         (self.phase, self.problem) = (Phase::Starting, None);
         // 替えた相手を動かした。タブの印は、まだ替わっていない
         self.due = self.due.filter(|due| *due == Due::Start);
         // 前に選んだ値のまま、続ける
         self.wanted = self.chat.notes.options.iter().map(|one| (one.id.clone(), one.value.clone())).collect();
-        self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client));
+        self.ask(Asked::Initialize, "initialize", acp::introduction(&self.client, suggests));
         self.show();
     }
 
@@ -731,6 +768,8 @@ impl Session {
         self.phase = Phase::Idle;
         self.preparing = None;
         self.asks.clear();
+        self.suggestion.clear();
+        self.refuse_secrets();
         self.asked.clear();
         // 渡している途中のものは、返事が来ないので、順番に戻す
         self.chat.notes.queue.iter_mut().for_each(|one| one.handed = false);
@@ -1046,6 +1085,7 @@ impl Session {
 
     /// 往復を終える。始まっていなければ、何もしない。
     fn finish(&mut self, result: End, detail: String) {
+        self.let_go();
         let Some(start) = self.chat.notes.turn.take() else { return };
         self.instead = None;
         // 終わった後も、裏で続いているものがある。サブエージェントの確認は、まだ答えを待っている
@@ -1085,6 +1125,7 @@ impl Session {
     /// 止める。まだ渡していない指示は、送らずに返す（添付は、書きかけの指示に戻す）。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。
     pub fn stop(&mut self) -> Vec<String> {
         self.stop_waiting();
+        self.refuse_secrets();
         let queue = mem::take(&mut self.chat.notes.queue).into_iter();
         let mut waiting = vec![];
         for (text, attachments) in self.take_back().into_iter().chain(queue.map(|one| (one.text, one.attachments))) {

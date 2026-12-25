@@ -16,6 +16,7 @@ use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::{Keychain, MacOs};
 use adapter_pty::INHERITED;
+use adapter_secret_files::SecretFiles;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use adapter_webkit::WebKit;
@@ -156,6 +157,8 @@ pub struct Core {
     pub(crate) watched: Watched,
     pub(crate) fetched: Fetched,
     pub(crate) events: Events,
+    /// 利用者がエージェントに渡す、秘密の値
+    pub(crate) secrets: SecretFiles,
     /// このアプリの実行ファイル
     pub(crate) program: PathBuf,
     pub(crate) control: Control,
@@ -214,6 +217,8 @@ impl Core {
         let keychain = Keychain::new(&app);
         let (pages, page_news) = channel();
         let webkit = WebKit::new(pages);
+        // データの置き場所の外。バックアップにも、検索にも入らない
+        let secrets = std::env::temp_dir().join(format!("{app}.secrets"));
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
@@ -259,6 +264,7 @@ impl Core {
             watched: Watched::default(),
             fetched: Fetched::default(),
             events: Events::default(),
+            secrets: SecretFiles::new(secrets),
             program,
             control: Control::new(data),
             plugin_folders: [bundled, data.join("plugins")],

@@ -50,6 +50,7 @@ settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
 settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-chat-continue-words = continue resume automatic limit quota restart
+settings-chat-suggest-words = suggestion predict next prompt
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -509,7 +510,7 @@ task-open = Open
 task-title-from-prompt = Leave blank to use the first line of the prompt
 task-agent = Agent
 task-agent-none = None
-task-agent-chat = { $agent } (Chat)
+task-agent-chat = { $agent } (chat)
 task-agent-options = Agent options
 task-option-usual = Same as settings ({ $value })
 task-prompt = First prompt
@@ -886,12 +887,52 @@ picture-label = Image
 picture-place = { $index } / { $count }
 chat-input = Message
 chat-input-example = Type a message (@ for files, / for commands)
-chat-attach = Attach images or files
+chat-attach = Attach
+chat-attach-files = Images or files
+chat-attach-secret = Secret value (API key, etc.)
 chat-attaching = Attaching
+chat-excerpt-note = Comment
+chat-excerpt-note-example = What to change, for example
+chat-excerpt-save = Save
 chat-attachments = Attachments
 chat-detach = Remove { $name }
 chat-draft = Draft
 chat-drop = Drop to attach
+chat-mention-text =
+    Read the chat “{ $title }” with this command when you need it:
+    "$TASK_CLI" chat read { $chat } --turns 20
+chat-pasted = { $count ->
+    [one] Pasted text ({ $count } line)
+   *[other] Pasted text ({ $count } lines)
+}
+chat-again = New Chat with These Settings
+chat-again-detail = ⌥⌘ + Enter sends first
+chat-quote = Add to Chat
+chat-quote-terminal = Terminal { $tab }
+chat-shelve = Set the draft aside
+chat-shelf = Drafts set aside
+chat-suggestion = Tab to use
+chat-many = Send to several…
+chat-many-title = Send to Several Agents
+chat-many-detail = Creates a task with its own worktree for each
+chat-many-submit = Send
+chat-many-task = { $title } ({ $agent })
+chat-branch = Show changes ({ $branch })
+chat-secret-title = Hand Over a Secret Value
+chat-secret-detail = The value isn’t kept in the chat and is gone in 24 hours
+chat-secret-name = Name
+chat-secret-value = Value
+chat-secret-submit = Attach
+chat-secret-guarded = Attached { $names } without keeping it in the chat (⌘⇧V pastes it as is)
+chat-secret-plain = This value is too short or simple to be hidden if it appears in the chat
+chat-secret-ask = The agent needs { $name }
+chat-secret-give = Hand over
+chat-secret-refuse = Don’t hand over
+chat-secret-text =
+    The value of { $name } is in this file (gone in 24 hours):
+    { $path }
+    Don’t print or copy the value, and keep it out of command arguments. Pass it in an environment variable or
+    through standard input, e.g. { $name }="$(cat '{ $path }')" npm run deploy
 chat-suggest-commands = Commands
 chat-suggest-files = Files
 chat-agent = Agent
@@ -949,6 +990,8 @@ settings-chat-follow-up-queue = Deliver after the work
 settings-chat-follow-up-steer = Deliver at once
 settings-chat-after-limit = Continue automatically when a plan limit resets
 settings-chat-after-restart = Continue work cut off by quitting when the app opens again
+settings-chat-suggest = Suggest the next message
+settings-chat-suggest-detail = Uses a little of your plan each time the work ends
 chat-queue-merge = Combine into One
 chat-side = Ask on the Side
 chat-origin-side = A question on the side. It knows what was said in the original chat.
@@ -1776,11 +1819,18 @@ cli-usage =
                                         --file attaches an image or a file (repeatable; also works with chat open and chat draft)
     chat draft <chat> <text> [--file path]…
                                         Add to the message box without sending
+    chat attach <text> [--to chat | --task number] [--name name] [--at place] [--note comment]
+                                        Attach an excerpt to the message box without sending. The place is a path with
+                                        lines (src/a.rs:3-10) or a URL. Without --to, uses the chat you are using in the
+                                        task. Prints the tab of the chat
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
                                         (up to 600 seconds if omitted)
     chat answer <chat> <answer> [--ask number]
                                         Answer a permission request (the ID or name of an option) or a question
                                         (the answer, or JSON with a value for each field). Pass empty text to skip a question
+    chat secret <name> [--detail reason] [--to chat] [--seconds seconds]
+                                        Ask the user to enter a key or a password. Prints the path of a file with the value
+                                        (it isn’t kept in the chat). Without --to, asks in the chat of the current tab
     chat stop <chat> [--subagent number]
                                         Stop the work and print the prompts that were not sent. Run it again to force it to stop.
                                         With --subagent, stop only that subagent
@@ -1811,6 +1861,7 @@ cli-usage =
                                         is the last to be carried over (a number from chat turns; the last one if omitted)
     chat switch <chat> <agent>          Switch to another agent, after the work if it is working. The next prompt includes
                                         a digest of the chat so far
+    chat again <chat>                   Open a new chat with the same agent and settings, and print its number
     chat side <chat>                    Open a chat for a question on the side, to the right, and print its number. It knows
                                         what was said, and the work goes on. It goes away if closed unused
     chat bring <chat>                   Add its last reply to the message box of the chat it came from
@@ -1906,6 +1957,8 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-secret = Couldn’t save the value: { $detail }
+error-chat-secret-refused = The user didn’t hand over the value
 error-chat-not-waiting = This prompt was already sent or canceled
 error-chat-busy = The agent is working. Try again after it finishes or you stop it.
 error-chat-unable = This agent can’t do that
@@ -1916,6 +1969,8 @@ error-chat-file = File not found: { $path }
 error-chat-image = Couldn’t read the image
 error-chat-no-images = This agent doesn’t support images
 error-chat-too-many = You can attach up to { $count } items at a time
+error-chat-not-shelved = This draft is no longer there.
+error-chat-too-long = Too long to attach (up to { $size } MB). Attach it as a file instead.
 error-chat-too-large = The attached images are too large. Keep the total under { $size } MB.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)

@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeSet, time::Duration};
 
-use chat::{Chat, ChatId, Choice, Content, FieldKind, Item, Numbered, Permission, Progress, Question, Way};
+use chat::{Chat, ChatId, Choice, Content, Draft, FieldKind, Item, Numbered, Permission, Progress, Question, Way};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content as Shown, Layout};
 use serde::Deserialize;
@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::{Ask, DONE, config::wrong};
 use crate::{
     Core,
+    drafts::Context,
     errors::{chat_error, store_error, task_error},
     events::By,
     panes::CHAT,
@@ -111,6 +112,19 @@ impl Core {
         self.used_chat(chat)
     }
 
+    /// 新しいタスクを、会話で始める。用意してあるもの（`send_to_many`）があれば、付けたものと一緒に、そこから送る。
+    pub(crate) fn start_chat(&self, task: TaskId, agent: &str, text: &str, by: &By) -> Result<(), Message> {
+        let ready = |chat: &Chat| chat.task == task && chat.agent == agent && chat.notes.updated == 0;
+        let ready = self.chats()?.list().map_err(store_error)?.into_iter().find(ready);
+        let data = ready.map_or_else(|| json!({ "agent": agent }), |chat| json!({ "chat": chat.id }));
+        let tab = self.open_behind(task, "", Some(Shown { kind: CHAT.into(), data }), by, Layout::add)?;
+        let chat = self.chat_named(tab.as_str().unwrap_or_default())?;
+        if text.is_empty() && chat.notes.draft.is_empty() {
+            return Ok(());
+        }
+        self.send_chat_draft(chat.id, text, Way::Queue)
+    }
+
     /// 会話に頼んだ。片付けたタスクのものなら、一覧に戻る。
     pub(crate) fn used_chat(&self, chat: ChatId) -> Result<(), Message> {
         self.watched.typed(self.find_chat(chat)?.task);
@@ -150,6 +164,23 @@ impl Core {
                 self.chats()?.insert(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
             }
+            "attach" => {
+                let context: Context = ask.read()?;
+                let chat = match (&context.to, context.task) {
+                    (Some(chat), _) => self.find_chat(self.shown_chat(chat, by)?)?,
+                    (None, Some(task)) => match self.chat_to_add(task)? {
+                        Some(chat) => chat,
+                        None => {
+                            let tab = self.open_behind(task, "", Some(CHAT.into()), by, Layout::add)?;
+                            self.chat_named(tab.as_str().unwrap_or_default())?
+                        }
+                    },
+                    (None, None) => return Err(phrases::error_chat_unknown(Arg::Text(String::new()))),
+                };
+                self.attach_context(&chat, context)?;
+                Ok(self.chat_tab_name(&chat).into())
+            }
+            "secret" => self.ask_secret(ask.read()?),
             "read" => {
                 let Read { chat, turns, subagent } = ask.read()?;
                 Ok(self.transcript(&self.chat_named(&chat)?, subagent, turns)?.into())
@@ -221,10 +252,11 @@ impl Core {
     fn chat_row(&self, chat: &Chat) -> Result<Value, Message> {
         let status = self.chats()?.front(chat.id, false).status;
         let Chat { id, task, agent, notes, .. } = chat;
-        let title = if notes.title.is_empty() { notes.draft.title() } else { notes.title.clone() };
+        let unsent = [&notes.draft].into_iter().chain(notes.shelf.iter().rev()).map(Draft::title);
+        let named = [notes.title.clone()].into_iter().chain(unsent).find(|title| !title.is_empty());
         Ok(json!({
             "chat": id, "task": task, "tab": self.chat_tab_name(chat), "agent": agent, "status": status,
-            "title": title, "updated": notes.updated, "draft": !notes.draft.is_empty(),
+            "title": named.unwrap_or_default(), "updated": notes.updated, "draft": notes.has_unsent(),
         }))
     }
 

@@ -10,6 +10,7 @@ use crate::{
     checkpoint::{Snapshot, Work},
     draft::{Attachment, Draft, Takes},
     ports::Numbered,
+    session::SecretAsk,
 };
 
 /// 会話の番号。消しても、ほかの会話に使い回さない。
@@ -41,6 +42,8 @@ pub struct Notes {
     /// 受け取れるもの。起動するまで分からない
     pub takes: Option<Takes>,
     pub draft: Draft,
+    /// 後で使うように取っておいた書きかけ。後に置いたものが、後ろ
+    pub shelf: Vec<Draft>,
     /// 添付に付けた、最後の番号
     pub attached: u32,
     /// 順番を待っている指示
@@ -98,6 +101,13 @@ pub struct Cost {
     pub amount: f64,
     /// 通貨（USD など）
     pub currency: String,
+}
+
+impl Notes {
+    /// まだ送っていないものがある（書きかけか、取っておいたもの）。
+    pub fn has_unsent(&self) -> bool {
+        !self.draft.is_empty() || !self.shelf.is_empty()
+    }
 }
 
 /// 元の会話からの、始め方。
@@ -544,6 +554,8 @@ pub struct View {
     pub held: Option<u64>,
     /// 答えを待っているもの（やり取りの中の番号）
     pub asks: Vec<u32>,
+    /// エージェントが頼んでいる、秘密の値
+    pub secrets: Vec<SecretAsk>,
     /// そのうち、サブエージェントの中のものの中身。許可なら、頼まれた道具も。会話そのもののやり取りには出ないので、ここで渡す
     pub asked: Vec<Numbered>,
     /// 動いているサブエージェント
@@ -561,6 +573,10 @@ pub struct View {
     /// 次の指示に、これまでの要点が付く
     pub briefing: bool,
     pub quota: Option<Quota>,
+    /// 次の指示の候補。無ければ空
+    pub suggestion: String,
+    /// 取っておいた書きかけの、名前
+    pub shelf: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]

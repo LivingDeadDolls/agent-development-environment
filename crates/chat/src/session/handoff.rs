@@ -155,6 +155,9 @@ fn told(item: &Item) -> Option<String> {
         Item::User { text, attachments, .. } => {
             let place = |one: &Attachment| match &one.kind {
                 Attached::File { path, .. } | Attached::Image { path: Some(path), .. } => format!("[{path}]"),
+                Attached::Excerpt { uri, note, .. } => {
+                    [&format!("[{}]", one.name), uri, note].map(String::as_str).join(" ").trim_end().into()
+                }
                 Attached::Image { path: None, .. } => format!("[{}]", one.name),
             };
             let text = Some(acp::clipped(text.clone(), LONGEST)).filter(|text| !text.is_empty());

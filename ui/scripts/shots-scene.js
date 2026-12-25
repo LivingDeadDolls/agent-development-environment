@@ -190,14 +190,20 @@ const talks = {
   },
   'chat-subagent': { items: [...asked, helper(6)], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, subagents: [{ number: 6, item: helper(6) }] } },
   'chat-new': { items: [], view: { title: '' } },
+  'chat-many': { items: [], view: { title: '' }, draft: 'ログインした後、元のページに戻るように直して' },
   'chat-quota': { items: [...asked, tool('execute', 'npm test -- login', 'in_progress'), { type: 'end', result: 'quota', seconds: 72, detail: '' }], view: { quota: { resets: Math.floor(Date.now() / 1000) + 5400, tries: 0, auto: false, retry: null } } },
   'chat-switched': { items: [...asked, { type: 'end', result: 'limit', seconds: 72, detail: '' }, { type: 'note', note: 'switched', name: 'codex', value: 'claude' }], view: { agent: 'codex', briefing: true, origin: 7, born: 'handed' } },
   'chat-attach': {
-    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }] }, ...asked.slice(1)],
-    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }] },
+    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }, { id: 6, name: 'login.ts:3-10', type: 'excerpt', source: 'diff', uri: 'file:///work/web-app/src/login.ts#L3-10', brief: 'redirect("/");', lines: 8, bytes: 200, note: '' }] }, ...asked.slice(1)],
+    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }, { id: 7, name: 'zsh', type: 'excerpt', source: 'terminal', uri: '', brief: 'npm ERR! code ELIFECYCLE', lines: 24, bytes: 900, note: 'このエラーを直して' }] },
     draft: '余白は、',
   },
   'chat-suggest': { items: asked },
+  'chat-next': { items: asked, view: { suggestion: '同じ直しを、ログアウトの後の画面にも入れて、試験を足して', shelf: ['README の書き直し', 'ログの出し方を相談する'] } },
+  'chat-secret': { items: asked, view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72, secrets: [{ id: 1, name: 'NPM_TOKEN', detail: 'パッケージを公開するのに使います' }], attachments: [{ id: 1, name: 'API_KEY', type: 'excerpt', source: 'secret', uri: 'file:///tmp/API_KEY', brief: 'API_KEY', lines: 3, bytes: 200, note: '' }] } },
+  get 'chat-excerpt'() {
+    return this['chat-attach'];
+  },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
@@ -207,11 +213,13 @@ const chats = {
     const commands = [['review', '変更を見直す', 'ブランチ'], ['compact', '会話を短くまとめる', ''], ['release-notes', '変更点をまとめる', '']].map(([name, detail, hint]) => ({ name, detail, hint }));
     // サブエージェントの中
     const items = within === null ? talks[scene].items : [{ type: 'user', text: 'ログインした後に元のページへ戻ることを確かめる試験を書いて、動かしてください。', attachments: [] }, tool('read', 'src/login.ts'), tool('edit', 'tests/login.spec.ts'), { type: 'agent', text: '試験を足しました。動かして確かめます。' }, tool('execute', 'npx playwright test login', 'in_progress')];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], takes: { images: true }, attachments: [], queue: [], held: null, asks: [], asked: [], subagents: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, born: 'fork', undo: false, next: null, briefing: false, quota: null, usage: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })), draft, commands } });
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], takes: { images: true, texts: true }, attachments: [], queue: [], held: null, asks: [], asked: [], subagents: [], secrets: [], suggestion: '', shelf: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, born: 'fork', undo: false, next: null, briefing: false, quota: null, usage: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })), draft, commands } });
     return () => {};
   },
   items: async () => [],
   find: async () => talks[scene].items.map((item, i) => ({ number: i + 1, item })),
+  branch: async () => 'fix/login-redirect',
+  text: async () => 'npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! web-app@1.0.0 test: `vitest run`\nnpm ERR! Exit status 1',
   image: async (_, id) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 ${id === 1 ? 10 : 28}"><rect width="16" height="28" fill="steelblue"/><rect x="2" y="2" width="12" height="3" fill="white"/><circle cx="5" cy="8" r="1.5" fill="orange"/></svg>`),
   detail: async (_, number) => ({ content: talks[scene].items[number - 1]?.type === 'image' ? [{ type: 'image', mime: 'image/png', data: picture('#f5a25d', 240, 120).split(',')[1] }] : talks[scene].items[number - 1]?.kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
@@ -239,6 +247,10 @@ const layout = {
   chat: alone,
   'chat-attach': alone,
   'chat-suggest': alone,
+  'chat-next': alone,
+  'chat-many': alone,
+  'chat-excerpt': alone,
+  'chat-secret': alone,
   'chat-work': alone,
   'chat-new': alone,
   'chat-rich': alone,
@@ -337,7 +349,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { 'A1': '仕事' } }, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue', continue_after_limit: true, continue_after_restart: false, suggest: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, worktree: { create: true, base: '', place: '', prefix: '{user}/', tidy_days: 0 }, projects: { '/work/web-app': { worktree: { base: 'develop' }, browser: {} } }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, tasks: { states: [], archive_after: 0 }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 // 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
 settings.usual = structuredClone(settings.config);
 if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;
@@ -620,6 +632,18 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
+}
+
+// 付けた文の中身と、コメントの欄を開いたところ。前の版では、何も起きない
+if (scene === 'chat-excerpt') {
+  await wait(300);
+  [...document.querySelectorAll('.composer button')].find((button) => button.textContent.includes('zsh'))?.click();
+}
+
+// 同じ指示を送るエージェントを選ぶ。前の版では、何も起きない
+if (scene === 'chat-many') {
+  await wait(300);
+  [...document.querySelectorAll('.composer [role^="menuitem"]')].find((item) => item.textContent.includes(t('chat-many')))?.click();
 }
 
 // 前の指示まで戻す前の確認

@@ -103,7 +103,7 @@ impl Core {
         }
         let Ok(chats) = self.chats() else { return };
         let released = match chats.find(chat) {
-            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && notes.draft.is_empty() => {
+            Ok(Chat { task: of, notes, .. }) if of == task && notes.updated == 0 && !notes.has_unsent() => {
                 chats.remove(chat)
             }
             Ok(_) => chats.close(chat),
@@ -189,7 +189,7 @@ impl Core {
         let project = self.tasks()?.project_folder(chat.task).map_err(task_error)?;
         env.extend(self.project_env(&config, &project, true)?);
         let program = script(manifest).ok_or_else(|| phrases::error_chat_agent(agent()))?;
-        Ok(Start { program: plugin.join(program), folder, env })
+        Ok(Start { program: plugin.join(program), folder, env, suggests: config.chat.suggest })
     }
 
     /// エージェントが動いていなければ、動かす。
@@ -199,13 +199,15 @@ impl Core {
             return Ok(());
         }
         let start = self.agent_script(&self.find_chat(chat)?, |manifest| manifest.agent_run)?;
+        // 前に渡した値のうち、まだあるもの
+        chats.hide(&self.secrets.values());
         chats.start(chat, start).map_err(|e| chat_error(e, chat))
     }
 
     /// エージェントに足りないものを入れてから、動かす。入れ終わるまで待つ。
     pub(crate) fn set_up_chat(&self, chat: ChatId) -> Result<(), Message> {
         let found = self.find_chat(chat)?;
-        let Start { program, folder, env } = self.agent_script(&found, |manifest| manifest.agent_setup)?;
+        let Start { program, folder, env, .. } = self.agent_script(&found, |manifest| manifest.agent_setup)?;
         adapter_plugin_folder::run(&program, &[], Path::new(&folder), &env).map_err(|problem| {
             log::error!("the setup of the agent {} failed", found.agent);
             phrases::error_plugin_failed(Arg::Text(found.agent), Arg::Text(problem))
@@ -259,6 +261,7 @@ impl Core {
 
     /// 届いたものを保存する。1 秒ごとに呼ぶ。
     pub fn save_chats(&self) -> Result<(), Message> {
+        self.secrets.sweep();
         self.run_due_chats();
         // 保存先を開けていないことは、一覧が知らせている
         self.chats().map_or(Ok(()), |chats| chats.save().map_err(store_error))
@@ -312,7 +315,7 @@ impl Core {
     /// タスクの、話したことがあるか、書きかけの指示がある会話の数。
     pub(crate) fn chats_of(&self, task: TaskId) -> Result<usize, Message> {
         let chats = self.chats()?.list().map_err(store_error)?;
-        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || !chat.notes.draft.is_empty());
+        let kept = |chat: &&Chat| chat.task == task && (chat.notes.updated > 0 || chat.notes.has_unsent());
         Ok(chats.iter().filter(kept).count())
     }
 

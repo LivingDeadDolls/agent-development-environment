@@ -20,12 +20,14 @@
   import NextAgent from './NextAgent.svelte';
   import Now from './Now.svelte';
   import OriginBar from './OriginBar.svelte';
+  import Place from './Place.svelte';
   import ProblemCard from './ProblemCard.svelte';
   import Queue from './Queue.svelte';
   import QuotaCard from './QuotaCard.svelte';
   import RewindDialog from './RewindDialog.svelte';
   import { provideRoom, RoomState } from './room.svelte.ts';
   import RoomOverlay from './RoomOverlay.svelte';
+  import SecretCard from './SecretCard.svelte';
   import SubagentList from './SubagentList.svelte';
   import SubagentView from './SubagentView.svelte';
   import Timeline from './Timeline.svelte';
@@ -91,6 +93,8 @@
     ];
     return () => stops.forEach((stop) => stop());
   });
+  /** ⌘S は、書きかけを取っておく */
+  onMount(() => host.onMenu((command) => focused && command === 'file-save' && !document.querySelector('dialog[open]') && composer?.shelve()));
   /** 失敗は、渡した先が画面に出す */
   const show = (data: object) => void onData(data).catch(() => {});
   // 新しい会話では、送る前にモデルなどを選べるように、開いたらすぐにエージェントを動かす。続きは、送ったときに動かす
@@ -180,6 +184,7 @@
       {#if view.next && !inside}<NextAgent {chat} {view} agent={view.next} />{/if}
       {#if view.problem && !inside}<ProblemCard {chat} problem={view.problem} {name} />{/if}
       {#if view.asks.length}{#key view.asks[0]}<Ask {chat} number={view.asks[0]!} {openLink} />{/key}{/if}
+      {#if view.secrets.length}{#key view.secrets[0]!.id}<SecretCard {chat} ask={view.secrets[0]!} />{/key}{/if}
       {#if view.queue.length && !inside}<Queue bind:this={queue} {chat} {view} onLeave={() => composer?.focus()} />{/if}
       {#if chat.error}
         <div class="error" role="alert">
@@ -188,7 +193,7 @@
         </div>
       {/if}
       <!-- サブエージェントには、親だけが頼める -->
-      {#if !inside}<Composer bind:this={composer} {chat} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} />{/if}
+      {#if !inside}<Composer bind:this={composer} {chat} {task} {view} agent={talking} {finder} {dragging} agents={fresh ? plugins.agents : []} onAgent={(agent) => (view.born !== 'fork' ? void chat.switchAgent(agent) : show({ agent }))} onSend={() => timeline?.toEnd()} /><Place {task} phase={view.phase} />{/if}
     </div>
   {:else if chat.error}
     <p role="alert">{format(chat.error.key, chat.error.args)}</p>
