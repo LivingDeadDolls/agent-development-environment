@@ -3,7 +3,7 @@ import { pageUrl, type Plugin, type PluginChoice, type PluginCommand } from '../
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
-interface Opener {
+export interface Opener {
   plugin: string;
   command: string;
   title: string;
@@ -62,10 +62,10 @@ export class Plugins {
     if (turn === this.#asked) this.#picks = Object.fromEntries(found);
   }
 
-  #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>
+  #listed = (plugins: Plugin[], ...places: PluginCommand['menu'][]): Opener[] =>
     plugins
       .flatMap(({ id, icon, commands }) =>
-        commands.filter(({ menu }) => menu === place).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
+        commands.filter(({ menu }) => places.includes(menu)).map((command) => ({ plugin: id, command: command.id, title: command.title, icon, picks: command.choices === null ? null : (this.#picks[`${id}.${command.choices}`] ?? []) })),
       )
       // 選べるものが 1 つだけなら、選んでもらう意味が無い
       .filter(({ picks }) => !picks || picks.length > 1);
@@ -128,9 +128,14 @@ export class Plugins {
     return this.#listed(this.#usable, 'changes');
   }
 
-  /** 「+」の隣に並べるコマンド。 */
+  /** 「+」の隣に並べるコマンド。タスクのためのものも、開いているタスクのために並べる。 */
   get openers(): Opener[] {
-    return this.#listed(this.#usable, 'tab-new');
+    return this.#listed(this.#usable, 'tab-new', 'task');
+  }
+
+  /** サイドバーのタスクの、右クリックのメニューに並べるコマンド。 */
+  get taskActions(): Opener[] {
+    return this.#listed(this.#usable, 'task');
   }
 
   /** そのコマンドが動いているタブの、右クリックのメニューに並べるコマンド。 */
