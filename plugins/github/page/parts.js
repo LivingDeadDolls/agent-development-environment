@@ -27,6 +27,11 @@ const PATHS = {
   reload: 'M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 4v4.5h-4.5',
   back: 'M15 6l-6 6 6 6',
   down: 'M6 9l6 6 6-6',
+  smile: 'M3.5 12a8.5 8.5 0 1 0 17 0 8.5 8.5 0 1 0-17 0M8.5 14a4 4 0 0 0 7 0M9 9.5v.1M15 9.5v.1',
+  label: 'M4 5v6.4a2 2 0 0 0 .6 1.4l6.8 6.8a2 2 0 0 0 2.8 0l5.4-5.4a2 2 0 0 0 0-2.8L12.8 4.6a2 2 0 0 0-1.4-.6H5a1 1 0 0 0-1 1zM8.3 8.3v.1',
+  person: 'M8.5 8a3.5 3.5 0 1 0 7 0 3.5 3.5 0 1 0-7 0M5 19.5c.6-3.6 3.3-5.5 7-5.5s6.4 1.9 7 5.5',
+  play: 'M8 5.5v13l10.5-6.5z',
+  bookmark: 'M7 4.5h10v15l-5-3.8-5 3.8z',
   search: 'M4.5 11a6.5 6.5 0 1 0 13 0 6.5 6.5 0 1 0-13 0M16 16l4 4',
 };
 export const Icon = ({ name, size = 14 }) => html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
@@ -82,6 +87,9 @@ export function Menu({ label, icon = 'more', text, items, ...rest }) {
   `;
 }
 
+/** 文を打っている欄で Enter を押しただけでは、送らない */
+const stay = (event) => event.key === 'Enter' && event.target.matches('input:not([type=radio], [type=checkbox])') && event.preventDefault();
+
 /**
  * 確かめる画面。children に、何がどこに書かれるかを書く。run が失敗したら、理由を出して開いたまま、済んだら閉じる。
  * danger は元に戻せないもの（初めは「キャンセル」にいるので、Enter では動かない）。
@@ -91,29 +99,42 @@ export function Dialog({ title, submit, danger, disabled, run, onClose, children
   const id = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  /** 何か打ったか。打ったものは、外を押したはずみでは消さない */
+  const touched = useRef(false);
   useLayoutEffect(() => dialog.current.showModal(), []);
+  // 送っている間は、閉じない（取り消せていないのに、取り消したように見える）。cancel で止めると、2 回目の Escape では届かずに閉じる
+  useEffect(() => {
+    if (!busy) return;
+    const stop = (event) => event.key === 'Escape' && event.preventDefault();
+    addEventListener('keydown', stop, true);
+    return () => removeEventListener('keydown', stop, true);
+  }, [busy]);
   const send = async (event) => {
     event.preventDefault();
     if (busy) return;
+    // 押せなくしたボタンからは、キーボードが外れる
+    const at = document.activeElement;
     setBusy(true);
     setError('');
     try {
       await run();
-      dialog.current?.close();
+      return dialog.current?.close();
     } catch (e) {
       setError(e.message);
     }
     setBusy(false);
+    requestAnimationFrame(() => dialog.current?.contains(document.activeElement) || at?.focus());
   };
   return html`
     <dialog
       ref=${dialog}
       aria-labelledby=${id}
       onClose=${onClose}
-      onCancel=${(event) => busy && event.preventDefault()}
-      onMouseDown=${(event) => event.target === dialog.current && !busy && dialog.current.close()}
+      onMouseDown=${(event) => event.target === dialog.current && event.preventDefault()}
+      onInput=${() => (touched.current = true)}
+      onPointerDown=${(event) => event.target === dialog.current && !busy && !touched.current && dialog.current.close()}
     >
-      <form onSubmit=${send}>
+      <form onSubmit=${send} onKeyDown=${stay}>
         <h2 id=${id}>${title}</h2>
         ${children}
         ${error && html`<p class="error" role="alert">${error}</p>`}

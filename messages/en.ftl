@@ -42,6 +42,7 @@ settings-format-words = formatter prettier rustfmt on save
 settings-minimap-words = overview scrollbar
 settings-vim-words = vi neovim modal
 settings-notice-words = notify alert
+settings-chat-follow-up-words = steer queue interrupt follow-up
 settings-notice-sound-words = audio alert
 settings-project-name-words = title rename
 settings-project-icon-words = image logo
@@ -51,8 +52,11 @@ settings-page-terminal = Terminal
 settings-page-editor = Editor
 settings-page-shortcuts = Shortcuts
 settings-page-notifications = Notifications
+settings-page-chat = Chat
 settings-page-quick = Quick commands
 settings-page-plugins = Plugins
+settings-page-worktree = Worktrees
+settings-page-environment = Environment Variables
 settings-page-project = Project
 settings-group-app = App
 settings-group-more = Extensions
@@ -120,6 +124,9 @@ settings-cli = Control from the command line
 settings-cli-detail = Control tabs and settings from a terminal in this app.
 settings-cli-help = { -command } help
 settings-project-name = Display name
+settings-project-folder = Folder
+settings-project-folder-choose = Choose Again…
+settings-project-folder-words = location path move missing
 settings-project-icon = Icon
 settings-project-icon-none = If none is chosen, an image from the folder or the first letter is shown.
 settings-project-icon-choose = Choose…
@@ -271,6 +278,37 @@ settings-paste-right = Paste on right-click
 settings-paste-middle = Paste on middle-click
 settings-trim = Trim indentation when copying
 settings-trim-detail = Removes only the leading spaces that all selected lines share.
+settings-env-add = Add a variable
+settings-env-detail = Passed to terminals and agents. For secrets, use a command that prints the value so it isn’t stored in a file.
+settings-env-name = Variable name
+settings-env-exists = { $name } already exists
+settings-env-name-example = e.g. API_KEY
+settings-env-kind = Kind of { $name }
+settings-env-text = Value
+settings-env-run = Command
+settings-env-run-example = e.g. op read op://dev/api/key
+settings-env-value = Value of { $name }
+settings-env-check = Check
+settings-env-checked = The value was read
+settings-env-remove = Delete { $name }
+settings-env-paste = Add from .env
+settings-env-paste-example = Paste the contents of .env
+settings-env-take = Add
+settings-env-words = env secret key token dotenv
+settings-worktree-create = Create a worktree for new tasks
+settings-worktree-base = Base branch
+settings-worktree-base-usual = Default branch of origin
+settings-worktree-place = Location
+settings-worktree-place-detail = A path that doesn’t start with / or ~ is a folder inside the repository.
+settings-worktree-place-usual = Next to the repository
+settings-worktree-prefix = Branch name prefix
+settings-worktree-prefix-detail = Added before names that are chosen automatically. { "{user}" } becomes your Git user name.
+settings-worktree-prefix-usual = e.g. feat/
+settings-worktree-tidy = Delete unused worktrees automatically
+settings-worktree-tidy-detail = Only those that are merged, have no changes, and whose task is archived.
+settings-worktree-tidy-days = Unused for { $days } days
+settings-worktree-tidy-count = Unused for { $days } days ({ $count } now)
+settings-worktree-words = branch base start folder place prefix git
 settings-program-copy = Allow programs to copy
 settings-program-copy-detail = Lets programs in the terminal write to the clipboard (OSC 52), including over SSH. They can’t read it.
 
@@ -285,6 +323,31 @@ sidebar-more = Show { $count } More
 sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
+project-add-folder = Choose Folder…
+project-add-submit = Add
+project-drop = Drop a folder to add it
+project-clone = Clone Repository
+project-clone-submit = Clone
+project-clone-stop = Cancel cloning “{ $project }”
+project-cloning = Cloning { $percent }%
+project-new = New Project
+project-scratch = Scratch
+project-none = No project
+project-url = Repository URL
+project-url-example = e.g. https://example.com/owner/repo.git
+project-place = Location
+project-place-choose = Choose…
+project-folder-name = Folder name
+project-folder-name-example = e.g. web-app
+project-folder-name-usual = The repository’s name if left blank
+project-repository = Make it a Git repository
+project-inside-separate = { $count ->
+    [one] Add the { $count } repository inside separately
+   *[other] Add the { $count } repositories inside separately
+  }
+project-inside-one = Adds “{ $folder }” as one project
+project-inside-all = Select All
+project-inside-none = Deselect All
 task-new = New Task
 task-project = Project
 task-title = Task
@@ -298,13 +361,18 @@ task-open = Open
 task-title-from-prompt = Leave blank to use the first line of the prompt
 task-agent = Agent
 task-agent-none = None
+task-agent-chat = { $agent } (Chat)
+task-agent-options = Agent options
+task-option-usual = Same as settings ({ $value })
 task-prompt = First prompt
 task-prompt-example = e.g. Find out why this fails and fix it
 task-details = Details
 task-base = Base branch
 task-base-example = Blank for origin’s default branch
+task-repositories = Repositories to create worktrees for
 task-branch-new = Create a new branch
 task-branch-used = This branch is already used by the task “{ $task }”.
+task-branch-ready = Works in the existing worktree: { $folder }
 task-making = Getting “{ $task }” ready
 task-making-stopped = Couldn’t get “{ $task }” ready
 task-making-interrupted = It stopped partway because the app was quit
@@ -347,6 +415,11 @@ undo-move = { $count ->
   }
 undo-running = Still running: { $programs }
 undo-submit = Undo
+task-move-out = Move to Worktree…
+task-move-out-title = Move “{ $task }” to a worktree
+task-move-out-detail = Open terminals and uncommitted changes stay in the original folder.
+task-move-out-submit = Move
+task-promote = Turn into Project
 task-remove = Delete…
 task-remove-title = Delete “{ $task }”?
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
@@ -493,6 +566,39 @@ chat-stop = Stop
 chat-stop-force = Force Stop
 chat-queue = Waiting to be sent
 chat-queue-back = Move Back to the Message Box
+chat-queue-resume = Send
+chat-queue-now = Deliver Now
+chat-queue-edit = Edit
+chat-queue-save = Save
+chat-queue-cancel = Cancel
+chat-queue-remove = Remove
+chat-queue-move = Move (arrow keys work too)
+chat-queue-text = Message to edit
+chat-send-now = Deliver Now
+chat-send-instead = Reject and Send This Instead
+chat-instead-example = Tell the agent what to do instead of allowing this
+chat-continue = Continue
+chat-fork = Fork from Here
+chat-origin = Forked from another chat
+chat-origin-open = Open the Original Chat
+chat-more = More Actions
+chat-compact = Compact Conversation
+chat-restart = Restart Agent
+chat-clear = Clear the Agent’s Memory
+chat-remove = Delete Chat…
+chat-remove-title = Delete “{ $title }”?
+chat-remove-detail = What was said is deleted and can’t be restored.
+chat-remove-submit = Delete
+chat-compacting = Compacting the conversation
+chat-compacted = Compacted the conversation
+chat-compacted-size = Compacted the conversation ({ $before }K → { $after }K tokens)
+chat-compact-failed = Couldn’t compact the conversation
+chat-compact-cancelled = Compacting was canceled
+settings-chat-follow-up = Messages sent while the agent works
+settings-chat-follow-up-detail = Press ⌘ + Enter to send the other way
+settings-chat-follow-up-queue = Deliver after the work
+settings-chat-follow-up-steer = Deliver at once
+chat-note-cleared = The agent’s memory was cleared. It doesn’t remember anything above.
 chat-starting = Starting
 chat-stopping = Stopping
 chat-took = { $minutes ->
@@ -535,7 +641,8 @@ chat-end-stopped = Stopped
 chat-end-limit = Stopped partway because the agent reached a limit
 chat-end-refused = The agent declined this request
 chat-end-failed = Ended with an error
-chat-end-closed = Ended partway. Send a message to continue where it left off.
+chat-end-closed = Ended partway
+chat-continue-prompt = Please continue.
 chat-note-fresh = The agent couldn’t load the earlier conversation, so this continues as a new one
 chat-note-unset = Couldn’t set “{ $name }” to { $value }
 chat-setup-title = Install what’s needed to chat with { $agent }
@@ -558,6 +665,28 @@ pane-close-others-title = Close the other tabs?
 pane-zoom = Maximize This Tab
 pane-unzoom = Restore Size
 
+worktrees-title = Clean Up Worktrees
+worktrees-loading = Checking…
+worktrees-none = There are no worktrees
+worktrees-pick = { $count ->
+    [one] Select { $count } merged worktree
+   *[other] Select { $count } merged worktrees
+  }
+worktrees-remove = Delete Selected
+worktrees-save = Keep the changes in the Git stash, then delete
+worktrees-chosen = { $count } selected ({ $size })
+worktrees-chosen-tasks = { $count } selected ({ $size }). Their tasks are deleted too, along with the chats.
+worktrees-merged = Merged
+worktrees-ahead = Not merged (the branch is kept)
+worktrees-changed = Has changes
+worktrees-busy = Running
+worktrees-used = { $days ->
+    [0] Used today
+    [one] Used { $days } day ago
+   *[other] Used { $days } days ago
+  }
+size-gb = { $value } GB
+size-mb = { $value } MB
 running-title = Open Terminals
 running-none = No open terminals
 running-place = { $project } / { $task }
@@ -775,6 +904,7 @@ change-none = No changes
 change-filter = Filter by File Name
 change-filter-none = No matching files
 change-menu = Source Control Menu
+change-repository = Repository
 change-unmanaged = This folder isn’t managed by Git
 change-start = Initialize Repository
 change-as-tree = View as Tree
@@ -1028,6 +1158,7 @@ cli-usage =
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
+    project relocate <number> <folder>  Point a project at its folder again (after moving or renaming it)
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
     project branches <number>           List branches a worktree can start from (name, working folder using it)
 
@@ -1041,17 +1172,33 @@ cli-usage =
                                         Also create a worktree for the task and work there. --branch names the branch
                                         (automatic if omitted). --base is the branch or commit to start from (the
                                         default branch of origin if omitted). --checkout uses a branch that already exists
+                                        (and its worktree, if there is one). For a project with several repositories inside,
+                                        --only <path> picks the ones to use (repeatable)
+    task add <name> --agent <plugin> --with key=value
+                                        Change a setting of that plugin for this time only (repeatable, e.g. --with
+                                        model=opus). To start a chat instead, use --agent chat.<plugin>
+    task add <name> --scratch           Start in an empty folder without choosing a project
     task add … --wait                   Wait until plugins finish preparing the task (such as the setup command)
+    task worktree <number> [--branch name] [--base branch] [--checkout branch]
+                                        Move a task that works in the project folder to a worktree. What is running
+                                        stays in the original folder
+    task promote <number>               Turn the folder of a task started with --scratch into a project
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
     task restore <number>               Put an archived task back in the list
-    task remove <number> [--force] [--keep]
+    task remove <number> [--force] [--keep] [--stash] [--worktree]
                                         Delete a task along with its worktree. Refused if there are uncommitted
-                                        changes and the like. Files excluded by .gitignore, such as .env, are
-                                        deleted without asking. With --keep, the worktree is kept
+                                        changes and the like. --stash first keeps the changes in git stash, and commits
+                                        that are on no branch in a new branch. Files excluded by .gitignore (such as
+                                        the .env file) are deleted without asking. With --keep, the worktree is kept. A worktree
+                                        made by another tool is deleted only with --worktree
+
+    worktree list [--project number]    List worktrees (folder, branch, task, state). The state is merged, or kept if it
+                                        can't be deleted because of changes and the like
+    worktree remove <folder> [--stash]  Delete a worktree that no task uses
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
@@ -1109,7 +1256,7 @@ cli-usage =
     chat open [--task number] [--agent name] [--text prompt]
                                         Open a chat in a tab and print its number. --agent is the plugin to talk to
                                         (the last one used if omitted). --text is the first prompt
-    chat send <chat> <text>             Send a prompt. If the agent is working, it is delivered after that
+    chat send <chat> <text> [--now]     Send a prompt. If the agent is working, it is delivered after that (--now: at once)
     chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
@@ -1122,6 +1269,20 @@ cli-usage =
                                         (option, current value, choices)
     chat set <chat> <option> <value>    Change one of them
     chat setup <chat>                   Install what the chat needs and start the agent
+    chat show <chat>                    Bring a chat to the front, opening a tab if it is closed
+    chat instead <chat> <text>          Reject what is being asked for and say what to do instead
+    chat queue <chat>                   List the prompts waiting to be sent (number, text)
+    chat requeue <chat> <number> [--text text] [--place position] [--now]
+                                        Rewrite or move a waiting prompt. --now delivers it in the middle of the work
+    chat unqueue <chat> <number>        Cancel a waiting prompt
+    chat continue <chat>                Go on with work that stopped halfway. Sends the waiting prompts if there are any
+    chat turns <chat>                   List the prompts sent so far (number, result, text)
+    chat fork <chat> [--at number]      Fork the chat into a new tab and print its number. --at is the prompt whose reply
+                                        is the last to be carried over (a number from chat turns; the last one if omitted)
+    chat compact <chat>                 Compact the chat so that the agent has less to remember
+    chat clear <chat>                   Clear only the memory of the agent. What is shown stays
+    chat restart <chat>                 Restart the agent. The chat goes on
+    chat remove <chat> [--force]        Delete the chat
     panel open <name>                   Open the side panel and show that view (files: Files, search: Search, changes: Source Control, outline: Outline)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
@@ -1134,6 +1295,15 @@ cli-usage =
     config reset <key> [--project number]
                                         Reset a setting
 
+    env list [--project number]         List the environment variables of a project (name, value, whether it's a command)
+    env set <name> <value> [--project number] [--run]
+                                        Set a variable. With --run, the value is a command that prints it
+                                        (e.g. env set API_KEY 'op read op://dev/api/key' --run)
+    env remove <name> [--project number]
+                                        Remove a variable
+    env import <file> [--project number]
+                                        Add the contents of a .env file and print how many
+    env check <name> [--project number] Check that the value can be read
     quick list [--task number]          List quick commands (name, where it is written, command)
     quick run <name> [--task number]    Run one in a new tab and print the tab’s number. Commands written in the repository
                                         are refused until you check and allow them in the app
@@ -1159,7 +1329,7 @@ cli-usage =
     When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and chat open
     means the current task (tab list and chat list show those of every task), [folder] means the current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base (the base branch), and editor.format (format on save)).
+    --project of the config commands sets a value for that project only (for plugin settings, worktree.*, changes.base (the base branch), and editor.format (format on save)).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
@@ -1194,6 +1364,9 @@ error-chat-not-asking = This chat isn’t waiting for an answer
 error-chat-answer = That isn’t one of the answers. Choose again.
 error-chat-option = There’s no such option: { $option }
 error-chat-value = That value can’t be chosen
+error-chat-not-waiting = This prompt was already sent or canceled
+error-chat-busy = The agent is working. Try again after it finishes or you stop it.
+error-chat-unable = This agent can’t do that
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
@@ -1216,6 +1389,7 @@ error-task-chats = { $count ->
     [one] This task has { $count } chat. To delete it too, add --force.
    *[other] This task has { $count } chats. To delete them too, add --force.
   }
+error-project-known = This folder is already a project: { $path }
 error-project-unknown = Project not found: { $project }
 error-project-outside = This folder isn’t in any project: { $folder }
 error-project-icon = This can’t be used as an icon: { $path }. PNG, JPEG, HEIC, WebP, GIF, ICO, and ICNS are supported, as well as simple SVGs.
@@ -1240,6 +1414,8 @@ error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
 error-task-making = The task is still being prepared. Try again when it’s ready
+error-task-housed = This task already works in a worktree: { $folder }
+error-task-not-scratch = This task wasn’t started without a project
 error-task-stopped = Creating the task was canceled
 error-change-unmanaged = This folder isn’t managed by Git
 error-change-locked = Another git process is using the repository. If nothing is running, delete this file: { $path }
@@ -1285,6 +1461,8 @@ error-worktree-nested = There’s another worktree inside: { $folder }
 error-worktree-submodule = This can’t be deleted automatically because it has submodules: { $folder }
 error-worktree-pinned = This is locked with git worktree lock: { $folder }
 error-worktree-away = The worktree folder can’t be found. Make sure its disk is connected: { $folder }
+error-worktree-task = Task { $task } is using this worktree: { $folder }
+error-worktree-unknown = Worktree not found: { $folder }
 error-worktree-stuck = Couldn’t delete the worktree. See log.txt for details: { $folder }
 error-store-in-use = Another copy of { -app } is open. Use that one, or quit it and reopen this one.
 error-store-newer = This data was created by a newer version of { -app }, so it can’t be opened. Update { -app }.
@@ -1294,6 +1472,9 @@ error-settings =
 error-store-failed = Couldn’t read or write data
 error-store-open = Couldn’t open the data file. It may be damaged: { $path }
 error-store-full = Couldn’t save because the disk is full
+error-env-name = This can’t be used as the name of an environment variable: { $name }
+error-env-run = Couldn’t get the value of the environment variable { $name }: { $detail }
+error-env-file = Couldn’t read the file: { $path }
 error-folder-missing = Folder not found: { $path }
 error-folder-exists = There’s already a folder with this name: { $path }
 error-folder-name = This can’t be used as a folder name: { $name }
@@ -1303,7 +1484,7 @@ error-clone-refused = The repository wasn’t found, or you don’t have access 
 error-clone-unreachable = Couldn’t connect. Check the URL and your internet connection
 error-clone-failed = Couldn’t clone the repository. See log.txt for details
 error-clone-stopped = Cloning was canceled
-error-project-folder-missing = The folder to work in can’t be found. Move it back to its original location to open it: { $path }
+error-project-folder-missing = The folder to work in can’t be found. Move it back, or choose it again under “Project” in Settings: { $path }
 error-file-outside = This can’t be changed because it’s outside the folder of the task: { $path }
 error-file-missing = Not found. It may have been moved or deleted: { $path }
 error-file-denied = You don’t have permission to access this: { $path }
@@ -1342,6 +1523,8 @@ menu-file = File
 menu-tab-new = New Tab
 menu-task-new = New Task…
 menu-project-add = Add Project…
+menu-project-clone = Clone Repository…
+menu-project-new = New Project…
 menu-quick-edit = Edit Quick Commands…
 menu-pane-close = Close Tab
 menu-file-open = Go to File…
@@ -1389,6 +1572,7 @@ menu-tab-number = Tab { $number }
 menu-tab-last = Last Tab
 menu-task-next = Show Next Task
 menu-task-previous = Show Previous Task
+menu-worktrees = Clean Up Worktrees…
 menu-terminals = Show Open Terminals…
 
 quit-chats-title = { $count ->

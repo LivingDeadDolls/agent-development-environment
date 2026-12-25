@@ -19,6 +19,7 @@
   import type { Project } from './domain/workspace.ts';
   import Chat from './features/chat/Chat.svelte';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import AddProject from './features/add-project/AddProject.svelte';
   import MakingView from './features/new-task/MakingView.svelte';
   import NewTaskDialog from './features/new-task/NewTaskDialog.svelte';
   import Browser from './features/browser/Browser.svelte';
@@ -48,6 +49,7 @@
   import Terminal from './features/terminal/Terminal.svelte';
   import UpdateDialog from './features/update/UpdateDialog.svelte';
   import WelcomeDialog from './features/welcome/WelcomeDialog.svelte';
+  import WorktreesDialog from './features/worktrees/WorktreesDialog.svelte';
 
   let props: { app: AppContext } = $props();
   // 起動のときに 1 回だけ渡され、変わらない
@@ -94,8 +96,8 @@
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), quickItems(app), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();
-  /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、初めての案内か、設定） */
-  let shown = $state<'palette' | 'file-open' | 'terminals' | 'welcome' | 'settings' | null>(null);
+  /** 出している画面（探す画面か、ファイルを名前で開く画面か、動いているターミナルの一覧か、worktree の整理か、初めての案内か、設定） */
+  let shown = $state<'palette' | 'file-open' | 'terminals' | 'worktrees' | 'welcome' | 'settings' | null>(null);
   /** 設定を開いたときに見せる所 */
   let place = $state.raw<Place>();
   function showSetting(at?: Place) {
@@ -127,7 +129,7 @@
       if (inUse || document.querySelector('dialog[open]')) return;
       if (command === 'settings') showSetting();
       else if (command === 'quick-edit') editQuicks();
-      else if (command === 'palette' || command === 'terminals' || command === 'welcome') shown = command;
+      else if (command === 'palette' || command === 'terminals' || command === 'worktrees' || command === 'welcome') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
       else if (command === 'panel-search') panel.enter('search');
@@ -268,6 +270,7 @@
 </div>
 <Tooltip />
 <Notices />
+<AddProject />
 <QuitHint />
 {#if workspace.creating}<NewTaskDialog project={workspace.creating} onClose={() => (workspace.creating = null)} />{/if}
 {#if shown === 'palette'}
@@ -278,6 +281,7 @@
   />
 {/if}
 {#if shown === 'terminals'}<RunningDialog onStop={() => changes++} onClose={closeShown} />{/if}
+{#if shown === 'worktrees'}<WorktreesDialog onClose={closeShown} />{/if}
 {#if shown === 'welcome'}<WelcomeDialog onClose={closeWelcome} />{/if}
 {#if shown === 'settings'}<SettingsDialog at={place} onClose={closeShown} />{/if}
 {#if quicks.asking}<AllowDialog quick={quicks.asking.quick} />{/if}

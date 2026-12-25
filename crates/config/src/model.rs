@@ -16,6 +16,8 @@ pub struct Config {
     pub editor: Editor,
     pub files: Files,
     pub notifications: Notifications,
+    pub chat: Chat,
+    pub worktree: Worktree,
     pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -56,6 +58,52 @@ pub struct Project {
     /// 保存したときに整える道具。1 行に 1 つの「対象: コマンド」（`*.ts, *.tsx: prettier --write`）
     #[serde(skip_serializing_if = "String::is_empty")]
     pub format: String,
+    pub worktree: OwnWorktree,
+    /// 中で動かすものに渡す環境変数（名前 → 値）
+    pub env: BTreeMap<String, EnvValue>,
+}
+
+/// 環境変数の値。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum EnvValue {
+    Text(String),
+    /// 値を出すコマンド。鍵を、このファイルに書かずに済むように
+    Run {
+        run: String,
+    },
+}
+
+/// 新しいタスクの worktree の作り方。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Worktree {
+    /// 新しいタスクの画面で、初めから worktree を選んでおく
+    pub create: bool,
+    /// 起点にするブランチ。空なら、origin の既定のブランチ
+    pub base: String,
+    /// 置くフォルダ。空なら、リポジトリの隣
+    pub place: String,
+    /// 自動で付けるブランチの名前の、先頭に付ける文字。`{user}` は、Git の利用者名になる
+    pub prefix: String,
+    /// 取り込み済みで、変更が無く、この日数使っていないものを、自動で消す。0 なら、消さない
+    pub tidy_days: i64,
+}
+
+/// `Worktree` のうち、このプロジェクトだけの値。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OwnWorktree {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub create: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tidy_days: Option<i64>,
 }
 
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。
@@ -202,6 +250,29 @@ pub struct Notifications {
     pub badge: bool,
 }
 
+/// エージェントとの会話。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Chat {
+    /// 作業の途中で送った指示の扱い。⌘ を押しながら送ると、もう一方になる
+    pub follow_up: FollowUp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FollowUp {
+    /// 終わるまで、順番を待つ
+    Queue,
+    /// 作業の途中でも、すぐに渡す（受け取れる相手だけ）
+    Steer,
+}
+
+impl Default for Chat {
+    fn default() -> Self {
+        Self { follow_up: FollowUp::Queue }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Terminal {
@@ -236,6 +307,12 @@ pub struct Terminal {
 impl Default for General {
     fn default() -> Self {
         Self { language: Language::System, confirm_close: true, check_updates: true, quit_twice: false, welcome: true }
+    }
+}
+
+impl Default for Worktree {
+    fn default() -> Self {
+        Self { create: true, base: String::new(), place: String::new(), prefix: String::new(), tidy_days: 0 }
     }
 }
 
@@ -370,6 +447,20 @@ impl Default for Terminal {
 }
 
 impl Config {
+    /// `project`（フォルダのパス）での worktree の作り方。
+    pub fn worktree_in(&self, project: &str) -> Worktree {
+        let OwnWorktree { create, base, place, prefix, tidy_days } =
+            self.projects.get(project).map(|project| project.worktree.clone()).unwrap_or_default();
+        let usual = self.worktree.clone();
+        Worktree {
+            create: create.unwrap_or(usual.create),
+            base: base.unwrap_or(usual.base),
+            place: place.unwrap_or(usual.place),
+            prefix: prefix.unwrap_or(usual.prefix),
+            tidy_days: tidy_days.unwrap_or(usual.tidy_days),
+        }
+    }
+
     /// `<操作>` か `<プラグイン>.<コマンド>` に書いてあるキー。文字でない値は、書いてあるとおりに文字にする（読めない理由と一緒に見せる）。
     pub fn shortcut(&self, id: &str) -> Option<String> {
         let value = match id.split_once('.') {

@@ -1,0 +1,6 @@
+# 見られる GitHub Projects。自分のものと、その持ち主（組織か人）のもの
+query ($owner: String!) {
+  viewer { projectsV2(first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ...Board } } }
+  repositoryOwner(login: $owner) { ... on ProjectV2Owner { projectsV2(first: 50, orderBy: { field: UPDATED_AT, direction: DESC }) { nodes { ...Board } } } }
+}
+fragment Board on ProjectV2 { id number title url closed }

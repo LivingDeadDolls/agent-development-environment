@@ -42,6 +42,7 @@ settings-format-words = フォーマット フォーマッター prettier rustfm
 settings-minimap-words = 縮図 スクロールバー
 settings-vim-words = vi neovim キーバインド モード
 settings-notice-words = 通知 アラート お知らせ
+settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -51,8 +52,11 @@ settings-page-terminal = ターミナル
 settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
+settings-page-chat = 会話
 settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
+settings-page-worktree = worktree
+settings-page-environment = 環境変数
 settings-page-project = プロジェクト
 settings-group-app = アプリ
 settings-group-more = 拡張
@@ -120,6 +124,9 @@ settings-cli = コマンドで操作
 settings-cli-detail = このアプリのターミナルから、タブや設定を操作できます。
 settings-cli-help = { -command } help
 settings-project-name = 表示名
+settings-project-folder = フォルダ
+settings-project-folder-choose = 選び直す…
+settings-project-folder-words = 場所 パス 移動 見つからない
 settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
 settings-project-icon-choose = 選択…
@@ -271,6 +278,37 @@ settings-paste-right = 右クリックで貼り付け
 settings-paste-middle = 中クリックで貼り付け
 settings-trim = コピーするときに行頭の余白を除く
 settings-trim-detail = 選んだ行にそろって付いている、行頭の空白だけを除きます。
+settings-env-add = 環境変数を追加
+settings-env-detail = ターミナルとエージェントに渡します。鍵は、値を出すコマンドで書くと、ファイルに残りません。
+settings-env-name = 環境変数の名前
+settings-env-exists = { $name } は、もうあります
+settings-env-name-example = 例: API_KEY
+settings-env-kind = { $name } の種類
+settings-env-text = 値
+settings-env-run = コマンド
+settings-env-run-example = 例: op read op://dev/api/key
+settings-env-value = { $name } の値
+settings-env-check = 確かめる
+settings-env-checked = 値を取り出せました
+settings-env-remove = { $name } を削除
+settings-env-paste = .env から追加
+settings-env-paste-example = .env の中身を貼り付け
+settings-env-take = 追加
+settings-env-words = 環境変数 鍵 キー トークン シークレット dotenv
+settings-worktree-create = 新しいタスクで worktree を作る
+settings-worktree-base = ベースブランチ
+settings-worktree-base-usual = origin の既定のブランチ
+settings-worktree-place = 作成する場所
+settings-worktree-place-detail = / か ~ で始まらないパスは、リポジトリの中のフォルダになります。
+settings-worktree-place-usual = リポジトリの隣
+settings-worktree-prefix = ブランチ名の先頭
+settings-worktree-prefix-detail = 自動で付ける名前の前に入れます。{ "{user}" } は、Git のユーザー名になります。
+settings-worktree-prefix-usual = 例: feat/
+settings-worktree-tidy = 使っていない worktree を自動で削除
+settings-worktree-tidy-detail = 取り込み済みで変更がなく、タスクを片付けてあるものだけを削除します。
+settings-worktree-tidy-days = { $days } 日使わなければ
+settings-worktree-tidy-count = { $days } 日使わなければ（今は { $count } 件）
+settings-worktree-words = ワークツリー ブランチ 起点 フォルダ 置き場所 接頭辞 git
 settings-program-copy = プログラムからのコピーを許可
 settings-program-copy-detail = ターミナルの中のプログラムが、クリップボードに書き込めるようになります（OSC 52）。SSH でつないだ先も含みます。読み取りはできません。
 
@@ -285,6 +323,28 @@ sidebar-more = さらに { $count } 件を表示
 sidebar-rows-failed = 取得できません
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
+project-add-folder = フォルダを選択…
+project-add-submit = 追加
+project-drop = フォルダをドロップして追加
+project-clone = リポジトリをクローン
+project-clone-submit = クローン
+project-clone-stop = 「{ $project }」のクローンをキャンセル
+project-cloning = クローン中 { $percent }%
+project-new = 新しいプロジェクト
+project-scratch = スクラッチ
+project-none = プロジェクトなし
+project-url = リポジトリの URL
+project-url-example = 例: https://example.com/owner/repo.git
+project-place = 場所
+project-place-choose = 選択…
+project-folder-name = フォルダの名前
+project-folder-name-example = 例: web-app
+project-folder-name-usual = 空欄ならリポジトリの名前
+project-repository = Git リポジトリにする
+project-inside-separate = 中にある { $count } 件のリポジトリを別々に追加
+project-inside-one = 「{ $folder }」を 1 つのプロジェクトとして追加します
+project-inside-all = すべて選択
+project-inside-none = すべて選択解除
 task-new = 新しいタスク
 task-project = プロジェクト
 task-title = タスク
@@ -298,13 +358,18 @@ task-open = 開く
 task-title-from-prompt = 空欄なら、指示の 1 行目を使います
 task-agent = エージェント
 task-agent-none = 使わない
+task-agent-chat = { $agent }（会話）
+task-agent-options = エージェントの設定
+task-option-usual = 設定と同じ（{ $value }）
 task-prompt = 最初の指示
 task-prompt-example = 例: 原因を調べて、直してください
 task-details = 詳細
 task-base = ベースブランチ
 task-base-example = 空欄なら origin の既定のブランチ
+task-repositories = worktree を作るリポジトリ
 task-branch-new = 新しいブランチを作る
 task-branch-used = このブランチは、タスク「{ $task }」で使っています。
+task-branch-ready = 今ある worktree で作業します: { $folder }
 task-making = 「{ $task }」を準備しています
 task-making-stopped = 「{ $task }」を準備できませんでした
 task-making-interrupted = アプリを終了したため、途中で止まりました
@@ -347,6 +412,11 @@ undo-move = { $count ->
   }
 undo-running = { $programs } は動いたままです
 undo-submit = 元に戻す
+task-move-out = worktree に移す…
+task-move-out-title = 「{ $task }」を worktree に移す
+task-move-out-detail = 開いているターミナルと、コミットしていない変更は、元のフォルダに残ります。
+task-move-out-submit = 移す
+task-promote = プロジェクトにする
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 会話の記録ごと削除し、実行中のターミナルを終了します。フォルダとファイルは残ります。
@@ -467,6 +537,39 @@ chat-stop = 停止
 chat-stop-force = 強制的に停止
 chat-queue = 送信待ち
 chat-queue-back = 送信をやめて入力欄に戻す
+chat-queue-resume = 送信
+chat-queue-now = 今すぐ渡す
+chat-queue-edit = 編集
+chat-queue-save = 保存
+chat-queue-cancel = キャンセル
+chat-queue-remove = 取り消す
+chat-queue-move = 並べ替え（矢印キーでも動かせます）
+chat-queue-text = 編集するメッセージ
+chat-send-now = 今すぐ渡す
+chat-send-instead = 拒否して、この内容を伝える
+chat-instead-example = 許可する代わりに、どうしてほしいかを入力できます
+chat-continue = 続ける
+chat-fork = ここから分岐
+chat-origin = 分岐した会話
+chat-origin-open = 元の会話を開く
+chat-more = その他の操作
+chat-compact = 会話を圧縮
+chat-restart = エージェントを再起動
+chat-clear = エージェントの記憶を消去
+chat-remove = 会話を削除…
+chat-remove-title = 「{ $title }」を削除しますか？
+chat-remove-detail = やり取りがすべて消え、元に戻せません。
+chat-remove-submit = 削除
+chat-compacting = 会話を圧縮しています
+chat-compacted = 会話を圧縮しました
+chat-compacted-size = 会話を圧縮しました（{ $before }K → { $after }K トークン）
+chat-compact-failed = 会話を圧縮できませんでした
+chat-compact-cancelled = 圧縮を中止しました
+settings-chat-follow-up = 作業中に送ったメッセージ
+settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
+settings-chat-follow-up-queue = 作業が終わってから渡す
+settings-chat-follow-up-steer = 作業中でもすぐに渡す
+chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
 chat-took = { $minutes ->
@@ -503,7 +606,8 @@ chat-end-stopped = 停止しました
 chat-end-limit = エージェントの上限に達したため、途中で終わりました
 chat-end-refused = エージェントが、この依頼には応じられないと返しました
 chat-end-failed = エラーで終わりました
-chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
+chat-end-closed = 途中で終わりました
+chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
 chat-setup-title = { $agent } と会話するための部品をインストールします
@@ -548,6 +652,24 @@ pane-close-others-title = その他のタブを閉じますか？
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 
+worktrees-title = worktree を整理
+worktrees-loading = 調べています…
+worktrees-none = worktree はありません
+worktrees-pick = 取り込み済みの { $count } 件を選択
+worktrees-remove = 選択したものを削除
+worktrees-save = 変更を Git の stash に残してから削除
+worktrees-chosen = { $count } 件（{ $size }）
+worktrees-chosen-tasks = { $count } 件（{ $size }）。タスクも、会話の記録ごと削除します。
+worktrees-merged = 取り込み済み
+worktrees-ahead = 未取り込み（ブランチは残ります）
+worktrees-changed = 変更あり
+worktrees-busy = 実行中
+worktrees-used = { $days ->
+    [0] 今日使用
+   *[other] { $days } 日前に使用
+  }
+size-gb = { $value } GB
+size-mb = { $value } MB
 running-title = 開いているターミナル
 running-none = 開いているターミナルはありません
 running-place = { $project } / { $task }
@@ -753,6 +875,7 @@ change-none = 変更はありません
 change-filter = ファイル名で絞り込む
 change-filter-none = 一致するファイルはありません
 change-menu = ソース管理のメニュー
+change-repository = リポジトリ
 change-unmanaged = Git で管理していないフォルダです
 change-start = リポジトリを初期化
 change-as-tree = ツリーで表示
@@ -982,6 +1105,7 @@ cli-usage =
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
+    project relocate <番号> <フォルダ>  フォルダを付け替える（動かしたか、名前を変えたとき）
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
@@ -994,18 +1118,35 @@ cli-usage =
     task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
                                         専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
                                         自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
-                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
+                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る（もうあれば、
+                                        それを使う）。--only <パス> は、中にいくつものリポジトリがあるプロジェクトで、
+                                        使うもの（いくつでも）
+    task add <名前> --agent <プラグイン> --with 項目=値
+                                        そのプラグインの設定を、この 1 回だけ変える（いくつでも。例: --with model=opus）。
+                                        画面のある会話で始めるなら、--agent chat.<プラグイン>
+    task add <名前> --scratch           プロジェクトを選ばずに、空のフォルダで始める
     task add … --wait                   プラグインの準備（セットアップのコマンドなど）が終わるまで待つ
+    task worktree <番号> [--branch 名前] [--base ブランチ] [--checkout ブランチ]
+                                        プロジェクトのフォルダで作業しているタスクを、worktree に移す。中のものは、
+                                        元のフォルダで動き続ける
+    task promote <番号>                 --scratch で始めたタスクのフォルダを、プロジェクトにする
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
     task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
     task archive <番号>                 片付ける（一覧の下にたたむ。中のターミナルは動き続ける）
     task restore <番号>                 片付けたタスクを一覧に戻す
-    task remove <番号> [--force] [--keep]
+    task remove <番号> [--force] [--keep] [--stash] [--worktree]
                                         タスクを、専用の worktree と一緒に削除。コミットしていない変更などが
-                                        残っていると断る。.env など、.gitignore で除いたファイルは
-                                        断らずに消える。--keep を付けると、worktree は残す
+                                        残っていると断る。--stash を付けると、変更を git stash に、どのブランチにも無い
+                                        コミットを新しいブランチに残してから消す。.env など、.gitignore で除いた
+                                        ファイルは断らずに消える。--keep を付けると、worktree は残す。ほかの道具で
+                                        作った worktree は、--worktree を付けたときだけ消す
+
+    worktree list [--project 番号]      worktree の一覧（フォルダ、ブランチ、タスク、状態）。状態は、取り込み済みなら
+                                        merged、変更などがあって消せなければ kept
+    worktree remove <フォルダ> [--stash]
+                                        どのタスクも使っていない worktree を消す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
                                         状態: working・blocked・done・error。done と error は、画面で見ると消える）
@@ -1058,7 +1199,7 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -1069,6 +1210,20 @@ cli-usage =
     chat options <会話>                 モデルや権限モードなど、選べる項目の一覧（項目、今の値、選べる値）
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
+    chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
+    chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
+    chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
+    chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
+                                        送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
+    chat unqueue <会話> <番号>          送信待ちの指示を取り消す
+    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
+                                        引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
+    chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
+    chat restart <会話>                 エージェントを起動し直す。会話は続きから
+    chat remove <会話> [--force]        会話を削除する
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理、outline: 見出し）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
@@ -1080,6 +1235,14 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
+    env list [--project 番号]           プロジェクトの環境変数の一覧（名前、値、値を出すコマンドか）
+    env set <名前> <値> [--project 番号] [--run]
+                                        環境変数を決める。--run を付けると、値の代わりに、値を出すコマンドを書く
+                                        （例: env set API_KEY 'op read op://dev/api/key' --run）
+    env remove <名前> [--project 番号]  環境変数を消す
+    env import <ファイル> [--project 番号]
+                                        ファイル（.env など）の中身を足し、その数を出す
+    env check <名前> [--project 番号]   値を取り出せるかを確かめる
     quick list [--task 番号]            よく使うコマンドの一覧（名前、書いてある所、コマンド）
     quick run <名前> [--task 番号]      新しいタブで動かし、その番号を出す。リポジトリに書いてあるものは、画面で中身を確かめて
                                         許可するまで断る
@@ -1105,7 +1268,7 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・chat open の --task は今いるタスク
     （tab list と chat list は、すべてのタスクのものを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、worktree.*、起点のブランチの changes.base、保存時の整形の editor.format で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -1151,9 +1314,13 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
+error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
+error-chat-unable = このエージェントでは使えない操作です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
+error-project-known = このフォルダは、もうプロジェクトにあります: { $path }
 error-project-unknown = プロジェクトが見つかりません: { $project }
 error-project-outside = このフォルダは、どのプロジェクトにも入っていません: { $folder }
 error-project-icon = アイコンに使えません: { $path }。PNG・JPEG・HEIC・WebP・GIF・ICO・ICNS と、単純な SVG を使えます
@@ -1178,6 +1345,8 @@ error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
 error-task-making = タスクを準備しています。終わってから、もう一度お試しください
+error-task-housed = このタスクは、もう worktree で作業しています: { $folder }
+error-task-not-scratch = プロジェクトなしで始めたタスクではありません
 error-task-stopped = タスクの作成を中止しました
 error-change-unmanaged = Git で管理していないフォルダです
 error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
@@ -1220,6 +1389,8 @@ error-worktree-nested = 中に別の worktree があります: { $folder }
 error-worktree-submodule = サブモジュールがあるため、自動では削除できません: { $folder }
 error-worktree-pinned = git worktree lock でロックされています: { $folder }
 error-worktree-away = worktree の場所が見つかりません。ディスクが接続されているか確認してください: { $folder }
+error-worktree-task = この worktree は、タスク { $task } が使っています: { $folder }
+error-worktree-unknown = worktree が見つかりません: { $folder }
 error-worktree-stuck = worktree を削除できませんでした。詳細は log.txt にあります: { $folder }
 error-store-in-use = { -app } がもう 1 つ開いています。そちらを使うか、終了してから開き直してください
 error-store-newer = データが新しいバージョンの { -app } で作成されているため、開けません。{ -app } を更新してください
@@ -1229,6 +1400,9 @@ error-settings =
 error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
+error-env-name = 環境変数の名前に使えません: { $name }
+error-env-run = 環境変数 { $name } の値を取り出せませんでした: { $detail }
+error-env-file = ファイルを読めません: { $path }
 error-folder-missing = フォルダが見つかりません: { $path }
 error-folder-exists = 同じ名前のフォルダがあります: { $path }
 error-folder-name = フォルダの名前に使えません: { $name }
@@ -1238,7 +1412,7 @@ error-clone-refused = リポジトリが見つからないか、アクセスで�
 error-clone-unreachable = 接続できませんでした。URL とインターネットの接続を確認してください
 error-clone-failed = クローンできませんでした。詳細は log.txt にあります
 error-clone-stopped = クローンを中止しました
-error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
+error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すか、設定の「プロジェクト」で選び直すと開けます: { $path }
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
 error-file-denied = アクセス権がありません: { $path }
@@ -1276,6 +1450,8 @@ menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
+menu-project-clone = リポジトリをクローン…
+menu-project-new = 新しいプロジェクト…
 menu-quick-edit = よく使うコマンドを編集…
 menu-pane-close = タブを閉じる
 menu-file-open = 名前でファイルを開く…
@@ -1323,6 +1499,7 @@ menu-tab-number = { $number } 番目のタブ
 menu-tab-last = 最後のタブ
 menu-task-next = 次のタスク
 menu-task-previous = 前のタスク
+menu-worktrees = worktree を整理…
 menu-terminals = 開いているターミナル…
 
 quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？

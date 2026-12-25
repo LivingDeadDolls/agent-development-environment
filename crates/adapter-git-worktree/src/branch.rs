@@ -1,8 +1,8 @@
 //! どのブランチを、何という名前のフォルダで使うか。
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use task::{Base, Branch, Known, WorktreeError};
+use task::{Branch, Known, WorktreeError};
 
 use crate::git::{exists, git, git_offline, split, tracked, trees};
 
@@ -16,26 +16,28 @@ pub struct Target {
 }
 
 impl Target {
-    /// `used` は、もう使っているフォルダの名前か。名前が使えなければ断る。
+    /// 新しいブランチ。`commit` は、起点。
+    pub fn new(branch: String, folder: String, commit: &str) -> Self {
+        let make = ["branch", "--no-track", "--", &branch, commit].map(str::to_owned).to_vec();
+        Self { branch, folder, make: Some(make) }
+    }
+
+    /// `prefix` は、付ける名前の先頭に付ける文字。`used` は、もう使っているフォルダの名前か。名前が使えなければ断る。
     pub fn choose(
         project: &Path,
-        base: &Base,
+        commit: &str,
         branch: Branch,
+        prefix: &str,
         used: impl Fn(&str) -> bool,
     ) -> Result<Self, WorktreeError> {
-        let new = |branch: String, folder| {
-            let make = ["branch", "--no-track", "--", &branch, &base.commit].map(str::to_owned).to_vec();
-            Self { branch, folder, make: Some(make) }
-        };
+        let new = |branch: String, folder| Self::new(branch, folder, commit);
         match branch {
             Branch::Exact(name) => {
                 check_new(project, name)?;
                 Ok(new(name.into(), free(&folder(name), used)))
             }
             Branch::Near(text) => {
-                let near = slug(text);
-                let near = if blocked(project, &near) { folder(&near) } else { near };
-                let name = free(&near, |name| taken(project, name) || used(&folder(name)));
+                let name = named(&[project.into()], text, prefix, used)?;
                 let folder = folder(&name);
                 Ok(new(name, folder))
             }
@@ -45,6 +47,30 @@ impl Target {
             }
         }
     }
+}
+
+/// `text` を元に、`repositories` のどれでも使える、ブランチの名前を付ける。
+pub fn named(
+    repositories: &[PathBuf],
+    text: &str,
+    prefix: &str,
+    used: impl Fn(&str) -> bool,
+) -> Result<String, WorktreeError> {
+    let near = slug(text);
+    let near = match repositories.first() {
+        Some(one) if !prefix.is_empty() => prefix.replace("{user}", &user(one)) + &near,
+        _ => near,
+    };
+    if !repositories.iter().all(|one| valid(one, &near)) {
+        return Err(WorktreeError::BranchName(near));
+    }
+    let near = if repositories.iter().any(|one| blocked(one, &near)) { folder(&near) } else { near };
+    Ok(free(&near, |name| repositories.iter().any(|one| taken(one, name)) || used(&folder(name))))
+}
+
+/// 起点にできそうか。リモートのものは、まだ取っていないだけかもしれない。
+pub fn is_known(project: &Path, base: &str) -> bool {
+    commit(project, base).is_some() || split(project, base).is_some()
 }
 
 /// 今あるブランチの、手元での名前と、無ければ作る git の引数。別の作業フォルダで使っていれば断る。
@@ -63,21 +89,34 @@ pub fn existing(project: &Path, name: &str) -> Result<(String, Option<Vec<String
     Ok((branch, Some(make)))
 }
 
+/// ブランチの名前にできる書き方か。
+fn valid(project: &Path, branch: &str) -> bool {
+    !branch.starts_with('-') && git(project, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok()
+}
+
 /// 新しいブランチに使える名前か。
 pub fn check_new(project: &Path, branch: &str) -> Result<(), WorktreeError> {
-    let valid = git(project, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok();
-    if !valid || branch.starts_with('-') {
+    if !valid(project, branch) {
         return Err(WorktreeError::BranchName(branch.into()));
     }
     if taken(project, branch) { Err(WorktreeError::BranchTaken(branch.into())) } else { Ok(()) }
 }
 
+fn words(text: &str) -> String {
+    let words = text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
+    words.collect::<Vec<_>>().join("-").to_lowercase()
+}
+
+/// Git の利用者名を、ブランチの名前に使える形で。日本語の名前なら、メールアドレスの「@」の前。どちらも無ければ user。
+fn user(project: &Path) -> String {
+    let ask = |key| git(project, &["config", "--get", key]).unwrap_or_default();
+    let email = ask("user.email");
+    let names = [ask("user.name"), email.split('@').next().unwrap_or_default().into()];
+    names.iter().map(|name| words(name)).find(|name| !name.is_empty()).unwrap_or_else(|| "user".into())
+}
+
 /// ブランチの名前に使える部分だけを残す。日本語だけの題名などで空になったら task。
 pub fn slug(text: &str) -> String {
-    let words = |part: &str| {
-        let words = part.split(|c: char| !c.is_ascii_alphanumeric()).filter(|word| !word.is_empty());
-        words.collect::<Vec<_>>().join("-").to_lowercase()
-    };
     let parts: Vec<_> = text.split('/').map(words).filter(|part| !part.is_empty()).collect();
     let short: String = parts.join("/").chars().take(40).collect();
     let short = short.trim_end_matches(['-', '/']);
@@ -90,7 +129,7 @@ pub fn folder(branch: &str) -> String {
 }
 
 /// `name`、`name-2`、`name-3`… のうち、最初の空いているもの。
-fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
+pub fn free(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let names = std::iter::once(name.to_owned()).chain((2..).map(|n| format!("{name}-{n}")));
     names.into_iter().find(|name| !taken(name)).unwrap_or_default()
 }

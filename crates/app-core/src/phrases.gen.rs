@@ -173,6 +173,10 @@ pub fn settings_notice_words() -> Message {
     Message { key: "settings-notice-words".into(), args: [].into() }
 }
 
+pub fn settings_chat_follow_up_words() -> Message {
+    Message { key: "settings-chat-follow-up-words".into(), args: [].into() }
+}
+
 pub fn settings_notice_sound_words() -> Message {
     Message { key: "settings-notice-sound-words".into(), args: [].into() }
 }
@@ -209,12 +213,24 @@ pub fn settings_page_notifications() -> Message {
     Message { key: "settings-page-notifications".into(), args: [].into() }
 }
 
+pub fn settings_page_chat() -> Message {
+    Message { key: "settings-page-chat".into(), args: [].into() }
+}
+
 pub fn settings_page_quick() -> Message {
     Message { key: "settings-page-quick".into(), args: [].into() }
 }
 
 pub fn settings_page_plugins() -> Message {
     Message { key: "settings-page-plugins".into(), args: [].into() }
+}
+
+pub fn settings_page_worktree() -> Message {
+    Message { key: "settings-page-worktree".into(), args: [].into() }
+}
+
+pub fn settings_page_environment() -> Message {
+    Message { key: "settings-page-environment".into(), args: [].into() }
 }
 
 pub fn settings_page_project() -> Message {
@@ -483,6 +499,18 @@ pub fn settings_cli_help() -> Message {
 
 pub fn settings_project_name() -> Message {
     Message { key: "settings-project-name".into(), args: [].into() }
+}
+
+pub fn settings_project_folder() -> Message {
+    Message { key: "settings-project-folder".into(), args: [].into() }
+}
+
+pub fn settings_project_folder_choose() -> Message {
+    Message { key: "settings-project-folder-choose".into(), args: [].into() }
+}
+
+pub fn settings_project_folder_words() -> Message {
+    Message { key: "settings-project-folder-words".into(), args: [].into() }
 }
 
 pub fn settings_project_icon() -> Message {
@@ -1089,6 +1117,130 @@ pub fn settings_trim_detail() -> Message {
     Message { key: "settings-trim-detail".into(), args: [].into() }
 }
 
+pub fn settings_env_add() -> Message {
+    Message { key: "settings-env-add".into(), args: [].into() }
+}
+
+pub fn settings_env_detail() -> Message {
+    Message { key: "settings-env-detail".into(), args: [].into() }
+}
+
+pub fn settings_env_name() -> Message {
+    Message { key: "settings-env-name".into(), args: [].into() }
+}
+
+pub fn settings_env_exists(arg_name: Arg) -> Message {
+    Message { key: "settings-env-exists".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_env_name_example() -> Message {
+    Message { key: "settings-env-name-example".into(), args: [].into() }
+}
+
+pub fn settings_env_kind(arg_name: Arg) -> Message {
+    Message { key: "settings-env-kind".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_env_text() -> Message {
+    Message { key: "settings-env-text".into(), args: [].into() }
+}
+
+pub fn settings_env_run() -> Message {
+    Message { key: "settings-env-run".into(), args: [].into() }
+}
+
+pub fn settings_env_run_example() -> Message {
+    Message { key: "settings-env-run-example".into(), args: [].into() }
+}
+
+pub fn settings_env_value(arg_name: Arg) -> Message {
+    Message { key: "settings-env-value".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_env_check() -> Message {
+    Message { key: "settings-env-check".into(), args: [].into() }
+}
+
+pub fn settings_env_checked() -> Message {
+    Message { key: "settings-env-checked".into(), args: [].into() }
+}
+
+pub fn settings_env_remove(arg_name: Arg) -> Message {
+    Message { key: "settings-env-remove".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn settings_env_paste() -> Message {
+    Message { key: "settings-env-paste".into(), args: [].into() }
+}
+
+pub fn settings_env_paste_example() -> Message {
+    Message { key: "settings-env-paste-example".into(), args: [].into() }
+}
+
+pub fn settings_env_take() -> Message {
+    Message { key: "settings-env-take".into(), args: [].into() }
+}
+
+pub fn settings_env_words() -> Message {
+    Message { key: "settings-env-words".into(), args: [].into() }
+}
+
+pub fn settings_worktree_create() -> Message {
+    Message { key: "settings-worktree-create".into(), args: [].into() }
+}
+
+pub fn settings_worktree_base() -> Message {
+    Message { key: "settings-worktree-base".into(), args: [].into() }
+}
+
+pub fn settings_worktree_base_usual() -> Message {
+    Message { key: "settings-worktree-base-usual".into(), args: [].into() }
+}
+
+pub fn settings_worktree_place() -> Message {
+    Message { key: "settings-worktree-place".into(), args: [].into() }
+}
+
+pub fn settings_worktree_place_detail() -> Message {
+    Message { key: "settings-worktree-place-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_place_usual() -> Message {
+    Message { key: "settings-worktree-place-usual".into(), args: [].into() }
+}
+
+pub fn settings_worktree_prefix() -> Message {
+    Message { key: "settings-worktree-prefix".into(), args: [].into() }
+}
+
+pub fn settings_worktree_prefix_detail() -> Message {
+    Message { key: "settings-worktree-prefix-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_prefix_usual() -> Message {
+    Message { key: "settings-worktree-prefix-usual".into(), args: [].into() }
+}
+
+pub fn settings_worktree_tidy() -> Message {
+    Message { key: "settings-worktree-tidy".into(), args: [].into() }
+}
+
+pub fn settings_worktree_tidy_detail() -> Message {
+    Message { key: "settings-worktree-tidy-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_tidy_days(arg_days: Arg) -> Message {
+    Message { key: "settings-worktree-tidy-days".into(), args: [("days".into(), arg_days)].into() }
+}
+
+pub fn settings_worktree_tidy_count(arg_count: Arg, arg_days: Arg) -> Message {
+    Message { key: "settings-worktree-tidy-count".into(), args: [("count".into(), arg_count), ("days".into(), arg_days)].into() }
+}
+
+pub fn settings_worktree_words() -> Message {
+    Message { key: "settings-worktree-words".into(), args: [].into() }
+}
+
 pub fn settings_program_copy() -> Message {
     Message { key: "settings-program-copy".into(), args: [].into() }
 }
@@ -1139,6 +1291,94 @@ pub fn project_add() -> Message {
 
 pub fn project_add_hint() -> Message {
     Message { key: "project-add-hint".into(), args: [].into() }
+}
+
+pub fn project_add_folder() -> Message {
+    Message { key: "project-add-folder".into(), args: [].into() }
+}
+
+pub fn project_add_submit() -> Message {
+    Message { key: "project-add-submit".into(), args: [].into() }
+}
+
+pub fn project_drop() -> Message {
+    Message { key: "project-drop".into(), args: [].into() }
+}
+
+pub fn project_clone() -> Message {
+    Message { key: "project-clone".into(), args: [].into() }
+}
+
+pub fn project_clone_submit() -> Message {
+    Message { key: "project-clone-submit".into(), args: [].into() }
+}
+
+pub fn project_clone_stop(arg_project: Arg) -> Message {
+    Message { key: "project-clone-stop".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn project_cloning(arg_percent: Arg) -> Message {
+    Message { key: "project-cloning".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
+pub fn project_new() -> Message {
+    Message { key: "project-new".into(), args: [].into() }
+}
+
+pub fn project_scratch() -> Message {
+    Message { key: "project-scratch".into(), args: [].into() }
+}
+
+pub fn project_none() -> Message {
+    Message { key: "project-none".into(), args: [].into() }
+}
+
+pub fn project_url() -> Message {
+    Message { key: "project-url".into(), args: [].into() }
+}
+
+pub fn project_url_example() -> Message {
+    Message { key: "project-url-example".into(), args: [].into() }
+}
+
+pub fn project_place() -> Message {
+    Message { key: "project-place".into(), args: [].into() }
+}
+
+pub fn project_place_choose() -> Message {
+    Message { key: "project-place-choose".into(), args: [].into() }
+}
+
+pub fn project_folder_name() -> Message {
+    Message { key: "project-folder-name".into(), args: [].into() }
+}
+
+pub fn project_folder_name_example() -> Message {
+    Message { key: "project-folder-name-example".into(), args: [].into() }
+}
+
+pub fn project_folder_name_usual() -> Message {
+    Message { key: "project-folder-name-usual".into(), args: [].into() }
+}
+
+pub fn project_repository() -> Message {
+    Message { key: "project-repository".into(), args: [].into() }
+}
+
+pub fn project_inside_separate(arg_count: Arg) -> Message {
+    Message { key: "project-inside-separate".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn project_inside_one(arg_folder: Arg) -> Message {
+    Message { key: "project-inside-one".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn project_inside_all() -> Message {
+    Message { key: "project-inside-all".into(), args: [].into() }
+}
+
+pub fn project_inside_none() -> Message {
+    Message { key: "project-inside-none".into(), args: [].into() }
 }
 
 pub fn task_new() -> Message {
@@ -1193,6 +1433,18 @@ pub fn task_agent_none() -> Message {
     Message { key: "task-agent-none".into(), args: [].into() }
 }
 
+pub fn task_agent_chat(arg_agent: Arg) -> Message {
+    Message { key: "task-agent-chat".into(), args: [("agent".into(), arg_agent)].into() }
+}
+
+pub fn task_agent_options() -> Message {
+    Message { key: "task-agent-options".into(), args: [].into() }
+}
+
+pub fn task_option_usual(arg_value: Arg) -> Message {
+    Message { key: "task-option-usual".into(), args: [("value".into(), arg_value)].into() }
+}
+
 pub fn task_prompt() -> Message {
     Message { key: "task-prompt".into(), args: [].into() }
 }
@@ -1213,12 +1465,20 @@ pub fn task_base_example() -> Message {
     Message { key: "task-base-example".into(), args: [].into() }
 }
 
+pub fn task_repositories() -> Message {
+    Message { key: "task-repositories".into(), args: [].into() }
+}
+
 pub fn task_branch_new() -> Message {
     Message { key: "task-branch-new".into(), args: [].into() }
 }
 
 pub fn task_branch_used(arg_task: Arg) -> Message {
     Message { key: "task-branch-used".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_branch_ready(arg_folder: Arg) -> Message {
+    Message { key: "task-branch-ready".into(), args: [("folder".into(), arg_folder)].into() }
 }
 
 pub fn task_making(arg_task: Arg) -> Message {
@@ -1327,6 +1587,26 @@ pub fn undo_running(arg_programs: Arg) -> Message {
 
 pub fn undo_submit() -> Message {
     Message { key: "undo-submit".into(), args: [].into() }
+}
+
+pub fn task_move_out() -> Message {
+    Message { key: "task-move-out".into(), args: [].into() }
+}
+
+pub fn task_move_out_title(arg_task: Arg) -> Message {
+    Message { key: "task-move-out-title".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_move_out_detail() -> Message {
+    Message { key: "task-move-out-detail".into(), args: [].into() }
+}
+
+pub fn task_move_out_submit() -> Message {
+    Message { key: "task-move-out-submit".into(), args: [].into() }
+}
+
+pub fn task_promote() -> Message {
+    Message { key: "task-promote".into(), args: [].into() }
 }
 
 pub fn task_remove() -> Message {
@@ -1733,6 +2013,138 @@ pub fn chat_queue_back() -> Message {
     Message { key: "chat-queue-back".into(), args: [].into() }
 }
 
+pub fn chat_queue_resume() -> Message {
+    Message { key: "chat-queue-resume".into(), args: [].into() }
+}
+
+pub fn chat_queue_now() -> Message {
+    Message { key: "chat-queue-now".into(), args: [].into() }
+}
+
+pub fn chat_queue_edit() -> Message {
+    Message { key: "chat-queue-edit".into(), args: [].into() }
+}
+
+pub fn chat_queue_save() -> Message {
+    Message { key: "chat-queue-save".into(), args: [].into() }
+}
+
+pub fn chat_queue_cancel() -> Message {
+    Message { key: "chat-queue-cancel".into(), args: [].into() }
+}
+
+pub fn chat_queue_remove() -> Message {
+    Message { key: "chat-queue-remove".into(), args: [].into() }
+}
+
+pub fn chat_queue_move() -> Message {
+    Message { key: "chat-queue-move".into(), args: [].into() }
+}
+
+pub fn chat_queue_text() -> Message {
+    Message { key: "chat-queue-text".into(), args: [].into() }
+}
+
+pub fn chat_send_now() -> Message {
+    Message { key: "chat-send-now".into(), args: [].into() }
+}
+
+pub fn chat_send_instead() -> Message {
+    Message { key: "chat-send-instead".into(), args: [].into() }
+}
+
+pub fn chat_instead_example() -> Message {
+    Message { key: "chat-instead-example".into(), args: [].into() }
+}
+
+pub fn chat_continue() -> Message {
+    Message { key: "chat-continue".into(), args: [].into() }
+}
+
+pub fn chat_fork() -> Message {
+    Message { key: "chat-fork".into(), args: [].into() }
+}
+
+pub fn chat_origin() -> Message {
+    Message { key: "chat-origin".into(), args: [].into() }
+}
+
+pub fn chat_origin_open() -> Message {
+    Message { key: "chat-origin-open".into(), args: [].into() }
+}
+
+pub fn chat_more() -> Message {
+    Message { key: "chat-more".into(), args: [].into() }
+}
+
+pub fn chat_compact() -> Message {
+    Message { key: "chat-compact".into(), args: [].into() }
+}
+
+pub fn chat_restart() -> Message {
+    Message { key: "chat-restart".into(), args: [].into() }
+}
+
+pub fn chat_clear() -> Message {
+    Message { key: "chat-clear".into(), args: [].into() }
+}
+
+pub fn chat_remove() -> Message {
+    Message { key: "chat-remove".into(), args: [].into() }
+}
+
+pub fn chat_remove_title(arg_title: Arg) -> Message {
+    Message { key: "chat-remove-title".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn chat_remove_detail() -> Message {
+    Message { key: "chat-remove-detail".into(), args: [].into() }
+}
+
+pub fn chat_remove_submit() -> Message {
+    Message { key: "chat-remove-submit".into(), args: [].into() }
+}
+
+pub fn chat_compacting() -> Message {
+    Message { key: "chat-compacting".into(), args: [].into() }
+}
+
+pub fn chat_compacted() -> Message {
+    Message { key: "chat-compacted".into(), args: [].into() }
+}
+
+pub fn chat_compacted_size(arg_after: Arg, arg_before: Arg) -> Message {
+    Message { key: "chat-compacted-size".into(), args: [("after".into(), arg_after), ("before".into(), arg_before)].into() }
+}
+
+pub fn chat_compact_failed() -> Message {
+    Message { key: "chat-compact-failed".into(), args: [].into() }
+}
+
+pub fn chat_compact_cancelled() -> Message {
+    Message { key: "chat-compact-cancelled".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up() -> Message {
+    Message { key: "settings-chat-follow-up".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_detail() -> Message {
+    Message { key: "settings-chat-follow-up-detail".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_queue() -> Message {
+    Message { key: "settings-chat-follow-up-queue".into(), args: [].into() }
+}
+
+pub fn settings_chat_follow_up_steer() -> Message {
+    Message { key: "settings-chat-follow-up-steer".into(), args: [].into() }
+}
+
+pub fn chat_note_cleared() -> Message {
+    Message { key: "chat-note-cleared".into(), args: [].into() }
+}
+
 pub fn chat_starting() -> Message {
     Message { key: "chat-starting".into(), args: [].into() }
 }
@@ -1867,6 +2279,10 @@ pub fn chat_end_failed() -> Message {
 
 pub fn chat_end_closed() -> Message {
     Message { key: "chat-end-closed".into(), args: [].into() }
+}
+
+pub fn chat_continue_prompt() -> Message {
+    Message { key: "chat-continue-prompt".into(), args: [].into() }
 }
 
 pub fn chat_note_fresh() -> Message {
@@ -2039,6 +2455,66 @@ pub fn pane_zoom() -> Message {
 
 pub fn pane_unzoom() -> Message {
     Message { key: "pane-unzoom".into(), args: [].into() }
+}
+
+pub fn worktrees_title() -> Message {
+    Message { key: "worktrees-title".into(), args: [].into() }
+}
+
+pub fn worktrees_loading() -> Message {
+    Message { key: "worktrees-loading".into(), args: [].into() }
+}
+
+pub fn worktrees_none() -> Message {
+    Message { key: "worktrees-none".into(), args: [].into() }
+}
+
+pub fn worktrees_pick(arg_count: Arg) -> Message {
+    Message { key: "worktrees-pick".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn worktrees_remove() -> Message {
+    Message { key: "worktrees-remove".into(), args: [].into() }
+}
+
+pub fn worktrees_save() -> Message {
+    Message { key: "worktrees-save".into(), args: [].into() }
+}
+
+pub fn worktrees_chosen(arg_count: Arg, arg_size: Arg) -> Message {
+    Message { key: "worktrees-chosen".into(), args: [("count".into(), arg_count), ("size".into(), arg_size)].into() }
+}
+
+pub fn worktrees_chosen_tasks(arg_count: Arg, arg_size: Arg) -> Message {
+    Message { key: "worktrees-chosen-tasks".into(), args: [("count".into(), arg_count), ("size".into(), arg_size)].into() }
+}
+
+pub fn worktrees_merged() -> Message {
+    Message { key: "worktrees-merged".into(), args: [].into() }
+}
+
+pub fn worktrees_ahead() -> Message {
+    Message { key: "worktrees-ahead".into(), args: [].into() }
+}
+
+pub fn worktrees_changed() -> Message {
+    Message { key: "worktrees-changed".into(), args: [].into() }
+}
+
+pub fn worktrees_busy() -> Message {
+    Message { key: "worktrees-busy".into(), args: [].into() }
+}
+
+pub fn worktrees_used(arg_days: Arg) -> Message {
+    Message { key: "worktrees-used".into(), args: [("days".into(), arg_days)].into() }
+}
+
+pub fn size_gb(arg_value: Arg) -> Message {
+    Message { key: "size-gb".into(), args: [("value".into(), arg_value)].into() }
+}
+
+pub fn size_mb(arg_value: Arg) -> Message {
+    Message { key: "size-mb".into(), args: [("value".into(), arg_value)].into() }
 }
 
 pub fn running_title() -> Message {
@@ -2847,6 +3323,10 @@ pub fn change_filter_none() -> Message {
 
 pub fn change_menu() -> Message {
     Message { key: "change-menu".into(), args: [].into() }
+}
+
+pub fn change_repository() -> Message {
+    Message { key: "change-repository".into(), args: [].into() }
 }
 
 pub fn change_unmanaged() -> Message {
@@ -3789,6 +4269,18 @@ pub fn error_chat_value() -> Message {
     Message { key: "error-chat-value".into(), args: [].into() }
 }
 
+pub fn error_chat_not_waiting() -> Message {
+    Message { key: "error-chat-not-waiting".into(), args: [].into() }
+}
+
+pub fn error_chat_busy() -> Message {
+    Message { key: "error-chat-busy".into(), args: [].into() }
+}
+
+pub fn error_chat_unable() -> Message {
+    Message { key: "error-chat-unable".into(), args: [].into() }
+}
+
 pub fn error_busy() -> Message {
     Message { key: "error-busy".into(), args: [].into() }
 }
@@ -3799,6 +4291,10 @@ pub fn error_project_tasks(arg_count: Arg) -> Message {
 
 pub fn error_task_chats(arg_count: Arg) -> Message {
     Message { key: "error-task-chats".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_project_known(arg_path: Arg) -> Message {
+    Message { key: "error-project-known".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_project_unknown(arg_project: Arg) -> Message {
@@ -3887,6 +4383,14 @@ pub fn error_task_unknown() -> Message {
 
 pub fn error_task_making() -> Message {
     Message { key: "error-task-making".into(), args: [].into() }
+}
+
+pub fn error_task_housed(arg_folder: Arg) -> Message {
+    Message { key: "error-task-housed".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
+pub fn error_task_not_scratch() -> Message {
+    Message { key: "error-task-not-scratch".into(), args: [].into() }
 }
 
 pub fn error_task_stopped() -> Message {
@@ -4041,6 +4545,14 @@ pub fn error_worktree_away(arg_folder: Arg) -> Message {
     Message { key: "error-worktree-away".into(), args: [("folder".into(), arg_folder)].into() }
 }
 
+pub fn error_worktree_task(arg_folder: Arg, arg_task: Arg) -> Message {
+    Message { key: "error-worktree-task".into(), args: [("folder".into(), arg_folder), ("task".into(), arg_task)].into() }
+}
+
+pub fn error_worktree_unknown(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-unknown".into(), args: [("folder".into(), arg_folder)].into() }
+}
+
 pub fn error_worktree_stuck(arg_folder: Arg) -> Message {
     Message { key: "error-worktree-stuck".into(), args: [("folder".into(), arg_folder)].into() }
 }
@@ -4067,6 +4579,18 @@ pub fn error_store_open(arg_path: Arg) -> Message {
 
 pub fn error_store_full() -> Message {
     Message { key: "error-store-full".into(), args: [].into() }
+}
+
+pub fn error_env_name(arg_name: Arg) -> Message {
+    Message { key: "error-env-name".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_env_run(arg_detail: Arg, arg_name: Arg) -> Message {
+    Message { key: "error-env-run".into(), args: [("detail".into(), arg_detail), ("name".into(), arg_name)].into() }
+}
+
+pub fn error_env_file(arg_path: Arg) -> Message {
+    Message { key: "error-env-file".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_folder_missing(arg_path: Arg) -> Message {
@@ -4239,6 +4763,14 @@ pub fn menu_task_new() -> Message {
 
 pub fn menu_project_add() -> Message {
     Message { key: "menu-project-add".into(), args: [].into() }
+}
+
+pub fn menu_project_clone() -> Message {
+    Message { key: "menu-project-clone".into(), args: [].into() }
+}
+
+pub fn menu_project_new() -> Message {
+    Message { key: "menu-project-new".into(), args: [].into() }
 }
 
 pub fn menu_quick_edit() -> Message {
@@ -4427,6 +4959,10 @@ pub fn menu_task_next() -> Message {
 
 pub fn menu_task_previous() -> Message {
     Message { key: "menu-task-previous".into(), args: [].into() }
+}
+
+pub fn menu_worktrees() -> Message {
+    Message { key: "menu-worktrees".into(), args: [].into() }
 }
 
 pub fn menu_terminals() -> Message {

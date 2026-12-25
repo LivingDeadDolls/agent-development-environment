@@ -57,23 +57,27 @@ test('画面の文字がすべて文言の表から来ている', async () => {
       general: {},
       appearance: { theme: 'system', background_image: '/1' },
       notifications: {},
+      chat: { follow_up: 'steer' },
       changes: { tree: false, split: false, wrap: true, spaces: true },
+      worktree: { create: true, base: '', place: '', prefix: '', tidy_days: 0 },
+      projects: {},
       terminal,
       themes: { 1: { title: '1', base: 'dark', colors: {} } },
       commands: { 1: { run: '1' } },
     },
     error: { key: 'error-settings' },
   };
-  /** 標準の値。1 つだけ違うので、戻すボタンが 1 つ出る */
-  const usual = { ...settings.config, general: { language: 'en' } };
+  /** 標準の値。言語と、ブランチ名の先頭だけが違うので、その 2 つに戻すボタンが出る */
+  const usual = { ...settings.config, general: { language: 'en' }, worktree: { ...settings.config.worktree, prefix: '1' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
-    panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
+    projects: { clones: [{ id: 1, name: '1', percent: 1, error: null }], asking: null, choosing: false, port: {} },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }], launchers: [{ command: '1.2', plugin: '1', title: '3', chat: false, optional: true }, { command: 'chat.1', plugin: '1', title: '3', chat: true, optional: false }] },
     settings: { ...settings, usual },
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
+    panel: { open: true, width: 1, view: 'files', order: [], hidden: [], data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], of: (_: string, page: object) => page },
     updates: { possible: true, port: {}, ...updates },
@@ -103,23 +107,29 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null, making: null, pinned: false, archived: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
+  assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦menu-project-clone⟧.*⟦menu-project-new⟧.*⟦project-cloning⟧.*⟦project-clone-stop⟧.*⟦project-drop⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({}, { general: { welcome: true } }), /⟦welcome-title⟧.*⟦welcome-project-detail⟧.*⟦welcome-project-choose⟧.*⟦welcome-agent-detail⟧.*⟦welcome-skip⟧.*⟦welcome-task⟧/s);
   assert.doesNotMatch(await draw({ board }, { general: { welcome: true } }), /⟦welcome-title⟧/, '前から使っている人には出さない');
   assert.match(await drawPart('/src/features/welcome/WelcomeDialog.svelte', {}, { board }), /⟦welcome-done⟧.*⟦dialog-close⟧/s);
-  assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
+  assert.match(await drawPart('/src/features/sidebar/CloneRow.svelte', { clone: { id: 1, name: '1', percent: 1, error: { key: 'error-clone-refused' } } }), /⟦dialog-close⟧.*⟦error-clone-refused⟧.*⟦task-retry⟧/s);
+  assert.match(await drawPart('/src/features/add-project/CloneDialog.svelte', {}), /⟦project-clone⟧.*⟦project-url⟧.*⟦project-url-example⟧.*⟦project-place⟧.*⟦project-place-choose⟧.*⟦project-folder-name⟧.*⟦project-folder-name-usual⟧.*⟦project-clone-submit⟧/s);
+  assert.match(await drawPart('/src/features/add-project/NewProjectDialog.svelte', {}), /⟦project-new⟧.*⟦project-folder-name⟧.*⟦project-folder-name-example⟧.*⟦project-place⟧.*⟦project-repository⟧.*⟦task-create⟧/s);
+  assert.match(await drawPart('/src/features/add-project/InsideDialog.svelte', { folder: '/1', inside: ['/1/2', '/1/3'] }), /⟦project-add⟧.*⟦project-inside-separate⟧.*⟦project-inside-none⟧.*⟦project-add-submit⟧/s);
+  assert.match(await drawPart('/src/features/worktrees/WorktreesDialog.svelte', {}, { port: { worktrees: async () => [] } }), /⟦worktrees-title⟧.*⟦worktrees-loading⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/features/sidebar/MoveOutDialog.svelte', { task: board.tasks[0] }, { board }), /⟦task-move-out-title⟧.*⟦task-move-out-detail⟧.*⟦task-base⟧.*⟦task-branch⟧.*⟦task-move-out-submit⟧/s);
   const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, ...state });
   assert.match(await newTask(), /⟦task-project⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-worktree⟧.*⟦task-details⟧.*⟦task-create⟧/s);
-  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
+  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-agent-chat⟧.*⟦task-title-from-prompt⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧.*⟦task-agent-options⟧/s);
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
   assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);
   assert.match(await making({ plan: { ...fresh, place: { kind: 'project' } }, step: 'start' }, '/3'), /⟦task-step-create⟧.*⟦task-step-start⟧.*⟦task-skip-start⟧/s);
   assert.match(await making({ plan: fresh, error: { key: 'error-worktree-failed' } }), /⟦task-making-stopped⟧.*⟦error-worktree-failed⟧.*⟦task-remove-submit⟧.*⟦task-skip-worktree⟧.*⟦task-retry⟧/s);
   assert.match(await making({}), /⟦task-making-interrupted⟧.*⟦task-skip-start⟧/s);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add⟧.*⟦project-add-folder⟧.*⟦menu-project-clone⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }] };
@@ -128,7 +138,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const act of ['archive', 'restore', 'pin', 'unpin', 'move']) {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${act === 'archive' ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));
   }
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add⟧.*⟦project-add-folder⟧.*⟦menu-project-clone⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
@@ -169,7 +179,13 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'quick', 'plugins', 'project']) {
+  const worktrees = await drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'worktree', project: 1 } }, { board });
+  assert.match(worktrees, /⟦settings-worktree-create⟧.*⟦settings-inherit-value⟧.*⟦settings-worktree-base⟧.*⟦settings-inherit-value⟧.*⟦settings-worktree-place⟧.*⟦project-place-choose⟧.*⟦settings-worktree-prefix⟧/s);
+  // 戻すボタンが戻すのは全体の値なので、プロジェクトだけの値の行には出さない
+  assert.doesNotMatch(worktrees, /⟦settings-reset⟧/);
+  assert.match(await settingsPage('worktree'), /⟦settings-worktree-prefix⟧.*⟦settings-reset⟧/s);
+  assert.match(await drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'environment', project: 1 } }, { board }), /⟦settings-env-add⟧.*⟦settings-env-detail⟧.*⟦settings-env-name⟧.*⟦settings-env-paste⟧.*⟦settings-env-take⟧/s);
+  for (const page of ['general', 'appearance', 'terminal', 'chat', 'notifications', 'worktree', 'quick', 'plugins', 'project']) {
     const html = await (page === 'project' ? projectPage(null) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
@@ -210,7 +226,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
-  const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
+  const state = { task: 1, now, inside: { all: [], chosen: '' }, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
   const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
   const reviews = { of: () => review };
@@ -222,6 +238,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const rows = await panel({});
   assert.match(rows, /⟦change-area-conflicted⟧.*⟦change-resolve-one⟧.*⟦change-area-staged⟧.*⟦change-unstage-all⟧.*⟦change-kind-renamed⟧.*⟦change-unstage-one⟧.*⟦change-kind-copied⟧.*⟦change-area-unstaged⟧.*⟦change-stage-all⟧.*⟦change-kind-retyped⟧.*⟦change-discard-one⟧.*⟦change-stage-one⟧.*⟦change-area-untracked⟧.*⟦file-tree-more⟧/s);
   assert.match(await panel({ now: null }), /⟦change-unmanaged⟧.*⟦change-start⟧/s);
+  assert.match(await panel({ inside: { all: ['1', '2'], chosen: '1' } }), /⟦change-repository⟧.*⟦change-branch⟧/s);
   assert.match(await panel({ error: { key: 'error-change-failed' } }), /⟦error-change-failed⟧/);
   assert.match(await panel({ now: { ...now, files: [], more: 0 } }), /⟦change-none⟧/);
   assert.match(await panel({ now: { ...now, upstream: null, branch: null, next: 'publish' } }), /⟦change-branch-none⟧.*⟦change-publish⟧/s);
@@ -298,11 +315,11 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     { type: 'plan', steps: [{ text: '1', progress: 'completed' }] },
     { type: 'agent', text: '```\n1\n```' },
     { type: 'note', note: 'unset', name: '1', value: '1' },
-    { type: 'end', result: 'failed', seconds: 1, detail: '1' },
+    { type: 'end', result: 'failed', seconds: 1, detail: '1', spot: {} },
     { type: 'thought', text: '' },
   ];
-  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], asks: [3, 4], problem: null };
-  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1] };
+  const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], queue: [], held: null, asks: [3, 4], problem: null, can: { steer: true, fork: true, compact: true }, origin: null };
+  const chat = { id: 1, view: talk, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1], edited: (_: number, text: string) => text };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
   await draws('Work', { chat, entries: chat.entries.slice(1, 5), live: true }, 'chat-tool-failed', 'chat-permission-waiting', 'chat-plan');
@@ -310,7 +327,22 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('Ask', { chat, number: 4 }, 'tab-blocked', 'chat-question-skip', 'chat-question-submit');
   await draws('Now', { chat, view: { ...talk, asks: [] } }, 'tab-working', 'chat-took', 'tab-done');
   await draws('Now', { chat, view: { ...talk, phase: 'starting', asks: [] } }, 'chat-starting');
-  await draws('Composer', { chat, view: talk, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop', 'chat-send-later');
+  await draws('Composer', { chat, view: { ...talk, asks: [4] }, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop');
+  // 許可の確認を待っている間は、断る代わりの指示になる
+  await draws('Composer', { chat, view: talk, agent: '1', agents: [] }, 'chat-instead-example', 'chat-more', 'chat-remove', 'chat-send-instead');
+  await draws('Composer', { chat, view: { ...talk, asks: [] }, agent: '1', agents: [] }, 'chat-send-now');
+  await draws('ChatMenu', { chat, view: talk, working: false }, 'chat-more', 'chat-compact', 'chat-restart', 'chat-clear', 'chat-remove');
+  const waiting = { ...talk, asks: [], queue: [{ id: 1, text: '1' }] };
+  await draws('Queue', { chat, view: waiting }, 'chat-queue', 'chat-queue-move', 'chat-queue-now', 'chat-queue-edit', 'chat-queue-remove');
+  await draws('Queue', { chat, view: { ...waiting, phase: 'ready' } }, 'chat-queue-resume');
+  await draws('QueueRow', { text: '1', editing: true, now: true }, 'chat-queue-text', 'chat-queue-cancel', 'chat-queue-save');
+  await draws('OriginBar', { chat, origin: 1 }, 'chat-origin', 'chat-origin-open');
+  const ended = { ...chat, view: { ...talk, phase: 'ready' } };
+  await draws('End', { chat: ended, number: 8, item: items[7], last: true }, 'chat-end-failed', 'chat-continue', 'chat-fork');
+  const compaction = { progress: 'completed', summary: '1', error: '', before: 120_000, after: 20_000 };
+  await draws('CompactionRow', { compaction }, 'chat-compacted-size');
+  for (const [progress, key] of [['in_progress', 'chat-compacting'], ['failed', 'chat-compact-failed'], ['cancelled', 'chat-compact-cancelled'], ['completed', 'chat-compacted']]) await draws('CompactionRow', { compaction: { ...compaction, progress, before: null } }, key!);
+  await draws('Notice', { item: { type: 'note', note: 'cleared', name: '', value: '' } }, 'chat-note-cleared');
   await draws('Welcome', { task: 2, name: '1', current: 1 }, 'chat-welcome');
   for (const [kind, ...keys] of [['setup', 'chat-setup-title', 'chat-setup-submit'], ['auth', 'chat-auth-title', 'chat-auth-detail', 'chat-retry'], ['version', 'chat-version-title', 'chat-retry'], ['failed', 'chat-problem-title', 'chat-retry']]) await draws('ProblemCard', { chat, name: '1', problem: { kind, detail: '1' } }, ...keys);
   assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);

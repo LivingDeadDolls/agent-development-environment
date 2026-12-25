@@ -26,6 +26,9 @@ pub fn task_error(e: TaskError) -> Message {
         TaskError::UnknownProject(project) => phrases::error_project_unknown(Arg::Number(project.0)),
         TaskError::UnusableImage(path) => phrases::error_project_icon(Arg::Text(path)),
         TaskError::Making => phrases::error_task_making(),
+        TaskError::Housed(folder) => phrases::error_task_housed(Arg::Text(folder)),
+        TaskError::KnownProject(path) => phrases::error_project_known(Arg::Text(path)),
+        TaskError::NotLoose => phrases::error_task_not_scratch(),
         TaskError::Worktree(e) => worktree_error(e),
         TaskError::Store(e) => store_error(e),
     }
@@ -90,6 +93,9 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::NotAsking => phrases::error_chat_not_asking(),
         ChatError::Answer => phrases::error_chat_answer(),
         ChatError::Option => phrases::error_chat_value(),
+        ChatError::NotWaiting => phrases::error_chat_not_waiting(),
+        ChatError::Busy => phrases::error_chat_busy(),
+        ChatError::Unable => phrases::error_chat_unable(),
         ChatError::Store(e) => store_error(e),
     }
 }

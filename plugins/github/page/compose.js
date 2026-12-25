@@ -1,10 +1,10 @@
 // 今いるブランチから PR を作る画面。書きかけは、アプリを閉じても残る。エージェントが CLI で渡した下書きも、ここに出す
 import { useEffect, useRef, useState } from './vendor/hooks.js';
-import { html, keep, load, run, t } from './base.js';
+import { html, keep, kept, load, run, t } from './base.js';
 import { Area, Button } from './parts.js';
 import { firstWords } from './pull.js';
 
-const read = async (name) => JSON.parse((await run('keep', name).catch(() => '')) || 'null');
+const read = (name) => kept(name).catch(() => null);
 
 /** 作れたら onMade。here は load.pl の side が返すもの（place は、下書きの名前） */
 export function Compose({ here, place, reload, onMade }) {

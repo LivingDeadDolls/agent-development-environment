@@ -8,7 +8,7 @@ use crate::{Database, failed};
 
 /// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
 pub(crate) fn unknown() -> Plan {
-    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+    Plan { place: Place::new("", ""), launch: None }
 }
 
 fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
@@ -56,6 +56,15 @@ impl TaskRepository for Database {
 
     fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError> {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
+    }
+
+    fn set_project_path(&self, project: ProjectId, path: &str) -> Result<bool, StoreError> {
+        self.run(|tx| Ok(tx.execute("UPDATE OR IGNORE projects SET path = ?2 WHERE id = ?1", (project.0, path))? > 0))
+    }
+
+    fn rehome_task(&self, task: TaskId, project: ProjectId) -> Result<bool, StoreError> {
+        let sql = "UPDATE tasks SET project = ?2, folder = NULL WHERE id = ?1";
+        self.run(|tx| Ok(tx.execute(sql, (task.0, project.0))? > 0))
     }
 
     fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
