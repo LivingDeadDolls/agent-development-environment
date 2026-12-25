@@ -136,6 +136,7 @@ impl Session {
             title,
             label,
             changes: self.status.changes(),
+            result: self.status.result(),
             status,
             message: message.flatten(),
         }

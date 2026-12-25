@@ -7,11 +7,14 @@ export type MenuCommand = 'settings' | 'tab-new' | 'pane-close' | 'tab-next' | '
 /** 画面の外（CLI など）からの頼みで変わったもの。icon は、一覧に出すプロジェクトの画像。show は、そのタスクを画面に出す。形は crates/app-core/src/commands.rs の Change */
 export type Change = { kind: 'board' } | { kind: 'icon'; project: number } | { kind: 'config' } | { kind: 'layout'; task: number } | { kind: 'show'; task: number };
 
-/** 中のプログラムの状態の知らせ。形は crates/app-core/src/notices.rs の Notice */
+/** 中のプログラムの状態か、CLI から出した知らせ。形は crates/app-core/src/notices.rs の Notice */
 export interface Notice {
-  /** タブの名前（showTab に渡す） */
-  tab: string;
-  status: Status;
+  /** 同じものは、新しいものに替わる。openNotice に渡す */
+  id: string;
+  /** 中のプログラムの状態。CLI から出したものなら null */
+  status: Status | null;
+  /** CLI から出したもののタイトル。状態の知らせなら空 */
+  title: string;
   project: string;
   task: string;
   /** 空のことがある */
@@ -35,10 +38,10 @@ export interface HostPort {
   onChange(act: (change: Change) => void): () => void;
   /** アプリの中に出す知らせを受け取る。返した口で外す */
   onNotice(act: (notice: Notice) => void): () => void;
-  /** macOS の通知が押された。続けて、そのタブを出す変更が onChange に届く。返した口で外す */
+  /** macOS の通知が押された。続けて、そのタブかタスクを出す変更が onChange に届く。返した口で外す */
   onNoticeOpened(act: () => void): () => void;
-  /** 知らせのタブを画面に出す。もう無ければ Message で reject する */
-  showTab(tab: string): Promise<void>;
+  /** 知らせのタブかタスクを画面に出す。もう無ければ Message で reject する */
+  openNotice(id: string): Promise<void>;
   /** 通知の許可を変える、システム設定の画面を開く */
   openNoticeSettings(): void;
   /** CLI の使い方のスキルを、エージェントに入れてあるか。無ければ null */

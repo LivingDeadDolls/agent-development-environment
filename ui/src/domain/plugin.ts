@@ -16,6 +16,8 @@ export interface Plugin {
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
   commands: PluginCommand[];
+  /** 自動で動かす出来事の名前 */
+  events: string[];
   settings: PluginSetting[];
   setting_groups: SettingGroup[];
   setting_pages: SettingPage[];
@@ -33,8 +35,9 @@ export interface PluginPage {
   menu: 'tab-new' | null;
 }
 
-/** ページの URL（apps/desktop/src/pages.rs が配る）。プラグインごとに、別のオリジンになる。 */
-export const pageUrl = (plugin: string, file: string): string => `plugin://${plugin}/${file.replace(/^\.\//, '').split('/').map(encodeURIComponent).join('/')}`;
+/** ページのオリジン。プラグインごとに違い、本体とも違う（apps/desktop/src/pages.rs が配る）。 */
+export const pageOrigin = (plugin: string): string => `plugin://${plugin}`;
+export const pageUrl = (plugin: string, file: string): string => `${pageOrigin(plugin)}/${file.replace(/^\.\//, '').split('/').map(encodeURIComponent).join('/')}`;
 
 /** 配色 1 つ */
 export interface PluginTheme {

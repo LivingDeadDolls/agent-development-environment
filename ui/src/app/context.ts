@@ -22,7 +22,7 @@ export interface AppContext {
   updates: Updates;
   layouts: LayoutPort;
   terminals: TerminalPort;
-  host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'showTab' | 'openNoticeSettings' | 'skillState' | 'installSkill' | 'onDrop' | 'copy' | 'paste'>;
+  host: Pick<HostPort, 'version' | 'onMenu' | 'onChange' | 'onNotice' | 'onNoticeOpened' | 'openNotice' | 'openNoticeSettings' | 'skillState' | 'installSkill' | 'onDrop' | 'copy' | 'paste'>;
 }
 
 const [getApp, provideApp] = createContext<AppContext>();

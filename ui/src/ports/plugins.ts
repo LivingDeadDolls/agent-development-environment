@@ -16,8 +16,8 @@ export interface PluginPort {
   act(plugin: string, page: string, action: string, row?: string, text?: string): Promise<void>;
   /** 子ページで待っている操作を、途中でやめる */
   cancelOnPage(plugin: string, page: string): Promise<void>;
-  /** プラグインのコマンドを、そのタスクで動かす。終わるまで待つ */
-  run(plugin: string, command: string, task: number, args: string[]): Promise<void>;
+  /** プラグインのコマンドを、そのタスクで動かす。終わるまで待ち、出力を返す（無ければ null） */
+  run(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */
   openFolder(plugin: string | null): Promise<void>;
 }

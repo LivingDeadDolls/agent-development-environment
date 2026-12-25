@@ -26,7 +26,7 @@ export const tauriHost: HostPort = {
     const listening = listen('notice-opened', act);
     return () => void listening.then((stop) => stop());
   },
-  showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
+  openNotice: (id) => invoke('open_notice', { id }),
   skillState: async () => (await invoke<{ state: SkillState }[]>('run_command', { id: 'skills.installed', args: {} }))[0]?.state ?? null,
   installSkill: () => invoke('run_command', { id: 'skills.install', args: {} }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
