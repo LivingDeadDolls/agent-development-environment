@@ -90,12 +90,13 @@ impl Launcher {
 
 /// `folder` のホストの `running` 個のシェルが、どれも何も動かしていないか。前の版のホストにも効くように、OS に聞く。
 /// 裏に回したもの（`&`）も、動いているとみなす。数が合わないなど、確かめられなければ false。
-pub fn idle(folder: &Path, running: usize) -> io::Result<bool> {
+/// `shell` は、引数を付けて起動する設定なら、そのシェルの見え方（`/bin/zsh -l` など）。
+pub fn idle(folder: &Path, running: usize, shell: Option<&str>) -> io::Result<bool> {
     let output = Command::new("/bin/ps").args(["-Awwo", "pid=,ppid=,tty=,command="]).output()?;
-    Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running))
+    Ok(all_idle(&String::from_utf8_lossy(&output.stdout), &folder.join("terminal-host"), running, shell))
 }
 
-fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
+fn all_idle(processes: &str, program: &Path, running: usize, shell: Option<&str>) -> bool {
     let program = format!("{} ", program.display());
     let read = |line: &str| {
         let (pid, rest) = line.trim_start().split_once(' ')?;
@@ -104,7 +105,7 @@ fn all_idle(processes: &str, program: &Path, running: usize) -> bool {
         let command = command.trim_start();
         // ログインシェルとして起動したものは、名前が - で始まる。exec で置き換わると、変わる
         let who = (pid.to_owned(), parent.to_owned(), terminal.to_owned());
-        Some((who, command.starts_with(&program), command.starts_with('-')))
+        Some((who, command.starts_with(&program), command.starts_with('-') || shell == Some(command)))
     };
     let all: Vec<_> = processes.lines().filter_map(read).collect();
     let children = |of: &str| all.iter().filter(|((_, parent, _), ..)| parent == of).collect::<Vec<_>>();
@@ -142,7 +143,12 @@ mod tests {
     fn shells_are_idle_only_when_nothing_else_is_on_their_terminals() {
         let host =
             "  10     1 ??       /a b/terminal-host terminal-host /a b\n   7     1 ??       /other/terminal-host x\n";
+        let all_idle =
+            |processes: &str, program: &Path, running| all_idle(processes, program, running, Some("/bin/zsh -l"));
         let idle = |more: &str, running| all_idle(&format!("{host}{more}"), Path::new("/a b/terminal-host"), running);
+        // 引数を付けて起動する設定のシェル。スクリプトを動かしているものとは、引数で見分ける
+        assert!(idle("  11    10 ttys001  /bin/zsh -l\n", 1));
+        assert!(!idle("  11    10 ttys001  /bin/zsh ./job.sh\n", 1));
         assert!(idle("", 0));
         assert!(idle("  11    10 ttys001  -zsh\n  12    10 ttys002  -zsh\n  13     7 ttys003  vim\n", 2));
         // 前面か、裏に回したもの

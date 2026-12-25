@@ -44,6 +44,17 @@ pub struct Sides {
     pub theirs: Side,
 }
 
+/// ぶつかったファイルの、まだ決めていない 1 か所。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Conflict {
+    /// 始まり（`<<<<<<<`）の行（1 から）
+    pub line: u32,
+    /// 分かれる前の行。分からなければ None
+    pub base: Option<Vec<String>>,
+    /// 中身の印。決めるときに、見ていたものと同じかを確かめる
+    pub mark: String,
+}
+
 /// 変わったファイル 1 つ。ステージした後にまた変えたものは、`area` ごとに 1 つずつある。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct File {

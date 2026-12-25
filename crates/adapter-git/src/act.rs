@@ -30,7 +30,7 @@ pub fn init(folder: &Path, env: &BTreeMap<String, String>) -> Result<(), ChangeE
     act(folder, env, &["init", "--quiet"], b"", &Stop::default()).map(drop).map_err(failed)
 }
 
-fn failed(failure: Failure) -> ChangeError {
+pub(crate) fn failed(failure: Failure) -> ChangeError {
     match failure {
         Failure::Stopped => ChangeError::Stopped,
         Failure::Said(said) => ChangeError::Failed(said),
@@ -69,6 +69,7 @@ impl Hand<'_> {
             Act::Pick { commit, undo } => self.pick_commit(commit, *undo),
             Act::Step { step } => self.step(*step),
             Act::Resolve { path, take } => self.resolve(path, *take),
+            Act::Settle { path, line, mark, take } => self.settle(path, *line, mark, *take),
         }
         .map(|()| None)
     }

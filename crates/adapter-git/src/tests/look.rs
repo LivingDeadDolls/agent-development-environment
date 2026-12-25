@@ -165,7 +165,10 @@ fn what_was_stopped_halfway_is_told() {
     };
     assert_eq!(halfway(&["merge", "one"]), (Operation::Merge, None, None));
     let listed = |scope: Scope| all(&place.repository().files(&scope).unwrap().files);
-    assert_eq!([listed(Scope::Unstaged), listed(Scope::Uncommitted)], [["! M a +4 -0"], ["U M a +4 -0"]]);
+    let branch = Scope::Branch { base: Some("main".into()) };
+    for scope in [Scope::Unstaged, Scope::Uncommitted, branch] {
+        assert_eq!(listed(scope.clone())[0][..6], *"! M a ", "{scope:?}");
+    }
     place.git(&["merge", "--abort"]);
     assert_eq!(halfway(&["cherry-pick", "one"]), (Operation::CherryPick, None, None));
     place.git(&["cherry-pick", "--abort"]);
@@ -238,6 +241,8 @@ fn the_difference_of_a_file_is_read_from_every_side() {
     place.write("new", "x\n");
     let branch = repository.files(&Scope::Branch { base: None }).unwrap();
     assert_eq!(all(&branch.files), ["C M a +2 -2", "? A new +1 -0"]);
+    let committed = repository.files(&Scope::Committed { base: None }).unwrap();
+    assert_eq!((all(&committed.files), committed.from), (vec!["C M a +2 -2".to_owned()], branch.from));
     let one = repository.files(&Scope::Commit { id: "HEAD".into() }).unwrap();
     assert_eq!(all(&one.files), ["C M a +2 -2"]);
     assert_eq!(repository.text(&one.from, "a").unwrap().unwrap(), "fn x() {\n1\n2\n3\n4\n5\n}\n");
@@ -247,6 +252,47 @@ fn the_difference_of_a_file_is_read_from_every_side() {
     let wrong = |scope: Scope| repository.files(&scope).unwrap_err();
     assert_eq!(wrong(Scope::Commit { id: "none".into() }), ChangeError::Unknown("none".into()));
     assert_eq!(wrong(Scope::Branch { base: Some("--x".into()) }), ChangeError::Unknown("--x".into()));
+}
+
+#[test]
+fn the_history_has_the_names_and_the_children_first() {
+    let place = Place::new();
+    let empty = place.repository().history(None, true, 9).unwrap();
+    assert_eq!((empty.head, empty.branch.as_deref(), empty.commits.len(), empty.more), (None, Some("main"), 0, false));
+    assert_eq!(place.repository().history(None, false, 9).unwrap().commits, []);
+    place.commit("one");
+    place.git(&["tag", "-a", "v1", "-m", "x"]);
+    place.publish();
+    place.git(&["switch", "-q", "-c", "fix"]);
+    place.commit("two");
+    place.git(&["switch", "-q", "main"]);
+    place.commit("three");
+    place.git(&["merge", "-q", "--no-edit", "fix"]);
+    place.git(&["switch", "-q", "-c", "other", "v1"]);
+    place.commit("elsewhere");
+    place.git(&["switch", "-q", "main"]);
+    let read = |all, most| place.repository().history(None, all, most).unwrap();
+    // 「題 (名前…)」
+    let one = |logged: &changes::Logged| {
+        let names: Vec<_> = logged.refs.iter().map(|one| format!("{:?} {}", one.kind, one.name)).collect();
+        format!("{} ({})", logged.commit.subject, names.join(", "))
+    };
+    let near = read(false, 9);
+    let mut shown: Vec<_> = near.commits.iter().map(one).collect();
+    assert_eq!((shown.remove(0).as_str(), near.more), ("Merge branch 'fix' (Branch main)", false));
+    assert_eq!(shown.pop().unwrap(), "one (Tag v1, Remote origin/main)");
+    shown.sort();
+    assert_eq!(shown, ["three ()", "two (Branch fix)"]);
+    assert_eq!((near.head.as_ref(), near.branch.as_deref()), (Some(&near.commits[0].commit.id), Some("main")));
+    assert_eq!(near.commits[0].commit.parents.len(), 2);
+
+    let whole = read(true, 9);
+    assert!(whole.commits.iter().map(one).any(|one| one == "elsewhere (Branch other)"));
+    let part = read(true, 2);
+    assert_eq!((part.commits.len(), part.more), (2, true));
+    place.git(&["switch", "-q", "--detach", "v1"]);
+    let detached = read(false, 9);
+    assert_eq!((detached.commits.len(), detached.branch), (1, None), "origin/main も、同じコミット");
 }
 
 #[test]
@@ -269,6 +315,32 @@ fn staging_a_file_does_not_make_it_another_difference() {
     assert_eq!(marks(), before);
     place.write("a", "1\n3\n");
     assert_ne!(marks()[0], before[0]);
+}
+
+#[test]
+fn a_file_in_another_encoding_is_readable() {
+    let place = Place::new();
+    let write = |text: &str| {
+        place.write("utf8", text);
+        let file = std::fs::File::create(place.at("sjis")).unwrap();
+        let mut iconv = std::process::Command::new("iconv");
+        iconv.args(["-f", "UTF-8", "-t", "SHIFT_JIS"]).arg(place.at("utf8")).stdout(file);
+        assert!(iconv.status().unwrap().success());
+        fs::remove_file(place.at("utf8")).unwrap();
+    };
+    write("設定ファイルの説明です。\n名前 = 値\n終わり\n");
+    let repository = place.repository();
+    let lines = || {
+        let listed = repository.files(&Scope::Uncommitted).unwrap();
+        let fresh = listed.files[0].area == Area::Untracked;
+        let patch = repository.patch((&listed.from, &listed.to), &wanted("sjis", None, fresh), true).unwrap();
+        patch.hunks[0].lines.join("\n")
+    };
+    assert_eq!(lines(), "+設定ファイルの説明です。\n+名前 = 値\n+終わり");
+    place.commit("first");
+    write("設定ファイルの説明です。\n名前 = 表\n終わり\n");
+    assert_eq!(lines(), " 設定ファイルの説明です。\n-名前 = 値\n+名前 = 表\n 終わり");
+    assert_eq!(repository.text(&Point::Work, "sjis").unwrap().unwrap().lines().nth(1), Some("名前 = 表"));
 }
 
 #[test]

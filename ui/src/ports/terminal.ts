@@ -2,6 +2,9 @@
 export interface TerminalSize {
   cols: number;
   rows: number;
+  /** 全体の大きさ（px） */
+  width: number;
+  height: number;
 }
 
 /** ターミナルから届くものを受け取る側。 */

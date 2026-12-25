@@ -19,7 +19,7 @@ use kernel::TaskId;
 use terminal::{Front, Listener, ListenerId, Output, PtyError, Size, Start, TerminalId};
 
 use crate::{
-    Launcher, launch, lock,
+    Launcher, kept, launch, lock,
     wire::{self, Hello, Refusal, Reply, Request, ScreenId},
 };
 
@@ -101,6 +101,18 @@ impl Client {
         Self { folder, launcher, link, connecting, opening, starting, refused, vanished, last_screen, shown }
     }
 
+    /// 画面の控えを残すか。残さなければ、前に残したものも捨てる。動いているホストにも、すぐに効く。
+    pub fn save_screens(&self, on: bool) {
+        if let Err(e) = kept::switch(&self.folder, on) {
+            log::error!("could not turn the kept screens on or off: {e}");
+        }
+    }
+
+    /// ホストごと終わる前の、画面の控え（流れて消えた分も含めた、色付きの行）。
+    pub fn kept(&self, terminal: TerminalId) -> Option<String> {
+        kept::read(&self.folder, terminal)
+    }
+
     /// 画面を付ける。シェルが無ければ起動する（`Terminals::open` と同じ）。`start` は、起動するときだけ呼ぶ。
     pub fn open<E>(
         &self,
@@ -125,7 +137,7 @@ impl Client {
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
         let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
-        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), Some(since), false, listener)
+        self.attach(terminal, start, shown.unwrap_or(Size::new(80, 24)), Some(since), false, listener)
     }
 
     fn attach<E>(
@@ -143,9 +155,10 @@ impl Client {
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
         let open = |screen, start: Option<Start>| {
-            let (folder, start) = (start.as_ref().map(|start| start.folder.clone()), start.unwrap_or_default());
+            let folder = start.as_ref().map(|start| start.folder.clone());
+            let Start { shell, args, env, before, .. } = start.unwrap_or_default();
             let (keep, since) = (glance.is_some(), glance.flatten());
-            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, since, size, restart }
+            Request::Open { screen, terminal, folder, shell, args, env, before, keep, since, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
@@ -261,7 +274,10 @@ impl Client {
 
     /// シェルを止める。アプリを開いてから、まだ何も開いていなくても、前から動いているものを止める。
     pub fn close<E>(&self, terminal: TerminalId) -> Result<(), HostError<E>> {
-        let Some(link) = self.connect(false)? else { return Ok(()) };
+        let Some(link) = self.connect(false)? else {
+            kept::remove(&self.folder, terminal);
+            return Ok(());
+        };
         link.send(&Request::Close { terminal }, &[]);
         // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
         Self::ask_front(&link, terminal, false, None).map(drop)
@@ -271,7 +287,7 @@ impl Client {
     pub fn close_tasks(&self, tasks: &[TaskId]) {
         match self.connect::<()>(false) {
             Ok(Some(link)) => tasks.iter().for_each(|&task| link.send(&Request::CloseTask { task }, &[])),
-            Ok(None) => {}
+            Ok(None) => tasks.iter().for_each(|&task| kept::remove_task(&self.folder, task)),
             // 先に `ready` で確かめているので、ふつうは来ない
             Err(e) => log::error!("could not stop a shell: {e:?}"),
         }
@@ -397,13 +413,16 @@ impl Client {
 
     /// 前の版のホストが残っていて、どのシェルも何も動かしていなければ、止める。次に開くと、今の版で起動する。
     /// 前の版のままだと、アプリを更新しても、ホストの側の直しが効かない。アプリを開いた直後の、まだ何もつないでいない間に呼ぶ。
-    pub fn renew(&self) -> io::Result<()> {
+    /// `shell` は、引数を付けて起動する設定なら、`ps` での見え方。
+    pub fn renew(&self, shell: Option<&str>) -> io::Result<()> {
         let _paused = self.pause()?;
         if self.current().is_some() {
             return Ok(());
         }
         match self.find()? {
-            Some(found) if !self.launcher.current(&self.folder)? && launch::idle(&self.folder, found.running)? => {
+            Some(found)
+                if !self.launcher.current(&self.folder)? && launch::idle(&self.folder, found.running, shell)? =>
+            {
                 found.stop()
             }
             _ => Ok(()),

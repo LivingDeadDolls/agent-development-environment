@@ -8,6 +8,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
 task.workspace = true
 base64 = "0.23"
 tempfile.workspace = true

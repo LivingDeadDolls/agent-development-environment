@@ -36,12 +36,16 @@
     padding: var(--space-1) var(--space-3);
     border-block-end: 1px solid var(--line);
     color: var(--muted);
-    /* 長いパスは、終わりのファイルの名前が見えるように */
+    /* 長いパスは、終わりのファイルの名前が見えるように（書き方の理由は、features/changes/ChangeRow.svelte） */
     direction: rtl;
-    text-align: start;
+    text-align: end;
     text-overflow: ellipsis;
     white-space: nowrap;
-    unicode-bidi: plaintext;
+  }
+
+  button::before,
+  button::after {
+    content: '\200e';
   }
 
   /* 外側に描くと、並びの端で切れる */

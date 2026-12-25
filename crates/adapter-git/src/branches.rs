@@ -84,9 +84,14 @@ impl Hand<'_> {
     pub(crate) fn keeps_ignored(&self, to: &str, merge: bool) -> Result<(), ChangeError> {
         let Ok(head) = self.at.commit("HEAD") else { return Ok(()) };
         let from = if merge { self.at.look.text(&["merge-base", &head, to]).unwrap_or(head) } else { head };
-        let args = ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", &from, to];
-        let added = self.at.look.text(&args).map_err(ChangeError::Failed)?;
-        let here = added.split_terminator('\0').filter(|path| self.at.top.join(path).symlink_metadata().is_ok());
+        self.spares(&["--diff-filter=A", &from, to])
+    }
+
+    /// `what`（`git diff-tree` への指定）で変わるもののうち、手元で無視しているものがあれば、断る。
+    pub(crate) fn spares(&self, what: &[&str]) -> Result<(), ChangeError> {
+        let args = [&["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--no-commit-id"], what].concat();
+        let changed = self.at.look.text(&args).map_err(ChangeError::Failed)?;
+        let here = changed.split_terminator('\0').filter(|path| self.at.top.join(path).symlink_metadata().is_ok());
         let mut ignored = vec![];
         for part in here.collect::<Vec<_>>().chunks(PASSED) {
             // ほかのもの（管理していないだけのもの）は、git が断る
@@ -98,7 +103,7 @@ impl Hand<'_> {
     }
 
     /// ブランチを切り替える。コミットしていない変更は、持っていく（重なるものがあれば、切り替えずに断る）。
-    /// `remote` なら、`origin/fix` から、手元の `fix` を作る。もうあれば、そちらに切り替える。
+    /// `remote` なら、`origin/fix` から、手元の `fix` を作る。同じコミットの `fix` がもうあれば、それに切り替える。
     pub(crate) fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
         self.settled()?;
         self.rooted()?;
@@ -115,7 +120,10 @@ impl Hand<'_> {
         let own = &name[theirs.len() + 1..];
         match self.at.check_name(own) {
             Ok(()) => self.moving(&["switch", "--quiet", "--create", own, "--track", &format!("refs/remotes/{name}")]),
-            Err(ChangeError::BranchTaken(_)) => self.moving(&["switch", "--quiet", "--no-guess", own]),
+            // 手元の同じ名前のものが、別のコミットなら、選んだものとは違う所に移ってしまう
+            Err(ChangeError::BranchTaken(_)) if self.at.commit(&format!("refs/heads/{own}")) == Ok(to) => {
+                self.moving(&["switch", "--quiet", "--no-guess", own])
+            }
             Err(e) => Err(e),
         }
     }

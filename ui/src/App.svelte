@@ -26,6 +26,7 @@
   import ChangesPanel from './features/changes/ChangesPanel.svelte';
   import DiffPane from './features/changes/diff/DiffPane.svelte';
   import FilePane from './features/file/FilePane.svelte';
+  import HistoryPane from './features/changes/history/HistoryPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import QuitHint from './features/notices/QuitHint.svelte';
@@ -37,6 +38,7 @@
   import SidePanel from './features/panel/SidePanel.svelte';
   import type { PanelView } from './features/panel/view.ts';
   import PluginPage from './features/plugin-page/PluginPage.svelte';
+  import PortsPanel from './features/ports/PortsPanel.svelte';
   import AllowDialog from './features/quick/AllowDialog.svelte';
   import { quickItems } from './features/quick/quick-items.ts';
   import { fileItems } from './features/quick-open/file-items.ts';
@@ -74,6 +76,7 @@
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };
     },
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
+    history: () => ({ view: HistoryPane, icon: 'commit', title: () => t('menu-history') }),
   };
   // 開き直した後も、保存していないものに印を出す
   $effect(() => {
@@ -85,6 +88,7 @@
     { id: 'search', title: t('panel-search'), icon: 'search', view: SearchPanel },
     { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
     { id: 'outline', title: t('panel-outline'), icon: 'list', view: OutlinePanel },
+    { id: 'ports', title: t('panel-ports'), icon: 'server', view: PortsPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -137,6 +141,8 @@
       else if (command === 'panel-search') panel.enter('search');
       else if (command === 'panel-outline') panel.enter('outline');
       else if (command === 'panel-changes') panel.enter('changes');
+      else if (command === 'panel-ports') panel.enter('ports');
+      else if (command === 'history' && workspace.task !== null) void app.changes.of(workspace.task).port.showHistory(workspace.task).catch((e) => (workspace.error = toMessage(e)));
       else if (command === 'file-open' && workspace.task !== null) shown = command;
     }),
   );
@@ -209,11 +215,14 @@
     if (composing !== on) app.host.composing((composing = on));
   }
   const themed = $derived(`${themeCss(settings.config, plugins.all)}\n${backdropCss(settings.config.appearance, settings.background !== null)}`);
+  let worn: CSSStyleSheet | null = null;
   // pre: ターミナルは、作るときに色を読む
   $effect.pre(() => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(themed);
-    document.adoptedStyleSheets = [sheet];
+    // エディターと差分の色分けも、ここに足される
+    document.adoptedStyleSheets = [sheet, ...document.adoptedStyleSheets.filter((one) => one !== worn)];
+    worn = sheet;
   });
   onMount(() => pages.start());
   /** 穴の所を塗らない形 */
@@ -225,6 +234,7 @@
     const { animation, status_marks } = settings.config.appearance;
     document.documentElement.classList.toggle('animated', animation);
     document.documentElement.classList.toggle('symbols', status_marks === 'symbol');
+    document.documentElement.classList.toggle('blue-orange', settings.config.changes.colors === 'blue-orange');
   });
   /** 設定ファイルの間違いは、直すと消える */
   const error = $derived(workspace.error ?? settings.error);

@@ -87,6 +87,13 @@ pub enum Act {
         path: String,
         take: Take,
     },
+    /// ぶつかったファイルの、1 か所だけを決める。`line` と `mark` は、見ていた `Conflict` のもの
+    Settle {
+        path: String,
+        line: u32,
+        mark: String,
+        take: Take,
+    },
 }
 
 /// 止まっている操作を、どうするか。
@@ -108,6 +115,6 @@ pub enum Take {
     Theirs,
     /// 両方の行を残す
     Both,
-    /// 今のファイルのまま
+    /// 今のファイルのまま（`Resolve` だけ）
     Now,
 }

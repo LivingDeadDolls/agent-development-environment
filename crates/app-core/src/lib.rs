@@ -26,6 +26,7 @@ mod projects;
 mod reviews;
 mod routes;
 mod secrets;
+mod servers;
 mod shortcuts;
 mod tidy;
 mod tidying;
@@ -43,6 +44,8 @@ pub mod phrases;
 pub use self::changes::Inside;
 pub use self::core::{Active, Core, LoadedConfig, Opened, Running};
 pub use adapter_git_worktree::size as folder_size;
+// ブラウザーの画面の写し（web の Picture）と、名前を分ける
+pub use adapter_image::Picture as DiffImage;
 pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use contents::Archive;

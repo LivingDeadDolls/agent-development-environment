@@ -279,12 +279,13 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            // 話していない会話や、動いていないページでは、空か、断られる。ポートは、待ち受けているものが無いと空。
-            // 列は app-core の試験（commands/chats.rs、web.rs、tidy.rs）が見る
+            // 話していない会話や、動いていないページでは、空か、断られる（列は app-core の試験（commands/chats.rs、web.rs）が見る）。
+            // ポートと、ほかのターミナルの設定は、この Mac に無いと空
             let empty = [
                 "chat.options",
                 "chat.queue",
                 "chat.turns",
+                "config.importable",
                 "port.list",
                 "browser.history",
                 "browser.profiles",

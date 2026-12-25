@@ -1,7 +1,7 @@
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
-import { baseName } from '../../domain/document.ts';
-import { viewerOf } from '../../domain/view.ts';
+import { baseName } from '../domain/document.ts';
+import { viewerOf } from '../domain/view.ts';
 
 /** Markdown。GitHub の書き方（表・チェック・打ち消し）と、コードの中の色分けと、先頭の設定（front matter）も。 */
 async function markdownOf(firstLine: string): Promise<LanguageSupport> {

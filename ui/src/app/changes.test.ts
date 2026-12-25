@@ -18,14 +18,16 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const { ChangeStore } = await vite.ssrLoadModule('/src/app/changes.svelte.ts');
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');
   const asked: unknown[] = [];
-  const state = { branch: 'main', files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null, inside: { all: [] as string[], chosen: '' } };
+  const state = { branch: 'main', offline: null as object | null, fetches: 0, base: null as object | null, files, head: 'h1', next: 'commit-all' as string | null, from: 'index' as unknown, version: '1', text: '1\n2\n' as string | null, spaces: true, fails: null as { key: string } | null, writing: null as Promise<void> | null, inside: { all: [] as string[], chosen: '' } };
   const port = {
     inside: async () => state.inside,
     choose: async (_task: number, path: string) => void asked.push({ choose: path }),
-    read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, branch: state.branch, head: state.head, next: state.next, staged: 's1' }),
-    files: async () => ({ from: state.from, to: 'work', files: state.files, more: 0 }),
+    read: async () => (asked.push('read'), { prefix: 'web/', files: state.files, branch: state.branch, head: state.head, base: state.base, next: state.next, staged: 's1' }),
+    files: async (_task: number, scope: { kind: string }) => (scope?.kind === 'committed' && asked.push('committed'), { from: state.from, to: 'work', files: state.files, more: 0 }),
+    history: (_task: number, all: boolean, most: number) => (asked.push([all, most]), new Promise((done) => setTimeout(() => done({ head: state.head, branch: null, commits: [], more: true }), 5))),
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
     text: async () => state.text,
+    fetchBehind: async () => (state.fetches++, state.offline ? Promise.reject(state.offline) : undefined),
     message: async (_task: number, commit: string) => `before ${commit}`,
     write: async () => (asked.push('write'), await state.writing, 'written\n\nbody'),
     branchName: async (_task: number, title: string) => (await state.writing, `fix/${title}`),
@@ -59,6 +61,67 @@ test('見ている間だけ git に聞き、続けて変わっても、間を空
   assert.ok(!watching.on);
   await new Promise((done) => setTimeout(done, 1700));
   assert.equal(asked.length, 1, '見ていなければ、聞かない');
+});
+
+test('裏で取ってくるのは、見ている間だけで、できなければ、しばらく空ける', async () => {
+  const { changes, state } = await place();
+  const look = async () => {
+    const stop = changes.follow();
+    await settled();
+    stop();
+  };
+  await changes.load();
+  assert.equal(state.fetches, 0, '見ていない');
+  // 頼まれた操作のためにやめただけなら、また取ってくる
+  state.offline = { key: 'error-change-stopped' };
+  await look();
+  state.offline = { key: 'error-change-failed' };
+  await look();
+  await look();
+  assert.equal(state.fetches, 2);
+  const { now } = Date;
+  Date.now = () => now() + 16 * 60 * 1000;
+  await look();
+  Date.now = now;
+  assert.equal(state.fetches, 3);
+});
+
+test('ほかの操作の途中に、窓から頼まれたものは、断る', async () => {
+  const { changes, asked, state } = await place();
+  let done = () => {};
+  state.writing = new Promise((end) => (done = end));
+  const writing = changes.write();
+  await assert.rejects(changes.must({ do: 'switch', branch: 'a', remote: false }), { key: 'error-change-busy' });
+  assert.ok(!asked.some((one) => typeof one === 'object'));
+  done();
+  await writing;
+});
+
+test('コミットした分は、先端か起点が変わったときだけ読む', async () => {
+  const { changes, asked, state } = await place();
+  await changes.load();
+  assert.deepEqual([asked, changes.committed], [['read'], []], '起点から進んでいない');
+  state.base = { name: 'main', ahead: 1, behind: 0 };
+  await changes.load();
+  await changes.load();
+  assert.deepEqual([asked.filter((one) => one === 'committed').length, changes.committed.length], [1, 1]);
+  state.head = 'h2';
+  await changes.load();
+  assert.equal(asked.filter((one) => one === 'committed').length, 2);
+  state.base = null;
+  await changes.load();
+  assert.deepEqual(changes.committed, []);
+});
+
+test('履歴は、読んでいる間に何度頼まれても、終わってから 1 度だけ読み直す', async () => {
+  const { changes, asked } = await place();
+  const { history } = changes;
+  const first = history.load(false);
+  for (const all of [false, false, true]) void history.load(all);
+  await first;
+  assert.deepEqual([asked, history.now.head], [[[false, 300], [true, 300]], 'h1']);
+  await history.more();
+  assert.deepEqual(asked.at(-1), [true, 1200]);
 });
 
 test('中のリポジトリを替えると、すぐに読み直し、前のものは残さない', async () => {
