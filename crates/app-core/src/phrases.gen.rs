@@ -467,6 +467,8 @@ pub fn settings_plugin_look_detail() -> Message {
 
 pub fn settings_plugin_look_again() -> Message {
     Message { key: "settings-plugin-look-again".into(), args: [].into() }
+}
+
 pub fn settings_section_links() -> Message {
     Message { key: "settings-section-links".into(), args: [].into() }
 }

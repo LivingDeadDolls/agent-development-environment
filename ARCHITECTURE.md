@@ -494,7 +494,6 @@ task-delete-confirm = { $title } を削除しますか？
 | 変更 | 触る場所 |
 |---|---|
 | エージェントを足す | 起動するだけなら `plugins/agents/plugin.toml` の表に 1 つ（公式の文書か `--help` で確かめる）。ほかのこともさせるなら `plugins/<id>/`（会話の相手にするなら `agent_run`） |
-| エージェントを足す | `plugins/<id>/` だけ（会話の相手にするなら `agent_run`） |
 | 会話に文脈を渡す所を足す | その画面から `getAttach()(task, { source, at, text, … })` を呼ぶだけ（形は `ui/src/domain/draft.ts` の `Context`） |
 | 会話の指示に付けるものの種類を足す | `chat` の `draft.rs`（`Attached`）→ `acp.rs` の `prompt`（渡し方）→ `ui/src/domain/draft.ts` → `features/chat/Attachments.svelte` |
 | 会話に出すものの種類を足す | `chat` の `model.rs`（`Item`）→ `acp.rs`（読む）→ `session.rs`（足す）→ `ui/src/domain/chat.ts` → `features/chat/Timeline.svelte` か `WorkRow.svelte` |
