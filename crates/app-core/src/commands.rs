@@ -11,6 +11,7 @@ mod notes;
 mod notices;
 mod panel;
 mod plugins;
+mod quick;
 mod tabs;
 mod tidy;
 
@@ -121,6 +122,10 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
+    list("quick.list", &["name", "place", "run"]),
+    act("quick.run", &["name"]),
+    act("quick.set", &["name", "run"]),
+    act("quick.remove", &["name"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
@@ -215,6 +220,7 @@ impl Core {
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
+            Some(("quick", action)) => self.quick_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
             Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),

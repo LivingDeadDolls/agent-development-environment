@@ -39,6 +39,7 @@ pub use making::Branch;
 pub use notices::Notice;
 pub use ports::Port;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use terminal::quoted;
 pub use tidy::STATES;
 pub use web::{Page, PageNews};
 

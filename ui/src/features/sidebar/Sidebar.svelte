@@ -266,6 +266,7 @@
       else if (command === 'task-unread') ops.set([task], { unread: true });
       else if (command === 'task-note') ops.ask({ kind: 'note', task });
       else if (command === 'task-stop') ops.ask({ kind: 'stop', tasks: [task] });
+      else if (command === 'task-remove') ops.ask({ kind: 'remove-task', tasks: [task] });
       else if (command === 'task-reveal') void listing.reveal(task);
       else if (command === 'task-up' || command === 'task-down') void listing.shift(task, command === 'task-up' ? -1 : 1);
     }),

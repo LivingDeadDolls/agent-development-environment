@@ -53,19 +53,34 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, tasks: { states: [], archive_after: 0 }, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
+  const settings = {
+    config: {
+      general: {},
+      appearance: { theme: 'system', background_image: '/1' },
+      notifications: {},
+      changes: { tree: false, split: false, wrap: true, spaces: true },
+      terminal,
+      tasks: { states: [], archive_after: 0 },
+      themes: { 1: { title: '1', base: 'dark', colors: {} } },
+      commands: { 1: { run: '1' } },
+    },
+    error: { key: 'error-settings' },
+  };
+  /** 標準の値。1 つだけ違うので、戻すボタンが 1 つ出る */
+  const usual = { ...settings.config, general: { language: 'en' }, tasks: { states: [], archive_after: 0 } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
-    settings,
-    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], carding: [], agents: [{ id: '1', name: '1', icon: null }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
+    settings: { ...settings, usual },
+    plugins: { all: [{ themes: [] }], pages: [], sidebars: [], carding: [], agents: [{ id: '1', name: '1', icon: null }], forAgents: [{ id: '1', name: '1', icon: null, enabled: true }], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], of: (_: string, page: object) => page },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },
+    quicks: { all: [{ name: '1', run: '1', to: '1.2', place: 'repository', allowed: false, problem: null }], asking: null },
     layouts: {},
     terminals: {},
     chats: {},
@@ -82,12 +97,18 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.deepEqual(untranslated(head + body), []);
     return body;
   };
-  const draw = (state: object) => drawn(App, { app: withFiles(app(state)) });
+  const draw = (state: object, config: object = {}) => {
+    const all = withFiles(app(state));
+    return drawn(App, { app: { ...all, settings: { ...all.settings, error: null, config: { ...all.settings.config, ...config } } } });
+  };
   const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: withFiles(app(state, updates, more)), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null, group: '' }], tasks: [{ id: 2, project: 1, title: '2', folder: null, making: null, pinned: false, archived: null, snoozed: null, unread: true, muted: true, state: 'in-review', note: '', active: 0, parent: null, by_cli: false, auto: false }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦help-menu⟧.*⟦help-shortcuts⟧.*⟦help-update⟧.*⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
+  assert.match(await draw({}, { general: { welcome: true } }), /⟦welcome-title⟧.*⟦welcome-project-detail⟧.*⟦welcome-project-choose⟧.*⟦welcome-agent-detail⟧.*⟦welcome-skip⟧.*⟦welcome-task⟧/s);
+  assert.doesNotMatch(await draw({ board }, { general: { welcome: true } }), /⟦welcome-title⟧/, '前から使っている人には出さない');
+  assert.match(await drawPart('/src/features/welcome/WelcomeDialog.svelte', {}, { board }), /⟦welcome-done⟧.*⟦dialog-close⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
@@ -140,7 +161,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
   const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: page && { page } });
-  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
+  assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-reset⟧.*⟦settings-confirm-close⟧.*⟦settings-quit-twice⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
   const updating = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
   assert.match(await updating({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
   assert.match(await updating({ checking: true }), /⟦update-checking⟧/);
@@ -157,6 +178,12 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
+  assert.match(await settingsPage('quick'), new RegExp(`${pages}⟦settings-quick-menu⟧.*⟦settings-quick-edit⟧.*⟦settings-quick-copy⟧.*⟦settings-quick-remove⟧.*⟦settings-quick-add⟧.*⟦settings-quick-add-open⟧`, 's'));
+  const quick = { name: '1', run: '1', to: '1.2' };
+  assert.match(await drawPart('/src/features/quick/AllowDialog.svelte', { quick }), /⟦quick-allow-title⟧.*⟦quick-allow-detail⟧.*⟦quick-to-prompt⟧.*⟦quick-allow-more⟧.*⟦quick-allow-submit⟧/s);
+  const quickDialog = (quick: object, names: string[] = []) => drawPart('/src/features/settings/QuickDialog.svelte', { quick, names, project: null });
+  assert.match(await quickDialog(quick), /⟦quick-edit-title⟧.*⟦quick-name⟧.*⟦quick-to⟧.*⟦quick-to-tab⟧.*⟦quick-to-insert⟧.*⟦quick-prompt⟧.*⟦quick-save⟧/s);
+  assert.match(await quickDialog({ name: '', run: '', to: '' }, ['']), /⟦quick-add-title⟧.*⟦quick-run⟧.*⟦quick-save⟧/s);
   const projectPage = (icon: string | null) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page: 'project', project: 1 } }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
   assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-note⟧.*⟦settings-project-name⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
   assert.match(await projectPage('/3'), /⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
@@ -166,7 +193,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'plugins', 'project']) {
+  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'quick', 'plugins', 'project']) {
     const html = await (page === 'project' ? projectPage(null) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
@@ -178,7 +205,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), badge: () => '8', status: () => 'done', message: () => null };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kindOf, tabs }),
-    /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦chat-new⟧/s,
+    /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦chat-new⟧.*⟦quick-title⟧.*⟦menu-quick-edit⟧/s,
   );
   const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, divided: true, shown: true, kindOf, focused: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-title⟧.*⟦pane-zoom⟧/s);
