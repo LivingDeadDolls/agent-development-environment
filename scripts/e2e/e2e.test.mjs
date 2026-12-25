@@ -2333,13 +2333,15 @@ test('エージェントが頼んだ鍵は、画面で入力すると、会話�
     const given = cliLater('chat', 'secret', 'NPM_TOKEN', '--detail', 'publish', '--to', chat);
     await sees('publish');
     shot('秘密の値');
-    put('textfield', 'NPM_TOKEN', 'npm_0123456789');
+    // パスワードの欄は、値を直に入れても、打ったことにならない
+    click('textfield', 'NPM_TOKEN');
+    type('npm0123456789');
     click('button', '渡す');
     const path = await given;
-    assert.equal(readFileSync(path, 'utf8'), 'npm_0123456789');
+    assert.equal(readFileSync(path, 'utf8'), 'npm0123456789');
     await gone('publish');
     // 渡した値を、エージェントが言っても、残らない
-    cli(['chat', 'send', chat, 'npm_0123456789']);
+    cli(['chat', 'send', chat, 'npm0123456789']);
     cli(['chat', 'wait', chat]);
     assert.match(cli(['chat', 'read', chat]), /•••••• を b が受け取りました/);
     rmSync(path);
@@ -2397,7 +2399,8 @@ test('次の指示の候補を Tab で入れ、書きかけを取っておき、
     click('button', '送信');
     await until(() => assert.deepEqual(tasks().map(([, , title]) => title).toSorted(), ['both（オウム）', 'both（フィンチ）']));
     for (const [task] of tasks()) {
-      await until(() => assert.equal(rows('chat', 'list', '--task', task).length, 1));
+      // worktree ができるまで待つ
+      await until(() => assert.ok(!tasks().find(([id]) => id === task)[5]), 20000);
       const [[chat]] = rows('chat', 'list', '--task', task);
       // 初めて使う相手は、足りない部品を入れてから始まる
       cli(['chat', 'setup', chat]);
