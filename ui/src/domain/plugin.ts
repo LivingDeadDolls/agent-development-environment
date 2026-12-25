@@ -27,6 +27,22 @@ export interface Plugin {
   pages: PluginPage[];
   /** サイドバーに行を出すもの。every は、聞き直す間隔（秒） */
   sidebar: { every: number } | null;
+  /** タスクのカードに短い文字を足すもの */
+  cards: { every: number } | null;
+}
+
+/** 目立たせ方 */
+export type Tone = 'done' | 'warning' | 'error';
+
+/** タスクのカードに足す短い文字 1 つ */
+export interface PluginCard {
+  task: number;
+  text: string;
+  /** 乗せたときに出す説明 */
+  detail: string;
+  tone: Tone | null;
+  /** 押すと開くページ */
+  url: string | null;
 }
 
 /** サイドバーの行 1 つ */
@@ -37,7 +53,7 @@ export interface PluginRow {
   ratio: number | null;
   /** 乗せたときに出す説明 */
   detail: string;
-  tone: 'warning' | 'error' | null;
+  tone: Tone | null;
   /** 棒に付ける目印の場所（0〜100） */
   mark: number | null;
   /** 押したときにすること。1 つなら、それが動く。いくつもあれば、メニューで選ぶ */

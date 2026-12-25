@@ -13,6 +13,18 @@ pub fn activity_bar_label() -> Message {
     Message { key: "activity-bar-label".into(), args: [].into() }
 }
 
+pub fn help_menu() -> Message {
+    Message { key: "help-menu".into(), args: [].into() }
+}
+
+pub fn help_shortcuts() -> Message {
+    Message { key: "help-shortcuts".into(), args: [].into() }
+}
+
+pub fn help_update() -> Message {
+    Message { key: "help-update".into(), args: [].into() }
+}
+
 pub fn settings_open() -> Message {
     Message { key: "settings-open".into(), args: [].into() }
 }
@@ -59,6 +71,14 @@ pub fn settings_cli_words() -> Message {
 
 pub fn settings_version_words() -> Message {
     Message { key: "settings-version-words".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_words() -> Message {
+    Message { key: "settings-archive-after-words".into(), args: [].into() }
+}
+
+pub fn settings_states_words() -> Message {
+    Message { key: "settings-states-words".into(), args: [].into() }
 }
 
 pub fn settings_theme_words() -> Message {
@@ -385,6 +405,10 @@ pub fn settings_section_confirm() -> Message {
     Message { key: "settings-section-confirm".into(), args: [].into() }
 }
 
+pub fn settings_section_tasks() -> Message {
+    Message { key: "settings-section-tasks".into(), args: [].into() }
+}
+
 pub fn settings_section_file() -> Message {
     Message { key: "settings-section-file".into(), args: [].into() }
 }
@@ -535,6 +559,30 @@ pub fn update_downloading(arg_percent: Arg) -> Message {
 
 pub fn settings_confirm_close() -> Message {
     Message { key: "settings-confirm-close".into(), args: [].into() }
+}
+
+pub fn settings_archive_after() -> Message {
+    Message { key: "settings-archive-after".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_detail() -> Message {
+    Message { key: "settings-archive-after-detail".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_off() -> Message {
+    Message { key: "settings-archive-after-off".into(), args: [].into() }
+}
+
+pub fn settings_archive_after_days(arg_days: Arg) -> Message {
+    Message { key: "settings-archive-after-days".into(), args: [("days".into(), arg_days)].into() }
+}
+
+pub fn settings_states() -> Message {
+    Message { key: "settings-states".into(), args: [].into() }
+}
+
+pub fn settings_states_detail() -> Message {
+    Message { key: "settings-states-detail".into(), args: [].into() }
 }
 
 pub fn settings_quit_twice() -> Message {
@@ -1377,12 +1425,232 @@ pub fn sidebar_pinned() -> Message {
     Message { key: "sidebar-pinned".into(), args: [].into() }
 }
 
+pub fn sidebar_snoozed() -> Message {
+    Message { key: "sidebar-snoozed".into(), args: [].into() }
+}
+
 pub fn sidebar_archived() -> Message {
     Message { key: "sidebar-archived".into(), args: [].into() }
 }
 
 pub fn sidebar_more(arg_count: Arg) -> Message {
     Message { key: "sidebar-more".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn sidebar_all() -> Message {
+    Message { key: "sidebar-all".into(), args: [].into() }
+}
+
+pub fn sidebar_no_state() -> Message {
+    Message { key: "sidebar-no-state".into(), args: [].into() }
+}
+
+pub fn view_menu() -> Message {
+    Message { key: "view-menu".into(), args: [].into() }
+}
+
+pub fn view_group() -> Message {
+    Message { key: "view-group".into(), args: [].into() }
+}
+
+pub fn view_group_project() -> Message {
+    Message { key: "view-group-project".into(), args: [].into() }
+}
+
+pub fn view_group_state() -> Message {
+    Message { key: "view-group-state".into(), args: [].into() }
+}
+
+pub fn view_group_none() -> Message {
+    Message { key: "view-group-none".into(), args: [].into() }
+}
+
+pub fn view_sort() -> Message {
+    Message { key: "view-sort".into(), args: [].into() }
+}
+
+pub fn view_sort_manual() -> Message {
+    Message { key: "view-sort-manual".into(), args: [].into() }
+}
+
+pub fn view_sort_name() -> Message {
+    Message { key: "view-sort-name".into(), args: [].into() }
+}
+
+pub fn view_sort_recent() -> Message {
+    Message { key: "view-sort-recent".into(), args: [].into() }
+}
+
+pub fn view_sort_attention() -> Message {
+    Message { key: "view-sort-attention".into(), args: [].into() }
+}
+
+pub fn view_projects_sort() -> Message {
+    Message { key: "view-projects-sort".into(), args: [].into() }
+}
+
+pub fn view_filter() -> Message {
+    Message { key: "view-filter".into(), args: [].into() }
+}
+
+pub fn view_filter_attention() -> Message {
+    Message { key: "view-filter-attention".into(), args: [].into() }
+}
+
+pub fn view_filter_running() -> Message {
+    Message { key: "view-filter-running".into(), args: [].into() }
+}
+
+pub fn view_filter_worktree() -> Message {
+    Message { key: "view-filter-worktree".into(), args: [].into() }
+}
+
+pub fn view_filter_mine() -> Message {
+    Message { key: "view-filter-mine".into(), args: [].into() }
+}
+
+pub fn view_projects() -> Message {
+    Message { key: "view-projects".into(), args: [].into() }
+}
+
+pub fn view_items() -> Message {
+    Message { key: "view-items".into(), args: [].into() }
+}
+
+pub fn view_item_agents() -> Message {
+    Message { key: "view-item-agents".into(), args: [].into() }
+}
+
+pub fn view_item_plugins() -> Message {
+    Message { key: "view-item-plugins".into(), args: [].into() }
+}
+
+pub fn view_item_branch() -> Message {
+    Message { key: "view-item-branch".into(), args: [].into() }
+}
+
+pub fn view_item_ports() -> Message {
+    Message { key: "view-item-ports".into(), args: [].into() }
+}
+
+pub fn view_item_time() -> Message {
+    Message { key: "view-item-time".into(), args: [].into() }
+}
+
+pub fn view_compact() -> Message {
+    Message { key: "view-compact".into(), args: [].into() }
+}
+
+pub fn view_fold_all() -> Message {
+    Message { key: "view-fold-all".into(), args: [].into() }
+}
+
+pub fn view_unfold_all() -> Message {
+    Message { key: "view-unfold-all".into(), args: [].into() }
+}
+
+pub fn view_filtering(arg_count: Arg) -> Message {
+    Message { key: "view-filtering".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn view_filter_clear() -> Message {
+    Message { key: "view-filter-clear".into(), args: [].into() }
+}
+
+pub fn agents_idle(arg_count: Arg) -> Message {
+    Message { key: "agents-idle".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn task_children(arg_count: Arg) -> Message {
+    Message { key: "task-children".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn task_look() -> Message {
+    Message { key: "task-look".into(), args: [].into() }
+}
+
+pub fn task_folder() -> Message {
+    Message { key: "task-folder".into(), args: [].into() }
+}
+
+pub fn task_copy_branch() -> Message {
+    Message { key: "task-copy-branch".into(), args: [].into() }
+}
+
+pub fn task_parent() -> Message {
+    Message { key: "task-parent".into(), args: [].into() }
+}
+
+pub fn task_parent_none() -> Message {
+    Message { key: "task-parent-none".into(), args: [].into() }
+}
+
+pub fn task_choose_children() -> Message {
+    Message { key: "task-choose-children".into(), args: [].into() }
+}
+
+pub fn time_now() -> Message {
+    Message { key: "time-now".into(), args: [].into() }
+}
+
+pub fn project_group() -> Message {
+    Message { key: "project-group".into(), args: [].into() }
+}
+
+pub fn project_group_new() -> Message {
+    Message { key: "project-group-new".into(), args: [].into() }
+}
+
+pub fn project_group_leave() -> Message {
+    Message { key: "project-group-leave".into(), args: [].into() }
+}
+
+pub fn project_group_title() -> Message {
+    Message { key: "project-group-title".into(), args: [].into() }
+}
+
+pub fn project_group_label() -> Message {
+    Message { key: "project-group-label".into(), args: [].into() }
+}
+
+pub fn project_group_submit() -> Message {
+    Message { key: "project-group-submit".into(), args: [].into() }
+}
+
+pub fn project_group_rename() -> Message {
+    Message { key: "project-group-rename".into(), args: [].into() }
+}
+
+pub fn project_group_dissolve() -> Message {
+    Message { key: "project-group-dissolve".into(), args: [].into() }
+}
+
+pub fn project_hide() -> Message {
+    Message { key: "project-hide".into(), args: [].into() }
+}
+
+pub fn port_open(arg_port: Arg) -> Message {
+    Message { key: "port-open".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn port_copy() -> Message {
+    Message { key: "port-copy".into(), args: [].into() }
+}
+
+pub fn port_stop(arg_program: Arg) -> Message {
+    Message { key: "port-stop".into(), args: [("program".into(), arg_program)].into() }
+}
+
+pub fn port_stop_title(arg_port: Arg, arg_program: Arg) -> Message {
+    Message { key: "port-stop-title".into(), args: [("port".into(), arg_port), ("program".into(), arg_program)].into() }
+}
+
+pub fn port_stop_detail() -> Message {
+    Message { key: "port-stop-detail".into(), args: [].into() }
+}
+
+pub fn port_stop_submit() -> Message {
+    Message { key: "port-stop-submit".into(), args: [].into() }
 }
 
 pub fn sidebar_rows_failed() -> Message {
@@ -1499,6 +1767,10 @@ pub fn task_title() -> Message {
 
 pub fn task_title_example() -> Message {
     Message { key: "task-title-example".into(), args: [].into() }
+}
+
+pub fn task_untitled() -> Message {
+    Message { key: "task-untitled".into(), args: [].into() }
 }
 
 pub fn task_worktree() -> Message {
@@ -1665,6 +1937,162 @@ pub fn task_running(arg_programs: Arg) -> Message {
     Message { key: "task-running".into(), args: [("programs".into(), arg_programs)].into() }
 }
 
+pub fn task_unread() -> Message {
+    Message { key: "task-unread".into(), args: [].into() }
+}
+
+pub fn task_read() -> Message {
+    Message { key: "task-read".into(), args: [].into() }
+}
+
+pub fn task_unread_mark() -> Message {
+    Message { key: "task-unread-mark".into(), args: [].into() }
+}
+
+pub fn task_mute() -> Message {
+    Message { key: "task-mute".into(), args: [].into() }
+}
+
+pub fn task_unmute() -> Message {
+    Message { key: "task-unmute".into(), args: [].into() }
+}
+
+pub fn task_muted_mark() -> Message {
+    Message { key: "task-muted-mark".into(), args: [].into() }
+}
+
+pub fn task_snooze() -> Message {
+    Message { key: "task-snooze".into(), args: [].into() }
+}
+
+pub fn task_snooze_hour() -> Message {
+    Message { key: "task-snooze-hour".into(), args: [].into() }
+}
+
+pub fn task_snooze_hours() -> Message {
+    Message { key: "task-snooze-hours".into(), args: [].into() }
+}
+
+pub fn task_snooze_evening() -> Message {
+    Message { key: "task-snooze-evening".into(), args: [].into() }
+}
+
+pub fn task_snooze_tomorrow() -> Message {
+    Message { key: "task-snooze-tomorrow".into(), args: [].into() }
+}
+
+pub fn task_snooze_monday() -> Message {
+    Message { key: "task-snooze-monday".into(), args: [].into() }
+}
+
+pub fn task_snooze_pick() -> Message {
+    Message { key: "task-snooze-pick".into(), args: [].into() }
+}
+
+pub fn task_snooze_open() -> Message {
+    Message { key: "task-snooze-open".into(), args: [].into() }
+}
+
+pub fn task_snooze_title() -> Message {
+    Message { key: "task-snooze-title".into(), args: [].into() }
+}
+
+pub fn task_snooze_time() -> Message {
+    Message { key: "task-snooze-time".into(), args: [].into() }
+}
+
+pub fn task_snoozed_until(arg_time: Arg) -> Message {
+    Message { key: "task-snoozed-until".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn task_snoozed_open() -> Message {
+    Message { key: "task-snoozed-open".into(), args: [].into() }
+}
+
+pub fn task_wake() -> Message {
+    Message { key: "task-wake".into(), args: [].into() }
+}
+
+pub fn task_state() -> Message {
+    Message { key: "task-state".into(), args: [].into() }
+}
+
+pub fn task_state_none() -> Message {
+    Message { key: "task-state-none".into(), args: [].into() }
+}
+
+pub fn task_state_todo() -> Message {
+    Message { key: "task-state-todo".into(), args: [].into() }
+}
+
+pub fn task_state_in_progress() -> Message {
+    Message { key: "task-state-in-progress".into(), args: [].into() }
+}
+
+pub fn task_state_in_review() -> Message {
+    Message { key: "task-state-in-review".into(), args: [].into() }
+}
+
+pub fn task_state_done() -> Message {
+    Message { key: "task-state-done".into(), args: [].into() }
+}
+
+pub fn task_note() -> Message {
+    Message { key: "task-note".into(), args: [].into() }
+}
+
+pub fn task_note_title(arg_task: Arg) -> Message {
+    Message { key: "task-note-title".into(), args: [("task".into(), arg_task)].into() }
+}
+
+pub fn task_note_label() -> Message {
+    Message { key: "task-note-label".into(), args: [].into() }
+}
+
+pub fn task_note_submit() -> Message {
+    Message { key: "task-note-submit".into(), args: [].into() }
+}
+
+pub fn task_note_changed() -> Message {
+    Message { key: "task-note-changed".into(), args: [].into() }
+}
+
+pub fn task_note_unsaved() -> Message {
+    Message { key: "task-note-unsaved".into(), args: [].into() }
+}
+
+pub fn task_copy() -> Message {
+    Message { key: "task-copy".into(), args: [].into() }
+}
+
+pub fn task_copy_path() -> Message {
+    Message { key: "task-copy-path".into(), args: [].into() }
+}
+
+pub fn task_copy_name() -> Message {
+    Message { key: "task-copy-name".into(), args: [].into() }
+}
+
+pub fn task_copy_number() -> Message {
+    Message { key: "task-copy-number".into(), args: [].into() }
+}
+
+pub fn task_stop() -> Message {
+    Message { key: "task-stop".into(), args: [].into() }
+}
+
+pub fn task_stop_title(arg_count: Arg, arg_task: Arg) -> Message {
+    Message { key: "task-stop-title".into(), args: [("count".into(), arg_count), ("task".into(), arg_task)].into() }
+}
+
+pub fn task_stop_detail() -> Message {
+    Message { key: "task-stop-detail".into(), args: [].into() }
+}
+
+pub fn task_stop_submit() -> Message {
+    Message { key: "task-stop-submit".into(), args: [].into() }
+}
+
 pub fn undo_archive(arg_count: Arg) -> Message {
     Message { key: "undo-archive".into(), args: [("count".into(), arg_count)].into() }
 }
@@ -1683,6 +2111,18 @@ pub fn undo_unpin(arg_count: Arg) -> Message {
 
 pub fn undo_move(arg_count: Arg) -> Message {
     Message { key: "undo-move".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_snooze(arg_count: Arg) -> Message {
+    Message { key: "undo-snooze".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_state(arg_count: Arg) -> Message {
+    Message { key: "undo-state".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn undo_parent(arg_count: Arg) -> Message {
+    Message { key: "undo-parent".into(), args: [("count".into(), arg_count)].into() }
 }
 
 pub fn undo_running(arg_programs: Arg) -> Message {
@@ -1717,8 +2157,8 @@ pub fn task_remove() -> Message {
     Message { key: "task-remove".into(), args: [].into() }
 }
 
-pub fn task_remove_title(arg_task: Arg) -> Message {
-    Message { key: "task-remove-title".into(), args: [("task".into(), arg_task)].into() }
+pub fn task_remove_title(arg_count: Arg, arg_task: Arg) -> Message {
+    Message { key: "task-remove-title".into(), args: [("count".into(), arg_count), ("task".into(), arg_task)].into() }
 }
 
 pub fn task_remove_detail() -> Message {
@@ -4633,6 +5073,22 @@ pub fn error_task_unknown() -> Message {
     Message { key: "error-task-unknown".into(), args: [].into() }
 }
 
+pub fn error_task_state(arg_choices: Arg, arg_state: Arg) -> Message {
+    Message { key: "error-task-state".into(), args: [("choices".into(), arg_choices), ("state".into(), arg_state)].into() }
+}
+
+pub fn error_task_note() -> Message {
+    Message { key: "error-task-note".into(), args: [].into() }
+}
+
+pub fn error_task_parent() -> Message {
+    Message { key: "error-task-parent".into(), args: [].into() }
+}
+
+pub fn error_length(arg_length: Arg) -> Message {
+    Message { key: "error-length".into(), args: [("length".into(), arg_length)].into() }
+}
+
 pub fn error_task_making() -> Message {
     Message { key: "error-task-making".into(), args: [].into() }
 }
@@ -5107,6 +5563,38 @@ pub fn menu_task_pin() -> Message {
 
 pub fn menu_task_archive() -> Message {
     Message { key: "menu-task-archive".into(), args: [].into() }
+}
+
+pub fn menu_task_snooze() -> Message {
+    Message { key: "menu-task-snooze".into(), args: [].into() }
+}
+
+pub fn menu_task_unread() -> Message {
+    Message { key: "menu-task-unread".into(), args: [].into() }
+}
+
+pub fn menu_task_note() -> Message {
+    Message { key: "menu-task-note".into(), args: [].into() }
+}
+
+pub fn menu_task_stop() -> Message {
+    Message { key: "menu-task-stop".into(), args: [].into() }
+}
+
+pub fn menu_task_back() -> Message {
+    Message { key: "menu-task-back".into(), args: [].into() }
+}
+
+pub fn menu_task_forward() -> Message {
+    Message { key: "menu-task-forward".into(), args: [].into() }
+}
+
+pub fn menu_task_reveal() -> Message {
+    Message { key: "menu-task-reveal".into(), args: [].into() }
+}
+
+pub fn menu_projects_fold() -> Message {
+    Message { key: "menu-projects-fold".into(), args: [].into() }
 }
 
 pub fn menu_task_up() -> Message {

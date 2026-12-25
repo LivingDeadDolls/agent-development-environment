@@ -2,6 +2,9 @@ app-name = { -app }
 command-name = { -command }
 
 activity-bar-label = Activity Bar
+help-menu = Help
+help-shortcuts = Keyboard Shortcuts
+help-update = Check for Updates
 settings-open = Settings
 settings-title = Settings
 settings-pages = Settings categories
@@ -14,6 +17,8 @@ settings-quit-twice-words = exit close confirm accident
 settings-file-words = edit export backup
 settings-cli-words = command line script automation
 settings-version-words = upgrade latest release
+settings-archive-after-words = cleanup stale old
+settings-states-words = progress workflow todo review
 settings-theme-words = color scheme colour look dark mode light mode
 settings-background-words = wallpaper picture photo
 settings-transparency-words = opacity translucent blur
@@ -95,6 +100,7 @@ settings-shortcut-taken = { $keys } is used by “{ $title }”
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
 settings-section-confirm = Confirmation
+settings-section-tasks = Tasks
 settings-section-file = Settings file
 settings-section-cli = Command line
 settings-section-update = Updates
@@ -133,6 +139,12 @@ update-detail = The app will reopen. Running commands keep going, but the work o
 update-submit = Update
 update-downloading = Downloading… { $percent }%
 settings-confirm-close = Ask before closing a tab that’s running something
+settings-archive-after = Archive quiet tasks automatically
+settings-archive-after-detail = Pinned, unread, and working tasks stay in the list.
+settings-archive-after-off = Never
+settings-archive-after-days = After { $days } days
+settings-states = Status names
+settings-states-detail = Separate them with commas. Leave blank to use the four standard ones.
 settings-quit-twice = Press ⌘Q twice to quit
 settings-quit-twice-detail = Keeps you from quitting by accident.
 settings-reset = Reset “{ $name }” to default
@@ -344,8 +356,63 @@ sidebar-search-none = No matching projects or tasks
 sidebar-show = Show Sidebar
 sidebar-hide = Hide Sidebar
 sidebar-pinned = Pinned
+sidebar-snoozed = Snoozed
 sidebar-archived = Archived
 sidebar-more = Show { $count } More
+sidebar-all = Tasks
+sidebar-no-state = No status
+view-menu = List options
+view-group = Group By
+view-group-project = Project
+view-group-state = Status
+view-group-none = None
+view-sort = Sort Tasks By
+view-sort-manual = Manual
+view-sort-name = Name
+view-sort-recent = Recent Activity
+view-sort-attention = Needs Attention
+view-projects-sort = Sort Projects By
+view-filter = Filter
+view-filter-attention = Only Unread or Waiting
+view-filter-running = Only Running
+view-filter-worktree = Only with a Worktree
+view-filter-mine = Hide Added from the CLI
+view-projects = Projects to Show
+view-items = Show on Cards
+view-item-agents = Agents
+view-item-plugins = Plugin Info
+view-item-branch = Branch
+view-item-ports = Ports
+view-item-time = Last Activity
+view-compact = Compact
+view-fold-all = Collapse All
+view-unfold-all = Expand All
+view-filtering = Filtering ({ $count })
+view-filter-clear = Clear
+agents-idle = { $count } idle
+task-children = { $count } under this
+task-look = Show Details
+task-folder = Folder
+task-copy-branch = Copy Branch Name
+task-parent = Parent Task
+task-parent-none = None
+task-choose-children = Select Tasks Under It Too
+time-now = now
+project-group = Group
+project-group-new = New Group…
+project-group-leave = Remove from Group
+project-group-title = Name of the group
+project-group-label = Name
+project-group-submit = OK
+project-group-rename = Rename…
+project-group-dissolve = Ungroup
+project-hide = Hide from List
+port-open = Open { $port }
+port-copy = Copy Address
+port-stop = End { $program }…
+port-stop-title = End { $program } (port { $port })?
+port-stop-detail = This ends the process that is using the port. The tab stays open.
+port-stop-submit = End
 sidebar-rows-failed = Unavailable
 project-add = Add Project
 project-add-hint = Choose a folder to add as a project
@@ -377,7 +444,8 @@ project-inside-none = Deselect All
 task-new = New Task
 task-project = Project
 task-title = Task
-task-title-example = e.g. Fix the redirect after login
+task-title-example = Leave blank to use the title of the conversation inside
+task-untitled = New Task
 task-worktree = Create a worktree
 task-branch = Branch name
 task-branch-example = Leave blank to name it automatically
@@ -419,6 +487,48 @@ task-restore = Unarchive
 task-archive-named = Archive “{ $task }”
 task-restore-named = Unarchive “{ $task }”
 task-running = Running: { $programs }
+task-unread = Mark as Unread
+task-read = Mark as Read
+task-unread-mark = Unread
+task-mute = Mute Notifications
+task-unmute = Unmute Notifications
+task-muted-mark = Notifications muted
+task-snooze = Snooze
+task-snooze-hour = In 1 Hour
+task-snooze-hours = In 3 Hours
+task-snooze-evening = Today at 18:00
+task-snooze-tomorrow = Tomorrow at 9:00
+task-snooze-monday = Monday at 9:00
+task-snooze-pick = Pick a Time…
+task-snooze-open = Until It Needs You
+task-snooze-title = Snooze until when?
+task-snooze-time = Date and time
+task-snoozed-until = Until { $time }
+task-snoozed-open = Until it needs you
+task-wake = Unsnooze
+task-state = Status
+task-state-none = None
+task-state-todo = To do
+task-state-in-progress = In progress
+task-state-in-review = In review
+task-state-done = Done
+task-note = Note…
+task-note-title = Note for “{ $task }”
+task-note-label = Note
+task-note-submit = Save
+task-note-changed = The note was changed while you were editing, so that version was added below. Check it and save again.
+task-note-unsaved = Your changes aren't saved. Close again to discard them.
+task-copy = Copy
+task-copy-path = Folder Path
+task-copy-name = Name
+task-copy-number = Number
+task-stop = End Terminals…
+task-stop-title = { $count ->
+    [1] End the terminals of “{ $task }”?
+   *[other] End the terminals of { $count } tasks?
+  }
+task-stop-detail = Commands running inside end too. The tabs stay, and start with a new shell when you open them.
+task-stop-submit = End
 undo-archive = { $count ->
     [1] Archived
    *[other] Archived { $count } tasks
@@ -439,6 +549,18 @@ undo-move = { $count ->
     [1] Moved
    *[other] Moved { $count } tasks
   }
+undo-snooze = { $count ->
+    [1] Snoozed
+   *[other] Snoozed { $count } tasks
+  }
+undo-state = { $count ->
+    [1] Changed the status
+   *[other] Changed the status of { $count } tasks
+  }
+undo-parent = { $count ->
+    [1] Changed the parent task
+   *[other] Changed the parent task of { $count } tasks
+  }
 undo-running = Still running: { $programs }
 undo-submit = Undo
 task-move-out = Move to Worktree…
@@ -447,7 +569,10 @@ task-move-out-detail = Open terminals and uncommitted changes stay in the origin
 task-move-out-submit = Move
 task-promote = Turn into Project
 task-remove = Delete…
-task-remove-title = Delete “{ $task }”?
+task-remove-title = { $count ->
+    [1] Delete “{ $task }”?
+   *[other] Delete { $count } tasks?
+  }
 task-remove-detail = This deletes it along with its chats and ends its running terminals. The folder and files are kept.
 task-remove-worktree = Delete the worktree too
 task-remove-unsaved = { $count ->
@@ -1225,16 +1350,19 @@ cli-usage =
     project rename <number> <name>      Change the display name. Pass '' to go back to the folder name
     project icon <number> <image>       Change the icon. Pass '' to go back to the automatic one
     project move <number> <position>    Move a project to that position, counting from the top
+    project group <number> <group>      Show projects of the same group together. Pass '' to take it out
     project relocate <number> <folder>  Point a project at its folder again (after moving or renaming it)
     project remove <number> [--force]   Remove a project from the list (the folder is kept). Refused if tasks are left
     project branches <number>           List branches a worktree can start from (name, working folder using it)
 
-    task list                           List tasks (number, project, name, worktree folder, place: pinned
-                                        or archived, and preparation: fetch, create or start while not
-                                        ready yet, stopped if it failed)
-    task add <name> [--project number] [--agent plugin] [--prompt text]
+    task list                           List tasks (number, project, name, worktree folder, place: listed, pinned,
+                                        snoozed or archived, preparation: fetch, create or start while not ready
+                                        yet, stopped if it failed, status, and note)
+    task add <name> [--project number] [--parent number] [--agent plugin] [--prompt text]
                                         Add a task and print its number. --agent starts that plugin in the first tab and
-                                        passes it the text of --prompt (if the name is '', its first line is used)
+                                        passes it the text of --prompt. Pass '' as the name to follow the title of the
+                                        conversation inside. Added from a terminal in the app, it goes under the current
+                                        task (--parent 0 to avoid it)
     task add <name> --worktree [--branch name] [--base branch] [--checkout branch]
                                         Also create a worktree for the task and work there. --branch names the branch
                                         (automatic if omitted). --base is the branch or commit to start from (the
@@ -1255,7 +1383,16 @@ cli-usage =
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
-    task restore <number>               Put an archived task back in the list
+    task snooze <number> [--for length]
+                                        Snooze a task (length like 30m, 2h, or 3d; without it, until it needs you)
+    task restore <number>               Put an archived or snoozed task back in the list
+    task unread <number>                Mark a task as unread. task read marks it as read
+    task mute <number>                  Don't notify about the programs inside. task unmute undoes it
+    task state <status> [--task number]
+                                        Set the status (todo, in-progress, in-review, or done by default). Pass '' to clear it
+    task note <text> [--task number]    Leave a note, such as what you are doing now. Pass '' to clear it
+    task parent <number> <parent>       Show a task nested under another. Pass 0 to take it out
+    task stop <number> [--force]        End all terminals of a task. The tabs stay, and start with a new shell when opened
     task remove <number> [--force] [--keep] [--stash] [--worktree]
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. --stash first keeps the changes in git stash, and commits
@@ -1266,6 +1403,8 @@ cli-usage =
     worktree list [--project number]    List worktrees (folder, branch, task, state). The state is merged, or kept if it
                                         can't be deleted because of changes and the like
     worktree remove <folder> [--stash]  Delete a worktree that no task uses
+
+    port list                           List ports that programs inside are listening on (port, tab, program)
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
                                         status: working, blocked, done, or error. done and error clear once seen on the screen)
@@ -1399,6 +1538,7 @@ cli-usage =
     plugin list                         List plugins (name, enabled, version, display name)
     plugin choices <name> <key>         List the choices for a setting (value, display name)
     plugin rows <name> [--task number]  List the rows it shows in the sidebar (title, value, ratio, detail, tone)
+    plugin cards <name>                 List what it shows on the cards of tasks (task number, text, detail, tone, URL)
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     <plugin> <action> [arguments]       Run a plugin's command
@@ -1415,7 +1555,7 @@ cli-usage =
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
-    Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
+    Deleting, task stop, and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
     Add --json to print the result as JSON. help --json prints this help split by command.
@@ -1499,6 +1639,10 @@ error-unexpected = An unexpected error occurred
 error-close = Dismiss Error
 error-task-title-blank = Enter a task name
 error-task-unknown = Task not found
+error-task-state = Status can’t be used: { $state } (choices: { $choices })
+error-task-note = The note is too long. Keep it within 4,000 characters
+error-task-parent = It can’t go under that task. Choose a task in the same project that isn’t under this one
+error-length = Invalid length: { $length }. Write it like 30m, 2h, or 3d
 error-task-making = The task is still being prepared. Try again when it’s ready
 error-task-housed = This task already works in a worktree: { $folder }
 error-task-not-scratch = This task wasn’t started without a project
@@ -1632,6 +1776,14 @@ menu-task = Task
 menu-task-rename = Rename
 menu-task-pin = Pin or Unpin
 menu-task-archive = Archive or Unarchive
+menu-task-snooze = Snooze…
+menu-task-unread = Mark as Unread
+menu-task-note = Note…
+menu-task-stop = End Terminals…
+menu-task-back = Back to the Previous Task
+menu-task-forward = Forward to the Next Task
+menu-task-reveal = Show the Current Task in the List
+menu-projects-fold = Collapse or Expand All
 menu-task-up = Move Up
 menu-task-remove = Delete…
 menu-task-down = Move Down

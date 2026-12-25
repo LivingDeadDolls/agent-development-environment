@@ -113,6 +113,11 @@ export function menu(role, name) {
   const { x, y } = pointOf(role, name);
   act({ right_click: { x, y } });
 }
+/** ⌘ を押しながらクリックする。裏の窓には、キーを付けたクリックを送れないが、ドラッグなら届くので、ほとんど動かさずに押す。 */
+export function commandClick(role, name) {
+  const { x, y } = pointOf(role, name);
+  driver('drag', { ...target(), from_x: x, from_y: y, to_x: x + 1, to_y: y, duration_ms: 100, steps: 2, modifier: ['cmd'] });
+}
 /** メニューバーの項目を選ぶ。 */
 export const choose = (...path) => driver('invoke_menu', { ...target(), path });
 /**

@@ -40,6 +40,34 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.project, null);
 });
 
+test('前に開いたタスクに戻り、進める。消したものは飛ばし、別のものを開くと、進む先は無くなる', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const board = { opened: 1, projects: [{ id: 9, name: 'p', path: '/p' }], tasks: [1, 2, 3, 4].map((id) => ({ id, project: 9, title: `${id}` })) };
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async () => {}, removeTask: async () => {} });
+  await workspace.load();
+  const go = (by: 1 | -1) => (workspace.travel(by) ? workspace.task : null);
+  assert.equal(go(-1), null);
+  for (const id of [2, 3, 3, 4]) workspace.task = id;
+  assert.deepEqual([go(-1), go(-1), go(1)], [3, 2, 3]);
+  await workspace.removeTask(2, false);
+  assert.deepEqual([go(-1), go(-1), go(1), go(1), go(1)], [1, null, 3, 4, null]);
+  go(-1);
+  workspace.task = 1;
+  assert.deepEqual([go(1), go(-1)], [null, 3]);
+  // プロジェクトを選んで閉じたタスクにも、戻れる
+  workspace.project = 9;
+  assert.deepEqual([workspace.task, go(-1)], [null, 3]);
+});
+
+test('親を消すと、下のものは 1 つ上に付く', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const tasks = [[1, null], [2, 1], [3, 2]].map(([id, parent]) => ({ id, project: 9, title: `${id}`, parent }));
+  const workspace = new Workspace({ board: async () => ({ opened: null, projects: [{ id: 9, name: 'p', path: '/p' }], tasks }), view: async () => null, removeTask: async () => {} });
+  await workspace.load();
+  await workspace.removeTask(2, false);
+  assert.deepEqual(workspace.board.tasks.map(({ id, parent }: { id: number; parent: number | null }) => [id, parent]), [[1, null], [3, 1]]);
+});
+
 test('作ったタスクは、返事より先に一覧を読み直しても 1 つだけ並び、書きかけは、作れたときだけ消える', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const making = { plan: { place: { kind: 'new', branch: '', base: '' }, launch: null }, step: null, error: null };
@@ -61,7 +89,7 @@ test('作ったタスクは、返事より先に一覧を読み直しても 1 �
   assert.equal(workspace.draft.title, 'a');
   refused = false;
   assert.equal(await workspace.addTask(1, 'a', making.plan), 3);
-  assert.deepEqual([workspace.board.tasks.length, workspace.draft.title, workspace.added], [1, '', { project: 1 }]);
+  assert.deepEqual([workspace.board.tasks.length, workspace.draft.title, workspace.added], [1, '', { project: 1, task: 3 }]);
   assert.equal(workspace.making, null, 'まだ開いていない');
   workspace.task = 3;
   assert.equal(workspace.making.step, 'fetch', '後から届いた返事で、進み具合を戻さない');

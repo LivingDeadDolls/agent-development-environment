@@ -7,6 +7,7 @@ export interface Config {
   terminal: TerminalConfig;
   editor: EditorConfig;
   files: FilesConfig;
+  tasks: TasksConfig;
   notifications: NotificationsConfig;
   chat: ChatConfig;
   worktree: WorktreeConfig;
@@ -43,7 +44,7 @@ export interface Variable {
 export const worktreeIn = ({ worktree, projects }: Config, path: string): WorktreeConfig => ({ ...worktree, ...projects[path]?.worktree });
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'worktree' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'tasks' | 'chat' | 'notifications' | 'worktree' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 /** 設定に書いてある、よく使うコマンド。to は、空なら無い */
 interface QuickConfig {
@@ -68,6 +69,11 @@ export interface GeneralConfig {
   quit_twice: boolean;
   /** 初めての案内を、まだ出していない */
   welcome: boolean;
+}
+
+export interface TasksConfig {
+  states: string[];
+  archive_after: number;
 }
 
 export interface AppearanceConfig {

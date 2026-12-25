@@ -20,8 +20,19 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] =
-    &["general", "appearance", "terminal", "editor", "files", "chat", "notifications", "worktree", "changes", "themes"];
+const SECTIONS: &[&str] = &[
+    "general",
+    "appearance",
+    "terminal",
+    "tasks",
+    "editor",
+    "files",
+    "chat",
+    "notifications",
+    "worktree",
+    "changes",
+    "themes",
+];
 /// そのうち、プロジェクトごとにも決められるもの。
 const WORKTREE: &str = "worktree.";
 

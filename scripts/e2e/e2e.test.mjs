@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, write
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
+import { act, addParrot, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, commandClick, sees, setVersion, shot, statusOf, type, until, wait, root, openLinkAtCursor } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
@@ -241,7 +241,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
 
 test('タスクをピン留めし、並べ替え、片付け、元に戻す。サイドバーを隠す', async () => {
   const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
-  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place === 'listed' ? id : `${id} ${place}`));
   const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
   await shows('1', '2', a, b);
   menu('AXButton', 'beta');
@@ -280,6 +280,92 @@ test('タスクをピン留めし、並べ替え、片付け、元に戻す。�
   key('b', 'cmd');
   await sees('プロジェクト・タスクを検索');
   for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('タスクに状態とメモを付け、スヌーズし、まとめて片付け、中のターミナルだけを止める', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const own = (task) => rows('task', 'list').find(([id]) => id === task);
+  // エージェントは、中のターミナルから、番号を書かずに付けられる
+  cli(['task', 'note', 'reproduced it'], { from: a });
+  cli(['task', 'state', 'in-review'], { from: a });
+  await sees('レビュー中');
+  await sees('reproduced it');
+  menu('AXButton', 'alpha');
+  click('menuitem', 'メモ…');
+  await sees('「alpha」のメモ');
+  key('a', 'cmd');
+  type('fixed');
+  key('return', 'cmd');
+  await until(() => assert.deepEqual(own(a).slice(4), ['listed', '', 'in-review', 'fixed']));
+  menu('AXButton', 'beta');
+  click('menuitem', 'スヌーズ');
+  click('menuitem', '1 時間後');
+  await until(() => assert.equal(own(b)[4], 'snoozed'));
+  shot('スヌーズしたすぐ後');
+  cli(['task', 'restore', b]);
+  cli(['task', 'unread', b]);
+  await sees('未読beta');
+  cli(['task', 'open', b]);
+  await gone('未読beta');
+  // 中のものだけを止める。タブは残り、開くと新しいシェルで始まる
+  cli(['tab', 'send', front(b), '--enter', 'sleep 300']);
+  await sees('sleep を閉じる');
+  assert.throws(() => cli(['task', 'stop', b]), /コマンドが動いています/);
+  choose('タスク', 'ターミナルを終了…');
+  await sees('実行中: sleep');
+  act({ click: { role: 'button', name: '終了' } });
+  await gone('sleep を閉じる');
+  assert.equal(rows('tab', 'list', '--task', b).length, 1);
+  cli(['task', 'open', b]);
+  await reads(front(b), '%');
+  // 2 つを選んで、まとめて片付ける
+  commandClick('AXButton', 'alpha');
+  commandClick('AXButton', 'beta');
+  menu('AXButton', 'beta');
+  shot('まとめて選ぶ');
+  click('menuitem', '片付ける');
+  await sees('2 件を片付けました');
+  await until(() => assert.deepEqual([own(a)[4], own(b)[4]], ['archived', 'archived']));
+  for (const task of [a, b]) cli(['task', 'remove', task]);
+});
+
+test('中から分けたタスクは下に入り、カードの行から中のタブへ移り、開いたポートを止められる', async () => {
+  const parent = cli(['task', 'add', 'parent', '--project', 1]);
+  const child = cli(['task', 'add', 'child', '--project', 1], { from: parent });
+  await sees('子のタスク 1');
+  click('button', '子のタスク 1');
+  await gone('「child」を片付ける');
+  click('button', '子のタスク 1');
+  await sees('「child」を片付ける');
+  // 状態を知らせるものが、カードに 1 行出る。押すと、そのタブが出る
+  const tab = cli(['tab', 'open', '--task', child]);
+  cli(['task', 'open', 1]);
+  const serve = `require('http').createServer().listen(0)`;
+  // 撮る画像に、この Mac の利用者の名前（node のある所）を写さない
+  if (!existsSync(join(home, 'bin/node'))) symlinkSync(process.execPath, join(home, 'bin/node'));
+  cli(['tab', 'send', tab, '--enter', `printf '\\e]7501;state=working\\a\\e]0;serving\\a'; ~/bin/node -e "${serve}"`]);
+  await until(() => assert.equal(statusOf(tab), 'working'));
+  const port = await until(() => rows('port', 'list').find(([, at]) => at === tab)[0]);
+  // 後ろに、始まってからの時間が付く。乗せて出る詳細にも、同じ行がある
+  const row = await until(() => screen('serving').match(/"(作業中 serving[^"]*)"/)[1]);
+  click('button', row, { nth: 0 });
+  await until(() => assert.equal(front(child), tab));
+  shot('中のエージェントの行');
+  menu('AXButton', '作業中child');
+  click('menuitem', '詳細を表示');
+  await sees(`${port} を開く`);
+  shot('カードの詳細');
+  click('button', 'node を終了…');
+  await sees(`ポート ${port}`);
+  act({ click: { role: 'button', name: '終了' } });
+  await until(() => assert.deepEqual(rows('port', 'list'), []));
+  key('escape');
+  // 前に開いていたタスクへ戻り、続けて打てる
+  key('[', 'cmd', 'option');
+  type('abc');
+  await reads(front(1), 'abc');
+  key('u', 'ctrl');
+  for (const task of [child, parent]) cli(['task', 'remove', task, '--force']);
 });
 
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {
