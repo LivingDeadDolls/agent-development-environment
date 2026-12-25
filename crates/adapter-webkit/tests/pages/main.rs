@@ -162,6 +162,8 @@ impl Bench {
 
     /// そのページを、2 本の指で広げる。
     pub fn spread(&self, page: PageId, url: &str, by: f64) {
+        // 使うまでは、窓に置かれていない
+        self.run(page, "0");
         let url = url.to_owned();
         DispatchQueue::main().exec_sync(move || {
             let windows = NSApplication::sharedApplication(MainThreadMarker::new().unwrap()).windows();

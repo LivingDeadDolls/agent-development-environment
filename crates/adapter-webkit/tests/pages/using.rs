@@ -110,7 +110,7 @@ pub fn reading_and_using_a_page_like_a_person(bench: &Bench) {
 fn color(png: &[u8], x: f64, y: f64) -> char {
     let bitmap = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)).unwrap();
     let at = |side: isize, share: f64| (side as f64 * share) as isize;
-    let mut pixel = [0; 5];
+    let mut pixel = [0_usize; 5];
     // SAFETY: 1 つの点の色は、5 つまで
     unsafe {
         let into = NonNull::from(&mut pixel).cast();
