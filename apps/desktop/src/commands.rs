@@ -2,7 +2,7 @@
 //! `async` の無いものはメインスレッドで動く。ディスクやプロセスを待つものには付ける（待つ間、画面が固まる）。
 //! 入力は順番が変わると困るので付けない。
 
-use std::{collections::BTreeMap, path::PathBuf};
+use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{Active, Core, LoadedConfig, Opened, Picture, Place, Recipient, Running, Shortcut};
 use browser::{Hole, PageId, Rect};
@@ -11,7 +11,7 @@ use changes::{
     Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Numbered};
-use config::{Config, Theme};
+use config::{Config, Quick, Theme};
 use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
@@ -29,7 +29,8 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, drag, glass,
+    clipboard::{self, Dropped},
+    drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -143,6 +144,12 @@ pub async fn run_command(handle: AppHandle, id: String, args: Value) -> Result<V
     spawn_blocking(move || handle.state::<Core>().run(&id, args)).await.expect("run_command panicked")
 }
 
+/// リポジトリに書いてある、よく使うコマンドを、動かしてよいとする。`run` と `to` は、利用者に見せた中身。
+#[command(async)]
+pub fn allow_quick(core: State<Core>, task: TaskId, name: &str, run: String, to: String) -> Result<(), Message> {
+    core.allow_quick(task, name, Quick { run, to })
+}
+
 /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。
 #[command]
 pub async fn run_page_command(
@@ -166,6 +173,22 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードにあるファイルの絶対パス。文字が無く、画像だけなら、一時ファイルにしたもの。
+#[command]
+pub async fn clipboard_files(handle: AppHandle) -> Vec<String> {
+    let (to, from) = channel();
+    // 読むのは、メインスレッドで。画像の変換と書き込みは、画面を止めないように、別のスレッドで
+    let _ = handle.run_on_main_thread(move || drop(to.send(clipboard::read())));
+    let make = move || from.recv().ok().flatten().map(|held| clipboard::paths(&handle.config().identifier, held));
+    spawn_blocking(make).await.expect("clipboard_files panicked").unwrap_or_default()
+}
+
+/// 画面に落とされたファイルの、使うパス。すぐ消えるものは、写しておいたほう。
+#[command]
+pub fn keep_files(dropped: State<Dropped>, paths: Vec<String>) -> Vec<String> {
+    dropped.paths(paths)
 }
 
 /// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
@@ -1020,6 +1043,12 @@ pub fn chat_detail(core: State<Core>, chat: ChatId, number: u32) -> Result<Optio
 #[command(async)]
 pub fn wake_chat(core: State<Core>, chat: ChatId) -> Result<(), Message> {
     core.wake_chat(chat)
+}
+
+/// 利用者が、待っている指示を直している間、送らずに待つ。None なら、直すのをやめた。
+#[command(async)]
+pub fn hold_waiting(core: State<Core>, chat: ChatId, id: Option<u64>) -> Result<(), Message> {
+    core.hold_waiting(chat, id)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

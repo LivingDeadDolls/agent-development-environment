@@ -91,6 +91,9 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::NotAsking => phrases::error_chat_not_asking(),
         ChatError::Answer => phrases::error_chat_answer(),
         ChatError::Option => phrases::error_chat_value(),
+        ChatError::NotWaiting => phrases::error_chat_not_waiting(),
+        ChatError::Busy => phrases::error_chat_busy(),
+        ChatError::Unable => phrases::error_chat_unable(),
         ChatError::Store(e) => store_error(e),
     }
 }

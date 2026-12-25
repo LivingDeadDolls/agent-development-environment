@@ -29,15 +29,19 @@ const fn one(id: &'static str, keys: &'static str, menu: fn() -> Message, title:
 #[rustfmt::skip]
 pub const OPERATIONS: &[Operation] = &[
     one("settings", "cmd+,", phrases::app_name, phrases::menu_settings),
+    one("welcome", "", phrases::app_name, phrases::menu_welcome),
     one("quit-all", "", phrases::app_name, phrases::menu_quit_all),
     one("tab-new", "cmd+t", phrases::menu_file, phrases::menu_tab_new),
     one("task-new", "", phrases::menu_file, phrases::menu_task_new),
     one("project-add", "", phrases::menu_file, phrases::menu_project_add),
+    one("quick-edit", "", phrases::menu_file, phrases::menu_quick_edit),
     one("pane-close", "cmd+w", phrases::menu_file, phrases::menu_pane_close),
     one("file-open", "cmd+p", phrases::menu_file, phrases::menu_file_open),
     one("file-save", "cmd+s", phrases::menu_file, phrases::menu_file_save),
     one("find", "cmd+f", phrases::menu_edit, phrases::menu_find),
     one("panel-search", "cmd+shift+f", phrases::menu_edit, phrases::menu_panel_search),
+    one("screen-clear", "", phrases::menu_edit, phrases::menu_screen_clear),
+    one("terminal-reset", "", phrases::menu_edit, phrases::menu_terminal_reset),
     one("palette", "cmd+k", phrases::menu_pane, phrases::menu_palette),
     one("sidebar", "cmd+b", phrases::menu_pane, phrases::menu_sidebar),
     one("split-right", "cmd+d", phrases::menu_pane, phrases::menu_split_right),
@@ -58,6 +62,7 @@ pub const OPERATIONS: &[Operation] = &[
     one("task-archive", "", phrases::menu_task, phrases::menu_task_archive),
     one("task-up", "", phrases::menu_task, phrases::menu_task_up),
     one("task-down", "", phrases::menu_task, phrases::menu_task_down),
+    one("task-remove", "", phrases::menu_task, phrases::menu_task_remove),
     one("browser-new", "cmd+shift+b", phrases::browser_title, phrases::menu_browser_new),
     one("page-address", "cmd+shift+l", phrases::browser_title, phrases::menu_page_address),
     one("page-reload", "cmd+r", phrases::browser_title, phrases::browser_reload),
@@ -84,14 +89,14 @@ pub const OPERATIONS: &[Operation] = &[
 #[serde(untagged)]
 pub enum Label {
     Phrase(Message),
-    /// プラグインの宣言に書いてあるもの
+    /// プラグインの宣言に書いてあるものと、よく使うコマンドの名前
     Text(String),
 }
 
 /// 操作 1 つと、今のキー。
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Shortcut {
-    /// 標準の操作の名前か、`<プラグイン>.<コマンド>`。設定では `shortcuts.<id>`
+    /// 標準の操作の名前か、`<プラグイン>.<コマンド>` か、`quick.<よく使うコマンド>`。設定では `shortcuts.<id>`
     pub id: String,
     /// 見出し（メニューか、プラグインの名前）
     pub group: Label,
@@ -116,6 +121,7 @@ pub(crate) fn usual(id: &str) -> &'static str {
 
 impl Core {
     /// キーを付けられる操作の全部。プラグインのコマンドは、有効なもののうち、画面のメニューに出るもの。
+    /// よく使うコマンド（`quick.<名前>`）は、設定に登録したもの。
     pub fn shortcuts(&self, config: &Config) -> Vec<Shortcut> {
         let standard = OPERATIONS.iter().map(|one| {
             let [group, title] = [one.menu, one.title].map(|phrase| Label::Phrase(phrase()));
@@ -129,7 +135,10 @@ impl Core {
             let shown = commands.into_iter().filter(|command| command.menu.is_some() && command.choices.is_none());
             shown.map(move |c| (format!("{id}.{}", c.id), text(&name), text(&c.title)))
         });
-        let all: Vec<_> = standard.chain(own).collect();
+        let quick =
+            |name: &String| (format!("quick.{name}"), Label::Phrase(phrases::quick_title()), Label::Text(name.clone()));
+        let quicks = config.quick_names().into_iter().map(quick);
+        let all: Vec<_> = standard.chain(own).chain(quicks).collect();
         let named: Vec<_> = all.iter().map(|(id, ..)| (id.as_str(), usual(id))).collect();
         let assigned = shortcut::assign(&named, |id| config.shortcut(id));
         let whole = all.into_iter().zip(assigned).map(|((id, group, title), Assigned { keys, refused })| {

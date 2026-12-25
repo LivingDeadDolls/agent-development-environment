@@ -40,6 +40,7 @@ pub use making::Branch;
 pub use notices::Notice;
 pub use reviews::Recipient;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use terminal::quoted;
 pub use web::{Page, PageNews};
 
 use std::path::Path;

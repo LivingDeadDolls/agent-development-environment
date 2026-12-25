@@ -5,16 +5,25 @@ import { WebglAddon } from '@xterm/addon-webgl';
 import { Terminal } from '@xterm/xterm';
 import '@xterm/xterm/css/xterm.css';
 import type { TerminalConfig } from '../../domain/config.ts';
+import { droppedText } from '../../domain/shell-path.ts';
 import { pastedText, replacedKey } from '../../domain/terminal-input.ts';
 import { ANSI } from '../../domain/theme.ts';
 import { trimIndent } from '../../domain/trim-indent.ts';
 import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
+import { installClear } from './clear.ts';
 import { installComposition } from './composition.ts';
+import { installKeys } from './keys.ts';
 import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
 import { tame } from './tame.ts';
 import { installTyping } from './typing.ts';
+
+export interface FindOptions {
+  /** 大文字と小文字を区別する */
+  caseSensitive: boolean;
+  regex: boolean;
+}
 
 /** 端末の画面。xterm.js を知っているのは、このファイルと、ここから使う隣のファイルだけ。 */
 export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
@@ -23,7 +32,10 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'lost'> {
   paste(text: string): void;
   focus(): void;
   /** 出力の中を探し、見つかった所に移る。older は上（古いほう）へ、newer は下へ。空文字なら、印を消す */
-  find(text: string, direction: 'older' | 'newer'): void;
+  find(text: string, direction: 'older' | 'newer', options: FindOptions): void;
+  /** 選んである文字。無ければ空 */
+  selected(): string;
+  selectAll(): void;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
   /** 下から何行さかのぼって読んでいるか */
@@ -39,10 +51,12 @@ interface Options {
   config: TerminalConfig;
   /** 背景を塗らずに、下を見せる */
   seeThrough: boolean;
-  clipboard: Pick<HostPort, 'copy' | 'paste'>;
+  clipboard: Pick<HostPort, 'copy' | 'paste' | 'clipboardFiles'>;
   /** 利用者が打った・貼った・マウスで操作したもの */
   onInput(data: Uint8Array, reply: boolean): void;
   onResize(size: TerminalSize): void;
+  /** 右クリックされた */
+  onMenu(event: MouseEvent): void;
   /** 開いたときに、下からさかのぼっておく行数 */
   reading: number;
   links: LinkActions;
@@ -51,7 +65,7 @@ interface Options {
 }
 
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
-const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|[\]P].)/;
+const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|\[\?\d+u|[\]P].)/;
 
 /** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 ; 合言葉 BEL`。crates/terminal/src/history.rs と同じ） */
 const RESIZED = 7999;
@@ -94,7 +108,7 @@ const paintThrough = (webgl: WebglAddon) => {
 };
 
 /** 要素いっぱいに広がる画面を作る。文字と背景は要素の色に合わせる。 */
-export function createScreen(host: HTMLElement, { label, config, seeThrough, clipboard, onInput, onResize, reading, links, onFound }: Options): Screen {
+export function createScreen(host: HTMLElement, { label, config, seeThrough, clipboard, onInput, onResize, onMenu, reading, links, onFound }: Options): Screen {
   Terminal.strings.promptLabel = label;
   const theme = () => {
     const style = getComputedStyle(host);
@@ -155,10 +169,14 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
+  installClear(term);
   const search = new SearchAddon();
+  /** 前に探したときの、探し方 */
+  let chosen = '';
   term.loadAddon(search);
   speedUpSearch(search);
   search.onDidChangeResults(({ resultCount, resultIndex }) => onFound(resultCount, resultIndex + 1));
+  const asked = installKeys(term);
   term.attachCustomKeyEventHandler((event) => {
     // 変換中の、日本語入力が使わなかったキー（⌘ だけや、⌘F など）。渡すと、xterm.js は途中の文字を送り、確定したときにもう一度送る
     if (event.isComposing && event.keyCode !== 229) return false;
@@ -175,11 +193,14 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
     if (event.isComposing || event.keyCode === 229) return true;
-    const sent = replacedKey(event, config);
+    // ⌘ の付くキーは、どのプログラムの中でも、このアプリと macOS のもの
+    const coded = event.metaKey ? null : asked(event, config);
+    const sent = coded ?? replacedKey(event, config);
     if (sent === null) return true;
     // 止めないと、入力欄に改行などが入り、変換の位置がずれる
     event.preventDefault();
-    if (event.type === 'keydown') term.input(sent);
+    // 離したことを知らせるだけでは、さかのぼって読んでいる所や、選んだ範囲を変えない
+    if (coded !== null || event.type === 'keydown') term.input(sent, event.type === 'keydown');
     return false;
   });
   /** まだ送っていない、ホイールの動き（px） */
@@ -236,30 +257,59 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   /** 描き終えていない描き直しの数。最初の 1 つは、付いたときに必ず届く */
   let redraws = 1;
   let first = true;
+  /** 貼り付けた画像などを、まだ読んでいる数 */
+  let loading = 0;
   /**
-   * 描き直しの間に打った・貼ったもの。終わってから順に送る。端末のモードが戻る前に貼ると、
+   * 描き直しの間や、画像などを読む間に、打った・貼ったもの。終わってから順に送る。端末のモードが戻る前に貼ると、
    * 複数行がまとまりとして送られず、途中の改行で実行されてしまう
    */
   const held: (() => void)[] = [];
+  const holding = () => redraws > 0 || loading > 0;
+  const sendHeld = () => {
+    if (!holding()) held.splice(0).forEach((send) => send());
+  };
   term.onData((data) => {
     const reply = REPLY.test(data);
     if (reply && replaying) return;
     const send = () => onInput(new TextEncoder().encode(data), reply);
-    if (redraws && !reply) held.push(send);
+    if (holding() && !reply) held.push(send);
     else send();
   });
-  const pasteText = (text: string) => void (redraws ? held.push(() => term.paste(text)) : term.paste(text));
+  const pasteText = (text: string) => void (holding() ? held.push(() => term.paste(text)) : term.paste(text));
   const paste = (event: ClipboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    // 文字が無くても送る（画像だけを貼ったとき、空の貼り付けを合図にクリップボードの画像を読む CLI がある）
-    pasteText(pastedText(event.clipboardData?.getData('text/plain') ?? ''));
+    const { clipboardData } = event;
+    const text = pastedText(clipboardData?.getData('text/plain') ?? '');
+    if (text && !clipboardData?.types.includes('Files')) return pasteText(text);
+    // 画像と、Finder でコピーしたファイルは、落としたときと同じく、パスにする。何も無くても、空のまま送る
+    // （空の貼り付けを合図に、クリップボードを読む CLI がある）
+    let paths: string[] = [];
+    loading++;
+    held.push(() => term.paste(droppedText(paths) || text));
+    void clipboard
+      .clipboardFiles()
+      .then((found) => (paths = found))
+      .finally(() => (loading--, sendHeld()));
   };
   // 右クリックは xterm.js に渡さない。選んだ文字を入力欄に入れるので、次の日本語の変換が、その文字数だけ欠ける
-  const noMenu = (event: MouseEvent) => {
+  const menu = (event: MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    if (config.paste_on_right_click) pasteByMouse();
+    // 右クリックで貼り付ける設定でも、⌃ を押しながらのクリックでは、メニューを出せる
+    if (config.paste_on_right_click && !event.ctrlKey) pasteByMouse();
+    else if (!forProgram(event)) onMenu(event);
+  };
+  /** マウスを使っている中のプログラムに、右クリックを任せるか。文字を選んであるときと、⌃ を押しながらのクリックでは、メニューを出す */
+  const forProgram = ({ ctrlKey }: MouseEvent) => term.modes.mouseTrackingMode !== 'none' && !ctrlKey && !term.hasSelection();
+  // メニューを出すときは、押したことも xterm.js に渡さない。⌃ を押しながらだと、選んだ文字を消し、コピーできない
+  const beforeMenu = (event: MouseEvent) => {
+    const { button, ctrlKey } = event;
+    const opens = button === 0 ? ctrlKey : button === 2 && !config.paste_on_right_click;
+    if (!opens || forProgram(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    term.focus();
   };
   /** 中のプログラムがマウスを使っている間は、任せる */
   const pasteByMouse = () => {
@@ -279,8 +329,8 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   const mouseup = ({ button }: MouseEvent) => {
     if (button === 1 && config.paste_on_middle_click) pasteByMouse();
   };
-  const copySelected = ({ button, altKey, shiftKey }: MouseEvent) => {
-    if (button !== 0) return;
+  const copySelected = ({ button, altKey, ctrlKey, shiftKey }: MouseEvent) => {
+    if (button !== 0 || ctrlKey) return;
     // 中のプログラムがマウスを使っている間は、Option を押しながらのドラッグで選ぶ（四角ではない）。ほかに選ぶ方法が無い
     const taken = term.modes.mouseTrackingMode !== 'none';
     term.options.macOptionClickForcesSelection = taken;
@@ -298,9 +348,10 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     term.write('');
   };
   host.addEventListener('paste', paste, early);
-  host.addEventListener('contextmenu', noMenu, early);
+  host.addEventListener('contextmenu', menu, early);
   host.addEventListener('mousedown', endMarks, early);
   host.addEventListener('mousedown', copySelected, early);
+  host.addEventListener('mousedown', beforeMenu, early);
   host.addEventListener('mouseup', mouseup, early);
   host.addEventListener('copy', copy, early);
   // 古い形式のマウスの通知。1 文字が 1 バイト
@@ -421,7 +472,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
         if (term.modes.sendFocusMode && document.hasFocus() && document.activeElement === term.textarea) onInput(new TextEncoder().encode('\x1b[I'), true);
         // 見えていない間に、切り替わったかもしれない
         tellScheme();
-        if (!redraws) held.splice(0).forEach((send) => send());
+        sendHeld();
         drawn();
       });
     },
@@ -445,7 +496,9 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       rebuild(fonts(config));
       refit();
     },
-    find(text, direction) {
+    selected,
+    selectAll: () => term.selectAll(),
+    find(text, direction, options) {
       if (!text) {
         search.clearDecorations();
         term.options.theme = theme();
@@ -466,8 +519,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       if (term.options.theme?.selectionBackground !== selectionBackground) {
         term.options.theme = { ...theme(), selectionBackground, selectionInactiveBackground: selectionBackground, selectionForeground };
       }
-      if (direction === 'older') search.findPrevious(text, { decorations });
-      else search.findNext(text, { decorations });
+      // 部品は、探し方だけを変えたときに、印と数を直さない
+      if (String(Object.values(options)) !== chosen) search.clearDecorations();
+      chosen = String(Object.values(options));
+      if (direction === 'older') search.findPrevious(text, { ...options, decorations });
+      else search.findNext(text, { ...options, decorations });
     },
     reading: () => reading || term.buffer.normal.baseY - term.buffer.normal.viewportY,
     dispose() {

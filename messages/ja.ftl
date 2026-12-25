@@ -10,6 +10,7 @@ settings-place = { $page } / { $part }
 settings-search-none = 見つかりません
 settings-language-words = 言葉 日本語 英語
 settings-confirm-close-words = 警告 ダイアログ 終了
+settings-quit-twice-words = 閉じる 確認 押し間違い
 settings-file-words = 設定ファイル 書き出し バックアップ 編集
 settings-cli-words = コマンドライン スクリプト 自動化
 settings-version-words = 更新 アップデート バージョンアップ 最新
@@ -39,6 +40,7 @@ settings-wrap-words = 改行 ワードラップ
 settings-whitespace-words = スペース タブ文字
 file-show-words = 隠しファイル ドットファイル gitignore エクスプローラー
 settings-notice-words = 通知 アラート お知らせ
+settings-chat-follow-up-words = 割り込み 途中 順番 キュー steer queue
 settings-notice-sound-words = 音 サウンド アラート
 settings-project-name-words = 名前を変更 リネーム
 settings-project-icon-words = 画像 ロゴ
@@ -49,6 +51,8 @@ settings-page-changes = ソース管理
 settings-page-editor = エディター
 settings-page-shortcuts = ショートカット
 settings-page-notifications = 通知
+settings-page-chat = 会話
+settings-page-quick = よく使うコマンド
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
 settings-group-app = アプリ
@@ -131,6 +135,9 @@ update-detail = アプリを開き直します。動いているコマンドは�
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
 settings-confirm-close = 動いているタブを閉じる前に確認
+settings-quit-twice = ⌘Q を続けて 2 回押して終了
+settings-quit-twice-detail = 押し間違いで終了しないようにします。
+settings-reset = 「{ $name }」を標準に戻す
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
 settings-file-open = 開く
@@ -142,6 +149,17 @@ settings-project-icon = アイコン
 settings-project-icon-none = 選択しない場合は、フォルダ内の画像か頭文字を表示します。
 settings-project-icon-choose = 選択…
 settings-project-icon-remove = 外す
+settings-quick-words = スクリプト ショートカット 登録 アクション
+settings-quick-add = コマンドを追加
+settings-quick-add-detail = リポジトリの .commands.toml に書いたものも使えます。
+settings-quick-add-open = 追加…
+settings-quick-menu = 「{ $name }」のメニュー
+settings-quick-edit = 編集…
+settings-quick-copy = コマンドをコピー
+settings-quick-remove = 削除…
+settings-quick-remove-title = 「{ $name }」を削除しますか？
+settings-quick-remove-detail = よく使うコマンドの登録だけを削除します。
+settings-quick-remove-submit = 削除
 settings-plugin-add = プラグインを追加
 settings-plugin-add-detail = 信頼できるプラグインだけを、フォルダに入れてください。
 settings-plugin-folder = フォルダを開く
@@ -368,6 +386,36 @@ project-remove-submit = 一覧から削除
 dialog-cancel = キャンセル
 dialog-close = 閉じる
 
+welcome-title = はじめに
+welcome-done = 完了
+welcome-project = プロジェクト
+welcome-project-detail = 作業するフォルダを選択してください。
+welcome-project-choose = フォルダを選択…
+welcome-agent = エージェント
+welcome-agent-detail = 使うものをオンにしてください。後から設定で変更できます。
+welcome-task = タスクを作成…
+welcome-skip = スキップ
+
+quick-title = よく使うコマンド
+quick-add-title = よく使うコマンドを追加
+quick-edit-title = よく使うコマンドを編集
+quick-name = 名前
+quick-name-example = 例: 開発サーバー
+quick-taken = この名前は、すでに使っています
+quick-run = コマンド
+quick-run-example = 例: npm run dev
+quick-prompt = 指示
+quick-prompt-example = 例: 変更をレビューして
+quick-to = 動かし方
+quick-to-tab = 新しいタブで実行
+quick-to-insert = 使っているタブに入力
+quick-to-prompt = { $title } に指示
+quick-save = 保存
+quick-allow-title = 「{ $name }」を実行しますか？
+quick-allow-detail = リポジトリの .commands.toml に書かれています。中身を確認してから許可してください。
+quick-allow-more = 最後までスクロールすると、許可できます
+quick-allow-submit = 許可して実行
+
 palette-search = 移動先・操作を検索
 palette-none = 見つかりません
 palette-back = 戻る
@@ -437,6 +485,39 @@ chat-stop = 停止
 chat-stop-force = 強制的に停止
 chat-queue = 送信待ち
 chat-queue-back = 送信をやめて入力欄に戻す
+chat-queue-resume = 送信
+chat-queue-now = 今すぐ渡す
+chat-queue-edit = 編集
+chat-queue-save = 保存
+chat-queue-cancel = キャンセル
+chat-queue-remove = 取り消す
+chat-queue-move = 並べ替え（矢印キーでも動かせます）
+chat-queue-text = 編集するメッセージ
+chat-send-now = 今すぐ渡す
+chat-send-instead = 拒否して、この内容を伝える
+chat-instead-example = 許可する代わりに、どうしてほしいかを入力できます
+chat-continue = 続ける
+chat-fork = ここから分岐
+chat-origin = 分岐した会話
+chat-origin-open = 元の会話を開く
+chat-more = その他の操作
+chat-compact = 会話を圧縮
+chat-restart = エージェントを再起動
+chat-clear = エージェントの記憶を消去
+chat-remove = 会話を削除…
+chat-remove-title = 「{ $title }」を削除しますか？
+chat-remove-detail = やり取りがすべて消え、元に戻せません。
+chat-remove-submit = 削除
+chat-compacting = 会話を圧縮しています
+chat-compacted = 会話を圧縮しました
+chat-compacted-size = 会話を圧縮しました（{ $before }K → { $after }K トークン）
+chat-compact-failed = 会話を圧縮できませんでした
+chat-compact-cancelled = 圧縮を中止しました
+settings-chat-follow-up = 作業中に送ったメッセージ
+settings-chat-follow-up-detail = ⌘ + Enter で送ると、もう一方の動きになります
+settings-chat-follow-up-queue = 作業が終わってから渡す
+settings-chat-follow-up-steer = 作業中でもすぐに渡す
+chat-note-cleared = エージェントの記憶を消去しました。ここより前のことは覚えていません
 chat-starting = 起動中
 chat-stopping = 停止中
 chat-took = { $minutes ->
@@ -473,7 +554,8 @@ chat-end-stopped = 停止しました
 chat-end-limit = エージェントの上限に達したため、途中で終わりました
 chat-end-refused = エージェントが、この依頼には応じられないと返しました
 chat-end-failed = エラーで終わりました
-chat-end-closed = 途中で終わりました。メッセージを送ると、続きから再開します
+chat-end-closed = 途中で終わりました
+chat-continue-prompt = 続けてください。
 chat-note-fresh = エージェントが前のやり取りを読み込めなかったため、新しい会話として続けます
 chat-note-unset = 「{ $name }」を { $value } にできませんでした
 chat-setup-title = { $agent } と会話するための部品をインストールします
@@ -898,6 +980,9 @@ find-replace = 置換
 find-replace-all = すべて置換
 find-replace-toggle = 置換の欄を開く・閉じる
 find-newer = 下へ
+terminal-menu = ターミナルのメニュー
+terminal-copy-name = タブの番号「{ $tab }」をコピー
+terminal-reset-detail = キーやマウスの入力、表示がおかしくなったときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
 terminal-ended = シェルが終了しました
@@ -924,7 +1009,8 @@ cli-usage =
     project branches <番号>             worktree のベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、worktree のフォルダ、
-                                        場所: ピン留めなら pinned、片付けたものは archived）
+                                        場所: ピン留めなら pinned、片付けたものは archived、
+                                        準備: まだ使えなければ fetch・create・start、止まっていれば stopped）
     task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
                                         タスクを追加し、その番号を出す。--agent を付けると、そのプラグインを 1 つ目の
                                         タブで始め、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
@@ -958,6 +1044,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
+    tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -993,7 +1081,7 @@ cli-usage =
     chat open [--task 番号] [--agent 名前] [--text 指示]
                                         会話をタブで開き、その番号を出す。--agent は、相手のプラグイン（省略すると、
                                         最後に使ったもの）、--text は、初めの指示
-    chat send <会話> <文字>             指示を送る。作業の途中なら、終わってから届く
+    chat send <会話> <文字> [--now]     指示を送る。作業の途中なら、終わってから届く。--now は、途中でもすぐに渡す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -1005,6 +1093,20 @@ cli-usage =
     chat set <会話> <項目> <値>         選べる項目の値を変更
     chat setup <会話>                   会話に必要なものをインストールして、エージェントを起動する
     text write <書き方> [--task 番号]   標準入力の材料から、短い文を書いて出す（設定の「ソース管理」で選んだプラグインに頼む）
+    chat show <会話>                    会話を前に出す。閉じてあれば、タブで開く
+    chat instead <会話> <文字>          許可の確認を断り、代わりの指示を渡す
+    chat queue <会話>                   送信待ちの指示の一覧（番号、中身）
+    chat requeue <会話> <番号> [--text 文字] [--place 何番目] [--now]
+                                        送信待ちの指示を書き換える・並べ替える。--now は、作業の途中でもすぐに渡す
+    chat unqueue <会話> <番号>          送信待ちの指示を取り消す
+    chat continue <会話>                途中で止まった作業を続ける。送信待ちの指示があれば、それを送る
+    chat turns <会話>                   これまでの指示の一覧（番号、結果、中身）
+    chat fork <会話> [--at 番号]        会話を分岐して新しいタブで開き、その番号を出す。--at は、どの指示の返事までを
+                                        引き継ぐか（chat turns の番号。省略すると、最後まで）
+    chat compact <会話>                 会話を圧縮して、エージェントが覚えておく量を減らす
+    chat clear <会話>                   表示はそのままで、エージェントの記憶だけを消す
+    chat restart <会話>                 エージェントを起動し直す。会話は続きから
+    chat remove <会話> [--force]        会話を削除する
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、search: 検索、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
@@ -1015,6 +1117,15 @@ cli-usage =
                                         設定を変更し、保存した値を出す（例: config set terminal.font_size 14）
     config reset <項目> [--project 番号]
                                         設定を元に戻す
+
+    quick list [--task 番号]            よく使うコマンドの一覧（名前、書いてある所、コマンド）
+    quick run <名前> [--task 番号]      新しいタブで動かし、その番号を出す。リポジトリに書いてあるものは、画面で中身を確かめて
+                                        許可するまで断る
+    quick set <名前> <コマンド> [--project 番号] [--to 動かし方]
+                                        登録するか、書き換える。--to に insert を渡すと、使っているタブに打ち込むだけにする。
+                                        <プラグイン>.<操作> を渡すと、そのエージェントへの指示にする（例: --to claude.start）
+    quick remove <名前> [--project 番号]
+                                        登録を削除
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名）
@@ -1067,6 +1178,7 @@ error-tab-not-terminal = ターミナルのタブではありません: { $tab }
 error-tab-not-browser = ブラウザーのタブではありません: { $tab }
 error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-full-screen = 全画面のプログラムが動いているため、画面をクリアできません: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
@@ -1080,6 +1192,9 @@ error-chat-not-asking = この会話は、答えを待っていません
 error-chat-answer = 選べない答えです。選び直してください
 error-chat-option = 選べる項目にありません: { $option }
 error-chat-value = 選べない値です
+error-chat-not-waiting = この指示は、もう送信されたか、取り消されています
+error-chat-busy = エージェントが作業中です。終わるか、停止してから、もう一度試してください
+error-chat-unable = このエージェントでは使えない操作です
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください
 error-task-chats = 会話が { $count } 件あります。一緒に削除してよければ、--force を付けてください
@@ -1090,6 +1205,13 @@ error-background = 背景画像に使えません: { $path }。PNG・JPEG・HEIC
 error-config-unknown = 設定の項目が見つかりません: { $key }
 error-config-value = 設定「{ $key }」に使えない値です: { $value }
 error-config-choice = 設定「{ $key }」に使えない値です: { $value }（使える値: { $choices }）
+error-quick-unknown = よく使うコマンドが見つかりません: { $name }
+error-quick-unseen = 「{ $name }」は、リポジトリに書かれていて、まだ許可していません。アプリの画面で中身を確認して実行してください
+error-quick-changed = 「{ $name }」の中身が変わりました。もう一度確認してください
+error-quick-blank = 名前とコマンドを入力してください
+error-quick-file =
+    よく使うコマンドのファイルに間違いがあります: { $path }
+    { $detail }
 error-shortcut-unreadable = ショートカットの書き方が違います: { $keys }（例: cmd+shift+t）
 error-shortcut-input = { $keys } はターミナルの入力に使うため、設定できません。⌘ を含む組み合わせにしてください
 error-shortcut-system = { $keys } は macOS の標準のショートカットのため、設定できません
@@ -1175,6 +1297,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-old = このターミナルは、前のバージョンで開いたものです。新しいタブで開き直すと使えます
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
@@ -1188,6 +1311,7 @@ error-update-denied = アプリを書き換える許可がないため、アッ�
 error-update-failed = アップデートできませんでした。詳細は log.txt にあります
 
 menu-about = { -app } について
+menu-welcome = はじめに…
 menu-settings = 設定…
 menu-hide = { -app } を非表示
 menu-hide-others = ほかを非表示
@@ -1198,6 +1322,7 @@ menu-file = ファイル
 menu-tab-new = 新しいタブ
 menu-task-new = 新しいタスク…
 menu-project-add = プロジェクトを追加…
+menu-quick-edit = よく使うコマンドを編集…
 menu-pane-close = タブを閉じる
 menu-file-open = 名前でファイルを開く…
 menu-file-save = 保存
@@ -1209,6 +1334,8 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-screen-clear = 画面をクリア
+menu-terminal-reset = ターミナルをリセット
 menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-sidebar = サイドバーを表示・隠す
@@ -1217,6 +1344,7 @@ menu-task-rename = 名前を変更
 menu-task-pin = ピン留め・外す
 menu-task-archive = 片付ける・戻す
 menu-task-up = 上へ移動
+menu-task-remove = 削除…
 menu-task-down = 下へ移動
 menu-palette = コマンドパレット…
 menu-split-right = 右に分割
@@ -1246,6 +1374,7 @@ menu-terminals = 開いているターミナル…
 
 quit-chats-title = 作業中の会話が { $count } 件あります。終了しますか？
 quit-chats-detail = エージェントの作業は途中で止まります。次に開いたときに、続きから再開できます。
+quit-again = もう一度 ⌘Q を押すと終了します
 quit-submit = 終了
 quit-all-title = 開いているターミナル { $count } 件を終了しますか？
 quit-all-detail = 中で動いている作業も止まります。「{ -app } を終了」なら、アプリを閉じても作業は続きます。

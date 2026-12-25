@@ -13,9 +13,11 @@ mod quit;
 mod update;
 
 use app_core::Core;
+use clipboard::Dropped;
 use keys::Keyboard;
 use tauri::{
-    AppHandle, Context, Emitter, Manager, RunEvent, WindowEvent, async_runtime::spawn_blocking, webview::PageLoadEvent,
+    AppHandle, Context, DragDropEvent, Emitter, Manager, RunEvent, WindowEvent, async_runtime::spawn_blocking,
+    webview::PageLoadEvent,
 };
 
 /// 中のプログラムの状態を見て、知らせる。画面は、隠れている間は見ていないので、ここで続ける。
@@ -72,6 +74,7 @@ fn main() {
     }
     builder
         .manage(Keyboard::default())
+        .manage(Dropped::default())
         .plugin(pages::listener())
         .register_asynchronous_uri_scheme_protocol(pages::SCHEME, |context, request, responder| {
             let app = context.app_handle().clone();
@@ -127,6 +130,10 @@ fn main() {
         // 窓は 1 つなので、閉じるとアプリも終わる
         .on_window_event(|window, event| {
             let app = window.app_handle();
+            // 画面が受け取ってから写すと、間に合わないことがある
+            if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                app.state::<Dropped>().keep(&app.config().identifier, paths);
+            }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && app.state::<Core>().working_chats() > 0
             {
@@ -162,9 +169,12 @@ fn main() {
             commands::stop_keys,
             commands::composing,
             commands::run_command,
+            commands::allow_quick,
             commands::run_page_command,
             commands::copy_text,
             commands::paste_clipboard,
+            commands::clipboard_files,
+            commands::keep_files,
             commands::copy_file_items,
             commands::pasted_files,
             commands::drag_files,
@@ -284,6 +294,7 @@ fn main() {
             commands::chat_items,
             commands::chat_detail,
             commands::wake_chat,
+            commands::hold_waiting,
             commands::can_update,
             commands::check_update,
             commands::install_update,

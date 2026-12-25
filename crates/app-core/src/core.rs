@@ -85,6 +85,8 @@ pub struct Opened {
 #[derive(Debug, Serialize)]
 pub struct LoadedConfig {
     pub config: Config,
+    /// 標準の値
+    pub usual: Config,
     pub error: Option<Message>,
 }
 
@@ -234,9 +236,12 @@ impl Core {
     }
 
     pub fn load_config(&self) -> LoadedConfig {
+        let usual = Config::default();
         match self.settings.get() {
-            Ok(config) => LoadedConfig { config, error: None },
-            Err(e) => LoadedConfig { config: Config::default(), error: Some(settings_error(e, &self.settings_path)) },
+            Ok(config) => LoadedConfig { config, usual, error: None },
+            Err(e) => {
+                LoadedConfig { config: usual.clone(), usual, error: Some(settings_error(e, &self.settings_path)) }
+            }
         }
     }
 
@@ -598,6 +603,13 @@ impl Core {
         // 直前までの出力は、開けたという返事より先に届いている
         let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
         Ok(Joined { listener, size, output, ended })
+    }
+
+    /// 直前までの出力を読む。シェルが無ければ起動する。
+    pub(crate) fn glance_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let joined = self.join_terminal(terminal)?;
+        self.terminals.detach(joined.listener, 0);
+        Ok(joined)
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {

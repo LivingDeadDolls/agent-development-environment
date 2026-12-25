@@ -4,6 +4,7 @@
 
 mod board;
 mod browser;
+mod chat_ops;
 mod chats;
 mod config;
 mod file;
@@ -11,6 +12,7 @@ mod notes;
 mod notices;
 mod panel;
 mod plugins;
+mod quick;
 mod tabs;
 mod text;
 
@@ -52,7 +54,7 @@ pub const COMMANDS: &[Command] = &[
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
     Command { id: "project.branches", words: &["project"], columns: &["name", "folder"] },
-    list("task.list", &["id", "project", "title", "folder", "place"]),
+    list("task.list", &["id", "project", "title", "folder", "place", "making"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
@@ -70,6 +72,8 @@ pub const COMMANDS: &[Command] = &[
     act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
+    act("tab.clear", &["tab"]),
+    act("tab.reset", &["tab"]),
     act("tab.move", &["tab", "place"]),
     act("tab.place", &["tab", "side"]),
     act("tab.join", &["tab", "to"]),
@@ -96,6 +100,18 @@ pub const COMMANDS: &[Command] = &[
     Command { id: "chat.options", words: &["chat"], columns: &["option", "value", "choices"] },
     act("chat.set", &["chat", "option", "value"]),
     act("chat.setup", &["chat"]),
+    act("chat.show", &["chat"]),
+    act("chat.instead", &["chat", "text"]),
+    Command { id: "chat.queue", words: &["chat"], columns: &["waiting", "text"] },
+    act("chat.requeue", &["chat", "waiting"]),
+    act("chat.unqueue", &["chat", "waiting"]),
+    act("chat.continue", &["chat"]),
+    Command { id: "chat.turns", words: &["chat"], columns: &["number", "result", "text"] },
+    act("chat.fork", &["chat"]),
+    act("chat.compact", &["chat"]),
+    act("chat.clear", &["chat"]),
+    act("chat.restart", &["chat"]),
+    act("chat.remove", &["chat"]),
     act("diff.open", &[]),
     list("note.list", &["note", "path", "range", "sent", "text"]),
     act("note.add", &["path", "range", "text"]),
@@ -109,6 +125,10 @@ pub const COMMANDS: &[Command] = &[
     list("config.list", &["key", "value"]),
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
+    list("quick.list", &["name", "place", "run"]),
+    act("quick.run", &["name"]),
+    act("quick.set", &["name", "run"]),
+    act("quick.remove", &["name"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
     Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
     Command { id: "plugin.rows", words: &["plugin"], columns: &["title", "value", "ratio", "detail", "tone"] },
@@ -202,6 +222,7 @@ impl Core {
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
+            Some(("quick", action)) => self.quick_command(action, ask),
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
             Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),

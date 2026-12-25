@@ -91,10 +91,12 @@ mod tests {
     fn a_secret_is_kept_replaced_and_forgotten() {
         let home = tempfile::tempdir().unwrap();
         let keychain = Keychain { service: plain("a b"), home: home.path().into() };
-        assert!(keychain.keep("x.key", "1").is_err(), "置く所が無い");
-        for args in
-            [&["create-keychain", "-p", "x", "login.keychain-db"][..], &["default-keychain", "-s", "login.keychain-db"]]
-        {
+        // 先に作る。置く所が無いか、時間がたって鍵がかかると、`security` は、画面に窓を出して待つ
+        for args in [
+            &["create-keychain", "-p", "x", "login.keychain-db"][..],
+            &["default-keychain", "-s", "login.keychain-db"],
+            &["set-keychain-settings", "login.keychain-db"],
+        ] {
             assert!(keychain.security().args(args).output().unwrap().status.success());
         }
         assert_eq!(keychain.find("x.key"), None);
