@@ -113,6 +113,11 @@ const talks = {
     view: { phase: 'working', asks: [6] },
   },
   'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
+  'chat-queue': {
+    items: [...asked, { type: 'compaction', progress: 'completed', summary: '戻り先の決まり方を調べ、`src/login.ts` を直した。', error: '', before: 142000, after: 18000 }, tool('execute', 'npm test -- login', 'cancelled'), { type: 'end', result: 'stopped', seconds: 72, detail: '', spot: {} }],
+    view: { queue: [{ id: 1, text: '終わったら、変更点を README にも書いて' }, { id: 2, text: 'とても長い指示は、1 行に収まる所までを見せて、残りは編集を押したときに全部を見せるので、ここでは終わりが切れて見える' }, { id: 3, text: '最後に、差分を見直して' }], held: 1, origin: 7 },
+  },
+  'chat-stopped': { items: [...asked, tool('execute', 'npm test -- login', 'failed'), { type: 'end', result: 'failed', seconds: 72, detail: '使える回数の上限に達しました', spot: {} }] },
   'chat-new': { items: [], view: { title: '' } },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
@@ -120,7 +125,7 @@ const choice = (id, category, name, value, ...names) => ({ id, name, detail: '',
 const chats = {
   async listen(_, hear) {
     const { items, view } = talks[scene];
-    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], asks: [], problem: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
+    hear({ start: { view: { agent: 'claude', title: 'ログイン後の戻り先を直す', phase: 'ready', since: null, options: [choice('mode', 'mode', '権限モード', '編集を許可', '計画'), choice('model', 'model', 'モデル', 'Opus', 'Sonnet'), choice('effort', 'thought_level', 'Effort', 'High', 'Low')], queue: [], held: null, asks: [], problem: null, can: { steer: true, fork: true, compact: true }, origin: null, ...view }, items: items.map((item, i) => ({ number: i + 1, item })) } });
     return () => {};
   },
   items: async () => [],
@@ -137,6 +142,8 @@ const layout = {
   chat: alone,
   'chat-work': alone,
   'chat-new': alone,
+  'chat-queue': alone,
+  'chat-stopped': alone,
   'chat-setup': alone,
   'chat-question': alone,
   'chat-ask': { groups: [{ id: 100, root: { split: { id: 94, direction: 'right', ratio: 0.55, children: [talked, pane(3)] } }, focused: 1 }, single(2)], active: 100 },
@@ -203,7 +210,7 @@ const written = {
 const shared = { name: own('初めの準備', 'Set up'), run: 'npm ci\nnpm run db:migrate\nnpm run seed -- --only=users', to: '', place: 'repository', allowed: false, problem: null };
 const offered = [...Object.entries(written).map(([name, { run, to = '' }]) => ({ name, run, to, place: 'everywhere', allowed: true, problem: null })), shared];
 const quicks = new Quicks({ list: async () => (['palette', 'quick'].includes(scene.split('-')[0]) ? offered : []) });
-const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { commands: written, projects: {}, general: { language: 'system', confirm_close: true, check_updates: true, welcome: scene.startsWith('welcome') }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, chat: { follow_up: 'queue' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, writer: '', message_style: 'recent', message_note: '' }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {} }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 // 標準の値。文字の大きさだけ変えてあると、戻すボタンが出る
 settings.usual = structuredClone(settings.config);
 if (scene === 'settings-terminal') settings.usual.terminal.font_size = 13;

@@ -7,8 +7,8 @@ mod ports;
 mod session;
 
 pub use model::{
-    Allow, Chat, ChatId, Choice, Content, Detail, End, Field, FieldKind, Front, Item, Note, Notes, Permission, Phase,
-    Pick, Place, Problem, ProblemKind, Progress, Question, Status, Step, Tool, View, Waiting,
+    Allow, Can, Chat, ChatId, Choice, Compaction, Content, Detail, End, Field, FieldKind, Front, Item, Note, Notes,
+    Permission, Phase, Pick, Place, Problem, ProblemKind, Progress, Question, Spot, Status, Step, Tool, View, Waiting,
 };
 pub use ports::{Agent, Agents, ChatRepository, Exit, Numbered, OnExit, OnLine, Start, Written};
 pub use session::{Change, Listener, ListenerId};
@@ -38,6 +38,12 @@ pub enum ChatError {
     Answer,
     /// 選べない値
     Option,
+    /// もう送ったか、取り消した指示
+    NotWaiting,
+    /// 作業の途中なので、できない
+    Busy,
+    /// 相手のエージェントには、できない
+    Unable,
     Store(StoreError),
 }
 
@@ -45,6 +51,31 @@ impl From<StoreError> for ChatError {
     fn from(e: StoreError) -> Self {
         Self::Store(e)
     }
+}
+
+/// 待っている指示 1 つにすること。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueueChange {
+    Rewrite {
+        id: u64,
+        text: String,
+    },
+    /// `place` は、0 から
+    Move {
+        id: u64,
+        place: usize,
+    },
+    Remove {
+        id: u64,
+    },
+    /// 今すぐ渡す
+    Deliver {
+        id: u64,
+    },
+    /// 利用者が直している間、送らずに待つ。None なら、直すのをやめた
+    Hold {
+        id: Option<u64>,
+    },
 }
 
 /// 1 つの会話の席。
@@ -251,6 +282,56 @@ impl Chats {
     /// 指示を送る。作業の途中か、まだ動いていなければ、順番を待つ。
     pub fn send(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.send(text))
+    }
+
+    /// 指示を、作業の途中でも、すぐに渡す。相手が受け取れなければ断る。
+    pub fn send_now(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.send_now(text))
+    }
+
+    /// 許可の確認（やり取りの `number` 番）を断り、代わりの指示を渡す。
+    pub fn send_instead(&self, chat: ChatId, number: u32, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.send_instead(number, text))
+    }
+
+    /// 待っている指示にすること。
+    pub fn change_queue(&self, chat: ChatId, change: QueueChange) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| match change {
+            QueueChange::Rewrite { id, text } => session.rewrite(id, &text),
+            QueueChange::Move { id, place } => session.move_waiting(id, place),
+            QueueChange::Remove { id } => session.withdraw(id),
+            QueueChange::Deliver { id } => session.deliver(id),
+            QueueChange::Hold { id } => session.hold(id),
+        })
+    }
+
+    /// 止まった作業を続ける。待っている指示があれば、それを送る。無ければ、`text` を送る。
+    pub fn resume(&self, chat: ChatId, text: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.resume(text))
+    }
+
+    /// 会話を要約させて、短くする。
+    pub fn compact(&self, chat: ChatId) -> Result<(), ChatError> {
+        self.get(chat)?.with(Session::compact)
+    }
+
+    /// エージェントの側だけを、新しい会話にする。前のやり取りは残る。エージェントは止まる。
+    pub fn clear(&self, chat: ChatId) -> Result<(), ChatError> {
+        self.get(chat)?.with(Session::clear)
+    }
+
+    /// `at` 番のやり取りが入っている往復の終わりまでを写した、新しい会話を足す。無ければ、最後に終わった往復まで。
+    /// エージェントの側は、新しい会話を始めるときに写す。元の会話は変わらない。
+    pub fn fork(&self, chat: ChatId, at: Option<u32>) -> Result<ChatId, ChatError> {
+        let live = self.get(chat)?;
+        let (last, notes) = live.with(|session| session.branch(at))?;
+        let Chat { task, agent, .. } = live.lock().chat.clone();
+        self.with_all(|all| {
+            let id = self.repository.fork(chat, last, &notes)?;
+            let chat = Chat { id, task, agent, notes, last };
+            all.insert(id, seat(Session::new(chat, self.repository.clone(), self.client.clone())));
+            Ok(id)
+        })?
     }
 
     /// 止める。待っていた指示は、送らずに返す。止めている途中にもう一度呼ぶと、エージェントのプロセスごと止める。

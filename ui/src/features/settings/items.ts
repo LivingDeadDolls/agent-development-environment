@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'changes' | 'chat' | 'notifications' | 'shortcuts' | 'quick' | 'plugins' | 'project';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -30,6 +30,7 @@ export const PAGES = {
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
   editor: { label: 'settings-page-editor', icon: 'file' },
   changes: { label: 'settings-page-changes', icon: 'branch' },
+  chat: { label: 'settings-page-chat', icon: 'chat' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   quick: { label: 'settings-page-quick', icon: 'play' },
@@ -88,6 +89,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
   ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],
+  ['chat', 'settings-chat-follow-up', 'chat.follow_up', 'settings-chat-follow-up-words'],
   ['notifications', 'tab-blocked', 'notifications.blocked', 'settings-notice-words'],
   ['notifications', 'tab-done', 'notifications.done', 'settings-notice-words'],
   ['notifications', 'tab-error', 'notifications.error', 'settings-notice-words'],

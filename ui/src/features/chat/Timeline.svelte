@@ -4,6 +4,7 @@
   import { getHost, getTranslate } from '../../app/context.ts';
   import Markdown from '../../components/Markdown.svelte';
   import { rowsOf, type Row } from '../../domain/chat.ts';
+  import CompactionRow from './CompactionRow.svelte';
   import End from './End.svelte';
   import Notice from './Notice.svelte';
   import Work from './Work.svelte';
@@ -84,7 +85,9 @@
         {:else if row.entry.item.type === 'agent'}
           {@render said(row.entry)}
         {:else if row.entry.item.type === 'end'}
-          <End {...row.entry.item} />
+          <End {chat} number={row.key} item={row.entry.item} last={row === last} />
+        {:else if row.entry.item.type === 'compaction'}
+          <CompactionRow compaction={row.entry.item} alive={chat.view?.phase !== 'idle'} {openLink} />
         {:else if row.entry.item.type === 'notice' || row.entry.item.type === 'note'}
           <Notice item={row.entry.item} />
         {/if}

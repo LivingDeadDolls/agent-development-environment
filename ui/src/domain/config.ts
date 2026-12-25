@@ -8,6 +8,7 @@ export interface Config {
   editor: EditorConfig;
   files: FilesConfig;
   notifications: NotificationsConfig;
+  chat: ChatConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -22,7 +23,7 @@ export interface Config {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'chat' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 /** 設定に書いてある、よく使うコマンド。to は、空なら無い */
 interface QuickConfig {
@@ -72,6 +73,11 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface ChatConfig {
+  /** 作業の途中で送った指示の扱い。queue は、終わるまで待つ。steer は、途中でもすぐに渡す */
+  follow_up: 'queue' | 'steer';
 }
 
 export interface EditorConfig {
