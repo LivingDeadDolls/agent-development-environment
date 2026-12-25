@@ -54,7 +54,8 @@
     drawing = { tool, points: [at, at], text: '' };
   }
   function onpointermove(event: PointerEvent) {
-    if (!drawing) return;
+    // 離したことが、届かないことがある
+    if (!drawing || !event.buttons) return;
     const at = point(event);
     drawing = { ...drawing, points: drawing.tool === 'pen' ? [...drawing.points, at] : [drawing.points[0]!, at] };
   }

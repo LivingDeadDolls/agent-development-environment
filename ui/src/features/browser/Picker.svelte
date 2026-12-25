@@ -63,6 +63,8 @@
   };
 
   function onpointermove(event: PointerEvent) {
+    // 離したことが、届かないことがある
+    if (start && !event.buttons) return;
     const { x, y } = place(event);
     if (start && (area || Math.hypot(x - start.x, y - start.y) > DRAG)) {
       area = { x: Math.min(x, start.x), y: Math.min(y, start.y), width: Math.abs(x - start.x), height: Math.abs(y - start.y) };
