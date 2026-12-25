@@ -4,9 +4,10 @@
   import Icon from '../../components/Icon.svelte';
   import ImageDialog from '../../components/ImageDialog.svelte';
   import type { Attachment } from '../../domain/draft.ts';
-  type Excerpt = Extract<Attachment, { type: 'excerpt' }>;
   import ExcerptDialog from './ExcerptDialog.svelte';
   import Spinner from './Spinner.svelte';
+
+  type Excerpt = Extract<Attachment, { type: 'excerpt' }>;
 
   /** 指示に付けたもの。画像と抜き出した文は、押すと中身を見られる。onRemove があれば（まだ送っていない）、外したり、コメントを付けたりできる。busy なら、付けている途中のものがある。 */
   interface Props {

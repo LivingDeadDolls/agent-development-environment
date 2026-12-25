@@ -125,7 +125,7 @@
     if (waiting.length) draft.text = [...waiting, draft.text].filter(Boolean).join('\n\n');
   }
 
-  /** 相手を替えると、別の会話になる。書きかけの指示は、core がそこへ移すので、先に全部を届ける */
+  /** 相手を替える。別の会話になることもあり、書きかけは core がそこへ移すので、先に全部を届ける */
   async function change(id: string) {
     await draft.settle();
     onAgent(id);
