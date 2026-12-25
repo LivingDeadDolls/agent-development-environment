@@ -18,7 +18,7 @@ export interface ConfigPort {
   load(): Promise<LoadedConfig>;
   /** 渡した項目だけを変える。使える値に直した、設定の全部を返す。失敗したら Message で reject する */
   change(change: ConfigChange): Promise<Config>;
-  /** このプロジェクトだけの値にする。key は、標準の項目（`worktree.base` など）か、プロジェクトごとにだけ決めるもの（`editor.format`）。null なら、全体の設定に戻す。失敗したら Message で reject する */
+  /** このプロジェクトだけの値にする。key は、標準の項目（`worktree.base`・`browser.profile` など）か、プロジェクトごとにだけ決めるもの（`editor.format`）。null なら、全体の設定に戻す。失敗したら Message で reject する */
   setOwn(project: number, key: string, value: string | number | boolean | null): Promise<void>;
   /** ショートカットを付けられる操作の全部。メニューの順で、後ろに、有効なプラグインのコマンド */
   shortcuts(): Promise<Shortcut[]>;

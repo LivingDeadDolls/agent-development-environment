@@ -255,6 +255,8 @@ mod tests {
                 "key" => "permission_mode",
                 "percent" => "50",
                 "answer" if command.id == "browser.answer" => "yes",
+                "size" => "390x844",
+                "scheme" => "dark",
                 _ => "1",
             };
             // 変えるものを 1 つは渡さないと、断るもの
@@ -277,9 +279,20 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            // 話していない会話では、空か、断られる（列は app-core の試験（chats.rs）が見る）。ほかの 2 つは、この Mac に、
-            // ほかのターミナルの設定か、待ち受けているポートが無いと空
-            let empty = ["chat.options", "chat.queue", "chat.turns", "config.importable", "port.list"];
+            // 話していない会話や、動いていないページでは、空か、断られる（列は app-core の試験（commands/chats.rs、web.rs）が見る）。
+            // ポートと、ほかのターミナルの設定は、この Mac に無いと空
+            let empty = [
+                "chat.options",
+                "chat.queue",
+                "chat.turns",
+                "config.importable",
+                "port.list",
+                "browser.history",
+                "browser.profiles",
+                "browser.sites",
+                "browser.downloads",
+                "browser.servers",
+            ];
             for column in command.columns.iter().filter(|_| !empty.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }

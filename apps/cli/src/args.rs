@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
     "parent", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid", "at", "waiting", "note", "since",
-    "quiet",
+    "quiet", "down", "count", "download",
 ];
 /// 番号か、それを指す文字（名前、`branch:…`、`path:…`）で渡す引数。文字のものは、アプリが番号にする。
 const NAMED: &[&str] = &["project", "task"];
@@ -18,15 +18,15 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "parent", "for", "detail", "kind", "data", "agent",
-    "text", "turns", "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "with", "only",
-    "path", "commit", "note", "since", "quiet",
+    "text", "turns", "seconds", "ask", "in", "gone", "url", "file", "note", "count", "since", "beside", "profile",
+    "download", "base", "checkout", "prompt", "name", "path", "commit", "to", "at", "place", "with", "only", "quiet",
 ];
 /// 今いるタブ・タスク・プロジェクトを指す語。
 const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
-    "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
-    "chat", "fresh", "all",
+    "enter", "force", "worktree", "wait", "keep", "inside", "staged", "chat", "fresh", "html", "double", "right",
+    "add", "full", "mobile", "plain", "now", "stash", "scratch", "run", "all",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
@@ -48,6 +48,7 @@ const THIS_TASK: &[&str] = &[
     "note.send",
     "quick.run",
     "browser.open",
+    "browser.servers",
 ];
 
 /// パスを、呼んだフォルダから見たものとして受け取るもの。
@@ -161,12 +162,11 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         // 中のターミナルから足したものは、そのタスクの下に入る
         args.extend(task.map(|task| ("from".into(), json!(task))));
     }
-    if let Some(file) = args.get("file").and_then(Value::as_str).map(|file| here.join(file)) {
-        args.insert("file".into(), json!(file));
-    }
     // 行番号が付いていることがあるので、リンクはたどらない
-    if let Some(path) = args.get("path").and_then(Value::as_str).map(|path| here.join(path)) {
-        args.insert("path".into(), json!(path));
+    for name in ["file", "path"] {
+        if let Some(path) = args.get(name).and_then(Value::as_str).map(|path| here.join(path)) {
+            args.insert(name.into(), json!(path));
+        }
     }
     // 空は、元に戻す指定
     if let Some(image) = args.get("image").and_then(Value::as_str).filter(|image| !image.is_empty()) {
@@ -181,7 +181,7 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
         args.insert("task".into(), this_task());
     }
     // 始めたエージェントを前に出すかを、呼んだ所で決める
-    if id == "note.send" {
+    if ["note.send", "browser.give"].contains(&id.as_str()) {
         args.extend(tab.map(|tab| ("from".into(), json!(tab))));
     }
     // エージェントへの指示は、呼んだ所の続きとして始まる（プラグインのコマンドを、直に呼んだときと同じ）
@@ -313,6 +313,18 @@ mod tests {
         let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
         ok("claude start --json a_b", "claude.start", called);
         ok("config reset terminal.font --project 2", "config.reset", json!({ "key": "terminal.font", "project": 2 }));
+        ok(
+            "browser type 3.8 e3 a_b --enter",
+            "browser.type",
+            json!({ "tab": "3.8", "target": "e3", "text": "a b", "enter": true }),
+        );
+        ok("browser scroll 3.8 -300", "browser.scroll", json!({ "tab": "3.8", "down": -300 }));
+        ok("browser wait 3.8 --in #a --seconds 5", "browser.wait", json!({ "tab": "3.8", "in": "#a", "seconds": 5 }));
+        ok(
+            "browser upload 3.8 #a a.csv",
+            "browser.upload",
+            json!({ "tab": "3.8", "target": "#a", "file": "/w/web/a.csv" }),
+        );
         ok("run a.b {\"x\":1}", "a.b", json!({ "x": 1 }));
         for wrong in [
             "task add",

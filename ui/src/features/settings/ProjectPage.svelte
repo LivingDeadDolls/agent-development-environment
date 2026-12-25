@@ -3,21 +3,24 @@
   import { getAttempt, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
+  import SelectField from '../../components/SelectField.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { Project } from '../../domain/workspace.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
-  /** プロジェクトの表示名とアイコンと、保存したときに整える道具。 */
+  /** プロジェクトの表示名とアイコン、保存したときに整える道具と、ブラウザーの、このプロジェクトだけの設定。 */
   let { project }: { project: Project } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
   const { id, name, folder_name, icon, path } = $derived(project);
   const settings = getSettings();
+  const { browser, projects } = $derived(settings.config);
+  const own = $derived(projects[path]);
   const shared = $derived(settings.config.changes.message_note);
-  const format = $derived(settings.config.projects[path]?.format ?? '');
+  const format = $derived(own?.format ?? '');
   /** 打っている途中のもの */
   let typed = $state<string | null>(null);
   async function keepFormat() {
@@ -56,10 +59,34 @@
       <Button label={t('settings-project-icon-choose')} size="small" onclick={() => void choose()} />
     </div>
   </Row>
+  <Row label={t('settings-project-profile')} detail={t('settings-project-profile-detail')}>
+    <SelectField
+      inline
+      label={t('settings-project-profile')}
+      bind:value={() => own?.browser.profile ?? null, (profile) => void settings.setOwn(id, 'browser.profile', profile)}
+      options={[
+        { value: null, label: t('settings-inherit-value', { value: browser.profiles[browser.profile] ?? t('settings-browser-profile-usual') }) },
+        { value: '', label: t('settings-browser-profile-usual') },
+        ...Object.entries(browser.profiles).map(([value, label]) => ({ value, label })),
+      ]}
+    />
+  </Row>
+  <Row label={t('settings-project-automation')} detail={t('settings-browser-automation-detail')}>
+    <SelectField
+      inline
+      label={t('settings-project-automation')}
+      bind:value={() => own?.browser.automation ?? null, (on) => void settings.setOwn(id, 'browser.automation', on)}
+      options={[
+        { value: null, label: t('settings-inherit-value', { value: browser.automation ? t('settings-on') : t('settings-off') }) },
+        { value: true, label: t('settings-on') },
+        { value: false, label: t('settings-off') },
+      ]}
+    />
+  </Row>
 </Section>
 <Section title={t('settings-page-changes')}>
   <Row label={t('settings-project-message')} detail={t('settings-message-note-detail')}>
-    <ValueField label={t('settings-project-message')} value={settings.config.projects[path]?.message_note ?? ''} placeholder={t('settings-inherit-value', { value: shared || t('settings-none') })} commit={(typed) => act(() => settings.setOwn(id, 'changes.message_note', typed))} />
+    <ValueField label={t('settings-project-message')} value={own?.message_note ?? ''} placeholder={t('settings-inherit-value', { value: shared || t('settings-none') })} commit={(typed) => act(() => settings.setOwn(id, 'changes.message_note', typed))} />
   </Row>
 </Section>
 <Section title={t('settings-format')}>

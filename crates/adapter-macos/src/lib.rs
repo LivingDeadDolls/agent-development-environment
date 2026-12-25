@@ -1,10 +1,12 @@
 //! macOS に頼むこと。
 
 mod keychain;
+mod link;
 pub mod notice;
 mod preview;
 mod reading;
 
+pub use link::{Preview, link_preview};
 pub use preview::preview;
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};

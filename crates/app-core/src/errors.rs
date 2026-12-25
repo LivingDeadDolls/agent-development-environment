@@ -7,7 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
-use browser::Problem;
+use browser::{Asking, Miss, Problem, Question};
 use changes::ChangeError;
 use chat::{ChatError, ChatId};
 use files::FileError;
@@ -189,6 +189,37 @@ pub fn open_error(e: OpenError) -> Message {
         log::error!("open failed: {detail}");
     }
     phrases::error_link()
+}
+
+/// ページにさせられなかった理由。中に入る文字は、ページが決めたもの。
+pub fn page_miss(miss: Miss) -> Message {
+    let short = |text: String| Arg::Text(text.replace(char::is_control, " ").chars().take(300).collect());
+    match miss {
+        Miss::Asking(Asking { question, site, text, .. }) => match question {
+            Question::Alert | Question::Confirm | Question::Prompt => {
+                phrases::error_page_asking(short(site), short(text))
+            }
+            Question::Login => phrases::error_page_asking_login(short(site)),
+            Question::App | Question::Camera | Question::Microphone | Question::Both => {
+                phrases::error_page_asking_wish(short(site))
+            }
+        },
+        Miss::Gone => phrases::error_page_gone(),
+        Miss::Nothing => phrases::error_page_nothing(),
+        Miss::Selector => phrases::error_page_selector(),
+        Miss::Hidden => phrases::error_page_hidden(),
+        Miss::Disabled => phrases::error_page_disabled(),
+        Miss::Untypable => phrases::error_page_untypable(),
+        Miss::Fileless => phrases::error_page_fileless(),
+        Miss::Filing => phrases::error_page_filing(),
+        Miss::Native => phrases::error_page_native(),
+        Miss::Far => phrases::error_page_far(),
+        Miss::Choice => phrases::error_page_choice(),
+        Miss::Covered(over) => phrases::error_page_covered(short(over)),
+        Miss::Key => phrases::error_page_key(),
+        Miss::Silent => phrases::error_page_silent(),
+        Miss::Script(why) => phrases::error_page_script(short(why)),
+    }
 }
 
 /// ページを開けない理由。

@@ -69,7 +69,7 @@
       const dirty = at && workspace.task !== null && documents.isDirty(workspace.task, at.path);
       return { view: FilePane, icon: 'file', title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
     },
-    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
+    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, keep: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     chat: ({ data }) => {
       const agent = plugins.all.find(({ id }) => id === (data as { agent?: string } | null)?.agent);
       return { view: Chat, icon: agent?.icon ? { image: agent.icon } : 'chat', title: ({ title, number }) => (title ? t('tab-command', { command: title, number }) : t('tab-chat', { number })) };

@@ -7,13 +7,18 @@ mod browser;
 mod chat_ops;
 mod chats;
 mod config;
+mod downloads;
 mod environment;
 mod file;
+mod look;
 mod notes;
 mod notices;
+mod page;
+mod page_notes;
 mod panel;
 mod plugins;
 mod ports;
+mod profiles;
 mod quick;
 mod select;
 mod tabs;
@@ -117,6 +122,53 @@ pub const COMMANDS: &[Command] = &[
     act("browser.reload", &["tab"]),
     act("browser.stop", &["tab"]),
     act("browser.answer", &["tab", "answer"]),
+    act("browser.size", &["tab", "size"]),
+    act("browser.zoom", &["tab", "percent"]),
+    act("browser.fit", &["tab"]),
+    act("browser.scheme", &["tab", "scheme"]),
+    act("browser.mute", &["tab"]),
+    act("browser.unmute", &["tab"]),
+    act("browser.devtools", &["tab"]),
+    act("browser.print", &["tab"]),
+    act("browser.apart", &["tab"]),
+    act("browser.together", &["tab"]),
+    act("browser.trust", &["tab"]),
+    list("browser.downloads", &["id", "file", "percent", "now"]),
+    act("browser.download-stop", &["download"]),
+    act("browser.download-open", &["download"]),
+    act("browser.download-reveal", &["download"]),
+    act("browser.download-forget", &[]),
+    list("browser.servers", &["port", "command"]),
+    act("browser.outside", &["tab"]),
+    Command { id: "browser.history", words: &[], columns: &["url", "title", "count", "last"] },
+    act("browser.forget", &[]),
+    list("browser.profiles", &["profile", "name"]),
+    act("browser.profile-add", &["name"]),
+    act("browser.profile-rename", &["profile", "name"]),
+    act("browser.profile-remove", &["profile"]),
+    act("browser.clear", &["profile"]),
+    list("browser.sites", &["site", "allows"]),
+    act("browser.site-forget", &["site"]),
+    act("browser.read", &["tab"]),
+    act("browser.wait", &["tab"]),
+    act("browser.click", &["tab", "target"]),
+    act("browser.type", &["tab", "target", "text"]),
+    act("browser.press", &["tab", "key"]),
+    act("browser.choose", &["tab", "target", "value"]),
+    act("browser.hover", &["tab", "target"]),
+    act("browser.scroll", &["tab", "down"]),
+    act("browser.drag", &["tab", "target", "to"]),
+    act("browser.upload", &["tab", "target", "file"]),
+    act("browser.shot", &["tab"]),
+    act("browser.pdf", &["tab"]),
+    act("browser.eval", &["tab", "script"]),
+    act("browser.log", &["tab"]),
+    act("browser.requests", &["tab"]),
+    act("browser.inspect", &["tab", "target"]),
+    act("browser.note", &["tab", "target", "text"]),
+    act("browser.notes", &["tab"]),
+    act("browser.unnote", &["tab", "note"]),
+    act("browser.give", &["tab"]),
     list("chat.list", &["chat", "task", "tab", "agent", "status", "title"]),
     act("chat.open", &[]),
     act("chat.send", &["chat", "text"]),
@@ -239,6 +291,9 @@ struct OfTask {
     task: TaskId,
 }
 
+/// ページを開く・移るだけで、中を読まないもの。
+const PLAIN: &[&str] = &["list", "open", "go", "back", "forward", "reload", "stop"];
+
 const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
@@ -269,6 +324,18 @@ impl Core {
             Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
+    }
+
+    /// CLI から頼まれたことをする。ブラウザーのページを読む・操作するものは、設定で断れる。
+    pub fn run_outside(&self, id: &str, args: Value) -> Result<Value, Message> {
+        let page = id.strip_prefix("browser.").is_some_and(|action| !PLAIN.contains(&action));
+        if page && !self.may_automate(&args) {
+            return Err(phrases::error_page_automation());
+        }
+        if id == "browser.answer" && self.grants(&args) {
+            return Err(phrases::error_page_permission());
+        }
+        self.run(id, args).map_err(page::told_outside)
     }
 
     /// 変わったことを、画面に知らせる。
@@ -1069,9 +1136,10 @@ mod tests {
         let own = || {
             let all = run("config.list", json!({ "project": project })).unwrap();
             let one = |item: &Value| [&item["key"], &item["value"]].map(|text| text.as_str().unwrap().to_owned());
-            // worktree の決まりは、making.rs で試す
+            // worktree の決まりは making.rs で、ブラウザーのものは web.rs で試す
+            let other = |key: &str| key.starts_with("worktree.") || key.starts_with("browser.");
             let listed = all.as_array().unwrap().iter();
-            listed.filter(|item| !item["key"].as_str().unwrap().starts_with("worktree.")).map(one).collect::<Vec<_>>()
+            listed.filter(|item| !other(item["key"].as_str().unwrap())).map(one).collect::<Vec<_>>()
         };
         let [base, note] = ["changes.base", "changes.message_note"];
         let set = |key: &str, value: &str, project: Option<&Value>| {

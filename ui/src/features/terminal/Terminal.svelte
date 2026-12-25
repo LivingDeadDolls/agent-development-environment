@@ -5,11 +5,14 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import ContextMenu from '../../components/ContextMenu.svelte';
-  import type { MenuItem } from '../../components/MenuList.svelte';
+  import LinkCard from '../../components/LinkCard.svelte';
+  import MenuList, { type MenuItem } from '../../components/MenuList.svelte';
+  import { isWeb } from '../../domain/links.ts';
+  import type { LinkPreview } from '../../domain/page.ts';
   import { droppedText } from '../../domain/shell-path.ts';
   import { isSeeThrough } from '../../domain/backdrop.ts';
   import { themeCss } from '../../domain/theme.ts';
@@ -37,6 +40,8 @@
   const appHost = getHost();
   const settings = getSettings();
   const plugins = getPlugins();
+  const openLink = getOpenLink();
+  const pages = getPages();
 
   /** 開いてからこれより早く、何も打たないうちに終わったシェルは、起動に失敗したとみなす（ms） */
   const SOON = 5000;
@@ -56,6 +61,27 @@
   let stopped = $state.raw<Message | null>(null);
   /** 乗せているリンクの行き先 */
   let link = $state<string | null>(null);
+  /** 乗せているリンクの先のページ。設定でオンにしたときだけ、少し待ってから聞く（通り過ぎただけのものは聞かない） */
+  let ahead = $state.raw<LinkPreview | null>(null);
+  $effect(() => {
+    const url = link;
+    ahead = null;
+    if (!url || !isWeb(url) || !settings.config.browser.link_preview) return;
+    let gone = false;
+    const timer = setTimeout(() => void pages.port.preview(url).then((found) => gone || (ahead = found), () => {}), 500);
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+    };
+  });
+  /** クリックしたリンクと、その開き方のメニュー */
+  let clicked = $state('');
+  let linkMenu: MenuList;
+  const linkItems = $derived.by((): MenuItem[] => {
+    const outside = settings.config.browser.links === 'outside';
+    const one = (label: string, other: boolean): MenuItem => ({ label, icon: other === outside ? 'globe' : 'box-out', onclick: () => void openLink(task, pane, clicked, [], other) });
+    return [one(t('link-inside'), outside), one(t('link-outside'), !outside), { label: t('link-copy'), icon: 'copy', onclick: () => appHost.copy(clicked) }];
+  });
   /** 今の画面。まだ開いていなければ無い */
   let shown: Screen | undefined;
   /** 今の画面を片付ける */
@@ -124,7 +150,13 @@
       },
       links: {
         findFiles: (texts) => terminals.findFiles(task, pane, texts),
-        open: (target, at) => void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e))),
+        open: (target, at, other) => void openLink(task, pane, target, at, other),
+        onClick(target, x, y) {
+          if (!isWeb(target) || !settings.config.browser.link_menu) return;
+          clicked = target;
+          // 離した時に開くと、外を押したとみなされて、すぐに閉じる
+          setTimeout(() => linkMenu.openAt(x, y));
+        },
         // 並びを逆にする文字と、行を分ける文字（本物の行き先を、画面の外へ押し出せる）は、行き先を偽れるので除く
         onHover: (target) => (link = target?.replace(/[\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, '') ?? null),
       },
@@ -267,7 +299,9 @@
   {#if stopped}<Stopped reason={stopped} onReopen={() => open(true)} onReplace={replace} {replacing} />{/if}
   <ContextMenu bind:this={menu} label={t('terminal-menu')} {items}><div class={['screen', { typing }]} role="presentation" bind:this={host} onkeydowncapture={() => (typing = settings.config.terminal.hide_pointer)} onpointermovecapture={() => (typing = false)}></div></ContextMenu>
   {#if finding}<FindBar bind:this={findBar} {found} onFind={(text, direction, options) => shown?.find(text, direction, options)} onClose={endFind} />{/if}
+  {#if ahead}<div class="ahead"><LinkCard page={ahead} /></div>{/if}
   {#if link}<div class="link">{t('terminal-link', { link })}</div>{/if}
+  <MenuList bind:this={linkMenu} id="link-{task}-{pane}" label={t('link-menu')} items={linkItems} />
 </div>
 
 <style>
@@ -323,6 +357,15 @@
   .screen :global(.clause) {
     background: color-mix(in srgb, currentcolor 14%, transparent);
     text-decoration: underline 2px;
+  }
+
+  /* 行き先の上 */
+  .ahead {
+    position: absolute;
+    inset: auto auto 32px var(--space-2);
+    z-index: 3;
+    max-width: calc(100% - 2 * var(--space-2));
+    pointer-events: none;
   }
 
   /* ブラウザと同じ、左下の隅 */
