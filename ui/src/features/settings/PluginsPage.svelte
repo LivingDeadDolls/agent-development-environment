@@ -75,14 +75,14 @@
   {#if detailed.commands.length}
     <Section title={t('settings-section-plugin-commands')}>
       {#each detailed.commands as { id, title } (id)}
-        <Row label={title}><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
+        <Row label={title} item="{detailed.id}.command.{id}"><kbd>{t('settings-plugin-command', { plugin: detailed.id, command: id })}</kbd></Row>
       {/each}
     </Section>
   {/if}
   {#if detailed.themes.length}
     <Section title={t('settings-section-plugin-themes')}>
       {#each detailed.themes as { id, title, base } (id)}
-        <Row label={title}><span>{base === 'light' ? t('settings-theme-light') : t('settings-theme-dark')}</span></Row>
+        <Row label={title} item="{detailed.id}.theme.{id}"><span>{base === 'light' ? t('settings-theme-light') : t('settings-theme-dark')}</span></Row>
       {/each}
     </Section>
   {/if}
