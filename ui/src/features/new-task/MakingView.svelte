@@ -16,7 +16,7 @@
   const { plan, step, error } = $derived(making);
   /** worktree は、まだ無い */
   const homeless = $derived(plan.place.kind !== 'project');
-  const agent = $derived(plugins.starters.find(({ command }) => command === plan.launch?.command)?.title ?? plan.launch?.command ?? '');
+  const agent = $derived(plugins.launchers.find(({ command }) => command === plan.launch?.command)?.title ?? plan.launch?.command ?? '');
   // 作り終えた worktree は、残っていることには無い
   const steps = $derived([
     ...(homeless || folder !== null ? ([['fetch', t('task-step-fetch')], ['create', t('task-step-create')]] as const) : []),
@@ -31,7 +31,9 @@
     // 直して作り直せるように、書いたものを、新しいタスクの画面に戻す
     const written = { title, prompt: plan.launch?.prompt ?? '' };
     try {
-      await workspace.removeTask(task, false);
+      // 前からあった worktree（ほかの道具で作ったものなど）は残す
+      const theirs = folder !== null && !(await workspace.port.madeWorktree(task).catch(() => false));
+      await workspace.removeTask(task, theirs);
       if (!workspace.draft.title && !workspace.draft.prompt) workspace.draft = written;
     } catch (e) {
       workspace.error = toMessage(e);

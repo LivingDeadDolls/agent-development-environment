@@ -104,6 +104,20 @@ fn an_enabled_plugin_is_told_what_happened_and_where() {
 }
 
 #[test]
+fn a_worktree_that_was_there_is_not_prepared_again() {
+    let app = App::new();
+    app.plugin("a", &["task-added"], "echo \"${TASK_WORKTREE-no}\" >> \"$LOG\"");
+    let web = app.data.path().canonicalize().unwrap().join("web");
+    let theirs = web.with_file_name("theirs");
+    let add = ["worktree", "add", "-q", "-b", "dev", theirs.to_str().unwrap()];
+    assert!(Command::new("git").arg("-C").arg(&web).args(add).status().unwrap().success());
+    let (_, folder) = app.task("x", json!({ "checkout": "dev" }));
+    assert_eq!((folder, app.log()), (theirs, vec!["no".into()]));
+    app.run("task.add", json!({ "title": "y", "scratch": true }));
+    assert_eq!(app.log(), ["no"], "worktree ではないフォルダ");
+}
+
+#[test]
 fn what_a_script_did_does_not_run_the_same_script_again_and_does_not_switch_the_screen() {
     let app = App::new();
     for id in ["a", "b"] {

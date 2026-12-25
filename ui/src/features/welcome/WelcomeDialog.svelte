@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAttempt, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getAttempt, getPlugins, getProjects, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -15,15 +16,23 @@
   const attempt = getAttempt();
   const workspace = getWorkspace();
   const plugins = getPlugins();
-  /** ここで選んだもの。まだなら、今あるもの */
-  let chosen = $state.raw<Project | null>(null);
-  const project = $derived(chosen ?? workspace.board.projects.find(({ id }) => id === workspace.project) ?? workspace.board.projects[0]);
+  const projects = getProjects();
+  onMount(() => {
+    projects.guiding = true;
+    return () => (projects.guiding = false);
+  });
+  const before = untrack(() => workspace.added);
+  /** ここで足したもの。まだなら、今あるもの */
+  const project = $derived.by(() => {
+    const now = workspace.added === before ? workspace.project : workspace.added?.project;
+    return workspace.board.projects.find(({ id }) => id === now) ?? workspace.board.projects[0];
+  });
   const steps = $derived([!!project, plugins.forAgents.some(({ enabled }) => enabled)]);
   let error = $state<string | null>(null);
   let going = false;
 
   async function choose() {
-    chosen = (await workspace.addProject()) ?? chosen;
+    await projects.choose();
     // 窓の下に出る失敗の知らせは、この画面の後ろに隠れる
     const failed = workspace.error;
     workspace.error = null;
@@ -55,7 +64,7 @@
         <b>{t('welcome-project')}</b>
         <p>{project?.name ?? t('welcome-project-detail')}</p>
       </div>
-      <Button label={t('welcome-project-choose')} icon="folder-plus" primary={!project} disabled={workspace.adding} onclick={() => void choose()} />
+      <Button label={t('welcome-project-choose')} icon="folder-plus" primary={!project} disabled={projects.choosing} onclick={() => void choose()} />
     </li>
     <li>
       {@render mark(2)}
