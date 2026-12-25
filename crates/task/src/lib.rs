@@ -168,14 +168,15 @@ impl Tasks {
         self.board()
     }
 
-    /// それぞれのタスクの作業フォルダで、今選んでいるブランチ。無いものは飛ばす。
+    /// それぞれのタスクの作業フォルダで、今選んでいるブランチ。無いものと、作業フォルダを用意している途中のものは飛ばす。
     pub fn task_branches(&self) -> Result<Vec<(TaskId, String)>, TaskError> {
         let Board { projects, tasks, .. } = self.board()?;
         let branch = |task: &Task| {
             let own = projects.iter().find(|project| project.id == task.project).map(|project| &project.path);
             self.worktrees.branch(Path::new(task.folder.as_ref().or(own)?))
         };
-        Ok(tasks.iter().filter_map(|task| Some((task.id, branch(task)?))).collect())
+        let ready = tasks.iter().filter(|task| task.making.is_none());
+        Ok(ready.filter_map(|task| Some((task.id, branch(task)?))).collect())
     }
 
     /// 空なら、グループから外す。変えた後の一覧を返す。
@@ -703,7 +704,14 @@ mod tests {
             assert_eq!(under(&[task], Some(parent)), Err(TaskError::WrongParent), "{task:?} {parent:?}");
         }
         assert_eq!(under(&[b, c], None).unwrap(), [None; 4]);
-        assert_eq!(t.task_branches().unwrap(), [a, b, c].map(|id| (id, "on /w/web".to_owned())));
+        let place = Place::New { branch: String::new(), base: String::new() };
+        t.add_task(web, "d", Plan { place, launch: None }).unwrap();
+        let on = |id| (id, "on /w/web".to_owned());
+        assert_eq!(
+            t.task_branches().unwrap(),
+            [a, b, c].map(on),
+            "用意の途中のものに、プロジェクトのブランチを出さない"
+        );
     }
 
     #[test]
