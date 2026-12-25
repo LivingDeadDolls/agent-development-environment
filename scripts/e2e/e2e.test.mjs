@@ -388,8 +388,10 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   rmSync(at);
 });
 
-/** 1 つ目のタスクの、ファイルのタブを全部閉じる。一覧では、動いているものの名前と状態が付かない */
-const closeFiles = () => rows('tab', 'list', '--task', 1).filter((row) => row.length < 3).forEach(([tab]) => cli(['tab', 'close', tab]));
+/** 1 つ目のタスクのタブ */
+const tabsNow = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+/** before（前の tabsNow）の後に開いたタブを、全部閉じる */
+const closeNew = (before) => tabsNow().filter((tab) => !before.includes(tab)).forEach((tab) => cli(['tab', 'close', tab]));
 
 test('いろいろな種類のファイルを中で見られ、表は見たまま直せる', async () => {
   const web = join(home, 'work/web-app');
@@ -397,6 +399,7 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
   for (const [name, content] of Object.entries(names)) writeFileSync(join(web, name), content);
   execFileSync('zip', ['-q', 'pack.zip', 'guide.md'], { cwd: web });
   cli(['task', 'open', 1]);
+  const before = tabsNow();
   const open = (name) => cli(['tab', 'focus', cli(['file', 'open', `work/web-app/${name}`, '--task', 1])]);
   try {
     // HTML のスクリプトは、見た目を選んでから動き、本体の口には届かない
@@ -421,7 +424,7 @@ test('いろいろな種類のファイルを中で見られ、表は見たま�
     await sees('閲覧のみ（圧縮ファイルの中）');
   } finally {
     cli(['panel', 'close']);
-    closeFiles();
+    closeNew(before);
     for (const name of [...Object.keys(names), 'pack.zip']) rmSync(join(web, name), { force: true });
   }
 });
@@ -432,6 +435,7 @@ test('エディターで定義へ移って戻れ、保存すると整い、行�
   writeFileSync(join(web, 'two.ts'), "import './one.ts';\nshowOne();\n");
   cli(['config', 'set', 'editor.format', "*.ts: sed -i '' 's/  */ /g'", '--project', 1]);
   cli(['task', 'open', 1]);
+  const before = tabsNow();
   cli(['tab', 'focus', cli(['file', 'open', 'work/web-app/two.ts:2:3', '--task', 1])]);
   try {
     await sees('2 行 3 列');
@@ -456,7 +460,7 @@ test('エディターで定義へ移って戻れ、保存すると整い、行�
   } finally {
     cli(['config', 'reset', 'editor.format', '--project', 1]);
     for (const [note] of rows('note', 'list', '--task', 1)) cli(['note', 'remove', note, '--task', 1]);
-    closeFiles();
+    closeNew(before);
     for (const name of ['one.ts', 'two.ts']) rmSync(join(web, name), { force: true });
   }
 });
