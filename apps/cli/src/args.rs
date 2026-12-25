@@ -16,7 +16,8 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "at", "place", "base", "checkout", "prompt", "name", "path", "commit", "note", "subagent",
+    "seconds", "ask", "at", "place", "to", "base", "checkout", "prompt", "name", "path", "commit", "note",
+    "subagent",
 ];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
@@ -38,6 +39,7 @@ const THIS_TASK: &[&str] = &[
     "note.edit",
     "note.remove",
     "note.send",
+    "quick.run",
     "browser.open",
 ];
 
@@ -148,6 +150,14 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
     if id == "note.send" {
         args.extend(tab.map(|tab| ("from".into(), json!(tab))));
     }
+    // エージェントへの指示は、呼んだ所の続きとして始まる（プラグインのコマンドを、直に呼んだときと同じ）
+    if id == "quick.run" && !args.contains_key("tab") {
+        args.extend(tab.map(|tab| ("tab".into(), json!(tab))));
+    }
+    // タスクの中でなければ、全体のものだけの一覧
+    if id == "quick.list" && !args.contains_key("task") {
+        args.extend(task.map(|task| ("task".into(), json!(task))));
+    }
     if !words.iter().all(|name| args.contains_key(*name)) {
         return None;
     }
@@ -233,6 +243,11 @@ mod tests {
         ok("chat open --agent x --text a_b", "chat.open", json!({ "task": 3, "agent": "x", "text": "a b" }));
         ok("chat send 12 3", "chat.send", json!({ "chat": "12", "text": "3" }));
         ok("chat wait 3.7 --seconds 5", "chat.wait", json!({ "chat": "3.7", "seconds": 5 }));
+        let quick = json!({ "name": "a b", "run": "npm test", "to": "insert", "project": 2 });
+        ok("quick set a_b npm_test --to insert --project 2", "quick.set", quick);
+        ok("quick set a -- -x", "quick.set", json!({ "name": "a", "run": "-x" }));
+        ok("quick run a_b", "quick.run", json!({ "name": "a b", "task": 3, "tab": "3.7" }));
+        ok("quick list", "quick.list", json!({ "task": 3 }));
         ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));
         ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
         ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));
@@ -262,6 +277,8 @@ mod tests {
         // アプリの外のターミナルでは、足りないものを知らせる
         assert_eq!(super::parse(&["tab".into(), "read".into()], outside), Some(Err(phrases::cli_no_tab())));
         assert_eq!(super::parse(&["tab".into(), "open".into()], outside), Some(Err(phrases::cli_no_task())));
+        let quicks = super::parse(&["quick".into(), "list".into()], outside).unwrap().unwrap();
+        assert_eq!(quicks.args.len(), 0, "どこからでも、全体のものは見られる");
         let notice = ["notice", "show", "a"].map(str::to_owned);
         assert_eq!(super::parse(&notice, outside), Some(Err(phrases::cli_no_task())));
         let in_task = super::parse(&notice, Here { task: Some("3"), ..outside }).unwrap().unwrap();
