@@ -1,7 +1,7 @@
 // アプリの各機能を、利用者と同じ操作で一通り確かめる。使い方は mise run e2e。前の試験の続きから始まるので、順に動かす。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
@@ -437,11 +437,41 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   cli(['config', 'set', 'plugins.claude.accounts', '仕事=~/.claude-work, 個人=~/.claude-home']);
   await settings('プラグイン');
   click('button', 'Claude Code バージョン');
-  await sees('アカウントの登録');
-  click('popupbutton', 'アカウント');
-  click('statictext', '仕事');
+  await sees('me@example.com');
+  click('button', 'アカウント');
+  await sees('ログイン中のアカウント');
+  await sees('見本の会社 · Team');
+  // 追加は、途中でやめれば、何も残さない
+  const added = () => (existsSync(join(data(), 'plugin-data/claude/accounts')) ? readdirSync(join(data(), 'plugin-data/claude/accounts')) : []);
+  writeFileSync(join(home, 'bin/hold'), '');
+  click('button', 'アカウントを追加');
+  await sees('ブラウザーでログインしてください');
+  await until(() => assert.equal(added().length, 1));
+  click('button', 'キャンセル');
+  await gone('ブラウザーでログインしてください');
+  assert.deepEqual(added(), []);
+  rmSync(join(home, 'bin/hold'));
+  click('button', 'アカウントを追加');
+  await sees('new@example.com');
+  click('popupbutton', 'new@example.com のほかの操作');
+  click('menuitem', '名前を変更');
+  await sees('"名前"');
+  type('extra');
+  key('return');
+  await until(() => assert.match(config(), /, extra=~\/Library\//));
+  await sees('"extra"');
+  shot('アカウントのページ');
+  // 使っていたものを外すと、普段のログインに戻る。フォルダは残る
+  click('button', '切り替え', { nth: 2 });
+  await until(() => assert.match(config(), /config_dir = "~\/Library\//));
+  await until(() => assert.equal(screen('切り替え').match(/切り替え/g).length, 3));
+  click('popupbutton', 'new@example.com のほかの操作');
+  click('menuitem', '登録を外す');
+  await gone('new@example.com');
+  assert.doesNotMatch(config(), /extra|config_dir = "~/);
+  assert.equal(added().length, 1);
+  click('button', '切り替え', { nth: 0 });
   await until(() => assert.match(config(), /config_dir = "~\/\.claude-work"/));
-  shot('アカウントの設定');
   close();
   await gone('設定の分類');
   cli(['task', 'open', 3]);
@@ -451,7 +481,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await sees('"claude 仕事"');
   shot('タブのアカウント');
   // このプロジェクトのものと違うアカウントを、メニューで選ぶ
-  const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', '指定なし');
+  const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', 'me@example.com');
   await accounts(usual, 'なし');
   await badge(usual, null);
   const home2 = await openFrom(3, 'Claude Code のほかの項目', 'アカウントを選ぶ', '個人');

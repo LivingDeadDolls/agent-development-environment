@@ -6,17 +6,109 @@ home() {
   esac
 }
 
-# 登録したアカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。設定には「仕事=~/.claude-work, 個人=~/.claude-home」のように書いてある。
-# 相対パスのものは出さない（claude が、動かしたフォルダごとに別の設定ディレクトリを作る）
+# アカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。1 行目は、普段のログイン（フォルダは空）。名前は、付けていなければ空。
+# 設定には「仕事=~/.claude-work, ~/.claude-home, 自宅=」のように書いてある（最後のものは、普段のログインの名前）。
+# 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
 accounts() {
-  printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | sed -n "s/^ *\([^=]*[^= ]\) *= *\(~\{0,1\}\/.*[^ ]\) *\$/\2$(printf '\t')\1/p"
+  printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | awk '
+    function trim(text) { gsub(/^ +| +$/, "", text); return text }
+    { name = ""; folder = trim($0) }
+    folder !~ /^~?\// && (at = index(folder, "=")) {
+      name = trim(substr(folder, 1, at - 1))
+      folder = trim(substr(folder, at + 1))
+      if (folder == "") usual = name
+    }
+    folder ~ /^~?\/./ { all = all folder "\t" name "\n" }
+    END { printf "\t%s\n%s", usual, all }'
 }
 
-# 設定ディレクトリ（引数）の、人に見せる名前。登録していなければ、フォルダの名前。指定していなければ、空
+# 設定ディレクトリ（引数。空なら、普段のログイン）でログインしている人を「メールアドレス<タブ>組織名<タブ>プラン」で出す。
+# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。調べた結果は保存しておき、2 分より古ければ調べ直す。
+# 2 つ目の引数が now なら、調べ終わるまで待つ。無ければ、古いものを出しつつ、次のために裏で調べ直す
+who() (
+  saved=$TASK_PLUGIN_DATA/who-$(printf %s "$1" | cksum | cut -d ' ' -f 1)
+  renew() {
+    new=$(mktemp "$saved.XXXXXX")
+    if (ask_who "$1") > "$new" 2> /dev/null; then
+      mv "$new" "$saved"
+    else
+      # 聞けないだけなら、前の結果を残す
+      rm -f "$new"
+      [ -e "$saved" ] || : > "$saved"
+    fi
+  }
+  if [ -z "$(find "$saved" -mmin -2 2> /dev/null)" ]; then
+    if [ -e "$saved" ] && [ "${2-}" != now ]; then
+      renew "$1" > /dev/null 2>&1 &
+    else
+      renew "$1"
+    fi
+  fi
+  cat "$saved"
+)
+
+# 設定ディレクトリ（引数）の、タブに出す短い名前。付けていなければ、メールアドレスの @ より前。それも分からなければ、フォルダの名前。
+# 普段のログインは、名前を付けたときだけ
 name_of() {
-  [ -n "$1" ] || return 0
-  found=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$(home "$folder")" != "$1" ] || printf '%s\n' "$name"; done | head -n 1)
-  printf %s "${found:-$(basename "$1")}"
+  found=$(accounts | while IFS= read -r line; do [ "$(home "${line%%	*}")" != "$1" ] || printf '%s\n' "${line#*	}"; done | head -n 1)
+  if [ -z "$found" ] && [ -n "$1" ]; then
+    found=$(who "$1" | cut -f 1)
+    found=${found%%@*}
+    [ -n "$found" ] || found=$(basename "$1")
+  fi
+  printf %s "$found"
+}
+
+# 名前か、メールアドレス（引数）の、設定ディレクトリ。見つからなければ失敗する
+folder_of() {
+  accounts | NAME=$1 awk -F '\t' '$2 "" == ENVIRON["NAME"] "" { print $1; found = 1; exit } END { exit !found }' ||
+    accounts | cut -f 1 | {
+      while IFS= read -r folder; do
+        [ "$(who "$(home "$folder")" | cut -f 1)" != "$1" ] || {
+          printf '%s\n' "$folder"
+          exit
+        }
+      done
+      exit 1
+    }
+}
+
+# アカウント（accounts の 1 行）を「フォルダ<タブ>見出し<タブ>短い文字」にする。見出しはメールアドレスで、名前は短い文字にする。
+# メールアドレスが分からなければ、名前を見出しにする
+shown() {
+  folder=${1%%	*}
+  name=${1#*	}
+  title=$(who "$(home "$folder")" | cut -f 1)
+  if [ -z "$title" ]; then
+    title=$name
+    name=
+  fi
+  if [ -z "$title" ]; then
+    case $TASK_LANGUAGE in
+      ja) title="普段のログイン" ;;
+      *) title="Usual sign-in" ;;
+    esac
+    [ -z "$folder" ] || title=$(basename "$folder")
+  fi
+  printf '%s\t%s\t%s\n' "$folder" "$title" "$name"
+}
+
+# 誰でログインしているかを、claude に聞く。引数は、設定ディレクトリ。会話はしない
+ask_who() {
+  here=$(cd "$(dirname "$0")" && pwd)
+  PLUGIN_CONFIG_DIR=$1
+  . "$here/claude.sh"
+  cd /
+  perl -e 'alarm 20; exec @ARGV' "$claude" auth status --json | osascript -l JavaScript "$here/who.js"
+}
+
+# ブラウザーでログインし、終わるまで待つ。引数は、設定ディレクトリ。裏（&）で動かして使う（止められるように、claude に入れ替わる）
+login() {
+  PLUGIN_CONFIG_DIR=$1
+  . "$(dirname "$0")/claude.sh"
+  unset CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC
+  cd /
+  exec "$claude" auth login
 }
 
 # タブ（引数）の会話を思い出し、$session と $FOLDER に入れる。アカウントも、その会話のものにする。
@@ -34,9 +126,9 @@ running() { "$TASK_CLI" tab list | awk -F '\t' -v tab="$1" '$1 "" == tab "" { pr
 # タブ（引数）で動かした claude のアカウントの名前（2 つ目の引数は、設定ディレクトリ）を、タブの名前の後ろに出す。
 # 動き始めるまでは付けられないので、裏で待つ
 show_account() {
-  name=$(name_of "$2")
-  [ -n "$name" ] || return 0
   {
+    name=$(name_of "$2")
+    [ -n "$name" ] || exit 0
     for _ in $(seq 50); do
       [ "$(running "$1")" != "$program" ] || {
         "$TASK_CLI" tab label "$1" "$name"
@@ -56,13 +148,13 @@ inherit() {
   [ "$(project "${TASK_TAB%.*}")" != "$(project "$TASK_ID")" ] || recall "$TASK_TAB" || :
 }
 
-# 引数が「--account <名前>」で始まっていれば、そのアカウントにして（$chosen）、引数から除く。名前が空なら、アカウントを指定しない。
+# 引数が「--account <名前かメールアドレス>」で始まっていれば、そのアカウントにして（$chosen）、引数から除く。空なら、普段のログイン。
 # 見つからなければ、ほかのアカウントで動かさずに断る
 chosen=
 if [ "${1-}" = --account ] && [ $# != 1 ]; then
   chosen=1
-  PLUGIN_CONFIG_DIR=$(accounts | while IFS=$(printf '\t') read -r folder name; do [ "$name" != "$2" ] || printf '%s\n' "$folder"; done | head -n 1)
-  [ -z "$2" ] || [ -n "$PLUGIN_CONFIG_DIR" ] || {
+  PLUGIN_CONFIG_DIR=
+  [ -z "$2" ] || PLUGIN_CONFIG_DIR=$(folder_of "$2") || {
     case $TASK_LANGUAGE in
       ja) echo "アカウントが見つかりません: $2" ;;
       *) echo "Account not found: $2" ;;

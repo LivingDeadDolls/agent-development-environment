@@ -31,9 +31,31 @@ key = "word"
 title = "言葉"
 default = "こんにちは"            # 文字・整数・true / false。値の種類は、ここで決まる
 # choices = ["こんにちは", "やあ"]  # この中から選ぶ。"" は「指定なし」と表示される
-# choices_run = "./words.sh"      # 選択肢を調べる。1 行に 1 つ「値<タブ>表示名」を出す。引数は key。失敗したら choices を使う（choices も要る）
+# choices_run = "./words.sh"      # 選択肢を調べる。1 行に 1 つ「値<タブ>表示名<タブ>短い文字」を出す（値のほかは無くてもよい）。引数は key。
+                                  # 失敗したら choices を使う（choices も要る）。値が空の行を出すと、「指定なし」の代わりにその表示名が出る
 project = true                    # プロジェクトごとに変えられる
+# page = "people"                 # 全体の値は、下の子ページで変える。設定の画面に欄を並べない
 ```
+
+設定の画面に、子ページを足せる（例: [claude](claude/plugin.toml) のアカウント）。行はスクリプトが出し、描くのはアプリ。
+
+```toml
+[[setting_pages]]
+id = "people"
+title = "あいさつする相手"
+heading = "登録した相手"          # 行の並びの見出し（省略できる）
+run = "./people.sh"               # 引数が無ければ、行を出す。あれば「操作の id・行の値・打った文字」で、その操作をする
+
+[[setting_pages.actions]]
+id = "add"                        # cancel は使えない
+title = "追加"
+place = "heading"                 # 見出しの右の、絵だけのボタン。"row" なら行の右のボタン、"more" なら行の「⋯」のメニュー
+icon = "plus"                     # heading のときだけ要る。名前は ui/src/components/icons.ts の表のもの
+# waiting = "待っています…"       # 終わるまで長く待つものに。待つ間この文と「キャンセル」を出し、押すと people.sh cancel がもう 1 つ動く
+# input = "名前"                  # 行の操作で、動かす前に文字を打ってもらう（欄には、行の短い文字を入れておく）
+```
+
+行は、1 行に 1 つ「値<タブ>見出し<タブ>短い文字<タブ>説明<タブ>今のものなら current<タブ>できる操作の id（空白区切り）」。設定が変わると、聞き直される。CLI では `plugin page hello people`。
 
 `name`・`title`・`detail` は、`title = { ja = "あいさつする", en = "Say hello" }` のように、言語ごとにも書ける。文字だけなら、どの言語でもそれが出る。選んだ言語のものが無ければ、英語が出る。
 スクリプトが出す文は、`TASK_LANGUAGE` で分ける。

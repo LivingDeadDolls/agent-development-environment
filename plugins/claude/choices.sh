@@ -7,7 +7,7 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 if [ "$1" = config_dir ]; then
   . "$here/accounts.sh"
-  accounts
+  accounts | while IFS= read -r line; do shown "$line"; done
   exit
 fi
 . "$here/claude.sh"

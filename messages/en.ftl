@@ -77,6 +77,8 @@ settings-plugin-folder = Open Folder
 settings-plugin-problem = There’s a mistake in plugin.toml: { $problem }
 settings-plugins-none = None of the enabled plugins have per-project settings. You can enable plugins under “All projects”.
 settings-plugin-back = Back to Plugins
+settings-plugin-page-current = Active
+settings-plugin-page-more = More actions for { $name }
 settings-plugin-version = Version { $version }
 settings-plugin-author = By { $author }
 settings-plugin-command = { -command } { $plugin } { $command }
@@ -352,7 +354,10 @@ cli-usage =
                                         Reset a setting
 
     plugin list                         List plugins (name, enabled, version, display name)
-    plugin choices <name> <key>         List the choices for a setting (value, display name)
+    plugin choices <name> <key>         List the choices for a setting (value, display name, short text)
+    plugin page <name> <page> [--action action] [--row value] [--text text]
+                                        List the rows of a settings page of a plugin (value, title, short text, detail,
+                                        whether it's the current one, actions). --action does that action on the row
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     <plugin> <action> [arguments]       Run a plugin's command

@@ -60,6 +60,8 @@ pub struct Manifest {
     #[serde(default)]
     pub settings: Vec<Setting>,
     #[serde(default)]
+    pub setting_pages: Vec<SettingPage>,
+    #[serde(default)]
     pub themes: Vec<Theme>,
 }
 
@@ -110,9 +112,86 @@ pub struct Setting {
     pub choices: Vec<String>,
     /// 選択肢を調べて出すファイル（プラグインのフォルダから見たパス）。調べられなければ `choices` を使う
     pub choices_run: Option<String>,
+    /// 全体の値は、この子ページ（`SettingPage` の `id`）で変える。設定の画面には、欄を並べない
+    pub page: Option<String>,
     /// プロジェクトごとに変えられる
     #[serde(default)]
     pub project: bool,
+}
+
+/// 設定の画面で、プラグインの中に開く子ページ 1 つ。渡すのは行のデータだけで（`page_rows`）、描くのは標準の部品。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SettingPage {
+    pub id: String,
+    pub title: Text,
+    /// 行の並びの見出し
+    #[serde(default)]
+    pub heading: Text,
+    /// 行を出すファイル（プラグインのフォルダから見たパス）。引数があれば、`actions` の操作をする
+    pub run: String,
+    #[serde(default)]
+    pub actions: Vec<PageAction>,
+}
+
+/// 子ページでできること 1 つ。`run` のファイルに、`id`・行の値・打った文字を、引数で渡す。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PageAction {
+    pub id: String,
+    pub title: Text,
+    pub place: Place,
+    /// `Heading` に出すボタンの絵の名前（画面の表にあるもの）
+    pub icon: Option<String>,
+    /// 動かす前に打ってもらう文字の、見出し。欄には、行の `label` を入れておく
+    pub input: Option<Text>,
+    /// 終わるまで長く待つものの、待っている間に出す文。一緒に出す「キャンセル」を押すと、`cancel` を引数にして、もう 1 つ動かす
+    pub waiting: Option<Text>,
+}
+
+/// 待っている操作を、途中でやめるときの引数。
+pub const CANCEL: &str = "cancel";
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Place {
+    /// 見出しの右の、絵だけのボタン。行の値は渡らない
+    Heading,
+    /// 行の右のボタン
+    Row,
+    /// 行の右の「⋯」のメニュー
+    More,
+}
+
+/// 子ページの行 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct PageRow {
+    pub value: String,
+    pub title: String,
+    /// 短い文字。無ければ空
+    pub label: String,
+    pub detail: String,
+    /// 今使っているもの
+    pub current: bool,
+    /// この行でできること（`PageAction` の `id`）
+    pub actions: Vec<String>,
+}
+
+/// 子ページのスクリプトの出力を読む。1 行に 1 つ「値<タブ>見出し<タブ>短い文字<タブ>説明<タブ>今のものなら current<タブ>できること（空白区切り）」。
+pub fn page_rows(text: &str) -> Vec<PageRow> {
+    let row = |line: &str| {
+        let mut parts = line.split('\t');
+        let [value, title, label, detail, current, actions] = std::array::from_fn(|_| parts.next().unwrap_or_default());
+        PageRow {
+            value: value.into(),
+            title: title.into(),
+            label: label.into(),
+            detail: detail.into(),
+            current: current == "current",
+            actions: actions.split_whitespace().map(str::to_owned).collect(),
+        }
+    };
+    text.lines().filter(|line| !line.trim().is_empty()).map(row).collect()
 }
 
 impl Setting {
@@ -131,7 +210,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, commands, settings, themes, .. } = &mut manifest;
+    let Manifest { id, name, env, commands, settings, setting_pages, themes, .. } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
     }
@@ -177,6 +256,24 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     if let Some(command) = commands.iter().find(|c| c.choices.as_ref().is_some_and(|key| !listed(key))) {
         return Err(format!("choices of command {:?} must be the key of a setting that has choices", command.id));
     }
+    for (i, page) in setting_pages.iter().enumerate() {
+        if !word(&page.id) || setting_pages[..i].iter().any(|other| other.id == page.id) {
+            return Err(format!("setting page id {:?} cannot be used", page.id));
+        }
+        for (i, action) in page.actions.iter().enumerate() {
+            let taken = action.id == CANCEL || page.actions[..i].iter().any(|other| other.id == action.id);
+            if !word(&action.id) || taken {
+                return Err(format!("action id {:?} cannot be used", action.id));
+            }
+            if (action.place == Place::Heading) != action.icon.is_some() {
+                return Err(format!("action {:?} needs an icon if its place is \"heading\", and only then", action.id));
+            }
+        }
+    }
+    let paged = |id: &String| setting_pages.iter().any(|page| page.id == *id);
+    if let Some(setting) = settings.iter().find(|s| s.page.as_ref().is_some_and(|id| !paged(id))) {
+        return Err(format!("page of setting {:?} must be the id of a setting page", setting.key));
+    }
     for (i, theme) in themes.iter().enumerate() {
         if !word(&theme.id) || themes[..i].iter().any(|other| other.id == theme.id) {
             return Err(format!("theme id {:?} cannot be used", theme.id));
@@ -204,6 +301,24 @@ mod tests {
         default = "a"
         choices = ["a", "b"]
         project = true
+        [[settings]]
+        key = "list"
+        title = "List"
+        default = ""
+        page = "people"
+        [[setting_pages]]
+        id = "people"
+        title = "People"
+        run = "./people.sh"
+        [[setting_pages.actions]]
+        id = "add"
+        title = "Add"
+        place = "heading"
+        icon = "plus"
+        [[setting_pages.actions]]
+        id = "use"
+        title = "Use"
+        place = "row"
         [[themes]]
         id = "night"
         title = "Night"
@@ -224,6 +339,26 @@ mod tests {
         assert_eq!((manifest.themes[0].base, &manifest.themes[0].colors), (Base::Dark, &colors));
         let found = read(&FULL.replace("project = true", "choices_run = \"./c.sh\""), "x-1", &[]).unwrap();
         assert!(found.settings[0].accepts(&"c".into()) && !found.settings[0].accepts(&Value::Integer(1)));
+    }
+
+    #[test]
+    fn rows_of_a_page_are_read_even_if_the_end_is_missing() {
+        let row = |value: &str, title: &str, label: &str, detail: &str, current, actions: &[&str]| PageRow {
+            value: value.into(),
+            title: title.into(),
+            label: label.into(),
+            detail: detail.into(),
+            current,
+            actions: actions.iter().map(|&id| id.to_owned()).collect(),
+        };
+        // 値が空の行もある
+        let text = "\tme\t\tPro\tcurrent\trename\n\n~/a b\tyou\twork\t\t\tuse  rename\nalone\n";
+        let expected = [
+            row("", "me", "", "Pro", true, &["rename"]),
+            row("~/a b", "you", "work", "", false, &["use", "rename"]),
+            row("alone", "", "", "", false, &[]),
+        ];
+        assert_eq!(page_rows(text), expected);
     }
 
     #[test]
@@ -257,6 +392,12 @@ mod tests {
         assert!(refused("\"a\"\n", "\"z\"\n").contains("default"));
         assert!(refused("\"a\"\n", "1.5\n").contains("default"));
         assert!(refused("choices = [\"a\", \"b\"]", "choices_run = \"./c.sh\"").contains("also needs choices"));
+        assert!(refused("id = \"people\"", "id = \"a.b\"").contains("setting page id"));
+        assert!(refused("page = \"people\"", "page = \"other\"").contains("id of a setting page"));
+        for id in ["cancel", "add"] {
+            assert!(refused("\"use\"", &format!("{id:?}")).contains("action id"), "{id}");
+        }
+        assert!(refused("icon = \"plus\"", "").contains("needs an icon"));
         assert!(refused("\"night\"", "\"a.b\"").contains("theme id"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));

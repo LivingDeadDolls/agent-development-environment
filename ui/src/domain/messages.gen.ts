@@ -78,6 +78,8 @@ export type MessageCall =
   | [key: 'settings-plugin-problem', args: { problem: string | number }]
   | [key: 'settings-plugins-none']
   | [key: 'settings-plugin-back']
+  | [key: 'settings-plugin-page-current']
+  | [key: 'settings-plugin-page-more', args: { name: string | number }]
   | [key: 'settings-plugin-version', args: { version: string | number }]
   | [key: 'settings-plugin-author', args: { author: string | number }]
   | [key: 'settings-plugin-command', args: { command: string | number; plugin: string | number }]

@@ -38,7 +38,7 @@
 
   type Option = { value: SettingValue | null; label: string };
   function options({ key, choices, value, own }: Pick<PluginSetting, 'key' | 'choices' | 'value' | 'own'>): Option[] {
-    const found = asked[name(key)]?.map((one) => ({ value: one.value, label: one.title || shown(one.value) }));
+    const found = asked[name(key)]?.map((one) => ({ value: one.value, label: one.label ?? (one.title || shown(one.value)) }));
     const all: Option[] = found ?? (choices.length ? choices : [true, false]).map((one) => ({ value: one, label: shown(one) }));
     // 一覧から無くなった値でも、何を選んでいるかは見せる
     for (const now of [value, own]) if (now !== null && !all.some((one) => one.value === now)) all.push({ value: now, label: shown(now) });

@@ -1,9 +1,9 @@
 <script lang="ts">
-  /** 名前の後ろに出す、短い文字（使っているアカウントの名前など）。 */
-  let { text }: { text: string } = $props();
+  /** 名前の後ろに出す、短い文字（使っているアカウントの名前など）。strong は、今使っているものの印。 */
+  let { text, strong = false }: { text: string; strong?: boolean } = $props();
 </script>
 
-<span>{text}</span>
+<span class={{ strong }}>{text}</span>
 
 <style>
   span {
@@ -18,5 +18,10 @@
     line-height: 1.5;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .strong {
+    background: color-mix(in srgb, var(--focus) 18%, transparent);
+    color: var(--focus);
   }
 </style>

@@ -78,21 +78,22 @@ detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
 default = ""
 project = true
 
-# アカウントは、設定ディレクトリ（CLAUDE_CONFIG_DIR）で分ける。値はフォルダのパスで、accounts に登録した名前で選べる
+# アカウントは、設定ディレクトリ（CLAUDE_CONFIG_DIR）で分ける。値はフォルダのパスで、空なら普段のログイン。全体のものは、子ページで切り替える
 [[settings]]
 key = "config_dir"
 title = { ja = "アカウント", en = "Account" }
-detail = { ja = "「アカウントの登録」に書いたものから選びます。", en = "Choose from the accounts in “Registered accounts”." }
 default = ""
 choices = [""]
 choices_run = "./choices.sh"
+page = "accounts"
 project = true
 
+# 追加したアカウント。子ページで書き換える。形は accounts.sh の accounts
 [[settings]]
 key = "accounts"
-title = { ja = "アカウントの登録", en = "Registered accounts" }
-detail = { ja = "例: 仕事=~/.claude-work, 個人=~/.claude-home", en = "e.g. work=~/.claude-work, home=~/.claude-home" }
+title = { ja = "追加したアカウント", en = "Added accounts" }
 default = ""
+page = "accounts"
 
 [[settings]]
 key = "name_branches"
@@ -106,3 +107,33 @@ key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
 detail = { ja = "空欄なら、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }
 default = ""
+
+# 設定の子ページ。行と操作は account.sh が受け持つ
+[[setting_pages]]
+id = "accounts"
+title = { ja = "アカウント", en = "Accounts" }
+heading = { ja = "ログイン中のアカウント", en = "Signed-in accounts" }
+run = "./account.sh"
+
+[[setting_pages.actions]]
+id = "add"
+title = { ja = "アカウントを追加", en = "Add an account" }
+place = "heading"
+icon = "person-plus"
+waiting = { ja = "ブラウザーでログインしてください…", en = "Sign in with your browser…" }
+
+[[setting_pages.actions]]
+id = "use"
+title = { ja = "切り替え", en = "Switch" }
+place = "row"
+
+[[setting_pages.actions]]
+id = "rename"
+title = { ja = "名前を変更", en = "Rename" }
+place = "more"
+input = { ja = "名前", en = "Name" }
+
+[[setting_pages.actions]]
+id = "remove"
+title = { ja = "登録を外す", en = "Remove from this list" }
+place = "more"

@@ -313,6 +313,14 @@ pub fn settings_plugin_back() -> Message {
     Message { key: "settings-plugin-back".into(), args: [].into() }
 }
 
+pub fn settings_plugin_page_current() -> Message {
+    Message { key: "settings-plugin-page-current".into(), args: [].into() }
+}
+
+pub fn settings_plugin_page_more(arg_name: Arg) -> Message {
+    Message { key: "settings-plugin-page-more".into(), args: [("name".into(), arg_name)].into() }
+}
+
 pub fn settings_plugin_version(arg_version: Arg) -> Message {
     Message { key: "settings-plugin-version".into(), args: [("version".into(), arg_version)].into() }
 }

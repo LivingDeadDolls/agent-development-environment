@@ -6,23 +6,11 @@ set -eu
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/accounts.sh"
 [ "$1" != config_dir ] || {
-  accounts
+  accounts | while IFS= read -r line; do shown "$line"; done
   exit
 }
 
-codex=$(home "$PLUGIN_COMMAND")
-# スクリプトの PATH には、利用者が .zshrc などで足した場所が無い
-[ -n "$codex" ] || codex=$(PATH="$HOME/.local/bin:$PATH" && command -v codex) || {
-  # パイプで受けると、.zshrc が裏に残したもの（&）が終わるまで戻らない
-  found=$(mktemp)
-  "$SHELL" -lic 'command -v codex' > "$found" 2>/dev/null || :
-  codex=$(tail -n 1 "$found")
-  rm "$found"
-}
-[ -z "$PLUGIN_CONFIG_DIR" ] || export CODEX_HOME="$(home "$PLUGIN_CONFIG_DIR")"
-# npm で入れた codex は、隣にある node で動く
-export PATH="$(dirname "$codex"):$PATH"
-
+. "$here/codex.sh"
 cd /
 # 返事が無ければ、20 秒であきらめる
 perl -e 'alarm 20; exec @ARGV' "$codex" debug models | osascript -l JavaScript "$here/choices.js" "$1" "$PLUGIN_MODEL"

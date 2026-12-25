@@ -63,7 +63,12 @@ pub const COMMANDS: &[Command] = &[
     act("config.set", &["key", "value"]),
     act("config.reset", &["key"]),
     list("plugin.list", &["id", "enabled", "version", "name", "problem"]),
-    Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title"] },
+    Command { id: "plugin.choices", words: &["plugin", "key"], columns: &["value", "title", "label"] },
+    Command {
+        id: "plugin.page",
+        words: &["plugin", "page"],
+        columns: &["value", "title", "label", "detail", "current", "actions"],
+    },
     act("plugin.enable", &["plugin"]),
     act("plugin.disable", &["plugin"]),
     list("command.list", &["command", "title"]),
@@ -543,6 +548,46 @@ mod tests {
     }
 
     #[test]
+    fn a_setting_page_lists_rows_and_does_only_what_it_declares() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r#"
+            id = "hi"
+            [[setting_pages]]
+            id = "people"
+            title = "People"
+            run = "people.sh"
+            actions = [{ id = "use", title = "Use", place = "row" }]
+        "#;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        let script = "#!/bin/sh\n[ \"${1-}\" != use ] || [ -n \"$2\" ] || { echo who >&2; exit 1; }\n[ $# = 0 ] || { printf '%s|' \"$@\" > \"$TASK_PLUGIN_DATA/asked\"; exit; }\nprintf 'a\\tAnn\\t\\t\\tcurrent\\tuse\\n'\n";
+        std::fs::write(folder.join("people.sh"), script).unwrap();
+        std::fs::set_permissions(folder.join("people.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755))
+            .unwrap();
+        let page = |more: Value| {
+            let mut args = json!({ "plugin": "hi", "page": "people" });
+            args.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            core.run("plugin.page", args)
+        };
+        let key = |more: Value| page(more).unwrap_err().key;
+        assert_eq!(key(json!({})), "error-plugin-off");
+        core.run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        let ann =
+            json!({ "value": "a", "title": "Ann", "label": "", "detail": "", "current": true, "actions": ["use"] });
+        assert_eq!(page(json!({})), Ok(json!([ann])));
+        let asked = || std::fs::read_to_string(data.path().join("plugin-data/hi/asked")).unwrap();
+        assert_eq!(page(json!({ "action": "use", "row": "a b" })), Ok(Value::Null));
+        assert_eq!(asked(), "use|a b||");
+        assert_eq!(page(json!({ "action": "cancel" })), Ok(Value::Null));
+        assert_eq!(asked(), "cancel|||");
+        assert_eq!(key(json!({ "action": "fly" })), "error-command-arguments");
+        assert_eq!(key(json!({ "page": "x" })), "error-command-arguments");
+        assert_eq!(page(json!({ "action": "use" })).unwrap_err().args["detail"], Arg::Text("who".into()));
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
@@ -630,14 +675,15 @@ mod tests {
 
         // 選択肢は、スクリプトに聞く。聞けなければ、宣言に書いてあるもの
         let tones = || run("plugin.choices", json!({ "plugin": "hi", "key": "tone" }));
-        let [unset, low] = ["", "low"].map(|v| json!({ "value": v, "title": v, "selected": v.is_empty() }));
+        let [unset, low] =
+            ["", "low"].map(|v| json!({ "value": v, "title": v, "label": null, "selected": v.is_empty() }));
         assert_eq!(tones(), Ok(json!([unset, low])));
         let script =
             "#!/bin/sh\nprintf '%s\\tHigh %s\\nmid\\n' \"$1\" \"$PLUGIN_LOUD\" | tee \"$TASK_PLUGIN_DATA/last\"\n";
         std::fs::write(folder.join("tones.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("tones.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
-        let [tone, mid] =
-            [("tone", "High true"), ("mid", "mid")].map(|(v, t)| json!({ "value": v, "title": t, "selected": false }));
+        let [tone, mid] = [("tone", "High true"), ("mid", "mid")]
+            .map(|(v, t)| json!({ "value": v, "title": t, "label": null, "selected": false }));
         assert_eq!(tones(), Ok(json!([unset, tone, mid])));
         assert!(data.path().join("plugin-data/hi/last").exists());
         assert_eq!(run("config.set", json!({ "key": "plugins.hi.tone", "value": "mid" })), Ok(json!("mid")));
@@ -648,6 +694,10 @@ mod tests {
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
         run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
+        std::fs::write(folder.join("tones.sh"), "#!/bin/sh\nprintf '\\tUsual\\tme\\nmid\\n'\n").unwrap();
+        let usual = json!({ "value": "", "title": "Usual", "label": "me", "selected": true });
+        assert_eq!(tones().unwrap()[0], usual, "指定なしにも、名前を付けられる");
+        assert_eq!(tones().unwrap().as_array().unwrap().len(), 2);
 
         // 手で書いた設定が間違っていたら、既定の値で動かさない
         let config = data.path().join("config.toml");

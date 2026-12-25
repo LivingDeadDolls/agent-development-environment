@@ -77,6 +77,8 @@ settings-plugin-folder = フォルダを開く
 settings-plugin-problem = plugin.toml に間違いがあります: { $problem }
 settings-plugins-none = プロジェクトごとの設定がある、有効なプラグインはありません。「すべてのプロジェクト」で有効にできます。
 settings-plugin-back = プラグインの一覧に戻る
+settings-plugin-page-current = アクティブ
+settings-plugin-page-more = { $name } のほかの操作
 settings-plugin-version = バージョン { $version }
 settings-plugin-author = 作者: { $author }
 settings-plugin-command = { -command } { $plugin } { $command }
@@ -350,7 +352,10 @@ cli-usage =
                                         設定を元に戻す
 
     plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
-    plugin choices <名前> <項目>        設定の選択肢（値、表示名）
+    plugin choices <名前> <項目>        設定の選択肢（値、表示名、短い文字）
+    plugin page <名前> <ページ> [--action 操作] [--row 値] [--text 文字]
+                                        プラグインの設定の子ページの行（値、見出し、短い文字、説明、今のものか、
+                                        できる操作）。--action を付けると、その行の操作をする
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     <プラグイン> <操作> [引数]          プラグインのコマンドを動かす

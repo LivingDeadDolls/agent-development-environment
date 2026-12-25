@@ -54,6 +54,19 @@ struct Choices {
     project: Option<ProjectId>,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    plugin: String,
+    page: String,
+    /// ページでできること（か、待っているものをやめる `cancel`）。無ければ、行を返す
+    action: Option<String>,
+    /// 行の値
+    row: Option<String>,
+    /// 打った文字
+    text: Option<String>,
+}
+
 /// プラグインのコマンドに渡すもの。どれも、無くてもよい。
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -85,24 +98,40 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
-                    let Manifest { name, version, author, detail, programs, commands, settings, themes, .. } = manifest;
+                    let Manifest {
+                        name,
+                        version,
+                        author,
+                        detail,
+                        programs,
+                        commands,
+                        settings,
+                        setting_pages,
+                        themes,
+                        ..
+                    } = manifest;
                     let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let setting = |s: plugin::Setting| {
                         json!({
-                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project,
+                            "key": s.key, "title": s.title.of(language), "detail": s.detail.of(language), "choices": s.choices, "asks": s.choices_run.is_some(), "project": s.project, "page": s.page,
                             "value": shared(&config, &id, &s),
                             "own": project.as_ref().and_then(|path| own(&config, path, &id, &s)),
                         })
                     };
+                    let text = |text: Option<Text>| text.map(|text| text.of(language).to_owned());
+                    let action = |a: plugin::PageAction| json!({ "id": a.id, "title": a.title.of(language), "place": a.place, "icon": a.icon, "input": text(a.input), "waiting": text(a.waiting) });
+                    let page = |p: plugin::SettingPage| json!({ "id": p.id, "title": p.title.of(language), "heading": p.heading.of(language), "actions": p.actions.into_iter().map(action).collect::<Vec<_>>() });
+                    let setting_pages: Vec<_> = setting_pages.into_iter().map(page).collect();
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "themes": themes })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "settings": settings, "setting_pages": setting_pages, "themes": themes })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
             "choices" => self.choices(ask),
+            "page" => self.setting_page(ask),
             "enable" => {
                 let OfPlugin { plugin } = ask.read()?;
                 let Installed { manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
@@ -115,7 +144,38 @@ impl Core {
         }
     }
 
-    /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名`）。聞けなければ、宣言に書いてあるもの。
+    /// 設定の子ページの行。操作（`action`）を頼まれたら、それをして、終わるまで待つ。
+    fn setting_page(&self, ask: Ask) -> Result<Value, Message> {
+        let id = ask.id.to_owned();
+        let Page { plugin, page, action, row, text } = ask.read()?;
+        let Installed { folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
+        let config = self.config_now()?;
+        if !config.plugins.enabled.contains(&plugin) {
+            return Err(phrases::error_plugin_off(Arg::Text(plugin)));
+        }
+        let Manifest { settings, setting_pages, .. } = manifest.map_err(|problem| broken(&plugin, problem))?;
+        let known = |action: &String| {
+            action == plugin::CANCEL
+                || setting_pages.iter().any(|p| p.id == page && p.actions.iter().any(|a| a.id == *action))
+        };
+        let Some(found) = setting_pages.iter().find(|p| p.id == page).filter(|_| action.iter().all(known)) else {
+            return Err(phrases::error_command_arguments(Arg::Text(id)));
+        };
+        let mut env = self.control.env(None, None);
+        env.extend(self.given(&config, None, &plugin, &settings));
+        let args: Vec<_> = match &action {
+            Some(action) => vec![action.clone(), row.unwrap_or_default(), text.unwrap_or_default()],
+            None => vec![],
+        };
+        let said = adapter_plugin_folder::run(&folder.join(&found.run), &args, &folder, &env);
+        let said = said.map_err(|problem| {
+            log::error!("the setting page {page} of the plugin {plugin} failed");
+            phrases::error_plugin_failed(Arg::Text(found.title.of(self.language()).into()), Arg::Text(problem))
+        })?;
+        if action.is_some() { DONE } else { Ok(json!(plugin::page_rows(&said))) }
+    }
+
+    /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字`）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
         let Choices { plugin: id, key, project } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
@@ -136,10 +196,15 @@ impl Core {
         let own = project.and_then(|path| own(&config, &path, &id, setting));
         let now = own.unwrap_or_else(|| shared(&config, &id, setting));
         let choice = |line: &str| {
-            let (value, title) = line.split_once('\t').unwrap_or((line, line));
-            json!({ "value": value, "title": title, "selected": now.as_str() == Some(value) })
+            let mut parts = line.split('\t');
+            let value = parts.next().unwrap_or_default();
+            let title = parts.next().unwrap_or(value);
+            let label = parts.next().filter(|label| !label.is_empty());
+            json!({ "value": value, "title": title, "label": label, "selected": now.as_str() == Some(value) })
         };
-        let unset = setting.choices.iter().filter(|value| said.is_none() || value.is_empty());
+        // 「指定なし」にも、スクリプトが表示名を付けられる
+        let named = said.iter().flat_map(|said| said.lines()).any(|line| line.starts_with('\t'));
+        let unset = setting.choices.iter().filter(|value| said.is_none() || (value.is_empty() && !named));
         Ok(unset.map(String::as_str).chain(said.iter().flat_map(|said| said.lines())).map(choice).collect())
     }
 

@@ -139,12 +139,15 @@ mod tests {
             core.run("project.add", json!({ "folder": data.path() })).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
+            // この Mac に入っている本物を、動かさない
+            core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",
                 "folder" => "/",
                 "plugin" => "claude",
                 "key" => "permission_mode",
+                "page" => "accounts",
                 "percent" => "50",
                 _ => "1",
             };

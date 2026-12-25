@@ -35,7 +35,7 @@ for _ in $(seq 600); do [ -s "$done" ] && break; sleep 1; done; cat "$done"
 id=$("$TASK_CLI" task add 'タスクの名前' --worktree) && TASK_ID=$id "$TASK_CLI" claude start '指示'
 ```
 
-アカウントは、今の会話と同じになる（別のプロジェクトのタスクなら、利用者がそこに決めたもの）。別のアカウントを頼まれたら、`claude start --account <名前> '指示'`（名前の一覧は `plugin choices claude config_dir`）。
+アカウントは、今の会話と同じになる（別のプロジェクトのタスクなら、利用者がそこに決めたもの）。別のアカウントを頼まれたら、`claude start --account <名前かメールアドレス> '指示'`（一覧は `plugin choices claude config_dir`。2 列目がメールアドレス、3 列目が名前）。
 
 worktree は、origin の既定のブランチの最新から作る。手元だけの変更や、ほかのブランチのコミットは入らないので、要るなら同じフォルダで任せる。
 作るのに 10 秒ほどかかることがあり、git で管理していないフォルダでは断られる。

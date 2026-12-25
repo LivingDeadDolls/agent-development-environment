@@ -17,6 +17,7 @@ export interface Plugin {
   programs: string[];
   commands: PluginCommand[];
   settings: PluginSetting[];
+  setting_pages: SettingPage[];
   themes: PluginTheme[];
 }
 
@@ -39,12 +40,50 @@ export interface PluginCommand {
   choices: string | null;
 }
 
+/** 設定の画面で、プラグインの中に開く子ページ 1 つ */
+export interface SettingPage {
+  id: string;
+  title: string;
+  /** 行の並びの見出し。無ければ空 */
+  heading: string;
+  actions: PageAction[];
+}
+
+/** 子ページでできること 1 つ */
+export interface PageAction {
+  id: string;
+  title: string;
+  /** 見出しの右の、絵だけのボタン・行の右のボタン・行の右の「⋯」のメニュー */
+  place: 'heading' | 'row' | 'more';
+  /** 絵の名前（components/icons.ts） */
+  icon: string | null;
+  /** 動かす前に打ってもらう文字の、見出し */
+  input: string | null;
+  /** 終わるまで長く待つものの、待っている間に出す文 */
+  waiting: string | null;
+}
+
+/** 子ページの行 1 つ */
+export interface PageRow {
+  value: string;
+  title: string;
+  /** 短い文字。無ければ空 */
+  label: string;
+  detail: string;
+  /** 今使っているもの */
+  current: boolean;
+  /** この行でできること（PageAction の id） */
+  actions: string[];
+}
+
 export type SettingValue = string | number | boolean;
 
 /** 選択肢 1 つ */
 export interface PluginChoice {
   value: string;
   title: string;
+  /** 表示名の後ろに出す、短い文字 */
+  label: string | null;
   /** 今の値 */
   selected: boolean;
 }
@@ -57,6 +96,8 @@ export interface PluginSetting {
   choices: string[];
   /** 選択肢を、プラグインに聞ける（PluginPort.choices） */
   asks: boolean;
+  /** 全体の値を変える子ページ（SettingPage の id）。あれば、欄を並べない */
+  page: string | null;
   /** プロジェクトごとに変えられる */
   project: boolean;
   /** 全体の設定の値 */

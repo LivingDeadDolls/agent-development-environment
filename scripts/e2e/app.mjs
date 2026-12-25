@@ -178,6 +178,14 @@ export function prepare() {
     join(bin, 'fake/run.zsh'),
     `case "$*" in
   --version) cat ${bin}/version; exit ;;
+  "auth status"*)
+    who=me@example.com
+    [ -z "\${CLAUDE_CONFIG_DIR-}" ] || who=$(cat "$CLAUDE_CONFIG_DIR/who" 2> /dev/null)
+    [ -n "$who" ] || { echo '{"loggedIn":false}'; exit 1; }
+    echo '{"loggedIn":true,"email":"'$who'","orgName":"見本の会社","subscriptionType":"team"}'
+    exit ;;
+  # ブラウザーでログインするふり。bin/hold がある間は、終わらない
+  "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
   *--system-prompt*) echo fix/named; exit ;;
   *stream-json*) echo asked >> ${bin}/asked; cat > /dev/null; echo '${answer}'; exit ;;
 esac
@@ -206,6 +214,10 @@ done
     `#!${bin}/fake/codex
 # 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
 [ "\${1-}" = debug ] && echo '${catalog}' && exit
+if [ "\${1-}" = app-server ]; then
+  while read -r line; do case $line in *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
+  exit
+fi
 given=("$@")
 # 会話の番号。再開なら、元のまま
 id=c$$

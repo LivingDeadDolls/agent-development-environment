@@ -1,4 +1,4 @@
-import type { Plugin, PluginChoice, PluginCommand } from '../domain/plugin.ts';
+import type { PageAction, PageRow, Plugin, PluginChoice, PluginCommand } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
@@ -19,6 +19,11 @@ export class Plugins {
   /** メニューで選んでもらうもの（<プラグイン>.<設定> → 選択肢）。メニューを開いてから届くと、押す行がずれるので、先に聞いておく */
   #picks = $state.raw<Record<string, PluginChoice[]>>({});
   #asked = 0;
+  /** 最後に聞いた、設定の子ページの行（<プラグイン>.<ページ> → 行）。次に開いたとき、聞き終わるまで出しておく */
+  #rows = $state.raw<Record<string, PageRow[]>>({});
+  readonly #turns: Record<string, number> = {};
+  /** 子ページで待っている操作の文。設定を閉じても続くので、画面ではなくここに持つ */
+  #waiting = $state.raw<Record<string, string | undefined>>({});
   readonly port: PluginPort;
 
   constructor(port: PluginPort) {
@@ -36,6 +41,29 @@ export class Plugins {
     const found = await Promise.all(wanted.map(async ([id, key]) => [`${id}.${key}`, await this.port.choices(id, key, project).catch(() => [])] as const));
     // 先に聞いたものが、後から届くことがある
     if (turn === this.#asked) this.#picks = Object.fromEntries(found);
+  }
+
+  rowsOf = (plugin: string, page: string): PageRow[] | undefined => this.#rows[`${plugin}.${page}`];
+  waitingFor = (plugin: string, page: string): string | undefined => this.#waiting[`${plugin}.${page}`];
+
+  /** 子ページの行を聞き直す */
+  async askRows(plugin: string, page: string): Promise<void> {
+    const name = `${plugin}.${page}`;
+    const turn = (this.#turns[name] = (this.#turns[name] ?? 0) + 1);
+    const rows = await this.port.rows(plugin, page);
+    // 先に聞いたものが、後から届くことがある
+    if (turn === this.#turns[name]) this.#rows = { ...this.#rows, [name]: rows };
+  }
+
+  /** 子ページの操作をする。変わった設定は、core からの知らせで読み直される */
+  async actOnPage(plugin: string, page: string, { id, waiting }: PageAction, row?: string, text?: string): Promise<void> {
+    const name = `${plugin}.${page}`;
+    if (waiting) this.#waiting = { ...this.#waiting, [name]: waiting };
+    try {
+      await this.port.act(plugin, page, id, row, text);
+    } finally {
+      if (waiting) this.#waiting = { ...this.#waiting, [name]: undefined };
+    }
   }
 
   #listed = (plugins: Plugin[], place: PluginCommand['menu']): Opener[] =>

@@ -39,7 +39,7 @@
         label: title,
         icon: icon ? { image: icon } : 'plug',
         onclick: () => run(plugin, command, ...args),
-        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
+        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), badge: pick.label, selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
       }));
   const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
   $effect(() => {

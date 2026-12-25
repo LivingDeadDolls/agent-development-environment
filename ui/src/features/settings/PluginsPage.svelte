@@ -4,6 +4,7 @@
   import Icon from '../../components/Icon.svelte';
   import Switch from '../../components/Switch.svelte';
   import type { Plugin } from '../../domain/plugin.ts';
+  import PluginSettingPage from './PluginSettingPage.svelte';
   import PluginSettings from './PluginSettings.svelte';
   import PluginSummary from './PluginSummary.svelte';
   import Row from './Row.svelte';
@@ -20,6 +21,12 @@
   /** 詳細を開いているもの */
   let opened = $state<string | null>(null);
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
+  /** 詳細の中で開いている子ページ */
+  let turned = $state<string | null>(null);
+  // 無効なもののスクリプトは動かせないので、子ページも出さない
+  const subpages = $derived(detailed?.enabled && !detailed.problem ? detailed.setting_pages : []);
+  const subpage = $derived(subpages.find(({ id }) => id === turned));
+  const settings = $derived(detailed?.settings.filter(({ page }) => !page) ?? []);
 
   $effect(() => {
     // 変わったら（CLI から変えたときも）、対象のプロジェクトの値で読み直す
@@ -30,9 +37,16 @@
     });
   });
 
+  $effect(() => {
+    // 子ページの操作で設定が変わると、読み直されて、ここも動く
+    const id = detailed?.id;
+    for (const page of subpages) if (id) void act(() => plugins.askRows(id, page.id));
+  });
+
   let top: HTMLElement;
   /** 詳細か、一覧（null）を、先頭から見せる */
-  const show = (id: string | null) => turnPage(top, () => (opened = id));
+  const show = (id: string | null) => turnPage(top, () => ([opened, turned] = [id, null]));
+  const turn = (page: string | null) => turnPage(top, () => (turned = page));
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
   const installed = $derived(shown.filter(({ builtin }) => !builtin));
   const bundled = $derived(shown.filter(({ builtin }) => builtin));
@@ -67,11 +81,25 @@
   {:else}
     <p class="none">{t('settings-plugins-none')}</p>
   {/each}
+{:else if detailed && subpage}
+  <div class="back"><Button label={detailed.name} icon="chevron-left" size="small" onclick={() => void turn(null)} /></div>
+  <PluginSettingPage plugin={detailed} page={subpage} {act} />
 {:else if detailed}
   <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(null)} /></div>
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
-  {#if detailed.settings.length}
-    <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} settings={detailed.settings} {project} {act} />
+  {#if subpages.length}
+    <Section>
+      {#each subpages as { id, title } (id)}
+        <div class="item">
+          <button type="button" tabindex="0" onclick={() => void turn(id)}><b>{title}</b></button>
+          <span>{plugins.rowsOf(detailed.id, id)?.find(({ current }) => current)?.title}</span>
+          <Icon name="chevron-right" size={14} />
+        </div>
+      {/each}
+    </Section>
+  {/if}
+  {#if settings.length}
+    <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} {settings} {project} {act} />
   {/if}
   {#if detailed.commands.length}
     <Section title={t('settings-section-plugin-commands')}>
@@ -153,6 +181,17 @@
     position: absolute;
     inset: 0;
     content: '';
+  }
+
+  b {
+    font-weight: 600;
+  }
+
+  .item > span {
+    overflow: hidden;
+    font-size: var(--text-m);
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .item > button:focus-visible {

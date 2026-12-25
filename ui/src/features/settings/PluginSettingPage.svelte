@@ -1,0 +1,130 @@
+<script lang="ts">
+  import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
+  import Badge from '../../components/Badge.svelte';
+  import Button from '../../components/Button.svelte';
+  import Dialog from '../../components/Dialog.svelte';
+  import IconButton from '../../components/IconButton.svelte';
+  import { icons, type IconName } from '../../components/icons.ts';
+  import Menu from '../../components/Menu.svelte';
+  import TextField from '../../components/TextField.svelte';
+  import type { PageAction, PageRow, Plugin, SettingPage } from '../../domain/plugin.ts';
+  import Section from './Section.svelte';
+
+  /** プラグインの設定の子ページ。中身（行と、できること）はプラグインが決め、描くのはここ。 */
+  let { plugin, page, act }: { plugin: Plugin; page: SettingPage; act: (what: () => Promise<void>) => Promise<void> } = $props();
+  const t = getTranslate();
+  const attempt = getAttempt();
+  const plugins = getPlugins();
+  const rows = $derived(plugins.rowsOf(plugin.id, page.id));
+  const waiting = $derived(plugins.waitingFor(plugin.id, page.id));
+  /** 文字を打ってもらっている操作 */
+  let asking = $state.raw<{ action: PageAction; row: PageRow } | null>(null);
+  let text = $state('');
+
+  const placed = (place: PageAction['place'], row?: PageRow) => page.actions.filter((action) => action.place === place && (!row || row.actions.includes(action.id)));
+  const iconOf = (name: string | null): IconName => (name && Object.hasOwn(icons, name) ? (name as IconName) : 'plus');
+  function start(action: PageAction, row?: PageRow) {
+    if (!action.input || !row) return void act(() => plugins.actOnPage(plugin.id, page.id, action, row?.value));
+    text = row.label;
+    asking = { action, row };
+  }
+</script>
+
+<h4>{page.title}</h4>
+
+<Section title={page.heading || undefined}>
+  {#snippet tools()}
+    {#each placed('heading') as action (action.id)}
+      <IconButton icon={iconOf(action.icon)} size={16} label={action.title} disabled={!!waiting} onclick={() => start(action)} />
+    {/each}
+  {/snippet}
+  {#each rows ?? [] as row (row.value)}
+    {const more = $derived(placed('more', row))}
+    <div class="row">
+      <div class="text">
+        <div class="line">
+          <b>{row.title}</b>
+          {#if row.current}<Badge text={t('settings-plugin-page-current')} strong />{/if}
+        </div>
+        {#if row.label || row.detail}
+          <div class="line">
+            {#if row.label}<Badge text={row.label} />{/if}
+            <span>{row.detail}</span>
+          </div>
+        {/if}
+      </div>
+      {#each placed('row', row) as action (action.id)}
+        <Button label={action.title} size="small" onclick={() => start(action, row)} />
+      {/each}
+      {#if more.length}
+        <Menu label={t('settings-plugin-page-more', { name: row.title })} items={more.map((action) => ({ label: action.title, onclick: () => start(action, row) }))} />
+      {/if}
+    </div>
+  {/each}
+  {#if waiting}
+    <div class="row">
+      <div class="text" role="status"><span>{waiting}</span></div>
+      <Button label={t('dialog-cancel')} size="small" onclick={() => void act(() => plugins.port.cancelOnPage(plugin.id, page.id))} />
+    </div>
+  {/if}
+</Section>
+
+{#if asking}
+  {const { action, row } = $derived(asking)}
+  <Dialog
+    title={action.title}
+    submit={action.title}
+    cancel={t('dialog-cancel')}
+    run={() => attempt(() => plugins.actOnPage(plugin.id, page.id, action, row.value, text.trim()))}
+    onClose={() => (asking = null)}
+  >
+    <TextField label={action.input ?? ''} bind:value={text} />
+  </Dialog>
+{/if}
+
+<style>
+  h4 {
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-xl);
+    font-weight: 600;
+  }
+
+  .row {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .line {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .line + .line {
+    margin-block-start: 2px;
+  }
+
+  b,
+  span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  b {
+    font-weight: 600;
+    user-select: text;
+  }
+
+  span {
+    color: var(--muted);
+    font-size: var(--text-m);
+  }
+</style>
