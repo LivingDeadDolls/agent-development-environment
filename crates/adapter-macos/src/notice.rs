@@ -171,6 +171,11 @@ pub fn open_settings() {
     start("/usr/bin/open", "x-apple.systempreferences:com.apple.Notifications-Settings.extension");
 }
 
+/// どのフォルダも読めるようにする、システム設定の画面を開く。
+pub fn open_access_settings() {
+    start("/usr/bin/open", "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles");
+}
+
 fn start(program: &str, argument: &str) {
     match Command::new(program).arg(argument).spawn() {
         // 待たないと、終わった後もプロセスの記録が残る

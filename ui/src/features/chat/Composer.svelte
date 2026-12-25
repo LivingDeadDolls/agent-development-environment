@@ -323,6 +323,8 @@
   .text {
     overflow-y: auto;
     max-height: 35vh;
+    /* 長い文を一度に入れてスクロールバーが出ると、次に打つまで、右端の文字が隠れる */
+    scrollbar-gutter: stable;
   }
 
   .attached {

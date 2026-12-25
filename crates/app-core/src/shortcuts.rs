@@ -45,6 +45,9 @@ pub const OPERATIONS: &[Operation] = &[
     one("screen-clear", "", phrases::menu_edit, phrases::menu_screen_clear),
     one("terminal-reset", "", phrases::menu_edit, phrases::menu_terminal_reset),
     one("palette", "cmd+k", phrases::menu_pane, phrases::menu_palette),
+    one("zoom-in", "cmd++", phrases::menu_pane, phrases::menu_zoom_in),
+    one("zoom-out", "cmd+-", phrases::menu_pane, phrases::menu_zoom_out),
+    one("zoom-reset", "cmd+0", phrases::menu_pane, phrases::menu_zoom_reset),
     one("sidebar", "cmd+b", phrases::menu_pane, phrases::menu_sidebar),
     one("projects-fold", "cmd+alt+p", phrases::menu_pane, phrases::menu_projects_fold),
     one("split-right", "cmd+d", phrases::menu_pane, phrases::menu_split_right),
@@ -59,6 +62,9 @@ pub const OPERATIONS: &[Operation] = &[
     one("panel-files", "cmd+shift+e", phrases::menu_pane, phrases::menu_panel_files),
     one("panel-outline", "cmd+shift+o", phrases::menu_pane, phrases::menu_panel_outline),
     one("panel-changes", "cmd+shift+g", phrases::menu_pane, phrases::menu_panel_changes),
+    one("panel-ports", "", phrases::menu_pane, phrases::menu_panel_ports),
+    one("history", "", phrases::menu_pane, phrases::menu_history),
+    one("file-changes", "", phrases::menu_pane, phrases::menu_file_changes),
     one("task-rename", "", phrases::menu_task, phrases::menu_task_rename),
     one("task-note", "", phrases::menu_task, phrases::menu_task_note),
     one("task-pin", "", phrases::menu_task, phrases::menu_task_pin),
@@ -77,9 +83,6 @@ pub const OPERATIONS: &[Operation] = &[
     one("page-back", "cmd+[", phrases::browser_title, phrases::browser_back),
     one("page-forward", "cmd+]", phrases::browser_title, phrases::browser_forward),
     one("page-pick", "cmd+shift+c", phrases::browser_title, phrases::page_pick),
-    one("page-zoom-in", "cmd+=", phrases::browser_title, phrases::page_zoom_in),
-    one("page-zoom-out", "cmd+-", phrases::browser_title, phrases::page_zoom_out),
-    one("page-zoom-reset", "cmd+0", phrases::browser_title, phrases::page_zoom_reset),
     one("page-history", "cmd+y", phrases::browser_title, phrases::history_open),
     one("page-devtools", "cmd+alt+i", phrases::browser_title, phrases::page_devtools),
     one("tab-next", "ctrl+tab", phrases::menu_window, phrases::menu_tab_next),
@@ -146,7 +149,7 @@ impl Core {
         });
         let language = self.language();
         let text = |text: &Text| Label::Text(text.of(language).into());
-        let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));
+        let on = self.installed().into_iter().filter(|plugin| plugin.on);
         let own = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, name, commands, .. }| {
             // 選んでから動かすもの（choices）は、キーだけでは動かせない
             let shown = commands.into_iter().filter(|command| command.menu.is_some() && command.choices.is_none());

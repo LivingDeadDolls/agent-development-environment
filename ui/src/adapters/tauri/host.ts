@@ -11,6 +11,7 @@ export const tauriHost: HostPort = {
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => void invoke('copy_text', { text }),
   paste: () => void invoke('paste_clipboard'),
+  saveText: (name, text) => invoke('save_text', { name, text }),
   // 読めなければ、何も無いのと同じ
   clipboardFiles: () => invoke<string[]>('clipboard_files').catch(() => []),
   keepFiles: (paths) => invoke<string[]>('keep_files', { paths }).catch(() => paths),
@@ -24,6 +25,8 @@ export const tauriHost: HostPort = {
   composing: (on) => void invoke('composing', { on }),
   onChange(act) {
     const listening = listen<Change>('changed', ({ payload }) => act(payload));
+    // 画面が読んだ後、聞き始めるまでに変わったもの（裏で見つけたエージェントなど）は届かないので、1 回読み直す
+    void listening.then(() => act({ kind: 'config' }));
     return () => void listening.then((stop) => stop());
   },
   onNotice(act) {
@@ -37,6 +40,7 @@ export const tauriHost: HostPort = {
   openNotice: (id) => invoke('open_notice', { id }),
   showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
+  openAccessSettings: () => void invoke('open_access_settings'),
   wantedProject: () => invoke('wanted_project'),
   commandLink: () => invoke('command_link'),
   setCommandLink: (on) => invoke('set_command_link', { on }),

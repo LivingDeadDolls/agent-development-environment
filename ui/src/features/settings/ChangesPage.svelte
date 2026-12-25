@@ -3,6 +3,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import SelectField from '../../components/SelectField.svelte';
+  import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
   import type { ChangesConfig } from '../../domain/config.ts';
   import Row from './Row.svelte';
@@ -36,6 +37,24 @@
   }
 </script>
 
+<Section title={t('settings-section-diff')}>
+  <Row label={t('settings-diff-colors')}>
+    <SelectField
+      inline
+      label={t('settings-diff-colors')}
+      bind:value={() => changes.colors, (colors) => void set({ colors })}
+      options={[
+        { value: 'green-red', label: t('settings-diff-green-red') },
+        { value: 'blue-orange', label: t('settings-diff-blue-orange') },
+      ]}
+    />
+  </Row>
+</Section>
+<Section title={t('settings-section-remote')}>
+  <Row label={t('settings-fetch')} detail={t('settings-fetch-detail')}>
+    <Switch label={t('settings-fetch')} checked={changes.fetch} onchange={(fetch) => void set({ fetch })} />
+  </Row>
+</Section>
 <Section title={t('settings-section-writing')}>
   <Row label={t('settings-writer')} detail={writer ? t('settings-writer-detail', { name: writer.name }) : t('settings-writer-none')}>
     {#if writer}

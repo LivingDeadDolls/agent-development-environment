@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn a_forged_change_of_size_is_only_text() {
-        let size = Size { cols: 20, rows: 3 };
+        let size = Size::new(20, 3);
         let forged = b"\x1b]7999;65535;65535;1\x07a\r\nb".repeat(3);
         assert_eq!(text_after(&forged, size, None), "a\nba\nba\nb");
         assert_eq!(text_after(b"1\r\n2\r\n3\r\n4\r\n5", size, Some(2)), "4\n5");

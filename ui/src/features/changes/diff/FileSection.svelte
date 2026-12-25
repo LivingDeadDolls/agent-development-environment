@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { kindLabel } from '../../../app/change-label.ts';
-  import { getTranslate } from '../../../app/context.ts';
+  import { getChanges, getTranslate } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
   import type { TaskReview } from '../../../app/reviews.svelte.ts';
   import Button from '../../../components/Button.svelte';
@@ -10,10 +10,12 @@
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import type { Nearby } from '../../../components/nearby.ts';
-  import { samePath, split as splitPath } from '../../../domain/changes.ts';
+  import { samePath, split as splitPath, type Conflict } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
-  import { diffRows, type Gap } from '../../../domain/patch.ts';
-  import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
+  import { diffRows, isPicture, type Gap, type Patch } from '../../../domain/patch.ts';
+  import { pickedIn, placeOf, withConflicts, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
+  import ConflictBar from './ConflictBar.svelte';
+  import ImageDiff from './ImageDiff.svelte';
   import NoteCard from './NoteCard.svelte';
   import NoteEditor from './NoteEditor.svelte';
   import Rows from './Rows.svelte';
@@ -27,12 +29,17 @@
     wrap: boolean;
     height: number;
     nearby: Nearby;
+    /** 探している文字（小文字） */
+    word: string;
     /** 今いる行。ほかのファイルにいれば null */
     current: number | null;
     onmenu: (event: MouseEvent) => void;
+    /** そのファイルを直しに行く。line は、見せる行 */
+    onEdit: (line: number) => void;
   }
-  let { view, review, diff, split, wrap, height, nearby, current, onmenu }: Props = $props();
+  let { view, review, diff, split, wrap, height, nearby, word, current, onmenu, onEdit }: Props = $props();
   const t = getTranslate();
+  const changes = untrack(() => getChanges().of(view.task));
   /** 一度に描く行の数 */
   const PART = 60;
   /** メモの付いた、隠れている行の、前後も一緒に開く数 */
@@ -65,13 +72,26 @@
   const lines = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
   /** 名前を変えたファイルには、前の名前で付けたものも出す。ほかの範囲では、行の無いもの（後から書いた所に付けたもの）は出さない */
   const notes = $derived(review.now.notes.filter(({ id, path }) => (samePath(path, file.path) || (file.kind === 'renamed' && samePath(path, file.old!))) && (view.live || diff.places[id])));
-  const rows = $derived(withNotes(lines, notes, diff.places, diff.writing));
+  const rows = $derived(withConflicts(withNotes(lines, notes, diff.places, diff.writing), diff.conflicts ?? []));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
   /** 行の番号の桁の数 */
   const digits = $derived(Math.max(3, String(patch?.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.lines.length, hunk.new + hunk.lines.length), 0) ?? 0).length));
   const { name, folder } = $derived(splitPath(file.path));
   /** まだ読んでいないときの、おおよその高さ */
   const guess = $derived(Math.min((file.added ?? 0) + (file.deleted ?? 0) + 6, 400) * height);
+  /** コードの色分け。どの差分のものかも覚え、差分が替わったら使わない */
+  let colored = $state.raw<{ of: Patch; colors: Awaited<ReturnType<typeof import('../../../app/highlight.ts').colorsOf>> } | null>(null);
+  $effect(() => {
+    const { text } = diff;
+    const of = patch;
+    if (!near || !shown || !of?.hunks.length || of.binary) return;
+    let current = true;
+    // CodeMirror は大きいので、使うときに読み込む。色が付かないだけなので、できなくても知らせない
+    void import('../../../app/highlight.ts')
+      .then(({ colorsOf }) => colorsOf(file.path, of.hunks, text))
+      .then((colors) => current && (colored = { of, colors }), () => {});
+    return () => (current = false);
+  });
   const inside = (from: number) => current !== null && current >= from && current < from + PART;
 
   /** 折りたたむ、折りたたんでいれば開く。途中まで送ってあるときに畳んだら、見出しに戻る（下のものが、数ファイル先まで上がってしまう） */
@@ -161,6 +181,9 @@
     if (done) close();
   }
 
+  /** ぶつかった 1 か所を決める。 */
+  const settle = ({ line, mark }: Conflict, take: 'ours' | 'theirs' | 'both') => void changes.act({ do: 'settle', path: file.path, line, mark, take });
+
   async function mark(on: boolean) {
     if (on && !diff.words.trim()) diff.writing = null;
     if (!patch) await view.want(diff);
@@ -201,8 +224,10 @@
   }
 </script>
 
-{#snippet below(row: ShownRow)}
-  {#if row.type === 'note'}
+{#snippet between(row: ShownRow)}
+  {#if row.type === 'conflict'}
+    <ConflictBar conflict={row.conflict} rebasing={changes.now?.doing?.operation === 'rebase'} disabled={!!changes.busy} onTake={(take) => settle(row.conflict, take)} />
+  {:else if row.type === 'note'}
     <NoteCard note={row.note} place={placeOf(row.note, diff.places)} onEdit={() => edit(row.note)} onRemove={() => void review.act({ do: 'remove', notes: [row.note.id] })} />
   {:else if row.type === 'write' && diff.writing}
     <NoteEditor writing={diff.writing} bind:text={diff.words} focus={fresh} onSave={save} onCancel={close} onLeave={() => (diff.writing = null)} />
@@ -214,10 +239,17 @@
     <button type="button" aria-expanded={!diff.folded} aria-label={diff.folded ? t('diff-unfold', { file: name }) : t('diff-fold', { file: name })} onclick={fold}>
       <span class={['chevron', { open: !diff.folded }]}><Icon name="chevron-right" size={12} /></span>
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
-      <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
+      <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}<span>{shownName(name)}</span></span>
     </button>
+    {#if file.area === 'conflicted' && diff.conflicts}
+      <span class="conflicts">
+        {#if diff.conflicts.length}<span class="left">{t('conflict-left', { count: diff.conflicts.length })}</span>
+        {:else}<Button label={t('change-resolve')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'resolve', path: file.path, take: 'now' })} />{/if}
+      </span>
+    {/if}
     {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}
     <FileCounts added={file.added} deleted={file.deleted} />
+    {#if view.live && file.kind !== 'deleted' && !file.submodule && !patch?.binary}<IconButton icon="compose" label={t('diff-edit', { file: name })} onclick={() => onEdit(patch?.hunks[0]?.new ?? 0)} />{/if}
     <span class={['viewed', { on: viewed }]}><IconButton icon="check" label={viewed ? t('diff-viewed') : t('diff-view')} aria-pressed={viewed} onclick={() => void mark(!viewed)} /></span>
   </header>
   {#if diff.folded}
@@ -226,7 +258,9 @@
     <div class="note"><span>{t('diff-large')}</span><Button label={t('diff-large-show')} size="small" onclick={() => (diff.forced = true)} /></div>
   {:else if patch}
     {#if patch.modes}<div class="note">{t('diff-modes', { before: patch.modes[0], after: patch.modes[1] })}</div>{/if}
-    {#if patch.binary}
+    {#if patch.binary && isPicture(file.path)}
+      {#if near}<ImageDiff {view} {diff} />{/if}
+    {:else if patch.binary}
       <div class="note">{t('diff-binary')}</div>
     {:else if !patch.hunks.length && !patch.modes}
       <div class="note">{t('diff-same')}</div>
@@ -236,7 +270,7 @@
       <NoteCard {note} place={placeOf(note, diff.places)} alone onEdit={() => edit(note)} onRemove={() => void review.act({ do: 'remove', notes: [note.id] })} />
     {/each}
     <div class={['code', { wrapped: wrap || split }]} style:--row="{height}px" style:--digits={digits}>
-      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {below} />{/each}
+      {#each parts as { from, rows } (from)}<Rows {rows} {from} {height} {nearby} current={inside(from) ? current : null} {word} colors={colored && colored.of === patch ? colored.colors : null} {picked} sealed={diff.sealed} onPick={pick} onOpen={open} {between} />{/each}
     </div>
     {#if patch.cut}<div class="note">{t('diff-cut')}</div>{/if}
   {:else if diff.failed}
@@ -278,6 +312,16 @@
     text-align: start;
   }
 
+  .conflicts {
+    flex: none;
+    font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', sans-serif;
+    font-size: var(--text-s);
+  }
+
+  .left {
+    color: var(--warn);
+  }
+
   .chevron {
     display: grid;
     flex: none;
@@ -291,17 +335,30 @@
     rotate: 90deg;
   }
 
-  /* 長いパスは、終わりのファイルの名前が見えるように */
   .path {
-    overflow: hidden;
-    direction: rtl;
-    text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    display: flex;
+    align-items: baseline;
+    min-width: 0;
+    white-space: pre;
   }
 
-  .folder {
+  .path > span {
+    overflow: hidden;
+    flex: none;
+    max-width: 100%;
+    text-overflow: ellipsis;
+  }
+
+  /* 長いパスは、終わりのほうが見えるように（書き方の理由は、../ChangeRow.svelte）。縮めるのは、フォルダだけ */
+  .path > .folder {
+    flex: 0 1 auto;
     color: var(--muted);
+    direction: rtl;
+  }
+
+  .folder::before,
+  .folder::after {
+    content: '\200e';
   }
 
   .notes {

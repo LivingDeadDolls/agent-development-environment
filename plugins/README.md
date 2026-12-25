@@ -32,6 +32,7 @@ menu = "tab-new"                  # 「+」の隣のメニューに出す（省�
 # prompt = true                   # エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。新しいタスクの画面と `task add --agent` で
                                   # 一緒に始めるものとして選べ、差分のメモや「よく使うコマンド」の指示を渡す相手になり、programs のコマンドが動いているタブの
                                   # 入力欄にも、貼り付けて送れるようになる
+# starts = true                   # エージェントを始めるもので、初めの指示は渡せない。新しいタスクの画面で選べ、入力欄には送れる
 # choices = "word"                # メニューでは、設定 word の選択肢を横に並べ、選んだ値を最後の引数で渡す。選べるものが 1 つだけなら、並べない
 # page_only = true                # このプラグインのページからだけ動かせる（下の「HTML のページ」）。menu とは一緒に書けない
 
@@ -100,6 +101,25 @@ blocked = "#ff9e64"
 | `blocked`・`done`・`error` | 確認待ち・完了・エラーの印（`error` は、失敗の知らせにも使う） |
 | `match`・`match_current` | 検索で見つかった所と、そのうち今いる所の背景 |
 | `black`・`red`・`green`・`yellow`・`blue`・`magenta`・`cyan`・`white` と、頭に `bright_` を付けた 8 つ | ターミナルの 16 色 |
+
+1 つのプラグインで、いくつものエージェントを扱える（例: 組み込みの [agents](agents/plugin.toml)）。`[[agents]]` の 1 つずつが、`[each]` に書いたコマンドと設定を持つ、別のプラグインのように並ぶ。
+
+```toml
+[[each.commands]]
+id = "start"
+title = "{name}"                  # エージェントの名前になる
+run = "./start.sh"                # with の値が、TASK_AGENT_ で始まる環境変数で渡る（TASK_AGENT_PROMPT など）。TASK_AGENT_PROGRAM は、見つけたコマンド
+menu = "tab-new"
+prompt = true
+
+[[agents]]
+id = "robot"                      # CLI では `robot start`。設定は `plugins.robot.…`
+name = "Robot"
+programs = ["robot"]              # どれかが、ターミナルで使えるときだけ出る。動かさずに、ファイルがあるかだけを見る
+with = { prompt = "--ask" }       # スクリプトに渡す値。何を書くかは、スクリプトが決める。prompt が無ければ、初めの指示は渡せないものになる
+```
+
+アイコンは `icons/robot.svg` に置く。1 つずつオフにでき、引数などの設定も別になる。
 
 `menu` のあるコマンドには、設定の「ショートカット」でキーを付けられる（`choices` のあるものは、選んでから動かすので付けられない）。CLI では `config set shortcuts.hello.say cmd+shift+h`。
 
@@ -202,6 +222,7 @@ $(cat)"
 | `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスク（無ければ、今いるフォルダのタスク）になる。アプリの外から呼ぶときは `TASK_ID=3 … hello say` のように渡す |
 | `TASK_PLUGIN_DATA` | プラグインが、覚えておきたいものを置くフォルダ |
 | `TASK_LANGUAGE` | 画面の言語（`ja` か `en`） |
+| `TASK_AGENT_<項目>` | `[[agents]]` の `with` の値と、見つけたコマンド（`TASK_AGENT_PROGRAM`） |
 | `PLUGIN_<項目>` | 設定の値（項目の名前は大文字）。プロジェクトごとの値があれば、そちら。`secret` のものは、キーチェーンから読んだ中身 |
 | `SHELL` | 設定で選んだシェル。選んでいなければ、ログインシェル |
 | 今いるフォルダ | CLI なら呼んだフォルダ、画面と出来事ならタスクのフォルダ |

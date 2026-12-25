@@ -14,7 +14,9 @@ import type { HostPort } from '../../ports/host.ts';
 import type { TerminalSink, TerminalSize } from '../../ports/terminal.ts';
 import { installClear } from './clear.ts';
 import { installComposition } from './composition.ts';
+import { installImages } from './images.ts';
 import { installKeys } from './keys.ts';
+import { installLigatures } from './ligatures.ts';
 import { installLinks, type LinkActions } from './links.ts';
 import { speedUpSearch } from './search.ts';
 import { tame } from './tame.ts';
@@ -31,6 +33,8 @@ export interface Screen extends Omit<TerminalSink, 'exit' | 'stopped' | 'lost'> 
   /** 選んである文字。無ければ空 */
   selected(): string;
   selectAll(): void;
+  /** 遡れる分も含めた、全部の文字。折り返しただけの行は、つなぐ */
+  text(): string;
   /** 設定が変わった */
   configure(config: TerminalConfig): void;
   /** 下から何行さかのぼって読んでいるか */
@@ -60,7 +64,7 @@ interface Options {
 }
 
 /** 出力を読んで、xterm.js が自動で返すもの（端末への問い合わせの答えと、フォーカスの通知） */
-const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIO]|\[\?\d+u|[\]P].)/;
+const REPLY = /^\x1b(?:\[[?>]?[\d;]*\$?[cnRyIOt]|\[\?[\d;]+[uS]|[\]P_].)/;
 
 /** 描き直しの出力に入っている、端末の大きさが変わった印（`ESC ] 7999 ; 桁 ; 行 ; 合言葉 BEL`。crates/terminal/src/history.rs と同じ） */
 const RESIZED = 7999;
@@ -70,19 +74,25 @@ const LARGEST = 1000;
 const RETRY = 10_000;
 
 // shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
-const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
+const fonts = ({ font, font_size, font_weight, bold_weight, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, fontWeight: font_weight as 400, fontWeightBold: bold_weight as 700, lineHeight: line_height });
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
-const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
+const options = ({ option_as_alt, word_separators, cursor, cursor_blink, scrollback, bright_bold, scroll_speed, scroll_fast, scroll_on_input }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, wordSeparator: ` ${word_separators}`, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1), drawBoldTextInBrightColors: bright_bold, scrollSensitivity: scroll_speed, fastScrollSensitivity: scroll_fast, scrollOnUserInput: scroll_on_input });
 
 /**
- * 描いた文字の絵の表が、いっぱいになって詰め直された後、GPU に古い絵が残り、別の文字に化けることがある。上げ直して描き直す。
- * 表は画面どうしで分け合っているので、空にすると（公開の clearTextureAtlas）、ほかの画面が化ける。
- * shortcut: https://github.com/xtermjs/xterm.js/pull/5883 が入った版にしたら消す
+ * 文字の絵を、画面の要素の中で作らせる。xterm.js は、英数字の絵を先に作っておくが、何か描くまでは要素の外で作るので、
+ * CSS のなめらかさ（app.css）が効かず、開き方によって文字が太くなる。描画を作るたびに、画面に付けた後で呼ぶ。
  */
-const uploadAgain = (webgl: WebglAddon) => {
-  const { _renderer: renderer } = webgl as unknown as { _renderer: { _refreshCharAtlas(): void; _requestRedrawViewport(): void } };
-  renderer._refreshCharAtlas();
-  renderer._requestRedrawViewport();
+const drawInside = (term: Terminal, webgl: WebglAddon) => {
+  const { _renderer: renderer } = webgl as unknown as { _renderer?: { _charAtlas?: { _tmpCanvas: HTMLCanvasElement } } };
+  const enter = () => {
+    const canvas = renderer?._charAtlas?._tmpCanvas;
+    if (!canvas) return;
+    canvas.style.display = 'none';
+    term.element!.append(canvas);
+  };
+  enter();
+  // 知らせが来てから、新しいものに替わる
+  webgl.onChangeTextureAtlas(() => queueMicrotask(enter));
 };
 
 /** xterm.js の、文字の色の値にある「反転」と、背景の色の値にある「色の種類」（0 なら既定の色）。Constants.ts と同じ */
@@ -120,7 +130,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   const early = { capture: true, signal: listeners.signal };
   const dark = matchMedia('(prefers-color-scheme: dark)');
   // 多くの CLI の色は暗い背景が前提で、明るい背景では白や黄が読めない。明るいときだけ、読める濃さまで寄せる
-  const contrast = () => (dark.matches ? 1 : 4.5);
+  const contrast = () => config.contrast || (dark.matches ? 1 : 4.5);
   const term = new Terminal({
     ...fonts(config),
     ...options(config),
@@ -133,22 +143,19 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     allowProposedApi: true,
     // 幅が決まっていない文字（①など）を、1 ますに収める。隣の文字に重なって読めない
     rescaleOverlappingGlyphs: true,
+    // 明暗の切り替わりは、下で自分で知らせる（頼んだプログラムが終わった後のものを、core が捨てられるように）
+    vtExtensions: { colorSchemeQuery: false },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
   // 絵文字を 2 ますで数える。既定の古い表では 1 ますで、シェルや macOS の数え方とずれる
   term.loadAddon(new Unicode11Addon());
   term.unicode.activeVersion = '11';
-  /** 今使っている描画。片付けた後は null */
-  const used = () => (listeners.signal.aborted ? null : webgl);
   // 罫線とブロック文字がすき間なくつながり、大量の出力も速い。使えない・途中で失われたら、標準の描画に戻る
   const accelerate = () => {
     try {
       const webgl = new WebglAddon();
       webgl.onContextLoss(() => webgl.dispose());
-      let again = 0;
-      // 詰め直しは、描いている途中に起きる
-      webgl.onRemoveTextureAtlasCanvas(() => (again ||= window.setTimeout(() => ((again = 0), webgl === used() && uploadAgain(webgl)))));
       evenCellWidth(term);
       term.loadAddon(webgl);
       return webgl;
@@ -160,7 +167,10 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   // 画面に付けるより先に読み込む。後にすると、xterm.js が標準の描画を先に作り、そのたびに WebKit のメモリが増える
   let webgl = accelerate();
   term.open(host);
+  if (webgl) drawInside(term, webgl);
   if (seeThrough && webgl) paintThrough(webgl);
+  let images = config.images ? installImages(term) : null;
+  let unjoin = config.ligatures ? installLigatures(term) : () => {};
   installLinks(term, links);
   installTyping(term, host, listeners.signal);
   installComposition(term, listeners.signal);
@@ -198,33 +208,34 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (coded !== null || event.type === 'keydown') term.input(sent, event.type === 'keydown');
     return false;
   });
-  /** まだ送っていない、ホイールの動き（px） */
+  /** まだ送っていない、ホイールの動き（送る数） */
   let wheel = 0;
   // 遡れる出力の無い全画面のプログラム（less など）には、動いた行の数だけ矢印を送る。xterm.js は、いくつ動いても 1 つしか送らない
   term.attachCustomWheelEventHandler((event) => {
-    if (term.buffer.active.type !== 'alternate' || term.modes.mouseTrackingMode !== 'none' || event.shiftKey || !event.deltaY) return true;
+    const { deltaMode, deltaY, altKey, ctrlKey, shiftKey, clientX, clientY } = event;
+    /** ホイールの知らせを、自分で受け取るプログラム */
+    const told = term.modes.mouseTrackingMode !== 'none';
+    // 行で数えるもの（下で渡し直したもの）は、そのまま 1 つ送られる
+    if (deltaMode || !deltaY || shiftKey || (!told && term.buffer.active.type !== 'alternate')) return true;
     event.preventDefault();
-    if (Math.sign(wheel) !== Math.sign(event.deltaY)) wheel = 0;
-    wheel += event.deltaY;
-    const height = term.element!.querySelector('.xterm-screen')!.clientHeight / term.rows;
-    const lines = Math.trunc(wheel / height);
-    wheel -= lines * height;
-    if (lines) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${lines < 0 ? 'A' : 'B'}`.repeat(Math.abs(lines)));
+    if (Math.sign(wheel) !== Math.sign(deltaY)) wheel = 0;
+    const lines = (deltaY * term.rows) / term.element!.querySelector('.xterm-screen')!.clientHeight;
+    // 知らせ 1 つで何行動くかは、プログラムが決める。xterm.js の送り方に合わせているものもあるので、1 倍なら、同じ数（1 回に 1 つまで）にする
+    wheel += config.scroll_programs * (told ? Math.max(-1, Math.min(1, Math.abs(deltaY) < 50 ? lines * 0.3 : lines)) : lines);
+    const count = Math.trunc(wheel);
+    wheel -= count;
+    if (told) for (let i = 0; i < Math.abs(count); i++) event.target!.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaMode: 1, deltaY: Math.sign(count), altKey, ctrlKey, clientX, clientY }));
+    else if (count) term.input(`\x1b${term.modes.applicationCursorKeysMode ? 'O' : '['}${count < 0 ? 'A' : 'B'}`.repeat(Math.abs(count)));
     return false;
   });
-  /** 描画を終わらせて、WebGL を手放す。使えるのは同時に十数個まで。放っておくと、見えている画面の分が先に失われる */
-  const release = (end: () => void) => {
-    const contexts = [...host.querySelectorAll('canvas')].map((canvas) => canvas.getContext('webgl2'));
-    end();
-    contexts.forEach((context) => context?.getExtension('WEBGL_lose_context')?.loseContext());
-  };
   /** 描画を作ったときの、画素の比。画面の拡大率でも変わる */
   let ratio = devicePixelRatio;
   /** 描画を作り直す。WebGL を付けたまま字間を変えると、描画が止まる */
   const rebuild = (font: ReturnType<typeof fonts>) => {
-    release(() => webgl?.dispose());
+    webgl?.dispose();
     term.options = { letterSpacing: 0, ...font };
     webgl = accelerate();
+    if (webgl) drawInside(term, webgl);
     if (seeThrough && webgl) paintThrough(webgl);
     ratio = devicePixelRatio;
   };
@@ -355,7 +366,11 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   /** 描き直しの間、端末は、その出力をしたときの大きさにしておく。違う幅で描くと、幅いっぱいに書いて消すものが消し残る */
   const redrawing = () => redraws > 0 && !first;
   /** 要素に合わせた大きさ */
-  let fitted: TerminalSize = { cols: term.cols, rows: term.rows };
+  const measured = ({ cols, rows }: { cols: number; rows: number }): TerminalSize => {
+    const { width, height } = term.dimensions?.css.cell ?? { width: 0, height: 0 };
+    return { cols, rows, width: Math.round(cols * width), height: Math.round(rows * height) };
+  };
+  let fitted = measured(term);
   /** 前に合わせたときの、一番上の行の番号と、折り返しの先頭から何文字目か。窓の端のドラッグでは何度も合わせるので、切り捨てをためない */
   let kept: { at: number; inside: number } | undefined;
   /** さかのぼって読んでいる途中で大きさを変えても、一番上の行を見失わない（折り返しが変わると、行の番号がずれる）。 */
@@ -390,11 +405,15 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     if (redrawing()) return;
     if (devicePixelRatio !== ratio) rebuild(fonts(config));
     keepReading(() => fit.fit());
-    fitted = { cols: term.cols, rows: term.rows };
+    fitted = measured(term);
   };
   term.parser.registerOscHandler(RESIZED, (data) => {
     const [cols, rows] = data.split(';').map(Number);
-    if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) term.resize(cols, rows);
+    if (redrawing() && key && data.endsWith(`;${key}`) && cols > 0 && rows > 0 && cols <= LARGEST && rows <= LARGEST) {
+      // 公開の resize は、残りの出力を先に全部描く。読んでいる途中のここから呼ぶと、同じ出力を 2 回読む
+      const { _core: core } = term as unknown as { _core: { _bufferService: { resize(cols: number, rows: number): void } } };
+      core._bufferService.resize(Math.max(cols, 2), rows);
+    }
     return true;
   });
   tame(term, LARGEST);
@@ -426,7 +445,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     }
     return true;
   });
-  term.onResize((size) => void (redrawing() || onResize(size)));
+  term.onResize((size) => void (redrawing() || onResize(measured(size))));
 
   /** 文字の途中で切れて届いても、つなげて読む（xterm.js に任せると、「。」などが消えることがある） */
   let decoder = new TextDecoder();
@@ -476,11 +495,19 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     configure(next) {
       const font = fonts(next);
       const redraw = Object.entries(font).some(([name, value]) => term.options[name as keyof typeof font] !== value);
+      const joins = next.ligatures !== config.ligatures || next.font !== config.font;
       config = next;
-      term.options = options(next);
-      if (!redraw) return;
-      rebuild(font);
-      refit();
+      term.options = { ...options(next), minimumContrastRatio: contrast() };
+      if (!!images !== next.images) {
+        images?.dispose();
+        images = next.images ? installImages(term) : null;
+      }
+      if (redraw) rebuild(font);
+      if (joins) {
+        unjoin();
+        unjoin = next.ligatures ? installLigatures(term) : () => {};
+      }
+      if (redraw) refit();
     },
     recolor(next) {
       const redraw = seeThrough !== next;
@@ -493,6 +520,15 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     },
     selected,
     selectAll: () => term.selectAll(),
+    text() {
+      const { active } = term.buffer;
+      let text = '';
+      for (let y = 0; y < active.length; y++) {
+        const wraps = active.getLine(y + 1)?.isWrapped;
+        text += active.getLine(y)!.translateToString(!wraps) + (wraps ? '' : '\n');
+      }
+      return `${text.trimEnd()}\n`;
+    },
     find(text, direction, options) {
       if (!text) {
         search.clearDecorations();
@@ -527,7 +563,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
       resized.disconnect();
       clearTimeout(restoring);
       listeners.abort();
-      release(() => term.dispose());
+      term.dispose();
     },
   };
 }

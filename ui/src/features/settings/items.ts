@@ -69,16 +69,32 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['appearance', 'settings-tab-names', 'appearance.tab_names', 'settings-tab-names-words'],
   ['appearance', 'settings-dim', 'appearance.dim_unused', 'settings-dim-words'],
   ['terminal', 'settings-shell', 'terminal.shell', 'settings-shell-words'],
+  ['terminal', 'settings-shell-args', 'terminal.shell_args', 'settings-shell-words'],
+  ['terminal', 'settings-restore', 'terminal.restore_screen', 'settings-restore-words'],
+  ['terminal', 'settings-access', '', 'settings-access-words'],
+  ['terminal', 'settings-import', 'config.import', 'settings-import-words'],
   ['terminal', 'settings-font', 'terminal.font', 'settings-font-words'],
   ['terminal', 'settings-font-size', 'terminal.font_size', 'settings-font-size-words'],
+  ['terminal', 'settings-font-weight', 'terminal.font_weight', 'settings-font-weight-words'],
+  ['terminal', 'settings-bold-weight', 'terminal.bold_weight', 'settings-font-weight-words'],
+  ['terminal', 'settings-ligatures', 'terminal.ligatures', 'settings-ligatures-words'],
   ['terminal', 'settings-line-height', 'terminal.line_height', 'settings-line-height-words'],
   ['terminal', 'settings-padding', 'terminal.padding', 'settings-padding-words'],
+  ['terminal', 'settings-contrast', 'terminal.contrast', 'settings-contrast-words'],
+  ['terminal', 'settings-bright-bold', 'terminal.bright_bold'],
   ['terminal', 'settings-cursor', 'terminal.cursor'],
   ['terminal', 'settings-cursor-blink', 'terminal.cursor_blink'],
+  ['terminal', 'settings-images', 'terminal.images', 'settings-images-words'],
   ['terminal', 'settings-scrollback', 'terminal.scrollback', 'settings-scrollback-words'],
+  ['terminal', 'settings-scroll-speed', 'terminal.scroll_speed', 'settings-scroll-words'],
+  ['terminal', 'settings-scroll-fast', 'terminal.scroll_fast', 'settings-scroll-words'],
+  ['terminal', 'settings-scroll-programs', 'terminal.scroll_programs', 'settings-scroll-words'],
+  ['terminal', 'settings-scroll-input', 'terminal.scroll_on_input'],
   ['terminal', 'settings-shift-enter', 'terminal.shift_enter_newline'],
   ['terminal', 'settings-yen', 'terminal.yen_as_backslash', 'settings-yen-words'],
+  ['terminal', 'settings-hide-pointer', 'terminal.hide_pointer', 'settings-hide-pointer-words'],
   ['terminal', 'settings-option', 'terminal.option_as_alt', 'settings-option-words'],
+  ['terminal', 'settings-separators', 'terminal.word_separators', 'settings-separators-words'],
   ['terminal', 'settings-copy-select', 'terminal.copy_on_select', 'settings-copy-words'],
   ['terminal', 'settings-paste-right', 'terminal.paste_on_right_click', 'settings-paste-words'],
   ['terminal', 'settings-paste-middle', 'terminal.paste_on_middle_click', 'settings-paste-words'],
@@ -96,6 +112,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['editor', 'settings-markdown', 'editor.markdown', 'settings-markdown-words'],
   ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
   ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
+  ['changes', 'settings-diff-colors', 'changes.colors', 'settings-diff-colors-words'],
+  ['changes', 'settings-fetch', 'changes.fetch', 'settings-fetch-words'],
   ['changes', 'settings-writer', 'changes.writer', 'settings-writer-words'],
   ['changes', 'settings-message-style', 'changes.message_style', 'settings-writer-words'],
   ['changes', 'settings-message-note', 'changes.message_note', 'settings-writer-words'],
@@ -196,7 +214,7 @@ export function settingItems({ format, plugins, settings, workspace }: AppContex
   const t = format as Translate;
   function themes(): Found[] {
     const { options, now } = themeChoices(t, settings.config, plugins.all);
-    return options.map(({ value, label }) => ({ id: value, label, icon: value === now ? 'check' : 'eye', run: () => settings.set('appearance', themeChange(value)) }));
+    return options.map(({ value, label, colors }) => ({ id: value, label, colors, icon: value === now ? 'check' : 'eye', run: () => settings.set('appearance', themeChange(value)) }));
   }
   return {
     id: 'setting',

@@ -7,7 +7,7 @@
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
   import ValueField from '../../components/ValueField.svelte';
-  import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
+  import type { AppearanceConfig, GeneralConfig } from '../../domain/config.ts';
   import { find } from '../../domain/search.ts';
   import { textOf } from '../../domain/shortcut.ts';
   import { projectLabel } from '../../domain/workspace.ts';
@@ -27,6 +27,7 @@
   import Section from './Section.svelte';
   import ShortcutsPage from './ShortcutsPage.svelte';
   import TasksSection from './TasksSection.svelte';
+  import TerminalPage from './TerminalPage.svelte';
   import UpdateSection from './UpdateSection.svelte';
   import WorktreePage from './WorktreePage.svelte';
 
@@ -46,7 +47,7 @@
     void settings.reload();
     void installed.load();
   });
-  const { general, appearance, terminal } = $derived(settings.config);
+  const { general, appearance } = $derived(settings.config);
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
@@ -98,7 +99,6 @@
   }
   const setGeneral = (change: Partial<GeneralConfig>) => settings.set('general', change);
   const setAppearance = (change: Partial<AppearanceConfig>) => settings.set('appearance', change);
-  const setTerminal = (change: Partial<TerminalConfig>) => settings.set('terminal', change);
 </script>
 
 {#snippet number(label: string, value: number, unit: string, min: number, max: number, commit: (value: number) => Promise<void>, detail?: string, step = 1)}
@@ -214,45 +214,7 @@
   {:else if page === 'shortcuts'}
     <ShortcutsPage />
   {:else if page === 'terminal'}
-    <Section title={t('settings-section-start')}>
-      <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
-        <ValueField label={t('settings-shell')} value={terminal.shell} placeholder={t('settings-shell-default')} commit={(shell) => setTerminal({ shell })} />
-      </Row>
-    </Section>
-    <Section title={t('settings-section-text')}>
-      <Row label={t('settings-font')} detail={t('settings-font-detail')}>
-        <ValueField label={t('settings-font')} value={terminal.font} placeholder={t('settings-font-default')} commit={(font) => setTerminal({ font })} />
-      </Row>
-      {@render number(t('settings-font-size'), terminal.font_size, t('settings-unit-px'), 8, 32, (font_size) => setTerminal({ font_size }))}
-      {@render number(t('settings-line-height'), terminal.line_height, t('settings-unit-times'), 1, 2, (line_height) => setTerminal({ line_height }), undefined, 0.1)}
-      {@render number(t('settings-padding'), terminal.padding, t('settings-unit-px'), 0, 40, (padding) => setTerminal({ padding }), t('settings-padding-detail'))}
-      <Row label={t('settings-cursor')}>
-        <SelectField
-          inline
-          label={t('settings-cursor')}
-          bind:value={() => terminal.cursor, (cursor) => void setTerminal({ cursor })}
-          options={[
-            { value: 'block', label: t('settings-cursor-block') },
-            { value: 'bar', label: t('settings-cursor-bar') },
-            { value: 'underline', label: t('settings-cursor-underline') },
-          ]}
-        />
-      </Row>
-      {@render toggle(t('settings-cursor-blink'), terminal.cursor_blink, (cursor_blink) => setTerminal({ cursor_blink }))}
-      {@render number(t('settings-scrollback'), terminal.scrollback, t('settings-unit-lines'), 0, 100000, (scrollback) => setTerminal({ scrollback }), t('settings-scrollback-detail'), 1000)}
-    </Section>
-    <Section title={t('settings-section-keys')}>
-      {@render toggle(t('settings-shift-enter'), terminal.shift_enter_newline, (on) => setTerminal({ shift_enter_newline: on }), t('settings-shift-enter-detail'))}
-      {@render toggle(t('settings-yen'), terminal.yen_as_backslash, (on) => setTerminal({ yen_as_backslash: on }), t('settings-yen-detail'))}
-      {@render toggle(t('settings-option'), terminal.option_as_alt, (on) => setTerminal({ option_as_alt: on }), t('settings-option-detail'))}
-    </Section>
-    <Section title={t('settings-section-copy')}>
-      {@render toggle(t('settings-copy-select'), terminal.copy_on_select, (on) => setTerminal({ copy_on_select: on }))}
-      {@render toggle(t('settings-paste-right'), terminal.paste_on_right_click, (on) => setTerminal({ paste_on_right_click: on }))}
-      {@render toggle(t('settings-paste-middle'), terminal.paste_on_middle_click, (on) => setTerminal({ paste_on_middle_click: on }))}
-      {@render toggle(t('settings-trim'), terminal.trim_indent_on_copy, (on) => setTerminal({ trim_indent_on_copy: on }), t('settings-trim-detail'))}
-      {@render toggle(t('settings-program-copy'), terminal.program_can_copy, (on) => setTerminal({ program_can_copy: on }), t('settings-program-copy-detail'))}
-    </Section>
+    <TerminalPage />
   {:else}
     {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
     {#if page === 'quick'}

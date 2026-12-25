@@ -73,6 +73,7 @@ test('韓国語の組み上げは、変わった文字だけを打ち直す', ()
 
 test('差し替えている xterm.js の内部の名前が、今の版にある', () => {
   const lib = (name: string) => readFileSync(new URL(`../../../node_modules/@xterm/${name}`, import.meta.url), 'utf8');
-  for (const name of ['_compositionHelper', '_isComposing', '_isSendingComposition', '_handleAnyTextareaChanges', '_viewport', '_sync', 'scrollToLine', 'unicodeService']) assert.match(lib('xterm/lib/xterm.mjs'), new RegExp(`\\b${name}\\b`));
-  for (const name of ['_renderer', '_refreshCharAtlas', '_requestRedrawViewport']) assert.match(lib('addon-webgl/lib/addon-webgl.mjs'), new RegExp(`\\b${name}\\b`));
+  for (const name of ['_compositionHelper', '_isComposing', '_isSendingComposition', '_handleAnyTextareaChanges', '_viewport', '_sync', 'scrollToLine', 'unicodeService', '_bufferService', '_inputHandler']) assert.match(lib('xterm/lib/xterm.mjs'), new RegExp(`\\b${name}\\b`));
+  for (const name of ['_handlers', '_createBitmap', '_decompress', '_decompressZlib']) assert.match(lib('addon-image/lib/addon-image.mjs'), new RegExp(`\\b${name}\\b`));
+  for (const name of ['_renderer', '_charAtlas', '_tmpCanvas', '_gl', '_rectangleRenderer', '_updateRectangle']) assert.match(lib('addon-webgl/lib/addon-webgl.mjs'), new RegExp(`\\b${name}\\b`));
 });

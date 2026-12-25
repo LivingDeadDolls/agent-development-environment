@@ -21,6 +21,8 @@ export interface Config {
   shortcuts: object;
   /** 有効にしたプラグイン（有効にした順）。項目の値は、読むのも変えるのも PluginPort */
   plugins: { enabled: string[] };
+  /** 見つけたエージェントのうち、オフにしたもの。変えるのは PluginPort で、ここでは使わない */
+  agents: object;
   /** プロジェクトごとの設定（フォルダの絶対パス → 値）。base は、変更を比べる起点のブランチ、format は、保存したときに整える道具（1 行に 1 つの「対象: コマンド」）、commands は、そのプロジェクトだけの、よく使うコマンド。プラグインの設定もあるが、ここでは使わない */
   projects: Record<string, { base?: string; message_note?: string; format?: string; commands: Record<string, QuickConfig>; worktree: Partial<WorktreeConfig>; browser: { profile?: string; automation?: boolean } }>;
 }
@@ -156,6 +158,13 @@ export interface ChangesConfig {
   split: boolean;
   wrap: boolean;
   spaces: boolean;
+  /** テストのファイルも見せる */
+  tests: boolean;
+  /** 差分の横に、変わったファイルの木を出す */
+  files: boolean;
+  colors: 'green-red' | 'blue-orange';
+  /** ソース管理を見ている間、リモートの新しいものを、ときどき取ってくる */
+  fetch: boolean;
   /** 文を書くプラグイン。空なら、先に有効にしたもの */
   writer: string;
   message_style: 'recent' | 'conventional' | 'plain';
@@ -164,21 +173,44 @@ export interface ChangesConfig {
 
 export interface TerminalConfig {
   shell: string;
+  shell_args: string[];
+  restore_screen: boolean;
   font: string;
   font_size: number;
+  font_weight: number;
+  bold_weight: number;
+  ligatures: boolean;
   line_height: number;
   padding: number;
   cursor: 'block' | 'bar' | 'underline';
   cursor_blink: boolean;
+  /** 文字と背景の、色の差の下限。0 は自動、1 は変えない */
+  contrast: number;
+  bright_bold: boolean;
   scrollback: number;
+  scroll_speed: number;
+  scroll_fast: number;
+  scroll_programs: number;
+  scroll_on_input: boolean;
   shift_enter_newline: boolean;
   option_as_alt: boolean;
   yen_as_backslash: boolean;
+  word_separators: string;
+  hide_pointer: boolean;
   copy_on_select: boolean;
   paste_on_right_click: boolean;
   paste_on_middle_click: boolean;
   trim_indent_on_copy: boolean;
   program_can_copy: boolean;
+  images: boolean;
+}
+
+/** ほかのターミナルの設定から取り込めるもの 1 つ。themes. で始まるものの値は、CustomTheme */
+export interface Importable {
+  app: string;
+  title: string;
+  key: string;
+  value: unknown;
 }
 
 /** 起動したときの設定。ファイルを読めなければ、既定の値と、その理由。 */

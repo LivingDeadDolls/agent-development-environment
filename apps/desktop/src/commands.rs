@@ -5,12 +5,13 @@
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
-    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LinkPreview, LoadedConfig, Opened,
-    Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
+    Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, DiffImage, Inside, LinkPreview, LoadedConfig,
+    Opened, Picture, Place, Port, Portion, Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
-    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+    Act, Branch, Changes, Commit, Conflict, Discarded, History, Listing as Differing, Patch, Point, Review, ReviewAct,
+    Scope, Wanted,
 };
 use chat::{Change, ChatId, Detail, Moved, Numbered, Way};
 use config::{Config, Quick, Theme};
@@ -219,6 +220,16 @@ pub fn drag_files(app: AppHandle, files: Vec<String>) {
 #[command(async)]
 pub fn board(core: State<Core>) -> Result<Board, Message> {
     core.board()
+}
+
+/// 文字を、利用者が選んだファイルに保存する。`name` は、初めに入れておく名前。選ばずに閉じたら、何もしない。
+#[command(async)]
+pub fn save_text(handle: AppHandle, name: &str, text: &str) -> Result<(), Message> {
+    let Some(file) = handle.dialog().file().set_file_name(name).blocking_save_file() else { return Ok(()) };
+    std::fs::write(file.to_string(), text).map_err(|e| {
+        log::error!("could not save the output: {e}");
+        phrases::error_save_file(Arg::Text(file.to_string()))
+    })
 }
 
 /// フォルダを選んでもらう。選ばずに閉じたら None。
@@ -430,7 +441,7 @@ pub async fn ports(handle: AppHandle) -> Vec<Port> {
 
 /// そのポートを開いているプロセスを終わらせる。
 #[command]
-pub async fn stop_port(handle: AppHandle, pid: u32, port: u16) {
+pub async fn stop_port(handle: AppHandle, pid: i32, port: u16) {
     spawn_blocking(move || handle.state::<Core>().stop_port(pid, port)).await.expect("stop_port panicked");
 }
 
@@ -985,6 +996,24 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
 }
 
+/// 比べている片方の側の、画像。
+#[command]
+pub async fn change_image(
+    handle: AppHandle,
+    task: TaskId,
+    at: Point,
+    path: String,
+) -> Result<Option<DiffImage>, Message> {
+    let read = move || handle.state::<Core>().change_image(task, &at, &path);
+    spawn_blocking(read).await.expect("change_image panicked")
+}
+
+/// ぶつかったファイルの、まだ決めていない所。
+#[command]
+pub async fn conflicts(handle: AppHandle, task: TaskId, path: String) -> Result<Option<Vec<Conflict>>, Message> {
+    spawn_blocking(move || handle.state::<Core>().conflicts(task, &path)).await.expect("conflicts panicked")
+}
+
 /// コミットメッセージを、プラグインに書いてもらう。
 #[command]
 pub async fn write_message(handle: AppHandle, task: TaskId) -> Result<String, Message> {
@@ -1024,6 +1053,30 @@ pub fn stop_change(core: State<Core>, task: TaskId) {
 #[command(async)]
 pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<String>) -> Result<(), Message> {
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
+}
+
+/// ファイルの、前のコミットの中身。
+#[command]
+pub async fn committed_text(handle: AppHandle, task: TaskId, path: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().committed_text(task, &path)).await.expect("committed_text panicked")
+}
+
+/// リモートの新しいものを、裏で取ってくる。設定で選んでいなければ、何もしない。
+#[command]
+pub async fn fetch_behind(handle: AppHandle, task: TaskId) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().fetch_behind(task)).await.expect("fetch_behind panicked")
+}
+
+/// コミットの履歴。
+#[command]
+pub async fn history(handle: AppHandle, task: TaskId, all: bool, most: usize) -> Result<History, Message> {
+    spawn_blocking(move || handle.state::<Core>().history(task, all, most)).await.expect("history panicked")
+}
+
+/// 履歴のタブを出す。もうあれば、そのタブを使う。
+#[command(async)]
+pub fn show_history(core: State<Core>, task: TaskId) -> Result<(), Message> {
+    core.show_history(task)
 }
 
 /// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。
@@ -1113,6 +1166,12 @@ pub fn open_notice(core: State<Core>, id: &str) -> Result<(), Message> {
 #[command]
 pub fn open_notice_settings(core: State<Core>) {
     core.open_notice_settings();
+}
+
+/// どのフォルダも読めるようにする（フルディスクアクセス）、システム設定の画面を開く。
+#[command]
+pub fn open_access_settings(core: State<Core>) {
+    core.open_access_settings();
 }
 
 /// 外から頼まれた、画面で選ぶプロジェクト。1 度だけ返す。

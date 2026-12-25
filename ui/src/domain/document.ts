@@ -42,6 +42,8 @@ export interface FileData {
   turn?: number;
   /** 仮のタブ。次に開いたファイルと入れ替わる */
   preview?: boolean;
+  /** 前のコミットから変わった所を見せる */
+  changes?: boolean;
   /** 選んだ見せ方。無ければ、種類ごとの初めの見せ方（view.ts の modesOf） */
   mode?: string;
   /** 見ていた所。書き方は、見せる画面が決める */

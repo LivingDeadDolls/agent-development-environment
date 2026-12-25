@@ -7,6 +7,17 @@ use serde::{Deserialize, Serialize};
 pub struct Size {
     pub cols: u16,
     pub rows: u16,
+    /// 全体の大きさ（画面の px）。画像を出すプログラムが、1 ますの大きさを知るために使う。分からなければ 0
+    #[serde(default)]
+    pub width: u16,
+    #[serde(default)]
+    pub height: u16,
+}
+
+impl Size {
+    pub const fn new(cols: u16, rows: u16) -> Self {
+        Self { cols, rows, width: 0, height: 0 }
+    }
 }
 
 /// シェルの起動に要るもの。
@@ -15,8 +26,12 @@ pub struct Start {
     pub folder: String,
     /// シェルの絶対パス。空なら、利用者のログインシェル
     pub shell: String,
+    /// シェルに渡す引数。空なら、ログインシェルとして起動する
+    pub args: Vec<String>,
     /// 足す環境変数
     pub env: BTreeMap<String, String>,
+    /// シェルより先に、画面に出しておくもの
+    pub before: String,
 }
 
 pub type OnOutput = Box<dyn Fn(&[u8]) + Send>;

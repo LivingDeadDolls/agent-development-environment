@@ -33,8 +33,10 @@
   /** 詳細か、一覧（null）を、先頭から見せる */
   const show = (id: string | null) => turnPage(top, () => (opened = id));
   const act = async (what: () => Promise<void>) => void (error = await attempt(what));
-  const installed = $derived(shown.filter(({ builtin }) => !builtin));
-  const bundled = $derived(shown.filter(({ builtin }) => builtin));
+  const installed = $derived(shown.filter(({ builtin, parent }) => !builtin && !parent));
+  const bundled = $derived(shown.filter(({ builtin, parent }) => builtin && !parent));
+  /** 詳細を開いているプラグインが扱う、この Mac にあるエージェント */
+  const agents = $derived(shown.filter(({ parent }) => parent !== null && parent === opened));
   /** プロジェクトごとに変えられる設定を持つ、有効なもの */
   const changeable = $derived(
     shown.filter(({ enabled }) => enabled).map((plugin) => ({ plugin, settings: plugin.settings.filter((setting) => setting.project) })).filter(({ settings }) => settings.length),
@@ -67,8 +69,16 @@
     <p class="none">{t('settings-plugins-none')}</p>
   {/each}
 {:else if detailed}
-  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(null)} /></div>
+  <div class="back"><Button label={t('settings-plugin-back')} icon="chevron-left" size="small" onclick={() => void show(detailed.parent)} /></div>
   <div class="head"><PluginSummary plugin={detailed} large />{@render toggle(detailed)}</div>
+  {#if detailed.agents}
+    <Section title={t('settings-section-plugin-agents')}>
+      {#each agents as agent (agent.id)}{@render item(agent)}{/each}
+      <Row label={t('settings-plugin-look')} detail={t('settings-plugin-look-detail')}>
+        <Button label={t('settings-plugin-look-again')} size="small" onclick={() => void act(plugins.port.look)} />
+      </Row>
+    </Section>
+  {/if}
   {#if detailed.settings.length}
     <PluginSettings title={t('settings-section-plugin-settings')} plugin={detailed} settings={detailed.settings} {project} {act} />
   {/if}

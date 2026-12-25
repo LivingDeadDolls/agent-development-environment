@@ -131,6 +131,8 @@ fn main() {
                     std::thread::sleep(Duration::from_secs(60));
                 }
             });
+            let looking = app.handle().clone();
+            std::thread::spawn(move || looking.state::<Core>().look_for_programs(false));
             let tidying = app.handle().clone();
             std::thread::spawn(move || {
                 loop {
@@ -148,6 +150,11 @@ fn main() {
             // 画面が受け取ってから写すと、間に合わないことがある
             if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
                 app.state::<Dropped>().keep(&app.config().identifier, paths);
+            }
+            // 別のアプリで、エージェントを入れてきたかもしれない
+            if let WindowEvent::Focused(true) = event {
+                let app = app.clone();
+                std::thread::spawn(move || app.state::<Core>().look_for_programs(false));
             }
             if let WindowEvent::CloseRequested { api, .. } = event
                 && app.state::<Core>().working_chats() > 0
@@ -204,6 +211,7 @@ fn main() {
             commands::cancel_clone,
             commands::move_project,
             commands::rename_project,
+            commands::save_text,
             commands::relocate_project,
             commands::choose_project_icon,
             commands::reset_project_icon,
@@ -300,11 +308,17 @@ fn main() {
             commands::commit_message,
             commands::discarded,
             commands::change,
+            commands::change_image,
+            commands::conflicts,
             commands::write_message,
             commands::free_branch,
             commands::ask_agent,
             commands::stop_change,
             commands::show_changes,
+            commands::history,
+            commands::show_history,
+            commands::fetch_behind,
+            commands::committed_text,
             commands::review,
             commands::change_review,
             commands::note_places,
@@ -319,6 +333,7 @@ fn main() {
             commands::readings,
             commands::open_notice,
             commands::open_notice_settings,
+            commands::open_access_settings,
             commands::wanted_project,
             commands::command_link,
             commands::set_command_link,

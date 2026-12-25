@@ -14,6 +14,10 @@ export function kindLabel(t: Translate, { area, kind, old }: ChangedFile): strin
   return labels[kind];
 }
 
+/** ぶつかった両側の選び方。リベースでは、git の言う ours が取り込み先で、theirs が自分のコミット */
+export const takeLabels = (t: Translate, rebasing: boolean): { ours: string; theirs: string } =>
+  rebasing ? { ours: t('change-take-onto'), theirs: t('change-take-own') } : { ours: t('change-take-current'), theirs: t('change-take-incoming') };
+
 /** 何と何を比べているか。base は、起点のブランチの名前 */
 export function scopeLabel(t: Translate, scope: Scope, base: string | null): string {
   if (scope.kind === 'branch') {
@@ -22,5 +26,5 @@ export function scopeLabel(t: Translate, scope: Scope, base: string | null): str
   }
   if (scope.kind === 'commit') return t('diff-scope-commit', { commit: scope.id.slice(0, 7) });
   if (scope.kind === 'trees') return t('diff-scope-trees');
-  return { uncommitted: t('diff-scope-uncommitted'), staged: t('diff-scope-staged'), unstaged: t('diff-scope-unstaged') }[scope.kind];
+  return { uncommitted: t('diff-scope-uncommitted'), committed: t('diff-scope-committed'), staged: t('diff-scope-staged'), unstaged: t('diff-scope-unstaged') }[scope.kind];
 }

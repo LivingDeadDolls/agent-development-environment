@@ -341,9 +341,8 @@ impl Core {
 
     /// 指示を打ち込める、エージェントのコマンドの名前。
     fn told_programs(&self) -> Vec<String> {
-        let enabled = self.load_config().config.plugins.enabled;
-        let on = self.installed().into_iter().filter(|plugin| enabled.contains(&plugin.id));
-        let agents = on.filter_map(|plugin| plugin.manifest.ok()).filter(|m| m.commands.iter().any(|c| c.prompt));
+        let on = self.installed().into_iter().filter(|plugin| plugin.on);
+        let agents = on.filter_map(|plugin| plugin.manifest.ok()).filter(|m| m.commands.iter().any(|c| c.starts));
         agents.flat_map(|manifest| manifest.programs).collect()
     }
 

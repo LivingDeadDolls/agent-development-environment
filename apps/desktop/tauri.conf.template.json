@@ -16,7 +16,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; img-src 'self' data: work:; media-src work:; connect-src ipc: http://ipc.localhost; frame-src plugin: work:; style-src 'self' 'unsafe-inline'",
+      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; img-src 'self' data: work:; media-src work:; connect-src ipc: http://ipc.localhost; frame-src plugin: work:; style-src 'self' 'unsafe-inline'",
       "dangerousDisableAssetCspModification": ["style-src"]
     }
   },

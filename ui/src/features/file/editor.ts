@@ -3,7 +3,7 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { diff, unifiedMergeView } from '@codemirror/merge';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
+import { Annotation, Compartment, EditorSelection, EditorState, StateEffect, Text, type ChangeSet, type Extension, type Line, type StateCommand } from '@codemirror/state';
 import {
   drawSelection,
   dropCursor,
@@ -17,13 +17,13 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import type { FileView, OpenFile } from '../../app/documents.svelte.ts';
+import { loadLanguage } from '../../app/languages.ts';
 import type { EditorConfig, TerminalConfig } from '../../domain/config.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { indentOf, withPlace } from '../../domain/document.ts';
 import { findPanel } from './find-panel.svelte.ts';
 import { jumping, wordHere, type Jumps } from './jump.ts';
 import { noted, showNotes, type LineNote } from './notes.ts';
-import { loadLanguage } from './languages.ts';
 import { colors } from './syntax.ts';
 
 /** 今いる所。line と column は 1 から。selected は、選んでいる文字の数 */
@@ -57,7 +57,7 @@ export interface Editor {
   goto(line: number, column: number): void;
   find(): void;
   configure(editor: EditorConfig, terminal: TerminalConfig): void;
-  /** 直せるかと、見比べる相手（null なら、見比べない）を変える */
+  /** 直せるかと、見比べる相手を、file に合わせる */
   update(): void;
   /** その種類のファイルだけに足すもの（Markdown のキーや見た目）を入れ替える */
   extend(extension: Extension): void;
@@ -147,6 +147,23 @@ function against(original: string | null, t: Translate): Extension {
   return unifiedMergeView({ original, mergeControls, highlightChanges: true });
 }
 
+/** 前のコミットから変わった所を見せる。変えた所ごとに、元に戻すボタンを出す（⌘Z で、戻す前になる）。 */
+function since(original: string, locked: boolean, t: Translate): Extension {
+  const mergeControls = (type: 'accept' | 'reject', act: (event: MouseEvent) => void) => {
+    // 「このまま」のボタンは、意味が無いので出さない
+    if (type === 'accept') return document.createElement('span');
+    const button = document.createElement('button');
+    button.textContent = t('file-revert');
+    button.onmousedown = act;
+    return button;
+  };
+  // 文字のまま渡すと、エディターと違って CRLF でも分けられ、混ざっている行が、変えたことになる
+  return unifiedMergeView({ original: Text.of(original.split('\n')), mergeControls: !locked && mergeControls, highlightChanges: true });
+}
+
+/** 見せる違い。外で書き換えられたものと見比べている間は、そちら */
+const compared = ({ against: theirs, committed, document: now }: OpenFile, t: Translate): Extension => (theirs === null && committed !== null ? since(committed, !!now?.locked, t) : against(theirs, t));
+
 /** before を after にする、変わった所ごとの変更。間にあるカーソルと、見ている所を、動かさないため */
 const changesTo = (before: string, after: string) =>
   before === after ? [] : diff(before, after, { scanLimit: 500, timeout: 200 }).map(({ fromA, toA, fromB, toB }) => ({ from: fromA, to: toA, insert: after.slice(fromB, toB) }));
@@ -196,7 +213,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       file.edited();
     }),
   ];
-  const extensions = [typing.of([]), mapping.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(against(file.against, t)), extra.of([]), own];
+  const extensions = [typing.of([]), mapping.of([]), always, indentUnit.of(indentOf(text)), looks.of(fonts(editor, terminal)), language.of([]), access.of(readOnly()), comparing.of(compared(file, t)), extra.of([]), own];
   const changed = kept ? changesTo(kept.state.doc.toString(), text) : [];
   // 設定は今のものに替え、履歴とカーソルを引き継ぐ。別のタブにいる間に、ディスクのものにそろえていることもある
   const state = kept
@@ -243,7 +260,7 @@ export function createEditor(host: HTMLElement, { file, label, editor, terminal,
       if (nextEditor.vim !== editor.vim || nextEditor.minimap !== editor.minimap) void optional(nextEditor);
       editor = nextEditor;
     },
-    update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(against(file.against, t))] }),
+    update: () => view.dispatch({ effects: [access.reconfigure(readOnly()), comparing.reconfigure(compared(file, t))] }),
     extend: (extension) => view.dispatch({ effects: extra.reconfigure(extension) }),
     run(command) {
       if (!view.state.readOnly) command(view);

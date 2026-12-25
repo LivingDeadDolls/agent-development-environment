@@ -25,6 +25,15 @@ impl Text {
             }
         }
     }
+
+    /// 文の中の `{name}` を、`name` にする。
+    fn named(self, name: &str) -> Self {
+        let put = |text: String| text.replace("{name}", name);
+        match self {
+            Self::Same(text) => Self::Same(put(text)),
+            Self::Each(all) => Self::Each(all.into_iter().map(|(language, text)| (language, put(text))).collect()),
+        }
+    }
 }
 
 impl Default for Text {
@@ -76,6 +85,63 @@ pub struct Manifest {
     pub sidebar: Option<Sidebar>,
     /// サイドバーのタスクのカードに、短い文字を足す
     pub cards: Option<Sidebar>,
+    /// アプリに組み込みのものなら、無効にするまで有効
+    #[serde(default)]
+    pub auto: bool,
+    /// 1 つのプラグインで扱う、いくつものエージェント（`spread`）
+    #[serde(default)]
+    pub agents: Vec<Agent>,
+    /// `agents` の 1 つずつに付くもの
+    #[serde(default)]
+    pub each: Each,
+    /// `spread` で分けたものなら、`Agent::with`。宣言には書けない
+    #[serde(skip)]
+    pub with: BTreeMap<String, String>,
+}
+
+/// エージェント 1 つ。`each` の宣言を持つ、別のプラグインのように扱う。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Agent {
+    pub id: String,
+    pub name: String,
+    /// このうちのどれかが、この Mac に入っていれば使える
+    pub programs: Vec<String>,
+    /// スクリプトに渡す値。`prompt` が無ければ、初めの指示は渡せない
+    #[serde(default)]
+    pub with: BTreeMap<String, String>,
+}
+
+/// エージェントの 1 つずつに付くもの。文の中の `{name}` は、そのエージェントの名前になる。
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Each {
+    pub commands: Vec<Command>,
+    pub settings: Vec<Setting>,
+}
+
+impl Manifest {
+    /// `agents` の 1 つずつを、別のプラグインの宣言にする。
+    pub fn spread(&self) -> Vec<Self> {
+        let one = |Agent { id, name, programs, with }: &Agent| {
+            let command = |command: &Command| Command {
+                title: command.title.clone().named(name),
+                prompt: command.prompt && with.contains_key("prompt"),
+                ..command.clone()
+            };
+            let setting = |setting: &Setting| Setting { detail: setting.detail.clone().named(name), ..setting.clone() };
+            Self {
+                id: id.clone(),
+                name: Text::Same(name.clone()),
+                programs: programs.clone(),
+                commands: self.each.commands.iter().map(command).collect(),
+                settings: self.each.settings.iter().map(setting).collect(),
+                with: with.clone(),
+                ..Self::default()
+            }
+        };
+        self.agents.iter().map(one).collect()
+    }
 }
 
 /// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
@@ -251,8 +317,10 @@ pub struct Command {
     /// 利用者の知らないうちに動かせないように
     #[serde(default)]
     pub page_only: bool,
-    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。新しいタスクで一緒に始めるものとして選べ、
-    /// `programs` は、指示を打ち込める相手になる
+    /// エージェントを始めるもの。新しいタスクで一緒に始めるものとして選べ、`programs` は、指示を打ち込める相手になる
+    #[serde(default)]
+    pub starts: bool,
+    /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる（`starts` も付く）
     #[serde(default)]
     pub prompt: bool,
 }
@@ -337,20 +405,34 @@ impl Setting {
 /// 宣言を読む。`folder` は、置いてあるフォルダの名前。`reserved` は、プラグインに使わせない名前。
 pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, String> {
     let mut manifest: Manifest = toml::from_str(text).map_err(|e| e.to_string())?;
+    let Manifest { id, name, commands, each, .. } = &mut manifest;
+    if *name == Text::default() {
+        *name = Text::Same(id.clone());
+    }
+    commands.iter_mut().chain(&mut each.commands).for_each(|command| command.starts |= command.prompt);
+    check(&manifest, reserved)?;
+    if manifest.id != folder {
+        return Err(format!("id {:?} must be the name of the folder ({folder:?})", manifest.id));
+    }
+    let mut seen = vec![manifest.id.clone()];
+    for agent in manifest.spread() {
+        check(&agent, reserved)?;
+        if agent.programs.is_empty() || seen.contains(&agent.id) {
+            return Err(format!("agent {:?} needs programs, and an id of its own", agent.id));
+        }
+        seen.push(agent.id);
+    }
+    Ok(manifest)
+}
+
+fn check(manifest: &Manifest, reserved: &[&str]) -> Result<(), String> {
     let word = |text: &str| {
         text.starts_with(|c: char| c.is_ascii_lowercase())
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
-    let Manifest { id, name, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, cards, .. } =
-        &mut manifest;
+    let Manifest { id, env, agent_run, agent_setup, commands, settings, themes, pages, sidebar, cards, .. } = manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
-    }
-    if id != folder {
-        return Err(format!("id {id:?} must be the name of the folder ({folder:?})"));
-    }
-    if *name == Text::default() {
-        *name = Text::Same(id.clone());
     }
     // 使えない名前を渡すと、シェルが起動しない
     let plain = |name: &str| {
@@ -431,7 +513,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             return Err(format!("every of the {name} must be {OFTEN} or more (seconds)"));
         }
     }
-    Ok(manifest)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -562,6 +644,55 @@ mod tests {
         assert_eq!(title("{ de = 'Starten', en = 'Start' }").unwrap(), ["Start", "Start"], "無い言語は、英語");
         assert_eq!(title("{ ja = '始める' }").unwrap(), ["始める", "始める"]);
         assert!(title("1").unwrap_err().contains("for each language"), "{:?}", title("1"));
+    }
+
+    #[test]
+    fn many_agents_are_declared_in_one_table() {
+        const MANY: &str = r##"
+            id = "many"
+            version = "2"
+            commands = [{ id = "own", title = "Own", run = "own.sh" }]
+            [[each.commands]]
+            id = "start"
+            title = { ja = "{name}を開く", en = "Open {name}" }
+            run = "./start.sh"
+            prompt = true
+            [[each.settings]]
+            key = "command"
+            title = "Path"
+            detail = "Leave blank to use {name}."
+            default = ""
+            [[agents]]
+            id = "one"
+            name = "One"
+            programs = ["one", "1"]
+            with = { prompt = "-i" }
+            [[agents]]
+            id = "two"
+            name = "Two"
+            programs = ["two"]
+        "##;
+        let manifest = read(MANY, "many", &[]).unwrap();
+        assert_eq!(manifest.commands.len(), 1, "自分のものは、混ざらない");
+        let [one, two] = &manifest.spread()[..] else { panic!() };
+        let start = |agent: &Manifest| {
+            let [Command { title, starts, prompt, .. }] = &agent.commands[..] else { panic!() };
+            (title.of("ja").to_owned(), *starts, *prompt)
+        };
+        assert_eq!(start(one), ("Oneを開く".into(), true, true));
+        assert_eq!(start(two), ("Twoを開く".into(), true, false), "指示を渡せないものは、始めるだけ");
+        // プラグインの版は、エージェントの版ではない
+        assert_eq!((one.settings[0].detail.of("ja"), one.version.as_str()), ("Leave blank to use One.", ""));
+
+        let refused = |from: &str, to: &str| {
+            assert!(MANY.contains(from), "{from}");
+            read(&MANY.replace(from, to), "many", &["tab"]).unwrap_err()
+        };
+        for id in ["one", "many", "tab", "2"] {
+            assert!(refused("id = \"two\"", &format!("id = {id:?}")).contains(id), "{id}");
+        }
+        assert!(refused("[\"two\"]", "[]").contains("programs"));
+        assert!(refused("[\"two\"]", "[\"two\"]\ndetail = \"x\"").contains("detail"));
     }
 
     #[test]

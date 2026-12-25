@@ -80,6 +80,10 @@ export interface Running {
   command: string | null;
   /** そのコマンドが付けた題 */
   title: string | null;
+  /** 中の全部のプロセスが使っているメモリ（バイト） */
+  memory: number;
+  /** 今までに使った CPU の時間（ミリ秒） */
+  cpu: number;
 }
 
 /** 中で何かが動いているか、状態を知らせているペイン */

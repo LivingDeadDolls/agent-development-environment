@@ -31,6 +31,7 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
       delete drafts[path];
       return `v:${text}`;
     },
+    committed: async (_: number, path: string) => (path === 'outside' ? refuse('error-change-outside') : `committed ${path}`),
     /** 整える道具のふり。決めていなければ null */
     tidy: async (_: number, __: string, ___: string): Promise<object | null> => null,
     show: async (_: number, path: string, { line }: { line: number }) => void shown.push(`${path}:${line}`),
@@ -54,6 +55,22 @@ async function open(texts: Record<string, string | null>, editor: object = { aut
   };
   return { documents, texts, drafts, view, ready, port, shown };
 }
+
+test('前のコミットから変わった所を見せている間も、直して保存できる', async () => {
+  const { texts, view, ready } = await open({ a: 'one', outside: 'x' });
+  const file = await ready('a');
+  const screen = view(file);
+  await file.mark(true);
+  assert.equal(file.committed, 'committed a');
+  screen.edit('two');
+  await file.save();
+  assert.deepEqual([texts.a, file.dirty, file.committed], ['two', false, 'committed a']);
+  await file.mark(false);
+  assert.equal(file.committed, null);
+  const outside = await ready('outside');
+  await outside.mark(true);
+  assert.deepEqual([outside.committed, outside.error?.key], [null, 'error-change-outside']);
+});
 
 test('直していなければ、外での書き換えにそろえ、直していれば、上書きせずに聞く', async () => {
   const { texts, view, ready } = await open({ a: 'one' });

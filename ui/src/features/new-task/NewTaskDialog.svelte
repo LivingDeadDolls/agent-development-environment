@@ -40,6 +40,8 @@
   const starter = $derived(starters.find(({ command }) => command === workspace.view.now.starter)?.command ?? '');
   const picked = $derived(starters.find(({ command }) => command === starter));
   const { draft } = $derived(workspace);
+  /** 渡す指示。渡せないものを選んだら、打ってあっても渡さない */
+  const prompt = $derived(picked?.prompt ? draft.prompt : '');
 
   let detailed = $state(false);
   const repositories = new Repositories(projects.port, () => workspace.board.projects.find(({ id }) => id === chosen)?.path, () => (detailed = true));
@@ -84,7 +86,7 @@
       // 調べ終わる前に押しても、作れるなら作る
       const { only } = repositories;
       const place: Place = !worktree || !(await possible) ? { kind: 'project' } : goingOn ? { kind: 'existing', branch: base, only } : { kind: 'new', branch, base, only };
-      opening = await workspace.addTask(chosen, draft.title, { place, launch: starter ? { command: starter, prompt: draft.prompt, with: options } : null });
+      opening = await workspace.addTask(chosen, draft.title, { place, launch: starter ? { command: starter, prompt, with: options } : null });
     });
 
   function close() {
@@ -100,8 +102,8 @@
       <SelectField label={t('task-agent')} bind:value={() => starter, startWith} options={[{ value: '', label: t('task-agent-none') }, ...starters.map(({ command, title, chat }) => ({ value: command, label: chat ? t('task-agent-chat', { agent: title }) : title }))]} />
     {/if}
   </div>
-  <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={starter ? t('task-title-from-prompt') : t('task-title-example')} />
-  {#if starter}<TextAreaField label={t('task-prompt')} bind:value={workspace.draft.prompt} placeholder={t('task-prompt-example')} />{/if}
+  <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={picked?.prompt ? t('task-title-from-prompt') : t('task-title-example')} />
+  {#if picked?.prompt}<TextAreaField label={t('task-prompt')} bind:value={workspace.draft.prompt} placeholder={t('task-prompt-example')} />{/if}
   {#if picked?.optional}
     <Disclosure label={t('task-agent-options')} bind:open={optional}><AgentOptions plugin={picked.plugin} project={chosen} bind:chosen={options} /></Disclosure>
   {/if}

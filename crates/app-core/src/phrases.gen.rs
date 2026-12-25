@@ -157,6 +157,14 @@ pub fn settings_writer_words() -> Message {
     Message { key: "settings-writer-words".into(), args: [].into() }
 }
 
+pub fn settings_diff_colors_words() -> Message {
+    Message { key: "settings-diff-colors-words".into(), args: [].into() }
+}
+
+pub fn settings_fetch_words() -> Message {
+    Message { key: "settings-fetch-words".into(), args: [].into() }
+}
+
 pub fn settings_autosave_words() -> Message {
     Message { key: "settings-autosave-words".into(), args: [].into() }
 }
@@ -309,6 +317,34 @@ pub fn settings_secret_remove() -> Message {
     Message { key: "settings-secret-remove".into(), args: [].into() }
 }
 
+pub fn settings_section_diff() -> Message {
+    Message { key: "settings-section-diff".into(), args: [].into() }
+}
+
+pub fn settings_diff_colors() -> Message {
+    Message { key: "settings-diff-colors".into(), args: [].into() }
+}
+
+pub fn settings_diff_green_red() -> Message {
+    Message { key: "settings-diff-green-red".into(), args: [].into() }
+}
+
+pub fn settings_diff_blue_orange() -> Message {
+    Message { key: "settings-diff-blue-orange".into(), args: [].into() }
+}
+
+pub fn settings_section_remote() -> Message {
+    Message { key: "settings-section-remote".into(), args: [].into() }
+}
+
+pub fn settings_fetch() -> Message {
+    Message { key: "settings-fetch".into(), args: [].into() }
+}
+
+pub fn settings_fetch_detail() -> Message {
+    Message { key: "settings-fetch-detail".into(), args: [].into() }
+}
+
 pub fn settings_section_writing() -> Message {
     Message { key: "settings-section-writing".into(), args: [].into() }
 }
@@ -451,6 +487,22 @@ pub fn settings_section_plugin_commands() -> Message {
 
 pub fn settings_section_plugin_themes() -> Message {
     Message { key: "settings-section-plugin-themes".into(), args: [].into() }
+}
+
+pub fn settings_section_plugin_agents() -> Message {
+    Message { key: "settings-section-plugin-agents".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look() -> Message {
+    Message { key: "settings-plugin-look".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_detail() -> Message {
+    Message { key: "settings-plugin-look-detail".into(), args: [].into() }
+}
+
+pub fn settings_plugin_look_again() -> Message {
+    Message { key: "settings-plugin-look-again".into(), args: [].into() }
 }
 
 pub fn settings_section_links() -> Message {
@@ -1337,6 +1389,82 @@ pub fn settings_shell_default() -> Message {
     Message { key: "settings-shell-default".into(), args: [].into() }
 }
 
+pub fn settings_shell_args() -> Message {
+    Message { key: "settings-shell-args".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_detail() -> Message {
+    Message { key: "settings-shell-args-detail".into(), args: [].into() }
+}
+
+pub fn settings_shell_args_example() -> Message {
+    Message { key: "settings-shell-args-example".into(), args: [].into() }
+}
+
+pub fn settings_restore() -> Message {
+    Message { key: "settings-restore".into(), args: [].into() }
+}
+
+pub fn settings_restore_detail() -> Message {
+    Message { key: "settings-restore-detail".into(), args: [].into() }
+}
+
+pub fn settings_restore_words() -> Message {
+    Message { key: "settings-restore-words".into(), args: [].into() }
+}
+
+pub fn settings_access() -> Message {
+    Message { key: "settings-access".into(), args: [].into() }
+}
+
+pub fn settings_access_detail() -> Message {
+    Message { key: "settings-access-detail".into(), args: [].into() }
+}
+
+pub fn settings_access_words() -> Message {
+    Message { key: "settings-access-words".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer() -> Message {
+    Message { key: "settings-hide-pointer".into(), args: [].into() }
+}
+
+pub fn settings_hide_pointer_words() -> Message {
+    Message { key: "settings-hide-pointer-words".into(), args: [].into() }
+}
+
+pub fn settings_separators() -> Message {
+    Message { key: "settings-separators".into(), args: [].into() }
+}
+
+pub fn settings_separators_detail() -> Message {
+    Message { key: "settings-separators-detail".into(), args: [].into() }
+}
+
+pub fn settings_separators_words() -> Message {
+    Message { key: "settings-separators-words".into(), args: [].into() }
+}
+
+pub fn settings_import() -> Message {
+    Message { key: "settings-import".into(), args: [].into() }
+}
+
+pub fn settings_import_none() -> Message {
+    Message { key: "settings-import-none".into(), args: [].into() }
+}
+
+pub fn settings_import_title(arg_app: Arg) -> Message {
+    Message { key: "settings-import-title".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn settings_import_submit() -> Message {
+    Message { key: "settings-import-submit".into(), args: [].into() }
+}
+
+pub fn settings_import_words() -> Message {
+    Message { key: "settings-import-words".into(), args: [].into() }
+}
+
 pub fn settings_font() -> Message {
     Message { key: "settings-font".into(), args: [].into() }
 }
@@ -1351,6 +1479,102 @@ pub fn settings_font_default() -> Message {
 
 pub fn settings_font_size() -> Message {
     Message { key: "settings-font-size".into(), args: [].into() }
+}
+
+pub fn settings_font_weight() -> Message {
+    Message { key: "settings-font-weight".into(), args: [].into() }
+}
+
+pub fn settings_bold_weight() -> Message {
+    Message { key: "settings-bold-weight".into(), args: [].into() }
+}
+
+pub fn settings_font_weight_words() -> Message {
+    Message { key: "settings-font-weight-words".into(), args: [].into() }
+}
+
+pub fn settings_ligatures() -> Message {
+    Message { key: "settings-ligatures".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_detail() -> Message {
+    Message { key: "settings-ligatures-detail".into(), args: [].into() }
+}
+
+pub fn settings_ligatures_words() -> Message {
+    Message { key: "settings-ligatures-words".into(), args: [].into() }
+}
+
+pub fn settings_contrast() -> Message {
+    Message { key: "settings-contrast".into(), args: [].into() }
+}
+
+pub fn settings_contrast_detail() -> Message {
+    Message { key: "settings-contrast-detail".into(), args: [].into() }
+}
+
+pub fn settings_contrast_auto() -> Message {
+    Message { key: "settings-contrast-auto".into(), args: [].into() }
+}
+
+pub fn settings_contrast_ratio(arg_ratio: Arg) -> Message {
+    Message { key: "settings-contrast-ratio".into(), args: [("ratio".into(), arg_ratio)].into() }
+}
+
+pub fn settings_contrast_words() -> Message {
+    Message { key: "settings-contrast-words".into(), args: [].into() }
+}
+
+pub fn settings_bright_bold() -> Message {
+    Message { key: "settings-bright-bold".into(), args: [].into() }
+}
+
+pub fn settings_images() -> Message {
+    Message { key: "settings-images".into(), args: [].into() }
+}
+
+pub fn settings_images_detail() -> Message {
+    Message { key: "settings-images-detail".into(), args: [].into() }
+}
+
+pub fn settings_images_words() -> Message {
+    Message { key: "settings-images-words".into(), args: [].into() }
+}
+
+pub fn settings_section_screen() -> Message {
+    Message { key: "settings-section-screen".into(), args: [].into() }
+}
+
+pub fn settings_section_scroll() -> Message {
+    Message { key: "settings-section-scroll".into(), args: [].into() }
+}
+
+pub fn settings_scroll_speed() -> Message {
+    Message { key: "settings-scroll-speed".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast() -> Message {
+    Message { key: "settings-scroll-fast".into(), args: [].into() }
+}
+
+pub fn settings_scroll_fast_detail() -> Message {
+    Message { key: "settings-scroll-fast-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs() -> Message {
+    Message { key: "settings-scroll-programs".into(), args: [].into() }
+}
+
+pub fn settings_scroll_programs_detail() -> Message {
+    Message { key: "settings-scroll-programs-detail".into(), args: [].into() }
+}
+
+pub fn settings_scroll_words() -> Message {
+    Message { key: "settings-scroll-words".into(), args: [].into() }
+}
+
+pub fn settings_scroll_input() -> Message {
+    Message { key: "settings-scroll-input".into(), args: [].into() }
 }
 
 pub fn settings_line_height() -> Message {
@@ -4077,6 +4301,46 @@ pub fn pane_unzoom() -> Message {
     Message { key: "pane-unzoom".into(), args: [].into() }
 }
 
+pub fn ports_here() -> Message {
+    Message { key: "ports-here".into(), args: [].into() }
+}
+
+pub fn ports_tasks() -> Message {
+    Message { key: "ports-tasks".into(), args: [].into() }
+}
+
+pub fn ports_apps() -> Message {
+    Message { key: "ports-apps".into(), args: [].into() }
+}
+
+pub fn ports_none() -> Message {
+    Message { key: "ports-none".into(), args: [].into() }
+}
+
+pub fn ports_open(arg_url: Arg) -> Message {
+    Message { key: "ports-open".into(), args: [("url".into(), arg_url)].into() }
+}
+
+pub fn ports_open_outside() -> Message {
+    Message { key: "ports-open-outside".into(), args: [].into() }
+}
+
+pub fn ports_shared() -> Message {
+    Message { key: "ports-shared".into(), args: [].into() }
+}
+
+pub fn ports_tab() -> Message {
+    Message { key: "ports-tab".into(), args: [].into() }
+}
+
+pub fn ports_stop(arg_command: Arg) -> Message {
+    Message { key: "ports-stop".into(), args: [("command".into(), arg_command)].into() }
+}
+
+pub fn ports_stop_detail() -> Message {
+    Message { key: "ports-stop-detail".into(), args: [].into() }
+}
+
 pub fn worktrees_title() -> Message {
     Message { key: "worktrees-title".into(), args: [].into() }
 }
@@ -4157,6 +4421,14 @@ pub fn running_idle() -> Message {
     Message { key: "running-idle".into(), args: [].into() }
 }
 
+pub fn running_memory(arg_size: Arg) -> Message {
+    Message { key: "running-memory".into(), args: [("size".into(), arg_size)].into() }
+}
+
+pub fn running_cpu(arg_percent: Arg) -> Message {
+    Message { key: "running-cpu".into(), args: [("percent".into(), arg_percent)].into() }
+}
+
 pub fn running_stop() -> Message {
     Message { key: "running-stop".into(), args: [].into() }
 }
@@ -4191,6 +4463,10 @@ pub fn panel_search() -> Message {
 
 pub fn panel_changes() -> Message {
     Message { key: "panel-changes".into(), args: [].into() }
+}
+
+pub fn panel_ports() -> Message {
+    Message { key: "panel-ports".into(), args: [].into() }
 }
 
 pub fn panel_no_task() -> Message {
@@ -4263,6 +4539,14 @@ pub fn file_open_outside() -> Message {
 
 pub fn file_save() -> Message {
     Message { key: "file-save".into(), args: [].into() }
+}
+
+pub fn file_changes() -> Message {
+    Message { key: "file-changes".into(), args: [].into() }
+}
+
+pub fn file_revert() -> Message {
+    Message { key: "file-revert".into(), args: [].into() }
 }
 
 pub fn file_conflict_changed() -> Message {
@@ -5453,6 +5737,22 @@ pub fn change_resolve_request(arg_files: Arg, arg_what: Arg) -> Message {
     Message { key: "change-resolve-request".into(), args: [("files".into(), arg_files), ("what".into(), arg_what)].into() }
 }
 
+pub fn conflict_at(arg_line: Arg) -> Message {
+    Message { key: "conflict-at".into(), args: [("line".into(), arg_line)].into() }
+}
+
+pub fn conflict_base() -> Message {
+    Message { key: "conflict-base".into(), args: [].into() }
+}
+
+pub fn conflict_base_none() -> Message {
+    Message { key: "conflict-base-none".into(), args: [].into() }
+}
+
+pub fn conflict_left(arg_count: Arg) -> Message {
+    Message { key: "conflict-left".into(), args: [("count".into(), arg_count)].into() }
+}
+
 pub fn change_continue() -> Message {
     Message { key: "change-continue".into(), args: [].into() }
 }
@@ -5509,6 +5809,10 @@ pub fn diff_scope_branch(arg_branch: Arg) -> Message {
     Message { key: "diff-scope-branch".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
+pub fn diff_scope_committed() -> Message {
+    Message { key: "diff-scope-committed".into(), args: [].into() }
+}
+
 pub fn diff_scope_commit(arg_commit: Arg) -> Message {
     Message { key: "diff-scope-commit".into(), args: [("commit".into(), arg_commit)].into() }
 }
@@ -5543,6 +5847,42 @@ pub fn diff_wrap() -> Message {
 
 pub fn diff_spaces() -> Message {
     Message { key: "diff-spaces".into(), args: [].into() }
+}
+
+pub fn diff_tests() -> Message {
+    Message { key: "diff-tests".into(), args: [].into() }
+}
+
+pub fn diff_beside() -> Message {
+    Message { key: "diff-beside".into(), args: [].into() }
+}
+
+pub fn diff_find() -> Message {
+    Message { key: "diff-find".into(), args: [].into() }
+}
+
+pub fn diff_find_previous() -> Message {
+    Message { key: "diff-find-previous".into(), args: [].into() }
+}
+
+pub fn diff_find_next() -> Message {
+    Message { key: "diff-find-next".into(), args: [].into() }
+}
+
+pub fn diff_sort_code() -> Message {
+    Message { key: "diff-sort-code".into(), args: [].into() }
+}
+
+pub fn diff_sort_test() -> Message {
+    Message { key: "diff-sort-test".into(), args: [].into() }
+}
+
+pub fn diff_sort_generated() -> Message {
+    Message { key: "diff-sort-generated".into(), args: [].into() }
+}
+
+pub fn diff_sort_amount(arg_added: Arg, arg_deleted: Arg, arg_sort: Arg) -> Message {
+    Message { key: "diff-sort-amount".into(), args: [("added".into(), arg_added), ("deleted".into(), arg_deleted), ("sort".into(), arg_sort)].into() }
 }
 
 pub fn diff_fold_all() -> Message {
@@ -5609,6 +5949,18 @@ pub fn diff_binary() -> Message {
     Message { key: "diff-binary".into(), args: [].into() }
 }
 
+pub fn diff_before() -> Message {
+    Message { key: "diff-before".into(), args: [].into() }
+}
+
+pub fn diff_after() -> Message {
+    Message { key: "diff-after".into(), args: [].into() }
+}
+
+pub fn diff_picture(arg_height: Arg, arg_side: Arg, arg_width: Arg) -> Message {
+    Message { key: "diff-picture".into(), args: [("height".into(), arg_height), ("side".into(), arg_side), ("width".into(), arg_width)].into() }
+}
+
 pub fn diff_same() -> Message {
     Message { key: "diff-same".into(), args: [].into() }
 }
@@ -5625,8 +5977,128 @@ pub fn diff_view() -> Message {
     Message { key: "diff-view".into(), args: [].into() }
 }
 
+pub fn diff_edit(arg_file: Arg) -> Message {
+    Message { key: "diff-edit".into(), args: [("file".into(), arg_file)].into() }
+}
+
 pub fn diff_viewed() -> Message {
     Message { key: "diff-viewed".into(), args: [].into() }
+}
+
+pub fn history_list() -> Message {
+    Message { key: "history-list".into(), args: [].into() }
+}
+
+pub fn history_scope() -> Message {
+    Message { key: "history-scope".into(), args: [].into() }
+}
+
+pub fn history_own() -> Message {
+    Message { key: "history-own".into(), args: [].into() }
+}
+
+pub fn history_all() -> Message {
+    Message { key: "history-all".into(), args: [].into() }
+}
+
+pub fn history_no_commits() -> Message {
+    Message { key: "history-no-commits".into(), args: [].into() }
+}
+
+pub fn history_more() -> Message {
+    Message { key: "history-more".into(), args: [].into() }
+}
+
+pub fn history_menu(arg_commit: Arg) -> Message {
+    Message { key: "history-menu".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_details() -> Message {
+    Message { key: "history-details".into(), args: [].into() }
+}
+
+pub fn history_branch() -> Message {
+    Message { key: "history-branch".into(), args: [].into() }
+}
+
+pub fn history_branch_title(arg_commit: Arg) -> Message {
+    Message { key: "history-branch-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_branch_name() -> Message {
+    Message { key: "history-branch-name".into(), args: [].into() }
+}
+
+pub fn history_switch(arg_branch: Arg) -> Message {
+    Message { key: "history-switch".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_switch_title(arg_branch: Arg) -> Message {
+    Message { key: "history-switch-title".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_detach() -> Message {
+    Message { key: "history-detach".into(), args: [].into() }
+}
+
+pub fn history_detach_title(arg_commit: Arg) -> Message {
+    Message { key: "history-detach-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_detach_detail() -> Message {
+    Message { key: "history-detach-detail".into(), args: [].into() }
+}
+
+pub fn history_detach_submit() -> Message {
+    Message { key: "history-detach-submit".into(), args: [].into() }
+}
+
+pub fn history_pick() -> Message {
+    Message { key: "history-pick".into(), args: [].into() }
+}
+
+pub fn history_pick_title(arg_commit: Arg) -> Message {
+    Message { key: "history-pick-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_pick_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-pick-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_pick_submit() -> Message {
+    Message { key: "history-pick-submit".into(), args: [].into() }
+}
+
+pub fn history_undo() -> Message {
+    Message { key: "history-undo".into(), args: [].into() }
+}
+
+pub fn history_undo_title(arg_commit: Arg) -> Message {
+    Message { key: "history-undo-title".into(), args: [("commit".into(), arg_commit)].into() }
+}
+
+pub fn history_undo_detail(arg_branch: Arg) -> Message {
+    Message { key: "history-undo-detail".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn history_undo_submit() -> Message {
+    Message { key: "history-undo-submit".into(), args: [].into() }
+}
+
+pub fn history_copy_id() -> Message {
+    Message { key: "history-copy-id".into(), args: [].into() }
+}
+
+pub fn history_copy_message() -> Message {
+    Message { key: "history-copy-message".into(), args: [].into() }
+}
+
+pub fn history_explain() -> Message {
+    Message { key: "history-explain".into(), args: [].into() }
+}
+
+pub fn history_explain_request(arg_commit: Arg, arg_subject: Arg) -> Message {
+    Message { key: "history-explain-request".into(), args: [("commit".into(), arg_commit), ("subject".into(), arg_subject)].into() }
 }
 
 pub fn note_on(arg_range: Arg) -> Message {
@@ -5799,6 +6271,18 @@ pub fn terminal_menu() -> Message {
 
 pub fn terminal_copy_name(arg_tab: Arg) -> Message {
     Message { key: "terminal-copy-name".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn terminal_restored() -> Message {
+    Message { key: "terminal-restored".into(), args: [].into() }
+}
+
+pub fn terminal_save() -> Message {
+    Message { key: "terminal-save".into(), args: [].into() }
+}
+
+pub fn terminal_save_name(arg_tab: Arg) -> Message {
+    Message { key: "terminal-save-name".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
 pub fn terminal_reset_detail() -> Message {
@@ -6305,6 +6789,10 @@ pub fn error_change_locked(arg_path: Arg) -> Message {
     Message { key: "error-change-locked".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_change_busy() -> Message {
+    Message { key: "error-change-busy".into(), args: [].into() }
+}
+
 pub fn error_change_doing() -> Message {
     Message { key: "error-change-doing".into(), args: [].into() }
 }
@@ -6345,6 +6833,10 @@ pub fn error_change_detached() -> Message {
     Message { key: "error-change-detached".into(), args: [].into() }
 }
 
+pub fn error_change_applied() -> Message {
+    Message { key: "error-change-applied".into(), args: [].into() }
+}
+
 pub fn error_change_alone(arg_count: Arg) -> Message {
     Message { key: "error-change-alone".into(), args: [("count".into(), arg_count)].into() }
 }
@@ -6363,6 +6855,10 @@ pub fn error_change_unknown(arg_name: Arg) -> Message {
 
 pub fn error_change_outside(arg_path: Arg) -> Message {
     Message { key: "error-change-outside".into(), args: [("path".into(), arg_path)].into() }
+}
+
+pub fn error_change_text() -> Message {
+    Message { key: "error-change-text".into(), args: [].into() }
 }
 
 pub fn error_note_none() -> Message {
@@ -6565,6 +7061,26 @@ pub fn error_file_failed(arg_path: Arg) -> Message {
     Message { key: "error-file-failed".into(), args: [("path".into(), arg_path)].into() }
 }
 
+pub fn error_import(arg_app: Arg) -> Message {
+    Message { key: "error-import".into(), args: [("app".into(), arg_app)].into() }
+}
+
+pub fn error_servers() -> Message {
+    Message { key: "error-servers".into(), args: [].into() }
+}
+
+pub fn error_server_unknown(arg_port: Arg) -> Message {
+    Message { key: "error-server-unknown".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_elsewhere(arg_port: Arg) -> Message {
+    Message { key: "error-server-elsewhere".into(), args: [("port".into(), arg_port)].into() }
+}
+
+pub fn error_server_stuck(arg_port: Arg) -> Message {
+    Message { key: "error-server-stuck".into(), args: [("port".into(), arg_port)].into() }
+}
+
 pub fn error_panel_unknown(arg_choices: Arg, arg_view: Arg) -> Message {
     Message { key: "error-panel-unknown".into(), args: [("choices".into(), arg_choices), ("view".into(), arg_view)].into() }
 }
@@ -6579,6 +7095,10 @@ pub fn error_shell_missing(arg_path: Arg) -> Message {
 
 pub fn error_terminal_failed() -> Message {
     Message { key: "error-terminal-failed".into(), args: [].into() }
+}
+
+pub fn error_save_file(arg_path: Arg) -> Message {
+    Message { key: "error-save-file".into(), args: [("path".into(), arg_path)].into() }
 }
 
 pub fn error_terminal_old() -> Message {
@@ -6805,6 +7325,18 @@ pub fn menu_palette() -> Message {
     Message { key: "menu-palette".into(), args: [].into() }
 }
 
+pub fn menu_zoom_in() -> Message {
+    Message { key: "menu-zoom-in".into(), args: [].into() }
+}
+
+pub fn menu_zoom_out() -> Message {
+    Message { key: "menu-zoom-out".into(), args: [].into() }
+}
+
+pub fn menu_zoom_reset() -> Message {
+    Message { key: "menu-zoom-reset".into(), args: [].into() }
+}
+
 pub fn menu_split_right() -> Message {
     Message { key: "menu-split-right".into(), args: [].into() }
 }
@@ -6851,6 +7383,18 @@ pub fn menu_panel_files() -> Message {
 
 pub fn menu_panel_changes() -> Message {
     Message { key: "menu-panel-changes".into(), args: [].into() }
+}
+
+pub fn menu_panel_ports() -> Message {
+    Message { key: "menu-panel-ports".into(), args: [].into() }
+}
+
+pub fn menu_history() -> Message {
+    Message { key: "menu-history".into(), args: [].into() }
+}
+
+pub fn menu_file_changes() -> Message {
+    Message { key: "menu-file-changes".into(), args: [].into() }
 }
 
 pub fn menu_window() -> Message {

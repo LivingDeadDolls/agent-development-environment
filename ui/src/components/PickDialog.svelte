@@ -12,6 +12,8 @@
     /** 表のアイコンか、画像の URL か、プロジェクトの画像（無ければ、名前の頭文字） */
     icon: IconName | { image: string } | { project: string; image: string | null };
     status?: { status: Status; label: string } | null;
+    /** 色の見本 */
+    colors?: string[];
     /** 同じことをするキー（⌘T など） */
     keys?: string | null;
     /** 選ぶと閉じずに、続けて選ぶものを出す */
@@ -32,6 +34,7 @@
   import IconButton from './IconButton.svelte';
   import ProjectImage from './ProjectImage.svelte';
   import StatusMark from './StatusMark.svelte';
+  import Swatches from './Swatches.svelte';
 
   /** 打って探し、1 つを選ぶ画面。置くと開く。何を出すかは、使う側が value から決める。 */
   interface Props {
@@ -195,6 +198,7 @@
             {#if row.detail}<span class="detail">{row.detail}</span>{/if}
             <span class="end">
               {#if row.status}<StatusMark {...row.status} />{/if}
+              {#if row.colors?.length}<Swatches colors={row.colors} />{/if}
               {#if held && numbers[n]}<kbd>{numbers[n]}</kbd>{:else if row.keys}<kbd>{row.keys}</kbd>{/if}
               {#if row.deeper}<Icon name="chevron-right" size={14} />{/if}
             </span>

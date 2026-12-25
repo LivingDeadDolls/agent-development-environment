@@ -8,8 +8,8 @@ use serde_json::{Map, Value, json};
 
 /// 番号で渡す引数。ほかは、数字だけでも文字のまま渡す（「123」と打ち込むときなど）。
 const NUMBERS: &[&str] = &[
-    "parent", "place", "lines", "percent", "turns", "seconds", "ask", "at", "waiting", "note", "since", "quiet",
-    "number", "subagent", "down", "count", "download",
+    "parent", "place", "lines", "percent", "turns", "seconds", "ask", "port", "pid", "at", "waiting", "note", "since",
+    "quiet", "number", "subagent", "down", "count", "download",
 ];
 /// 上のものと同じ名前でも、文字のまま渡すもの（場所と、コメント）。
 const TEXTS: &[(&str, &str)] = &[("chat.attach", "at"), ("chat.attach", "note")];
@@ -29,7 +29,7 @@ const CURRENT: &str = "current";
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
     "enter", "force", "worktree", "wait", "keep", "inside", "now", "plain", "stash", "scratch", "run", "staged",
-    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile",
+    "chat", "fresh", "files", "later", "html", "double", "right", "add", "full", "mobile", "all",
 ];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read", "chat.secret"];
@@ -112,8 +112,8 @@ pub fn parse(words: &[String], here: Here) -> Option<Result<Request, Message>> {
                 args.insert(flag.into(), true.into());
                 continue;
             }
-            // いくつでも書ける
-            Some("file") => {
+            // 会話に添えるものは、いくつでも書ける
+            Some("file") if first == "chat" => {
                 let file = here.join(rest.next()?);
                 files.push(json!(file.canonicalize().unwrap_or(file)));
                 continue;
@@ -290,6 +290,7 @@ mod tests {
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         let files = json!({ "chat": "2", "text": "見て", "files": ["/w/web/a.png", "/b c"] });
         ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
+        ok("browser shot 3.7 --file a.png", "browser.shot", json!({ "tab": "3.7", "file": "/w/web/a.png" }));
         let attached = json!({ "task": 3, "text": "x", "at": "a.rs:3", "note": "4" });
         ok("chat attach x --at a.rs:3 --note 4", "chat.attach", attached);
         ok("chat attach x --to 12", "chat.attach", json!({ "text": "x", "to": "12" }));
