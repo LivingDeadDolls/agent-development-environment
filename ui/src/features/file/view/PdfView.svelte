@@ -370,6 +370,7 @@
 
     .textLayer .highlight.selected {
       background: color-mix(in srgb, var(--accent) 60%, transparent);
+      scroll-margin-block-start: 50px;
     }
 
     .textLayer ::selection {
