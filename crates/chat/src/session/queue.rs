@@ -225,8 +225,9 @@ impl Session {
     pub(super) fn pump(&mut self) {
         let queue = &self.chat.notes.queue;
         let next = queue.first().filter(|one| self.held != Some(one.id) && !queue.iter().any(|one| one.handed));
-        // 相手が替わるのを待っているなら、前の相手には送らない
-        if self.phase != Phase::Ready || self.paused || next.is_none() || self.chat.notes.next.is_some() {
+        // 相手が替わるのを待っているなら、前の相手には送らない。戻している途中に送ると、戻した分と一緒に隠れる
+        let changing = self.moving || self.chat.notes.next.is_some();
+        if self.phase != Phase::Ready || self.paused || next.is_none() || changing {
             return;
         }
         let Waiting { text, attachments, .. } = self.chat.notes.queue.remove(0);

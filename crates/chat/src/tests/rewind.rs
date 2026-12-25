@@ -287,6 +287,27 @@ fn files_go_back_without_touching_what_the_user_changed() {
 }
 
 #[test]
+fn what_is_sent_while_the_files_go_back_is_not_put_away_with_them() {
+    let desk = Desk::new();
+    let (chats, chat) = (&desk.table.chats, desk.table.chat);
+    desk.start("s1");
+    desk.turn("a", "s1", |folder| folder.write("x", "1"));
+    let seen = desk.plan(Aim::Before(1)).seen;
+    let gate = lock(&desk.folder.gate);
+    thread::scope(|scope| {
+        let moving = scope.spawn(|| chats.move_to(chat, "/w", Aim::Before(1), Some((&["x".into()], &seen))));
+        while !chats.is_busy(chat) {
+            thread::sleep(Duration::from_millis(1));
+        }
+        chats.send(chat, "b").unwrap();
+        drop(gate);
+        moving.join().unwrap().unwrap();
+    });
+    assert_eq!((desk.texts(), desk.folder.read()), (vec!["戻した 1".into()], vec![]));
+    assert_eq!(desk.table.view().queue[0].text, "b");
+}
+
+#[test]
 fn a_folder_that_cannot_be_recorded_does_not_hold_up_the_work() {
     let desk = Desk::new();
     let chat = desk.table.chat;

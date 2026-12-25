@@ -192,6 +192,13 @@ impl Session {
         Ok(text)
     }
 
+    /// 戻し終えたか、戻せなかった。その間に届いた指示があれば、送る。
+    pub fn moved(&mut self) {
+        self.moving = false;
+        self.pump();
+        self.show();
+    }
+
     /// `number` 番の指示の、文と、付けたもの。
     fn asked_at(&self, number: u32) -> Result<(String, Vec<Attachment>), ChatError> {
         match self.repository.item(self.chat.id, number)? {

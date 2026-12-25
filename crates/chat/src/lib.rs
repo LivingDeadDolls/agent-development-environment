@@ -558,7 +558,7 @@ impl Chats {
             Ok::<_, ChatError>(course)
         })?;
         let done = self.moving(&live, folder, aim, course.target, files.filter(|(files, _)| !files.is_empty()));
-        live.with(|session| session.moving = false);
+        live.with(Session::moved);
         done
     }
 
