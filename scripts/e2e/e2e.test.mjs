@@ -2024,9 +2024,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('button', 'a.txt をステージ');
     await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
     await sees('a.txt のステージングを解除');
-    click('textarea', 'コミットメッセージ');
-    type('2');
-    key('return', 'cmd');
+    act({ click: { role: 'textarea', name: 'コミットメッセージ' } }, { press_key: { key: '2' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
     await until(() => assert.equal(git('log', '-1', '--format=%s'), '2'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
 
@@ -2111,11 +2109,9 @@ test('差分の行にメモを付け、動いているエージェントにま�
     cli(['tab', 'focus', cli(['diff', 'open', '--path', 'a.txt'], at)]);
     await sees('a.txt を折りたたむ');
     // 変更箇所へ移って、メモを書く
-    key('f7');
-    key('return');
+    act({ press_key: { key: 'f7' } }, { press_key: { key: 'return' } });
     await sees('行目のメモ');
-    type('zq');
-    key('return', 'cmd');
+    act({ press_key: { key: 'z' } }, { press_key: { key: 'q' } }, { press_key: { key: 'return', modifiers: ['cmd'] } });
     await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'zq']]));
     // 外から付けたものも、すぐに出る。上に行が増えても、付いていく
     cli(['note', 'add', 'a.txt', '3', '残す'], at);

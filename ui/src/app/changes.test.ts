@@ -205,6 +205,25 @@ test('破棄したばかりのものは、次の操作まで、元に戻せる',
   assert.deepEqual([asked.at(-2), changes.discarded], [{ do: 'restore', id: 'kept' }, null]);
 });
 
+test('レビューの記録は、先に頼んだ読み直しが後から届いても、付けた印を消さない', async () => {
+  const { ReviewStore } = await vite.ssrLoadModule('/src/app/reviews.svelte.ts');
+  const answers: ((viewed: string[]) => void)[] = [];
+  const read = () => new Promise((done) => answers.push((viewed) => done({ base: null, branch: null, draft: '', viewed, notes: [] })));
+  const store = new ReviewStore({ read, act: async () => null }, () => {});
+  const review = store.of(1);
+  answers.shift()!([]);
+  await review.ready;
+  store.changed(1);
+  const marking = review.act({ do: 'view', version: '1', on: true });
+  await settled();
+  const [before, after] = answers;
+  after!(['1']);
+  await marking;
+  before!([]);
+  await settled();
+  assert.deepEqual(review.now.viewed, ['1']);
+});
+
 test('差分は、見えたものだけをまとめて読み、書き換えられたものだけを読み直す', async () => {
   const { diffs, asked, state } = await place([file('a'), file('src/b'), file('c')]);
   const view = diffs.of(1, { kind: 'unstaged' });
