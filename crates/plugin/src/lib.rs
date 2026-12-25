@@ -133,7 +133,6 @@ impl Manifest {
             Self {
                 id: id.clone(),
                 name: Text::Same(name.clone()),
-                version: self.version.clone(),
                 programs: programs.clone(),
                 commands: self.each.commands.iter().map(command).collect(),
                 settings: self.each.settings.iter().map(setting).collect(),
@@ -682,7 +681,8 @@ mod tests {
         };
         assert_eq!(start(one), ("Oneを開く".into(), true, true));
         assert_eq!(start(two), ("Twoを開く".into(), true, false), "指示を渡せないものは、始めるだけ");
-        assert_eq!((one.settings[0].detail.of("ja"), one.version.as_str()), ("Leave blank to use One.", "2"));
+        // プラグインの版は、エージェントの版ではない
+        assert_eq!((one.settings[0].detail.of("ja"), one.version.as_str()), ("Leave blank to use One.", ""));
 
         let refused = |from: &str, to: &str| {
             assert!(MANY.contains(from), "{from}");

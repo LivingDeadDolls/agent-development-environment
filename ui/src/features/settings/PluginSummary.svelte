@@ -6,8 +6,8 @@
   /** プラグインのアイコン・名前・バージョン・作者・説明。large は、詳細の画面の先頭に出すとき。 */
   let { plugin, large = false }: { plugin: Plugin; large?: boolean } = $props();
   const t = getTranslate();
-  const { icon, name, version, author, detail, builtin, problem } = $derived(plugin);
-  const about = $derived([version && t('settings-plugin-version', { version }), author ? t('settings-plugin-author', { author }) : builtin && t('settings-section-plugins-builtin')].filter(Boolean));
+  const { icon, name, version, author, detail, builtin, parent, problem } = $derived(plugin);
+  const about = $derived([version && t('settings-plugin-version', { version }), author ? t('settings-plugin-author', { author }) : builtin && !parent && t('settings-section-plugins-builtin')].filter(Boolean));
 </script>
 
 <span class={['summary', { large }]}>
