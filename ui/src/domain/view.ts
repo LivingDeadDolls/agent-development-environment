@@ -14,7 +14,7 @@ const EXTENSIONS: Record<Exclude<Viewer, 'long'>, string> = {
   diagram: 'mmd mermaid',
   notebook: 'ipynb',
   font: 'ttf otf woff woff2',
-  office: 'docx doc docm rtfd odt xlsx xls xlsm pptx ppt pptm pages numbers key',
+  office: 'docx doc docm odt xlsx xls xlsm pptx ppt pptm pages numbers key',
   rtf: 'rtf',
   archive: 'zip jar war apk aar ipa whl vsix xpi crx nupkg cbz',
   book: 'epub',
