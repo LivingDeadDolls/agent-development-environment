@@ -3,10 +3,11 @@
   import { getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
-  import type { Doing } from '../../domain/changes.ts';
+  import type { ChangedFile, Doing } from '../../domain/changes.ts';
+  import AskButton from './AskButton.svelte';
 
   /** マージやリベースの途中で止まっていることと、続けるか、やめるか。 */
-  let { changes, doing, conflicts }: { changes: TaskChanges; doing: Doing; conflicts: number } = $props();
+  let { changes, doing, conflicts }: { changes: TaskChanges; doing: Doing; conflicts: ChangedFile[] } = $props();
   const t = getTranslate();
   const names = $derived({ merge: t('change-doing-merge'), rebase: t('change-doing-rebase'), 'cherry-pick': t('change-doing-pick'), revert: t('change-doing-revert'), bisect: t('change-doing-bisect') });
   const { operation, step } = $derived(doing);
@@ -19,11 +20,12 @@
 
 <div class="band" role="status">
   <strong>{names[operation]}{#if step}<small>{t('change-doing-step', { now: step[0], all: step[1] })}</small>{/if}</strong>
-  {#if conflicts}<span>{t('change-doing-conflicts', { count: conflicts })}</span>{/if}
+  {#if conflicts.length}<span>{t('change-doing-conflicts', { count: conflicts.length })}</span>{/if}
   <div>
     <Button label={t('change-abort')} size="small" disabled={!!changes.busy} onclick={() => (giving = true)} />
     {#if operation === 'rebase' || operation === 'cherry-pick'}<Button label={t('change-skip')} size="small" disabled={!!changes.busy} onclick={() => void changes.act({ do: 'step', step: 'skip' })} />{/if}
-    {#if operation !== 'bisect'}<Button label={t('change-continue')} size="small" primary={!conflicts} disabled={!!changes.busy || conflicts > 0} onclick={() => void changes.act({ do: 'step', step: 'continue' })} />{/if}
+    {#if operation !== 'bisect'}<Button label={t('change-continue')} size="small" primary={!conflicts.length} disabled={!!changes.busy || conflicts.length > 0} onclick={() => void changes.act({ do: 'step', step: 'continue' })} />{/if}
+    {#if conflicts.length}<AskButton task={changes.task} label={t('change-resolve-ask')} text={() => t('change-resolve-request', { what: names[operation], files: conflicts.map(({ path }) => `- ${path}`).join('\n') })} />{/if}
   </div>
 </div>
 {#if giving}

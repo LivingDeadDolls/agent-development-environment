@@ -16,6 +16,7 @@ mod plugins;
 mod quick;
 mod select;
 mod tabs;
+mod text;
 mod wait;
 mod worktrees;
 
@@ -129,6 +130,7 @@ pub const COMMANDS: &[Command] = &[
     act("note.edit", &["note", "text"]),
     act("note.remove", &["note"]),
     act("note.send", &[]),
+    act("text.write", &["how"]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -237,6 +239,7 @@ impl Core {
             Some(("chat", action)) => self.chat_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),
+            Some(("text", action)) => self.text_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
@@ -963,21 +966,29 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
-        let own = |base: &str| json!([{ "key": "changes.base", "value": base }, { "key": "editor.format", "value": "" }, { "key": "plugins.hi.word", "value": "yo" }]);
-        let mine = || {
-            let mut listed = run("config.list", json!({ "project": project })).unwrap();
+        let own = || {
+            let all = run("config.list", json!({ "project": project })).unwrap();
+            let one = |item: &Value| [&item["key"], &item["value"]].map(|text| text.as_str().unwrap().to_owned());
             // worktree の決まりは、making.rs で試す
-            listed.as_array_mut().unwrap().retain(|one| !one["key"].as_str().unwrap().starts_with("worktree."));
-            listed
+            let listed = all.as_array().unwrap().iter();
+            listed.filter(|item| !item["key"].as_str().unwrap().starts_with("worktree.")).map(one).collect::<Vec<_>>()
         };
-        assert_eq!(mine(), own(""));
+        let [base, note] = ["changes.base", "changes.message_note"];
+        let set = |key: &str, value: &str, project: Option<&Value>| {
+            run("config.set", json!({ "key": key, "value": value, "project": project })).map_err(|e| e.key)
+        };
+        assert_eq!(own(), [[base, ""], [note, ""], ["editor.format", ""], ["plugins.hi.word", "yo"]]);
+        set(note, "short", None).unwrap();
         // 起点のブランチは、プロジェクトごとにだけ決める
-        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
-        assert_eq!(mine(), own("develop"));
-        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
-        assert_eq!(mine(), own(""));
-        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
-        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
+        assert_eq!(set(base, "develop", None), Err("error-config-project".into()));
+        set(base, "develop", Some(&project)).unwrap();
+        assert_eq!(own()[..2], [[base, "develop"], [note, "short"]], "決めていなければ、全体の値");
+        set(note, "long", Some(&project)).unwrap();
+        assert_eq!(own()[1], [note, "long"]);
+        for key in [base, note] {
+            run("config.reset", json!({ "key": key, "project": project })).unwrap();
+        }
+        assert_eq!(own()[..2], [[base, ""], [note, "short"]]);
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));

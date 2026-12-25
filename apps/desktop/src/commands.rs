@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
 use app_core::{
     Active, Archive, CommandLink, Converted, Core, DataRows, DataTable, Inside, LoadedConfig, Opened, Place, Portion,
-    Running, Shortcut, Worktree, phrases,
+    Recipient, Running, Shortcut, Worktree, phrases,
 };
 use browser::{Hole, PageId, Rect};
 use changes::{
@@ -955,7 +955,36 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
 }
 
-/// 動いている `change` を、途中でやめる。
+/// コミットメッセージを、プラグインに書いてもらう。
+#[command]
+pub async fn write_message(handle: AppHandle, task: TaskId) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().write_message(task)).await.expect("write_message panicked")
+}
+
+/// `title` から付けた、まだ無いブランチの名前。
+#[command]
+pub async fn free_branch(handle: AppHandle, task: TaskId, title: String) -> Result<String, Message> {
+    spawn_blocking(move || handle.state::<Core>().free_branch(task, &title)).await.expect("free_branch panicked")
+}
+
+/// エージェントに指示を渡す。`tab` は動いているもの、`agent` は新しく始めるもののプラグイン（`chat` なら、会話で始める）。
+#[command]
+pub async fn ask_agent(
+    handle: AppHandle,
+    task: TaskId,
+    tab: Option<String>,
+    agent: Option<String>,
+    chat: Option<bool>,
+    text: String,
+) -> Result<(), Message> {
+    let ask = move || {
+        let to = Recipient::of(tab.as_deref(), agent.as_deref(), chat.unwrap_or_default())?;
+        handle.state::<Core>().ask_agent(task, to, &text)
+    };
+    spawn_blocking(ask).await.expect("ask_agent panicked")
+}
+
+/// 動いている `change` と `write_message` を、途中でやめる。
 #[command]
 pub fn stop_change(core: State<Core>, task: TaskId) {
     core.stop_change(task);
