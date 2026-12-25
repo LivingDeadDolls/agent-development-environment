@@ -5,7 +5,7 @@ import type { AllowedSite, Box, Hole, LinkPreview, Look, NoteKind, Page, Picture
 export type PageNews = ({ kind: 'state' } & Page) | { kind: 'focus'; tab: string | null } | { kind: 'acted'; tab: string; at: [number, number] | null } | { kind: 'hover'; tab: string; link: string | null } | ({ kind: 'saving' } & Saving) | { kind: 'gone'; tab: string };
 
 /** ページにさせること。outside は、既定のブラウザーで開く。trust は、証明書を確かめずに開く。apart は、別のウィンドウに出す（戻すのは together） */
-export type PageAct = 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'unmute' | 'devtools' | 'print' | 'outside' | 'trust' | 'apart' | 'together';
+export type PageAct = 'back' | 'forward' | 'reload' | 'stop' | 'mute' | 'unmute' | 'devtools' | 'print' | 'outside' | 'fit' | 'trust' | 'apart' | 'together';
 
 /** アプリの中のブラウザー。ページは画面の下に敷いてあり、画面の、何も塗っていない所から見える。 */
 export interface PagePort {

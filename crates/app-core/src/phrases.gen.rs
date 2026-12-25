@@ -2617,6 +2617,10 @@ pub fn page_zoom_out() -> Message {
     Message { key: "page-zoom-out".into(), args: [].into() }
 }
 
+pub fn page_zoom_fit() -> Message {
+    Message { key: "page-zoom-fit".into(), args: [].into() }
+}
+
 pub fn page_zoom_reset() -> Message {
     Message { key: "page-zoom-reset".into(), args: [].into() }
 }

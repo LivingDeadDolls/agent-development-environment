@@ -1,6 +1,7 @@
 // ページの中で動く道具。ページのスクリプトからは見えない世界（WKContentWorld）に入れるので、ページは、ここを読めず、変えられない。
 // ページの文字と属性は信用しない。集めて返すだけで、動かさない。人に見せる文は、ここで作らない。
-// 場所は、見えている範囲の左上から、ページ（CSS）の px。失敗は、理由の名前を投げる（Rust の browser::Miss）。
+// 場所は、見えている範囲の左上から、ページ（CSS）の px。2 本の指で広げていれば、その倍率（visualViewport.scale）を掛けたもの。
+// 失敗は、理由の名前を投げる（Rust の browser::Miss）。
 globalThis.kit ??= (() => {
   /** 番号 → 要素。番号（e12）は、ページを読み直すまで同じ要素を指す */
   const elements = new Map();
@@ -56,8 +57,11 @@ globalThis.kit ??= (() => {
       x += outer.x + frame.clientLeft;
       y += outer.y + frame.clientTop;
     }
-    return { x, y, width, height };
+    const { scale } = visualViewport;
+    return { x: x * scale, y: y * scale, width: width * scale, height: height * scale };
   }
+  /** その場所が、見えているか */
+  const seen = (x, y) => x >= 0 && y >= 0 && x <= innerWidth * visualViewport.scale && y <= innerHeight * visualViewport.scale;
 
   const middleOf = (el) => {
     const { x, y, width, height } = box(el);
@@ -67,6 +71,7 @@ globalThis.kit ??= (() => {
   /** その場所の、一番上の要素。shadow DOM と、同じサイトの枠の中も見る。 */
   function at(x, y) {
     let [from, el] = [document, null];
+    [x, y] = [x / visualViewport.scale, y / visualViewport.scale];
     while (from) {
       const next = from.elementFromPoint(x, y);
       if (!next || next === el) break;
@@ -271,8 +276,8 @@ globalThis.kit ??= (() => {
     if (point) return { x: Number(point[1]), y: Number(point[2]), ...spot(find(target)), native: native(find(target)) };
     const el = find(target);
     if (!visible(el)) throw 'hidden';
-    const seen = ({ x, y, width, height }) => x >= 0 && y >= 0 && x + width <= innerWidth && y + height <= innerHeight;
-    if (!seen(box(el))) {
+    const { x, y, width, height } = box(el);
+    if (!seen(x, y) || !seen(x + width, y + height)) {
       el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
       await new Promise((done) => setTimeout(done, 50));
     }
@@ -289,7 +294,7 @@ globalThis.kit ??= (() => {
     const start = await aim(from);
     // つかむ所を出したことで、運ぶ先が動いている
     const now = /^\d+(\.\d+)?,/.test(to) ? end : { ...end, ...middleOf(find(end.ref)) };
-    if (now.x < 0 || now.y < 0 || now.x > innerWidth || now.y > innerHeight) throw 'far';
+    if (!seen(now.x, now.y)) throw 'far';
     return { from: start, to: now };
   }
 
@@ -470,7 +475,12 @@ globalThis.kit ??= (() => {
       }
     },
     html: (target) => (target ? find(target) : document.documentElement).outerHTML,
-    size: () => ({ width: innerWidth, height: innerHeight, whole: { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }, x: scrollX, y: scrollY }),
+    /** 見えている範囲と、ページの全体。x と y は、送った量 */
+    size() {
+      const page = document.scrollingElement ?? document.documentElement;
+      const all = { x: scrollX, y: scrollY, width: page.clientWidth, height: page.clientHeight, wholeWidth: page.scrollWidth, wholeHeight: page.scrollHeight };
+      return Object.fromEntries(Object.entries(all).map(([name, side]) => [name, side * visualViewport.scale]));
+    },
     pressed: () => released,
     logs: () => logged,
     /** ページが読み込んだもの。status は、WebKit が教えるときだけ */

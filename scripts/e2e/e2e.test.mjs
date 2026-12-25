@@ -1425,6 +1425,10 @@ test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り
     assert.match(run('eval', 'innerWidth'), /^390$/m);
     assert.equal(readFileSync(run('shot')).readUInt32BE(16) % 390, 0, '画像の幅');
     run('size', 'full');
+    run('eval', "document.body.style.width = '3000px'");
+    run('fit');
+    assert.match(run('eval', 'document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth'), /^true$/m);
+    run('zoom', 100);
     run('click', '#save');
     await until(() => assert.equal(readFileSync(join(home, 'Downloads/伝票.txt'), 'utf8'), 'a'));
     assert.equal(rows('browser', 'downloads')[0][3], 'done');

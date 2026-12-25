@@ -654,6 +654,7 @@ export type MessageCall =
   | [key: 'page-zoom-now', args: { zoom: string | number }]
   | [key: 'page-zoom-in']
   | [key: 'page-zoom-out']
+  | [key: 'page-zoom-fit']
   | [key: 'page-zoom-reset']
   | [key: 'page-scheme']
   | [key: 'page-scheme-system']

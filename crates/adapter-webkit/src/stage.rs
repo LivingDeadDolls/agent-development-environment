@@ -231,8 +231,8 @@ impl Stage {
         if !self.pages.contains_key(&id) {
             let page = self.make(Some(id), None, &settings(store, self.main));
             self.pages.insert(id, page);
-            // 名乗り方は、読み込み始めるときに決まる
-            self.look(id, look);
+            // 名乗り方は、読み込み始めるときに決まる。今を知らせるのは、読み込み始めてから（読み終えたと間違われる）
+            self.dress(id, look);
         }
         let Page { view, asker, watcher, .. } = &self.pages[&id];
         // 答えを待っている間は、移れない
@@ -252,6 +252,14 @@ impl Stage {
             page.told = state.clone();
             page.asker.tell(News::State(id, state));
         }
+    }
+
+    /// 変わっていなくても、今を知らせる。
+    fn retell(&mut self, id: PageId) {
+        if let Some(page) = self.pages.get_mut(&id) {
+            page.told = State::default();
+        }
+        self.report(id);
     }
 
     pub fn act(&mut self, id: PageId, act: Act) {
@@ -290,6 +298,7 @@ impl Stage {
                 Act::Refresh => watcher.expect(view.reloadFromOrigin()),
             }
         }
+        self.retell(id);
     }
 
     /// 別の窓に出す。
@@ -318,12 +327,13 @@ impl Stage {
     /// 開けなかったページのサーバーを、確かめないことにして、開き直す。
     pub fn trust(&mut self, id: PageId) {
         let Some(Page { view, watcher, .. }) = self.pages.get(&id) else { return };
-        let Some(url) = NSURL::URLWithString(&NSString::from_str(&watcher.wanted())) else { return };
-        let port = url.port().map_or(443, |port| port.integerValue());
-        if let Some(host) = url.host() {
+        let url = NSURL::URLWithString(&NSString::from_str(&watcher.wanted()));
+        if let Some((url, host)) = url.and_then(|url| url.host().map(|host| (url, host))) {
+            let port = url.port().map_or(443, |port| port.integerValue());
             self.trusted.borrow_mut().insert(format!("{host}:{port}"));
             watcher.expect(open(view, &watcher.wanted()));
         }
+        self.retell(id);
     }
 
     /// 印刷の画面を、窓に付けて出す。
@@ -341,6 +351,12 @@ impl Stage {
     }
 
     pub fn look(&mut self, id: PageId, look: Look) {
+        self.dress(id, look);
+        // 拡大率も、ページの今と一緒に、画面に届く
+        self.retell(id);
+    }
+
+    fn dress(&mut self, id: PageId, look: Look) {
         let Some(page) = self.pages.get_mut(&id) else { return };
         let before = std::mem::replace(&mut page.look, look);
         // SAFETY: 画面のスレッドにいる
@@ -363,9 +379,6 @@ impl Stage {
         // SAFETY: 画面のスレッドにいる
         unsafe { page.view.setCustomUserAgent(agent.as_deref()) };
         page.fit();
-        // 拡大率も、ページの今と一緒に、画面に届く
-        page.told = State::default();
-        self.report(id);
     }
 
     pub fn tell(&self, id: PageId, news: News) {

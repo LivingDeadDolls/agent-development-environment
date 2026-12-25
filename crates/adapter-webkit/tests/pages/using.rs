@@ -1,8 +1,10 @@
 //! ページを使う: 開く、読む、押す、打つ、撮る、答える、ダウンロードする。
 
-use std::{cell::Cell, net::TcpListener, path::PathBuf, process::Command};
+use std::{cell::Cell, net::TcpListener, path::PathBuf, process::Command, ptr::NonNull};
 
 use browser::{Act, Asking, Engine, Gesture, Miss, News, PageId, Problem, Progress, Question, Rect, Shot};
+use objc2_app_kit::NSBitmapImageRep;
+use objc2_foundation::NSData;
 use serde_json::{Value, json};
 
 use crate::{Bench, Site};
@@ -104,18 +106,43 @@ pub fn reading_and_using_a_page_like_a_person(bench: &Bench) {
     bench.engine.close(page);
 }
 
+/// 撮った画像の、その場所（左上から、割合で）の色を、赤・緑・青のうちの、いちばん強いもので。
+fn color(png: &[u8], x: f64, y: f64) -> char {
+    let bitmap = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(png)).unwrap();
+    let at = |side: isize, share: f64| (side as f64 * share) as isize;
+    let mut pixel = [0; 5];
+    // SAFETY: 1 つの点の色は、5 つまで
+    unsafe {
+        let into = NonNull::from(&mut pixel).cast();
+        bitmap.getPixel_atX_y(into, at(bitmap.pixelsWide(), x), at(bitmap.pixelsHigh(), y));
+    }
+    let strongest = (0..3).max_by_key(|one| pixel[*one]).unwrap();
+    ['赤', '緑', '青'][strongest]
+}
+
+/// 要素だけを撮る。
+fn shoot(bench: &Bench, page: PageId, target: &str) -> Vec<u8> {
+    let spot = bench.ask(page, "aim", json!([target]));
+    let side = |name: &str| spot["box"][name].as_f64().unwrap();
+    let part = Rect { x: side("x"), y: side("y"), width: side("width"), height: side("height") };
+    bench.engine.shoot(page, Shot::Part(part)).unwrap()
+}
+
+/// 画像の幅と高さ。
+fn sides(png: &[u8]) -> (u32, u32) {
+    assert!(png.starts_with(b"\x89PNG"));
+    let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
+    (side(16), side(20))
+}
+
 pub fn taking_pictures(bench: &Bench) {
     let site = Site::start(&[(
         "/",
-        "<style>body{margin:0;height:2000px;background:linear-gradient(red 1000px,blue 1000px)}</style>",
+        "<style>body{margin:0;height:2000px;background:linear-gradient(red 1000px,blue 1000px)}
+        #tall{position:absolute;top:100px;width:200px;height:1800px;background:linear-gradient(lime 900px,blue 900px)}</style><div id=tall></div>",
     )]);
     let page = bench.open(&site.url("/"));
-    let size = |shot| {
-        let png = bench.engine.shoot(page, shot).unwrap();
-        assert!(png.starts_with(b"\x89PNG"));
-        let side = |at: usize| u32::from_be_bytes(png[at..at + 4].try_into().unwrap());
-        (side(16), side(20))
-    };
+    let size = |shot| sides(&bench.engine.shoot(page, shot).unwrap());
     let (width, height) = size(Shot::View);
     let scale = width / 1280;
     assert_eq!((width, height), (1280 * scale, 800 * scale));
@@ -123,6 +150,35 @@ pub fn taking_pictures(bench: &Bench) {
     let wide = bench.run(page, "document.documentElement.scrollWidth").as_u64().unwrap() as u32;
     assert_eq!(size(Shot::Whole), (wide * scale, 2000 * scale));
     assert_eq!(size(Shot::Part(Rect { x: 10.0, y: 10.0, width: 100.0, height: 50.0 })), (100 * scale, 50 * scale));
+    // 見えていない所も写る。送ってあっても、初めから
+    for top in [0, 900] {
+        bench.run(page, &format!("scrollTo(0, {top})"));
+        let whole = bench.engine.shoot(page, Shot::Whole).unwrap();
+        assert_eq!([color(&whole, 0.9, 0.1), color(&whole, 0.9, 0.9)], ['赤', '青'], "{top}");
+        let tall = shoot(bench, page, "#tall");
+        assert_eq!(sides(&tall), (200 * scale, 1800 * scale));
+        assert_eq!([color(&tall, 0.5, 0.1), color(&tall, 0.5, 0.9)], ['緑', '青'], "{top}");
+    }
+    bench.engine.close(page);
+}
+
+pub fn using_a_page_spread_by_two_fingers(bench: &Bench) {
+    let site = Site::start(&[(
+        "/",
+        "<style>body{margin:0;height:3000px;background:red}button{position:absolute;left:500px;top:1200px;width:100px;height:40px;border:0;background:lime}</style>
+        <button id=go onclick='done.push(event.isTrusted)'></button><script>const done=[]</script>",
+    )]);
+    let url = site.url("/");
+    let page = bench.open(&url);
+    bench.spread(page, &url, 2.0);
+    bench.click(page, "#go");
+    assert_eq!(bench.run(page, "done"), json!([true]), "見える所に出して、そこを押す");
+    let spot = bench.ask(page, "aim", json!(["#go"]));
+    assert_eq!(spot["box"]["width"], 200.0, "見えている大きさで数える");
+    assert_eq!(bench.ask(page, "at", json!([spot["x"], spot["y"]]))["ref"], spot["ref"]);
+    assert_eq!(bench.ask(page, "boxes", json!([[spot["ref"]]]))[0], spot["box"]);
+    let picture = shoot(bench, page, "#go");
+    assert_eq!([color(&picture, 0.1, 0.1), color(&picture, 0.9, 0.9)], ['緑', '緑'], "そこだけが写る");
     bench.engine.close(page);
 }
 

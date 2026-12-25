@@ -79,9 +79,16 @@ pub fn a_page_starts_with_its_look_and_what_was_typed_is_noticed(bench: &Bench) 
     let site = Site::start(&[
         ("/", "<meta name=viewport content='width=device-width'><p contenteditable id=a>x</p>"),
         ("/form", "<select><option>1<option>2</select>"),
+        ("/slow", "~<title>遅い</title>"),
     ]);
     let page = bench.page();
     let look = Look { size: Some((390, 844)), mobile: true, ..Look::default() };
+    bench.engine.load(page, &site.url("/slow"), Store::Usual, look);
+    assert!(bench.state(page, "初めの知らせ", |_| true).loading, "読み込み始める前のことを、読み終えたと知らせない");
+    assert_eq!(bench.engine.ask(page, "size", json!([])), Err(Miss::Silent), "まだ、何も届いていない");
+    bench.engine.close(page);
+
+    let page = bench.page();
     bench.engine.load(page, &site.url("/"), Store::Usual, look);
     bench.state(page, "開いた", |state| !state.loading && state.progress == 100);
     let seen = bench.run(page, "[innerWidth, navigator.userAgent.includes('iPhone')]");

@@ -8,14 +8,15 @@ use std::{
 use block2::RcBlock;
 use browser::{Miss, PageId, Rect, Shot};
 use objc2::{
-    MainThreadMarker, MainThreadOnly,
+    AnyThread, MainThreadMarker, MainThreadOnly,
     rc::{Retained, autoreleasepool},
     runtime::{AnyObject, ProtocolObject},
 };
 use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
 use objc2_foundation::{NSCopying, NSData, NSDictionary, NSError, NSPoint, NSRect, NSSize, NSString, ns_string};
 use objc2_web_kit::{
-    WKContentWorld, WKSnapshotConfiguration, WKUserContentController, WKUserScript, WKUserScriptInjectionTime,
+    WKContentWorld, WKPDFConfiguration, WKSnapshotConfiguration, WKUserContentController, WKUserScript,
+    WKUserScriptInjectionTime,
 };
 use serde_json::{Value, json};
 
@@ -28,7 +29,7 @@ use crate::{
 /// 返事を待つ時間。
 const LONGEST: Duration = Duration::from_secs(15);
 /// 中の道具を呼ぶ。結果は JSON の文字で、失敗は「!」の後に理由の名前。
-const ASK: &str = "try { return JSON.stringify(await kit[tool](...JSON.parse(args)) ?? null) } catch (e) { if (typeof e === 'string') return '!' + e; throw e }";
+const ASK: &str = "if (!globalThis.kit) return '!silent'; try { return JSON.stringify(await kit[tool](...JSON.parse(args)) ?? null) } catch (e) { if (typeof e === 'string') return '!' + e; throw e }";
 /// 撮れる大きさ（ページの px）。大きすぎると、画像のためのメモリが足りなくなる。
 const TALLEST: f64 = 16000.0;
 
@@ -101,9 +102,10 @@ pub fn ask(page: PageId, tool: &str, args: &Value) -> Result<Value, Miss> {
     }
 }
 
-/// 名前は、kit.js が投げるもの。
+/// 名前は、kit.js が投げるもの。`silent` は、まだ何も読み込んでいなくて、中の道具が無いとき（`ASK`）。
 fn miss(why: &str) -> Miss {
     match why {
+        "silent" => Miss::Silent,
         "gone" => Miss::Gone,
         "none" => Miss::Nothing,
         "selector" => Miss::Selector,
@@ -154,20 +156,28 @@ pub fn record(page: PageId) -> Result<(), Miss> {
 }
 
 pub fn shoot(page: PageId, shot: Shot) -> Result<Vec<u8>, Miss> {
-    let whole = if shot == Shot::Whole { Some(ask(page, "size", &json!([]))?) } else { None };
-    wait(page, move |stage, done| {
-        if shot == Shot::Pdf {
-            return stage.print(page, done);
+    let size = match shot {
+        Shot::Whole | Shot::Part(_) => ask(page, "size", &json!([]))?,
+        _ => Value::Null,
+    };
+    let side = |name: &str| size[name].as_f64().unwrap_or_default();
+    // 見えている所からはみ出すと、その分が真っ白になる。PDF なら、見えない所も描かれる。数えるのは、ページの左上から
+    let over = match shot {
+        Shot::Whole => Some(Rect { x: 0.0, y: 0.0, width: side("wholeWidth"), height: side("wholeHeight") }),
+        Shot::Part(Rect { x, y, width, height }) => {
+            let inside = x >= 0.0 && y >= 0.0 && x + width <= side("width") && y + height <= side("height");
+            (!inside).then(|| Rect { x: x + side("x"), y: y + side("y"), width, height })
         }
-        let part = match (shot, whole) {
-            (Shot::Part(part), _) => Some(part),
-            (_, Some(size)) => {
-                let side = |name: &str| size["whole"][name].as_f64().unwrap_or_default().min(TALLEST);
-                Some(Rect { x: 0.0, y: 0.0, width: side("width"), height: side("height") })
-            }
-            _ => None,
-        };
-        stage.shoot(page, part, shot == Shot::Frame, done);
+        _ => None,
+    };
+    wait(page, move |stage, done| match (shot, over) {
+        (Shot::Pdf, _) => stage.print(page, None, done),
+        (_, Some(Rect { x, y, width, height })) => {
+            let part = Rect { x, y, width: width.min(TALLEST), height: height.min(TALLEST) };
+            stage.print(page, Some(part), done);
+        }
+        (Shot::Part(part), None) => stage.shoot(page, Some(part), false, done),
+        _ => stage.shoot(page, None, shot == Shot::Frame, done),
     })
 }
 
@@ -215,16 +225,35 @@ impl Stage {
         }
     }
 
-    fn print(&mut self, page: PageId, done: Sender<Result<Vec<u8>, Miss>>) {
+    /// ページの全体を、PDF で。`part`（ページの左上から数えた px）を渡すと、そこだけを、画像で。
+    fn print(&mut self, page: PageId, part: Option<Rect>, done: Sender<Result<Vec<u8>, Miss>>) {
         let Some(view) = self.wake(page) else { return drop(done.send(Err(Miss::Silent))) };
+        // 見えている所を撮ったものと、同じ細かさにする
+        let fine = view.window().map_or(1.0, |window| window.backingScaleFactor());
         let made = RcBlock::new(move |data: *mut NSData, error: *mut NSError| {
             // SAFETY: WebKit が渡す、呼ばれている間は生きているもの。どちらかは null
             let (data, error) = unsafe { (data.as_ref(), error.as_ref()) };
             let failed = || Miss::Script(error.map(reason).unwrap_or_default());
-            let _ = done.send(data.map(NSData::to_vec).ok_or_else(failed));
+            let image = data.filter(|_| part.is_some()).and_then(|data| NSImage::initWithData(NSImage::alloc(), data));
+            match (image, data) {
+                (Some(image), _) => {
+                    let NSSize { width, height } = image.size();
+                    let size = NSSize::new(width * fine, height * fine);
+                    image.representations().iter().for_each(|one| one.setSize(size));
+                    encode(Taken(image), false, done.clone());
+                }
+                (None, Some(data)) if part.is_none() => drop(done.send(Ok(data.to_vec()))),
+                _ => drop(done.send(Err(failed()))),
+            }
         });
         // SAFETY: 画面のスレッドにいる
-        unsafe { view.createPDFWithConfiguration_completionHandler(None, &made) };
+        unsafe {
+            let settings = WKPDFConfiguration::new(self.main);
+            if let Some(part) = part {
+                settings.setRect(on_view(part, view.pageZoom()));
+            }
+            view.createPDFWithConfiguration_completionHandler(Some(&settings), &made);
+        }
     }
 
     /// `part` は、ページの px で。`small` は、JPEG で。
@@ -233,10 +262,8 @@ impl Stage {
         // SAFETY: 画面のスレッドにいる
         unsafe {
             let settings = WKSnapshotConfiguration::new(self.main);
-            if let Some(Rect { x, y, width, height }) = part {
-                let zoom = view.pageZoom();
-                let size = NSSize::new(width * zoom, height * zoom);
-                settings.setRect(NSRect::new(NSPoint::new(x * zoom, y * zoom), size));
+            if let Some(part) = part {
+                settings.setRect(on_view(part, view.pageZoom()));
             }
             let taken = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
                 let failed = || Miss::Script(error.as_ref().map(reason).unwrap_or_default());
@@ -248,6 +275,11 @@ impl Stage {
             view.takeSnapshotWithConfiguration_completionHandler(Some(&settings), &taken);
         }
     }
+}
+
+/// ページの px を、`WKWebView` の座標にする。
+fn on_view(Rect { x, y, width, height }: Rect, zoom: f64) -> NSRect {
+    NSRect::new(NSPoint::new(x * zoom, y * zoom), NSSize::new(width * zoom, height * zoom))
 }
 
 /// スクリプトの失敗なら、その文。ほかは、WebKit の説明。

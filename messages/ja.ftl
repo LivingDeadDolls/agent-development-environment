@@ -691,6 +691,7 @@ page-zoom = 拡大率（{ $zoom }%）
 page-zoom-now = { $zoom }%
 page-zoom-in = 拡大
 page-zoom-out = 縮小
+page-zoom-fit = 幅に合わせる
 page-zoom-reset = 100% に戻す
 page-scheme = 外観
 page-scheme-system = アプリに合わせる
@@ -1264,6 +1265,7 @@ cli-usage =
     browser size <タブ> <幅x高さ|full> [--mobile]
                                         ページの画面の大きさを決める（390x844 など）。--mobile は、スマートフォンとして開く
     browser zoom <タブ> <割合>          拡大率を変える（25〜500 %）。サイトごとに覚える
+    browser fit <タブ>                  横にはみ出すページを、幅に収まる拡大率にする
     browser scheme <タブ> <system|light|dark>
                                         ページに伝える外観を変える
     browser mute <タブ>                 音を消す（戻すのは browser unmute）

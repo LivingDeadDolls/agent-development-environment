@@ -21,6 +21,7 @@ use std::{
 
 use adapter_webkit::WebKit;
 use browser::{Engine, Gesture, Look, News, PageId, State, Store};
+use dispatch2::DispatchQueue;
 use kernel::TaskId;
 use objc2::{MainThreadMarker, MainThreadOnly, rc::Retained};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSWindow, NSWindowStyleMask};
@@ -159,6 +160,30 @@ impl Bench {
         self.engine.gesture(page, self.spot(page, target)).unwrap();
     }
 
+    /// そのページを、2 本の指で広げる。
+    pub fn spread(&self, page: PageId, url: &str, by: f64) {
+        let url = url.to_owned();
+        DispatchQueue::main().exec_sync(move || {
+            let windows = NSApplication::sharedApplication(MainThreadMarker::new().unwrap()).windows();
+            let mut views: Vec<_> = windows.iter().filter_map(|window| window.contentView()).collect();
+            while let Some(view) = views.pop() {
+                views.extend(view.subviews().iter());
+                let Ok(view) = view.downcast::<WKWebView>() else { continue };
+                // SAFETY: 画面のスレッドにいる
+                unsafe {
+                    if view.URL().and_then(|at| at.absoluteString()).is_some_and(|at| at.to_string() == url) {
+                        view.setMagnification_centeredAtPoint(by, NSPoint::ZERO);
+                    }
+                }
+            }
+        });
+        let end = Instant::now() + Duration::from_secs(10);
+        while self.run(page, "visualViewport.scale") != json!(by) {
+            assert!(Instant::now() < end, "広がらない");
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
     /// `from` のページが開いたタブを、ペインに入れる。
     pub fn opened(&self, from: PageId) -> (PageId, String) {
         let (url, made) = self.until("新しいタブ", |news| match news {
@@ -177,6 +202,7 @@ const TESTS: &[Test] = &[
     ("開く・戻る・失敗する", using::opening_going_back_and_failing),
     ("読む・押す・打つ・選ぶ", using::reading_and_using_a_page_like_a_person),
     ("撮る", using::taking_pictures),
+    ("指で広げたページを使う", using::using_a_page_spread_by_two_fingers),
     ("聞かれたことに答える", using::answering_what_a_page_asks),
     ("ダウンロードする", using::saving_files),
     ("ダウンロードを止める", tools::stopping_a_download),

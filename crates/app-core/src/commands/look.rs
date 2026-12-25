@@ -52,6 +52,12 @@ fn sides(text: &str) -> Option<(u32, u32)> {
     side(width).zip(side(height))
 }
 
+/// 横にはみ出しているページが、幅に収まる拡大率。`size` は、100 % のときの大きさ（`kit.js` の size）。
+fn fitting(size: &Value) -> u32 {
+    let [width, whole] = ["width", "wholeWidth"].map(|side| size[side].as_f64().unwrap_or(1.0).max(1.0));
+    (100.0 * width / whole).min(100.0) as u32
+}
+
 /// ペインの data にある見え方。CLI からは何でも渡せるので、使えない大きさなら、タブの大きさにする。
 fn look_in(data: &Value) -> Look {
     let look: Look = serde_json::from_value(data["look"].clone()).unwrap_or_default();
@@ -75,26 +81,13 @@ impl Core {
             }
             "zoom" => {
                 let Zoom { tab, percent } = ask.read()?;
-                let (page, percent) = (self.page_tab(&tab)?, percent.clamp(*ZOOMS.start(), *ZOOMS.end()));
-                if self.store_of(page) == Store::Private {
-                    // サイトの名前を、どこにも書かない
-                    self.change_data(page, |data| data["zoom"] = percent.into())?;
-                    self.wear(page);
-                    return DONE;
-                }
-                let origin = browser::origin(&self.page_now(page)?.url).unwrap_or_default().to_owned();
-                let records = self.records()?;
-                let mut site = records.site(&origin).map_err(store_error)?;
-                site.zoom = Some(percent).filter(|percent| *percent != self.usual_zoom());
-                records.save_site(&origin, &site).map_err(store_error)?;
-                // 同じサイトを開いている、ほかのタブも
-                for page in self.browser.running() {
-                    let State { url, .. } = self.browser.state(page).unwrap_or_default();
-                    if browser::origin(&url) == Some(origin.as_str()) {
-                        self.wear(page);
-                    }
-                }
-                DONE
+                self.zoom_to(self.page_tab(&tab)?, percent)
+            }
+            "fit" => {
+                let page = self.ready_page(&ask.read::<OfPage>()?.tab)?;
+                // 縮めたままだと、中身の幅が分からない。戻してから測る
+                self.zoom_to(page, 100)?;
+                self.zoom_to(page, fitting(&self.in_page(page, "size", json!([]))?))
             }
             "mute" => self.turn_page(ask, Act::Mute),
             "unmute" => self.turn_page(ask, Act::Unmute),
@@ -107,6 +100,30 @@ impl Core {
             }
             _ => self.page_note_command(action, ask),
         }
+    }
+
+    /// 拡大率を変えて、サイトごとに覚える。
+    fn zoom_to(&self, page: PageId, percent: u32) -> Result<Value, Message> {
+        let percent = percent.clamp(*ZOOMS.start(), *ZOOMS.end());
+        if self.store_of(page) == Store::Private {
+            // サイトの名前を、どこにも書かない
+            self.change_data(page, |data| data["zoom"] = percent.into())?;
+            self.wear(page);
+            return DONE;
+        }
+        let origin = browser::origin(&self.page_now(page)?.url).unwrap_or_default().to_owned();
+        let records = self.records()?;
+        let mut site = records.site(&origin).map_err(store_error)?;
+        site.zoom = Some(percent).filter(|percent| *percent != self.usual_zoom());
+        records.save_site(&origin, &site).map_err(store_error)?;
+        // 同じサイトを開いている、ほかのタブも
+        for page in self.browser.running() {
+            let State { url, .. } = self.browser.state(page).unwrap_or_default();
+            if browser::origin(&url) == Some(origin.as_str()) {
+                self.wear(page);
+            }
+        }
+        DONE
     }
 
     fn change_look(&self, tab: &str, change: impl FnOnce(&mut Look)) -> Result<Value, Message> {
@@ -158,6 +175,13 @@ impl Core {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_page_wider_than_the_tab_is_made_smaller_to_fit() {
+        for (width, whole, percent) in [(800, 1600, 50), (783, 1200, 65), (800, 800, 100), (800, 0, 100)] {
+            assert_eq!(fitting(&json!({ "width": width, "wholeWidth": whole })), percent, "{whole}");
+        }
+    }
 
     #[test]
     fn a_size_is_two_sides_and_unusable_ones_are_ignored() {

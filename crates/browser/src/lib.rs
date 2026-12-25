@@ -71,9 +71,20 @@ impl Browser {
 
     /// 動いているページに、戻る・読み直すなどをさせる。
     pub fn act(&self, page: PageId, act: Act) {
-        if self.state(page).is_some() {
-            self.engine.act(page, act);
+        match self.pages().get_mut(&page) {
+            // `load` と同じ。移らなかったことも、後から届く
+            Some(state) => state.loading |= matches!(act, Act::Back | Act::Forward | Act::Reload | Act::Refresh),
+            None => return,
         }
+        self.engine.act(page, act);
+    }
+
+    /// 証明書を確かめられなかったサイトを、そのまま開く。
+    pub fn trust(&self, page: PageId) {
+        if let Some(state) = self.pages().get_mut(&page) {
+            state.loading = true;
+        }
+        self.engine.trust(page);
     }
 
     /// 画面に開けた穴の下に、ページを置く。穴の無いページは隠す。まだ動いていないページは、動かす。
@@ -253,6 +264,12 @@ mod tests {
         browser.place(&[], &[], false, usual);
         browser.place(&[hole(1, "http://a.example/")], &[], false, usual);
         assert_eq!(engine.take(), ["place []", "place [1]"]);
+        browser.heard(page(1), &State::default());
+        for (act, loading) in [(Act::Mute, false), (Act::Back, true)] {
+            browser.act(page(1), act);
+            assert_eq!(browser.state(page(1)).unwrap().loading, loading, "{act:?} の後に、前のページを読ませない");
+        }
+        assert_eq!(engine.take(), ["Mute 1", "Back 1"]);
         browser.close(page(1));
         browser.close(page(1));
         assert_eq!(engine.take(), ["close 1"]);

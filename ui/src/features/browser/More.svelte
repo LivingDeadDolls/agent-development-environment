@@ -52,6 +52,7 @@
   const zooms = $derived<MenuItem[]>([
     { label: t('page-zoom-in'), onclick: () => onZoom('in') },
     { label: t('page-zoom-out'), onclick: () => onZoom('out') },
+    { label: t('page-zoom-fit'), onclick: () => onAct('fit') },
     { label: t('page-zoom-reset'), onclick: () => onZoom('reset') },
   ]);
   const { port } = getPages();

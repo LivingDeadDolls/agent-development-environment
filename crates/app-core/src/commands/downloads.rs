@@ -68,7 +68,7 @@ impl Core {
                 DONE
             }
             "trust" => {
-                self.browser.engine().trust(self.page_tab(&ask.read::<OfPage>()?.tab)?);
+                self.browser.trust(self.page_tab(&ask.read::<OfPage>()?.tab)?);
                 DONE
             }
             "apart" => {

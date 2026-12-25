@@ -591,6 +591,7 @@ page-zoom = Zoom ({ $zoom }%)
 page-zoom-now = { $zoom }%
 page-zoom-in = Zoom In
 page-zoom-out = Zoom Out
+page-zoom-fit = Fit to Width
 page-zoom-reset = Actual Size
 page-scheme = Appearance
 page-scheme-system = Match the App
@@ -1316,6 +1317,7 @@ cli-usage =
     browser size <tab> <WxH|full> [--mobile]
                                         Set the size of the page's screen (such as 390x844). --mobile opens it as a phone
     browser zoom <tab> <percent>        Zoom the page (25-500 %). Remembered for each site
+    browser fit <tab>                   Zoom out until a page that is too wide fits the tab
     browser scheme <tab> <system|light|dark>
                                         Change the appearance the page sees
     browser mute <tab>                  Mute the page (browser unmute to undo)

@@ -96,6 +96,7 @@ pub const COMMANDS: &[Command] = &[
     act("browser.answer", &["tab", "answer"]),
     act("browser.size", &["tab", "size"]),
     act("browser.zoom", &["tab", "percent"]),
+    act("browser.fit", &["tab"]),
     act("browser.scheme", &["tab", "scheme"]),
     act("browser.mute", &["tab"]),
     act("browser.unmute", &["tab"]),
