@@ -1233,7 +1233,6 @@ cli-usage =
     task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
                                         専用の worktree も作り、そこで作業する。--branch は、そのブランチの名前（省略すると
                                         自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
-                                        ブランチ）。--checkout を付けると、今あるブランチの worktree を作る
                                         ブランチ）。--checkout を付けると、今あるブランチの worktree を作る（もうあれば、
                                         それを使う）。--only <パス> は、中にいくつものリポジトリがあるプロジェクトで、
                                         使うもの（いくつでも）
