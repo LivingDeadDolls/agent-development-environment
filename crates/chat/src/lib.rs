@@ -7,7 +7,7 @@ mod model;
 mod ports;
 mod session;
 
-pub use draft::{Added, Attached, Attachment, Body, Command, Draft, MOST, TOTAL, Takes};
+pub use draft::{Added, Attached, Attachment, Body, Command, Draft, LONG, MOST, Source, TOTAL, Takes, place};
 pub use model::{
     Allow, Chat, ChatId, Choice, Content, Detail, End, Field, FieldKind, Front, Item, Note, Notes, Permission, Phase,
     Pick, Place, Problem, ProblemKind, Progress, Question, Status, Step, Tool, View, Waiting,
@@ -44,6 +44,8 @@ pub enum ChatError {
     TooMany,
     /// 添付が大きすぎる
     TooLarge,
+    /// 抜き出した文が長すぎる
+    TooLong,
     Store(StoreError),
 }
 
@@ -282,6 +284,11 @@ impl Chats {
     /// 書きかけの指示に付ける。
     pub fn attach(&self, chat: ChatId, added: Vec<Added>) -> Result<(), ChatError> {
         self.get(chat)?.with(|session| session.attach(added))
+    }
+
+    /// 付けた、抜き出した文のコメントを変える。
+    pub fn annotate(&self, chat: ChatId, id: u32, note: &str) -> Result<(), ChatError> {
+        self.get(chat)?.with(|session| session.annotate(id, note))
     }
 
     /// 付けたものを外す。

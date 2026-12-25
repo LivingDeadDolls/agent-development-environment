@@ -113,11 +113,14 @@ const talks = {
   'chat-work': { items: [...asked, { type: 'plan', steps: [step('戻り先を覚える'), step('試験を動かす', 'in_progress'), step('変更点をまとめる', 'pending')] }, tool('execute', 'npm test -- login', 'in_progress')], view: { phase: 'working', since: Math.floor(Date.now() / 1000) - 72 } },
   'chat-new': { items: [], view: { title: '' } },
   'chat-attach': {
-    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }] }, ...asked.slice(1)],
-    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }] },
+    items: [{ type: 'user', text: 'この画面のとおりに直して', attachments: [{ id: 1, name: '画面の写し.png', type: 'image', width: 1600, height: 1000, bytes: 1, path: null }, { id: 2, name: '仕様.pdf', type: 'file', path: '/work/仕様.pdf', folder: false }, { id: 6, name: 'login.ts:3-10', type: 'excerpt', source: 'diff', uri: 'file:///work/web-app/src/login.ts#L3-10', brief: 'redirect("/");', lines: 8, bytes: 200, note: '' }] }, ...asked.slice(1)],
+    view: { attachments: [{ id: 3, name: '今の画面.png', type: 'image', width: 900, height: 1600, bytes: 1, path: null }, { id: 4, name: '画像', type: 'file', path: '/work/画像', folder: true }, { id: 5, name: 'とても長い名前のファイルは、末尾が省略されるはずです.pdf', type: 'file', path: '/work/a.pdf', folder: false }, { id: 7, name: 'zsh', type: 'excerpt', source: 'terminal', uri: '', brief: 'npm ERR! code ELIFECYCLE', lines: 24, bytes: 900, note: 'このエラーを直して' }] },
     draft: '余白は、',
   },
   'chat-suggest': { items: asked },
+  get 'chat-excerpt'() {
+    return this['chat-attach'];
+  },
   'chat-setup': { items: [], view: { title: '', phase: 'idle', options: [], problem: { kind: 'setup', detail: '会話の部品（@example/agent-acp 1.2.3、約 82MB）を npm から入れます。' } } },
 };
 const choice = (id, category, name, value, ...names) => ({ id, name, detail: '', category, value, picks: [value, ...names].map((name) => ({ value: name, name, detail: '' })) });
@@ -129,6 +132,7 @@ const chats = {
     return () => {};
   },
   items: async () => [],
+  text: async () => 'npm ERR! code ELIFECYCLE\nnpm ERR! errno 1\nnpm ERR! web-app@1.0.0 test: `vitest run`\nnpm ERR! Exit status 1',
   image: async (_, id) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 ${id === 1 ? 10 : 28}"><rect width="16" height="28" fill="steelblue"/><rect x="2" y="2" width="12" height="3" fill="white"/><circle cx="5" cy="8" r="1.5" fill="orange"/></svg>`),
   detail: async (_, number) => ({ content: talks[scene].items[number - 1].kind === 'edit' ? [{ type: 'diff', path: '/work/web-app/src/login.ts', old: 'export async function login(query) {\n  await check(query);\n  redirect("/");\n}\n', new: 'export async function login(query) {\n  await check(query);\n  const next = safe(query.next) ?? "/";\n  redirect(next);\n}\n' }] : [], input: null, output: null }),
   wake: async () => {},
@@ -143,6 +147,7 @@ const layout = {
   chat: alone,
   'chat-attach': alone,
   'chat-suggest': alone,
+  'chat-excerpt': alone,
   'chat-work': alone,
   'chat-new': alone,
   'chat-setup': alone,
@@ -396,6 +401,12 @@ if (scene === 'chat') {
   [...document.querySelectorAll('.row > button[aria-expanded]')].at(-1)?.click();
   await wait(50);
   document.querySelector('.row li > button[aria-expanded]')?.click();
+}
+
+// 付けた文の中身と、コメントの欄を開いたところ。前の版では、何も起きない
+if (scene === 'chat-excerpt') {
+  await wait(300);
+  [...document.querySelectorAll('.composer button')].find((button) => button.textContent.includes('zsh'))?.click();
 }
 
 // 会話の入力欄で、`/` を打ったところ。前の版では、何も起きない

@@ -1485,6 +1485,18 @@ pub fn chat_attaching() -> Message {
     Message { key: "chat-attaching".into(), args: [].into() }
 }
 
+pub fn chat_excerpt_note() -> Message {
+    Message { key: "chat-excerpt-note".into(), args: [].into() }
+}
+
+pub fn chat_excerpt_note_example() -> Message {
+    Message { key: "chat-excerpt-note-example".into(), args: [].into() }
+}
+
+pub fn chat_excerpt_save() -> Message {
+    Message { key: "chat-excerpt-save".into(), args: [].into() }
+}
+
 pub fn chat_attachments() -> Message {
     Message { key: "chat-attachments".into(), args: [].into() }
 }
@@ -3183,6 +3195,10 @@ pub fn error_chat_no_images() -> Message {
 
 pub fn error_chat_too_many(arg_count: Arg) -> Message {
     Message { key: "error-chat-too-many".into(), args: [("count".into(), arg_count)].into() }
+}
+
+pub fn error_chat_too_long(arg_size: Arg) -> Message {
+    Message { key: "error-chat-too-long".into(), args: [("size".into(), arg_size)].into() }
 }
 
 pub fn error_chat_too_large(arg_size: Arg) -> Message {

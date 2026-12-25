@@ -986,6 +986,18 @@ pub fn detach(core: State<Core>, chat: ChatId, id: u32) -> Result<(), Message> {
     core.detach(chat, id)
 }
 
+/// 付けた、抜き出した文。
+#[command(async)]
+pub fn attached_text(core: State<Core>, chat: ChatId, id: u32) -> Result<Option<String>, Message> {
+    core.attached_text(chat, id)
+}
+
+/// 付けた、抜き出した文のコメントを変える。
+#[command(async)]
+pub fn annotate(core: State<Core>, chat: ChatId, id: u32, note: &str) -> Result<(), Message> {
+    core.annotate(chat, id, note)
+}
+
 /// 付けた画像の URL。
 #[command(async)]
 pub fn attached_image(core: State<Core>, chat: ChatId, id: u32, small: bool) -> Result<Option<String>, Message> {

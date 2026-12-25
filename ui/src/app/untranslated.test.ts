@@ -262,7 +262,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     { type: 'thought', text: '' },
   ];
   const talk = { agent: '1', title: '1', phase: 'working', since: 1, options: [{ id: '1', name: '', detail: '', category: 'mode', value: '1', picks: [pick] }], takes: null, attachments: [], queue: [], asks: [3, 4], problem: null };
-  const written = { port: { image: async () => null }, draft: { text: '', commands: [], adding: 0, touch: () => {} } };
+  const written = { port: { image: async () => null, text: async () => null }, draft: { text: '', commands: [], adding: 0, touch: () => {} } };
   const chat = { id: 1, view: talk, ...written, entries: items.map((item, i) => ({ number: i + 1, item, text: 'text' in item ? item.text : '', changes: 0 })), item: (number: number) => items[number - 1] };
   await draws('Chat', { data: null }, 'chat-missing');
   await draws('Timeline', { chat }, 'chat-timeline', 'chat-work', 'chat-work-execute', 'chat-copy', 'chat-note-unset', 'chat-end-failed', 'chat-thought');
@@ -272,7 +272,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   await draws('Now', { chat, view: { ...talk, asks: [] } }, 'tab-working', 'chat-took', 'tab-done');
   await draws('Now', { chat, view: { ...talk, phase: 'starting', asks: [] } }, 'chat-starting');
   await draws('Composer', { chat, view: talk, agent: '1', agents: [{ id: '1', name: '1', icon: null }, { id: '2', name: '2', icon: null }] }, 'chat-input', 'chat-input-example', 'chat-agent', 'chat-mode', 'chat-stop', 'chat-send-later');
-  const attached = [...items[0].attachments!, { id: 2, name: '1', type: 'file', path: '1', folder: false }];
+  const attached = [...items[0].attachments!, { id: 2, name: '1', type: 'file', path: '1', folder: false }, { id: 3, name: '1', type: 'excerpt', source: 'diff', uri: '', brief: '1', lines: 1, bytes: 1, note: '1' }];
+  await draws('ExcerptDialog', { chat, item: attached[2], editable: true }, 'chat-excerpt-note-example', 'chat-excerpt-note', 'dialog-close', 'chat-excerpt-save');
   await draws('Composer', { chat: { ...chat, draft: { ...chat.draft, adding: 1 } }, view: { ...talk, takes: { images: false }, attachments: attached }, agent: '1', agents: [] }, 'chat-attachments', 'chat-detach', 'chat-detach', 'chat-attaching', 'error-chat-no-images', 'chat-attach');
   for (const note of ['no_images', 'lost']) await draws('Notice', { item: { type: 'note', note, name: '', value: '' } }, `chat-note-${note.replace('_', '-')}`);
   await draws('Welcome', { task: 2, name: '1', current: 1 }, 'chat-welcome');

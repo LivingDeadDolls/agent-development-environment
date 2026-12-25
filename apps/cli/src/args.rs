@@ -13,7 +13,7 @@ const JSON: &[&str] = &["data"];
 /// 名前を付けて渡す引数。
 const OPTIONS: &[&str] = &[
     "project", "task", "tab", "side", "lines", "folder", "branch", "detail", "kind", "data", "agent", "text", "turns",
-    "seconds", "ask", "base", "checkout", "prompt", "name", "path", "commit", "note",
+    "seconds", "ask", "base", "checkout", "prompt", "name", "path", "commit", "note", "to", "name", "at",
 ];
 /// 値を取らない引数。
 const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "plain", "staged", "chat", "fresh"];
@@ -26,6 +26,7 @@ const THIS_TASK: &[&str] = &[
     "tab.open",
     "tab.equalize",
     "chat.open",
+    "chat.attach",
     "file.open",
     "diff.open",
     "note.list",
@@ -211,6 +212,7 @@ mod tests {
         ok("tab move 3.7 1", "tab.move", json!({ "tab": "3.7", "place": 1 }));
         let files = json!({ "chat": "2", "text": "見て", "files": ["/w/web/a.png", "/b c"] });
         ok("chat send 2 見て --file a.png --file /b_c", "chat.send", files);
+        ok("chat attach x --at a.rs:3", "chat.attach", json!({ "task": 3, "text": "x", "at": "a.rs:3" }));
         ok("tab move 3.7 1 --inside", "tab.move", json!({ "tab": "3.7", "place": 1, "inside": true }));
         let resized = json!({ "tab": "3.7", "percent": 60, "side": "left" });
         ok("tab resize 3.7 60 --side left", "tab.resize", resized);

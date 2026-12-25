@@ -403,6 +403,9 @@ chat-input = メッセージ
 chat-input-example = メッセージを入力（@ でファイル、/ でコマンド）
 chat-attach = 画像やファイルを添付
 chat-attaching = 添付中
+chat-excerpt-note = コメント
+chat-excerpt-note-example = 直してほしいことなど
+chat-excerpt-save = 保存
 chat-attachments = 添付
 chat-detach = { $name } を外す
 chat-draft = 下書き
@@ -904,6 +907,9 @@ cli-usage =
                                         （いくつでも書ける。chat open と chat draft でも使える）
     chat draft <会話> <文字> [--file パス]…
                                         送らずに、入力欄に足す
+    chat attach <文字> [--to 会話 | --task 番号] [--name 名前] [--at 場所] [--note コメント]
+                                        送らずに、抜き出した文として、入力欄に付ける。場所は、パスと行（src/a.rs:3-10）か
+                                        URL。会話を省略すると、そのタスクで使っているもの。付けた会話のタブを出す
     chat read <会話> [--turns 数]       最後の返事を出す。答えを待っているときは、その中身も出す。--turns を付けると、
                                         最後のその数のやり取りを、指示と作業も含めて出す
     chat wait <会話> [--seconds 秒]     作業が終わるか、答えが必要になるまで待ち、状態を出す（省略すると 600 秒まで）
@@ -990,6 +996,7 @@ error-chat-file = ファイルが見つかりません: { $path }
 error-chat-image = 画像を読み込めませんでした
 error-chat-no-images = このエージェントは画像に対応していません
 error-chat-too-many = 一度に添付できるのは { $count } 個までです
+error-chat-too-long = 長すぎて添付できません（{ $size } MB まで）。ファイルにして添付してください
 error-chat-too-large = 添付した画像が大きすぎます。合計 { $size } MB までにしてください
 error-busy = コマンドが動いています。止めてよければ、--force を付けてください
 error-project-tasks = タスクが { $count } 件残っています。一緒に削除してよければ、--force を付けてください

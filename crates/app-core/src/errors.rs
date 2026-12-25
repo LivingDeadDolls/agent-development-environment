@@ -91,6 +91,7 @@ pub fn chat_error(e: ChatError, chat: ChatId) -> Message {
         ChatError::Answer => phrases::error_chat_answer(),
         ChatError::Option => phrases::error_chat_value(),
         ChatError::TooMany => phrases::error_chat_too_many(Arg::Number(chat::MOST as i64)),
+        ChatError::TooLong => phrases::error_chat_too_long(Arg::Number((chat::LONG / 1024 / 1024) as i64)),
         ChatError::TooLarge => phrases::error_chat_too_large(Arg::Number((chat::TOTAL / 1024 / 1024) as i64)),
         ChatError::Store(e) => store_error(e),
     }

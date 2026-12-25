@@ -30,12 +30,13 @@ pub fn introduction(client: &Value) -> Value {
 
 /// 指示として受け取れるもの。`can` は、`initialize` の返事の agentCapabilities。
 pub fn takes(can: &Value) -> Takes {
-    Takes { images: can["promptCapabilities"]["image"] == true }
+    let can = &can["promptCapabilities"];
+    Takes { images: can["image"] == true, texts: can["embeddedContext"] == true }
 }
 
 /// ファイルの URI。エージェントは、これを文の中のリンクにしてモデルに見せるので、日本語や空白は、読めるようにそのまま書く。
 /// 逃がすのは、別の意味になる文字と、改行などの見えない文字だけ。
-fn uri(path: &str) -> String {
+pub fn uri(path: &str) -> String {
     let mut uri = String::from("file://");
     for c in path.chars() {
         if matches!(c, '%' | '#' | '?') || c.is_control() {
@@ -49,7 +50,14 @@ fn uri(path: &str) -> String {
 
 /// 指示（`session/prompt` の prompt）。`body` は、添付の中身を引く口で、引けないものがあれば None。
 /// 文を先頭に置く。エージェントは、先頭の文が / で始まるかで、コマンドを見分ける。
-pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Option<Body>) -> Option<Value> {
+pub fn prompt(
+    text: &str,
+    attachments: &[Attachment],
+    takes: Takes,
+    body: impl Fn(u32) -> Option<Body>,
+) -> Option<Value> {
+    // 分けて渡した文を、指示の後ろにつなげるエージェントがある。コマンドは、それでは動かない
+    let apart = takes.texts && !text.starts_with('/');
     // 名前は、文の中のリンクになる。改行があると、続きが利用者の指示に見える
     let link = |name: &str, path: &str| json!({ "type": "resource_link", "name": plain(name).replace(['\n', '\t'], " "), "uri": uri(path) });
     let words = json!({ "type": "text", "text": text });
@@ -66,6 +74,18 @@ pub fn prompt(text: &str, attachments: &[Attachment], body: impl Fn(u32) -> Opti
                 blocks.push(json!({ "type": "image", "mimeType": mime, "data": data }));
             }
             Attached::File { path, .. } => blocks.push(link(name, path)),
+            Attached::Excerpt { uri, note, .. } => {
+                let Body { mime, data, .. } = body(*id)?;
+                let uri = if uri.is_empty() { format!("excerpt:{name}") } else { uri.clone() };
+                blocks.push(if apart {
+                    json!({ "type": "resource", "resource": { "uri": uri, "mimeType": mime, "text": data } })
+                } else {
+                    json!({ "type": "text", "text": format!("\n{uri}\n{}", fenced(&data)) })
+                });
+                if !note.is_empty() {
+                    blocks.push(json!({ "type": "text", "text": format!("{name}: {note}") }));
+                }
+            }
         }
     }
     // コマンドを、先頭で見分けるエージェントと、最後で見分けるエージェントがある。付けたものがあれば、両方に置く
@@ -325,6 +345,9 @@ pub fn fields(schema: &Value) -> Option<Vec<Field>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::draft::{Added, Source};
+
+    const ALL: Takes = Takes { images: true, texts: true };
 
     #[test]
     fn what_an_agent_writes_cannot_hide_or_reverse_what_is_shown() {
@@ -357,16 +380,63 @@ mod tests {
             { "type": "text", "text": "直して" }, pasted("d1"), linked("a.png", "file:///w/a.png"), pasted("d2"),
             linked("資料 1.pdf", "file:///w/資料 1.pdf"),
         ]);
-        assert_eq!(prompt("直して", &all, body), Some(expected));
+        assert_eq!(prompt("直して", &all, ALL, body), Some(expected));
         // コマンドは、先頭と最後の、どちらで見分けるエージェントにも届く
         let command = json!({ "type": "text", "text": "/review main" });
-        assert_eq!(prompt("/review main", &all[..1], body), Some(json!([command, pasted("d1"), command])));
-        assert_eq!(prompt("/review main", &[], body), Some(json!([command])));
+        assert_eq!(prompt("/review main", &all[..1], ALL, body), Some(json!([command, pasted("d1"), command])));
+        assert_eq!(prompt("/review main", &[], ALL, body), Some(json!([command])));
         // 画像だけでも送れる。名前で、文を差し込めない
-        assert_eq!(prompt("", &[image(1, None)], body), Some(json!([pasted("d1")])));
+        assert_eq!(prompt("", &[image(1, None)], ALL, body), Some(json!([pasted("d1")])));
         let odd = file("a\nb\u{202e}#%.txt", "/w/a\nb#%.txt");
-        assert_eq!(prompt("", &[odd], body), Some(json!([linked("a b#%.txt", "file:///w/a%0Ab%23%25.txt")])));
-        assert_eq!(prompt("x", &[image(5, None)], body), None, "中身を引けない");
+        assert_eq!(prompt("", &[odd], ALL, body), Some(json!([linked("a b#%.txt", "file:///w/a%0Ab%23%25.txt")])));
+        assert_eq!(prompt("x", &[image(5, None)], ALL, body), None, "中身を引けない");
+    }
+
+    #[test]
+    fn what_was_quoted_is_kept_apart_from_what_was_asked() {
+        let excerpt = |uri: &str, note: &str| {
+            let Added { name, kind, .. } = Added::excerpt(
+                Source::File,
+                "a.rs:3-4",
+                uri,
+                "let a;
+let b;",
+                note,
+            );
+            Attachment { id: 1, name, kind }
+        };
+        let body = |_| {
+            Some(Body {
+                mime: "text/plain".into(),
+                data: "let a;
+let b;"
+                    .into(),
+                small: "".into(),
+            })
+        };
+        let given = [excerpt("file:///w/a.rs#L3-4", "消して"), excerpt("", "")];
+        let told = |text: &str, texts| prompt(text, &given, Takes { images: false, texts }, body).unwrap();
+        let resource = |uri: &str| {
+            let resource = json!({ "uri": uri, "mimeType": "text/plain", "text": "let a;
+let b;" });
+            json!({ "type": "resource", "resource": resource })
+        };
+        let text = |text: &str| json!({ "type": "text", "text": text });
+        let place = "file:///w/a.rs#L3-4";
+        let apart = [text("直して"), resource(place), text("a.rs:3-4: 消して"), resource("excerpt:a.rs:3-4")];
+        assert_eq!(told("直して", true), json!(apart));
+        // 分けて受け取れない相手には、囲んで渡す。コマンドのときも（分けると、最後の部品がコマンドでなくなるエージェントがある）
+        let fenced = text(&format!(
+            "
+{place}
+```
+let a;
+let b;
+```"
+        ));
+        assert_eq!(told("直して", false)[1], fenced);
+        let command = told("/review", true);
+        assert_eq!((&command[1], &command[4]), (&fenced, &text("/review")));
     }
 
     #[test]
@@ -384,8 +454,9 @@ mod tests {
         };
         assert_eq!(commands(&given), [command("review", "Review changes", "branch"), command("$skill", "A skill", "")]);
         assert_eq!(commands(&Value::Null), []);
-        assert!(takes(&json!({ "promptCapabilities": { "image": true } })).images);
-        assert!(!takes(&Value::Null).images);
+        let can = json!({ "promptCapabilities": { "image": true, "embeddedContext": false } });
+        assert_eq!(takes(&can), Takes { images: true, texts: false });
+        assert_eq!(takes(&Value::Null), Takes::default());
     }
 
     #[test]

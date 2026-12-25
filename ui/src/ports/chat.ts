@@ -1,4 +1,5 @@
 import type { Change, Detail, Listed, Numbered } from '../domain/chat.ts';
+import type { Context } from '../domain/draft.ts';
 
 /** エージェントとの会話。失敗したら Message で reject する。 */
 export interface ChatPort {
@@ -23,6 +24,12 @@ export interface ChatPort {
   /** 付けるファイルを選んでもらう。選ばずに閉じたら空 */
   chooseAttachments(): Promise<string[]>;
   detach(chat: number, id: number): Promise<void>;
+  /** 文脈を、送らずに入力欄に付ける。会話を決めなければ、タスクで使っているもの（無ければ開く）。付けた会話のタブを返す */
+  attach(to: { task: number } | { to: string }, context: Context): Promise<string>;
+  /** 付けた、抜き出した文 */
+  text(chat: number, id: number): Promise<string | null>;
+  /** 抜き出した文に付けたコメントを変える */
+  annotate(chat: number, id: number, note: string): Promise<void>;
   /** 付けた画像の URL。small なら、小さいもの */
   image(chat: number, id: number, small: boolean): Promise<string | null>;
   /** before 番より前に送った指示を、新しいほうから 1 回分。番号の順。もう無ければ空 */

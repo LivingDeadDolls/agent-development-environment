@@ -1632,6 +1632,19 @@ test('会話に画像とファイルを付け、/ の候補から選んで送れ
   await gone('資料 1.txt を外す');
   cli(['chat', 'wait', chat]);
 
+  // 抜き出した文は、使っている会話に付く。コメントを書いて送る
+  assert.equal(cli(['chat', 'attach', 'npm ERR! code 1', '--task', 1, '--name', 'zsh', '--at', 'src/a.rs:3-4']), tab);
+  click('button', 'zsh');
+  await sees('AXStaticText = "npm ERR! code 1"');
+  click('textfield', 'コメント');
+  type('fix');
+  click('button', '保存');
+  await sees('zsh fix');
+  click('button', '送信');
+  await sees('src/a.rs#L3-4 npm ERR! code 1');
+  await sees('zsh: fix');
+  cli(['chat', 'wait', chat]);
+
   const press = (...keys) => act(...keys.map((key) => ({ press_key: { key } })));
   click('textfield', 'メッセージ');
   press('/', 'r');

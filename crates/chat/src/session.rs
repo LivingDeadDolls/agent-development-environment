@@ -863,14 +863,15 @@ impl Session {
     /// エージェントに渡す形。送れなければ、その理由。
     fn prompt(&self, text: &str, attachments: &[Attachment]) -> Result<Value, Note> {
         let images = attachments.iter().any(|one| matches!(one.kind, Attached::Image { .. }));
-        if images && !self.chat.notes.takes.unwrap_or_default().images {
+        let takes = self.chat.notes.takes.unwrap_or_default();
+        if images && !takes.images {
             return Err(Note::NoImages);
         }
         let body = |id| {
             let read = self.repository.body(self.chat.id, id);
             read.inspect_err(|e| log::error!("could not read an attachment: {e:?}")).ok().flatten()
         };
-        acp::prompt(text, attachments, body).ok_or(Note::Lost)
+        acp::prompt(text, attachments, takes, body).ok_or(Note::Lost)
     }
 
     /// 往復を終える。始まっていなければ、何もしない。

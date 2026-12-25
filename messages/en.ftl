@@ -429,6 +429,9 @@ chat-input = Message
 chat-input-example = Type a message (@ for files, / for commands)
 chat-attach = Attach images or files
 chat-attaching = Attaching
+chat-excerpt-note = Comment
+chat-excerpt-note-example = What to change, for example
+chat-excerpt-save = Save
 chat-attachments = Attachments
 chat-detach = Remove { $name }
 chat-draft = Draft
@@ -947,6 +950,10 @@ cli-usage =
                                         an image or a file (repeatable; also works with chat open and chat draft)
     chat draft <chat> <text> [--file path]…
                                         Add to the message box without sending
+    chat attach <text> [--to chat | --task number] [--name name] [--at place] [--note comment]
+                                        Attach an excerpt to the message box without sending. The place is a path with
+                                        lines (src/a.rs:3-10) or a URL. Without --to, uses the chat you are using in the
+                                        task. Prints the tab of the chat
     chat read <chat> [--turns count]    Print the last reply, and the question if an answer is needed. With --turns,
                                         print that many of the last turns, including prompts and work
     chat wait <chat> [--seconds count]  Wait until the work is over or an answer is needed, and print the status
@@ -1026,6 +1033,7 @@ error-chat-file = File not found: { $path }
 error-chat-image = Couldn’t read the image
 error-chat-no-images = This agent doesn’t support images
 error-chat-too-many = You can attach up to { $count } items at a time
+error-chat-too-long = Too long to attach (up to { $size } MB). Attach it as a file instead.
 error-chat-too-large = The attached images are too large. Keep the total under { $size } MB.
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)

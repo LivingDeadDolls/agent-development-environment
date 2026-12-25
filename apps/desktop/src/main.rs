@@ -282,6 +282,8 @@ fn main() {
             commands::choose_attachments,
             commands::detach,
             commands::attached_image,
+            commands::attached_text,
+            commands::annotate,
             commands::wake_chat,
             commands::can_update,
             commands::check_update,

@@ -4,9 +4,11 @@
   import Icon from '../../components/Icon.svelte';
   import ImageDialog from '../../components/ImageDialog.svelte';
   import type { Attachment } from '../../domain/draft.ts';
+  type Excerpt = Extract<Attachment, { type: 'excerpt' }>;
+  import ExcerptDialog from './ExcerptDialog.svelte';
   import Spinner from './Spinner.svelte';
 
-  /** 指示に付けたもの。画像は、押すと大きく見られる。onRemove があれば、外せる。busy なら、付けている途中のものがある。 */
+  /** 指示に付けたもの。画像と抜き出した文は、押すと中身を見られる。onRemove があれば（まだ送っていない）、外したり、コメントを付けたりできる。busy なら、付けている途中のものがある。 */
   interface Props {
     chat: Chat;
     items: Attachment[];
@@ -16,6 +18,8 @@
   let { chat, items, busy = false, onRemove }: Props = $props();
   const t = getTranslate();
   let shown = $state.raw<{ name: string; url: string } | null>(null);
+  let reading = $state.raw<Excerpt | null>(null);
+  const ICONS = { file: 'file', diff: 'branch', terminal: 'terminal', page: 'box-out', reply: 'chat', text: 'list' } as const;
 
   /** 小さい画像。変わらないので、1 回だけ読む（状態が届くたびに読み直すと、消えて見える） */
   const pictures = new Map<number, Promise<string | null>>();
@@ -39,6 +43,10 @@
         <button type="button" class="picture" tabindex="0" aria-label={item.name} data-tooltip={item.name} onclick={() => show(item)}>
           {#await pictureOf(item.id) then url}{#if url}<img src={url} alt="" draggable="false" />{/if}{/await}
         </button>
+      {:else if item.type === 'excerpt'}
+        <button type="button" class="file" tabindex="0" data-tooltip={item.brief} onclick={() => (reading = item)}>
+          <Icon name={ICONS[item.source]} size={14} /><span class="name">{item.name}</span>{#if item.note}<span class="note">{item.note}</span>{/if}
+        </button>
       {:else}
         <span class="file" data-tooltip={item.path}><Icon name={item.folder ? 'folder' : 'file'} size={14} /><span class="name">{item.name}</span></span>
       {/if}
@@ -49,6 +57,7 @@
   {/each}
   {#if busy}<li class="busy" role="status"><Spinner />{t('chat-attaching')}</li>{/if}
 </ul>
+{#if reading}<ExcerptDialog {chat} item={reading} editable={!!onRemove} onClose={() => (reading = null)} />{/if}
 {#if shown}<ImageDialog {...shown} close={t('dialog-close')} onClose={() => (shown = null)} />{/if}
 
 <style>
@@ -105,6 +114,16 @@
     color: var(--muted);
   }
 
+  button.file:hover {
+    background: var(--raised);
+  }
+
+  .note {
+    flex: 1 1 60px;
+    color: var(--muted);
+  }
+
+  .note,
   .name {
     overflow: hidden;
     text-overflow: ellipsis;

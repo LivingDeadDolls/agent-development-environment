@@ -5,7 +5,7 @@ use kernel::StoreError;
 use super::{Change, Session};
 use crate::{
     ChatError,
-    draft::{Added, Attached, Attachment, Draft, MOST, TOTAL},
+    draft::{Added, Attached, Attachment, Draft, LONG, MOST, TOTAL},
     ports::Numbered,
 };
 
@@ -13,6 +13,9 @@ use crate::{
 fn check<'a>(all: impl Iterator<Item = &'a Attached> + Clone) -> Result<(), ChatError> {
     if all.clone().count() > MOST {
         return Err(ChatError::TooMany);
+    }
+    if all.clone().any(|one| matches!(one, Attached::Excerpt { bytes, .. } if *bytes > LONG as u64)) {
+        return Err(ChatError::TooLong);
     }
     if all.map(Attached::bytes).sum::<u64>() > TOTAL { Err(ChatError::TooLarge) } else { Ok(()) }
 }
@@ -61,6 +64,19 @@ impl Session {
         check(before.chain(added.iter().map(|one| &one.kind)))?;
         let added = self.put(added)?;
         self.chat.notes.draft.attachments.extend(added);
+        self.show();
+        Ok(self.save()?)
+    }
+
+    /// 抜き出した文に付けたコメントを変える。
+    pub fn annotate(&mut self, id: u32, comment: &str) -> Result<(), ChatError> {
+        for one in &mut self.chat.notes.draft.attachments {
+            if let Attached::Excerpt { note, .. } = &mut one.kind
+                && one.id == id
+            {
+                *note = comment.trim().into();
+            }
+        }
         self.show();
         Ok(self.save()?)
     }

@@ -11,6 +11,7 @@ use serde_json::{Map, Value, json};
 use super::{Ask, DONE, config::wrong};
 use crate::{
     Core,
+    drafts::Context,
     errors::{chat_error, store_error, task_error},
     events::By,
     panes::CHAT,
@@ -131,6 +132,22 @@ impl Core {
                 self.attach_files(chat, &files)?;
                 self.chats()?.insert(chat, &text).map_err(|e| chat_error(e, chat))?;
                 DONE
+            }
+            "attach" => {
+                let context: Context = ask.read()?;
+                let chat = match (&context.to, context.task) {
+                    (Some(chat), _) => self.find_chat(self.shown_chat(chat, by)?)?,
+                    (None, Some(task)) => match self.chat_to_add(task)? {
+                        Some(chat) => chat,
+                        None => {
+                            let tab = self.open_behind(task, "", Some(CHAT.into()), by, Layout::add)?;
+                            self.chat_named(tab.as_str().unwrap_or_default())?
+                        }
+                    },
+                    (None, None) => return Err(phrases::error_chat_unknown(Arg::Text(String::new()))),
+                };
+                self.attach_context(&chat, context)?;
+                Ok(self.chat_tab_name(&chat).into())
             }
             "read" => {
                 let Read { chat, turns } = ask.read()?;

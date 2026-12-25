@@ -107,7 +107,7 @@ const acts = {
 };
 
 /** 指示に付いてきたもの */
-const given = ({ type, mimeType, data, uri }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`] })[type]?.() ?? [];
+const given = ({ type, mimeType, data, uri, resource }) => ({ image: () => [`- 画像 ${mimeType} ${Buffer.from(data, 'base64').length > 0 ? '中身あり' : '空'}`], resource_link: () => [`- 場所 ${uri}`], resource: () => [`- 引用 ${resource.uri} ${resource.text}`] })[type]?.() ?? [];
 
 async function prompt(id, params) {
   const words = params.prompt.flatMap(({ text }) => text ?? []).join('');

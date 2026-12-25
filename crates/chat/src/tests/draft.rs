@@ -20,7 +20,7 @@ impl Table {
     /// 指示を受けられるまで進める。`images` は、画像を受け取れるか。
     fn ready_for(&self, images: bool) {
         self.start();
-        let can = json!({ "promptCapabilities": { "image": images } });
+        let can = json!({ "promptCapabilities": { "image": images, "embeddedContext": true } });
         self.answer("initialize", json!({ "protocolVersion": 1, "agentCapabilities": can }));
         self.answer("session/new", json!({ "sessionId": "s1" }));
     }
@@ -97,6 +97,43 @@ fn a_draft_that_cannot_be_written_down_stays_in_the_input() {
 }
 
 #[test]
+fn a_quoted_place_becomes_a_uri() {
+    for (at, expected) in [
+        ("src/a.rs:3-10", "file:///w/src/a.rs#L3-10"),
+        ("src/a.rs:3", "file:///w/src/a.rs#L3"),
+        ("資料 1#.md", "file:///w/資料 1%23.md"),
+        ("/tmp/a:b", "file:///tmp/a:b"),
+        ("a:", "file:///w/a:"),
+        ("https://example.com/a:3", "https://example.com/a:3"),
+        ("", ""),
+    ] {
+        assert_eq!(place("/w", at), expected, "{at}");
+    }
+}
+
+#[test]
+fn what_was_quoted_is_sent_with_its_comment_and_nothing_is_hidden_in_it() {
+    let table = Table::new();
+    let Table { chats, chat, .. } = &table;
+    table.ready_for(false);
+    let quoted = Added::excerpt(Source::Page, "例\n2", "https://example.com", "\n 見える\u{e0041}\n2 行目", "");
+    chats.attach(*chat, vec![quoted]).unwrap();
+    let Attachment { id, name, kind } = table.view().attachments.remove(0);
+    let Attached::Excerpt { brief, lines, note, .. } = kind else { panic!() };
+    assert_eq!((name.as_str(), brief.as_str(), lines, note.as_str()), ("例 2", "見える\n2 行目", 3, ""));
+    chats.annotate(*chat, id, " 直して ").unwrap();
+    chats.send_draft(*chat, "").unwrap();
+    let prompt = &table.answer("session/prompt", json!({ "stopReason": "end_turn" }))["prompt"];
+    assert_eq!(
+        (&prompt[0]["resource"]["text"], &prompt[1]["text"]),
+        (&json!("\n 見える\n2 行目"), &json!("例 2: 直して"))
+    );
+    // 長すぎるもの
+    let long = Added::excerpt(Source::Text, "a", "", &"a".repeat(LONG + 1), "");
+    assert_eq!(chats.attach(*chat, vec![long]), Err(ChatError::TooLong));
+}
+
+#[test]
 fn too_many_or_too_large_attachments_are_refused_and_nothing_is_lost() {
     let table = Table::new();
     let Table { chats, chat, .. } = &table;
@@ -128,7 +165,7 @@ fn a_prompt_the_agent_cannot_take_is_not_sent_and_the_next_one_is() {
     chats.send_with(*chat, "見て", vec![image("a.png", 3)]).unwrap();
     chats.send(*chat, "次").unwrap();
     table.ready_for(false);
-    assert_eq!(table.view().takes, Some(Takes { images: false }));
+    assert_eq!(table.view().takes, Some(Takes { images: false, texts: true }));
     let [Item::User { .. }, Item::Note { note, .. }, next] = &table.items()[..] else { panic!("{:?}", table.items()) };
     assert_eq!((note, next), (&Note::NoImages, &user("次")));
     let prompts = table.heard().into_iter().filter(|one| one["method"] == "session/prompt").count();

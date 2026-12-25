@@ -2,13 +2,38 @@
 
 use std::path::Path;
 
-use chat::{Added, Attached, Body, ChatId, Numbered};
-use kernel::{Arg, Message};
+use chat::{Added, Attached, Body, Chat, ChatId, Numbered, Source, place};
+use kernel::{Arg, Message, TaskId};
+use serde::Deserialize;
 
-use crate::{Core, errors::chat_error, phrases};
+use crate::{Core, chats::chat_in, commands::focused, errors::chat_error, phrases};
 
 /// 前に送った指示を、画面が 1 回に読む数。
 const SENT: u32 = 50;
+
+/// ほかの画面や CLI から、書きかけの指示に付ける文脈。
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Context {
+    /// 付ける会話。無ければ、`task` で使っているもの（それも無ければ、新しく開く）
+    pub to: Option<String>,
+    pub task: Option<TaskId>,
+    /// どこから抜き出したか。画面のアイコンになる
+    #[serde(default)]
+    pub source: Source,
+    /// 出す名前。空なら、`at` の終わりの部分
+    #[serde(default)]
+    pub name: String,
+    /// 元の場所。作業フォルダから見たパスと行（`src/a.rs:3-10`）か、URL。空でもよい
+    #[serde(default)]
+    pub at: String,
+    pub text: String,
+    /// 利用者のコメント
+    #[serde(default)]
+    pub note: String,
+    /// 一緒に付ける画像（base64）
+    pub image: Option<String>,
+}
 
 fn picture(name: String, path: Option<&str>, image: adapter_image::Attached) -> Added {
     let adapter_image::Attached { mime, data, small, width, height, bytes } = image;
@@ -45,13 +70,58 @@ impl Core {
         self.chats()?.attach(chat, added).map_err(|e| chat_error(e, chat))
     }
 
-    /// ファイルになっていない画像（クリップボードのものなど。base64）を、書きかけの指示に付ける。
-    pub fn attach_image(&self, chat: ChatId, name: String, data: &str) -> Result<(), Message> {
+    fn added_image(&self, chat: ChatId, name: String, data: &str) -> Result<Added, Message> {
         if !self.takes_images(chat)? {
             return Err(phrases::error_chat_no_images());
         }
-        let image = adapter_image::attached_data(data).ok_or_else(phrases::error_chat_image)?;
-        self.chats()?.attach(chat, vec![picture(name, None, image)]).map_err(|e| chat_error(e, chat))
+        Ok(picture(name, None, adapter_image::attached_data(data).ok_or_else(phrases::error_chat_image)?))
+    }
+
+    /// ファイルになっていない画像（クリップボードのものなど。base64）を、書きかけの指示に付ける。
+    pub fn attach_image(&self, chat: ChatId, name: String, data: &str) -> Result<(), Message> {
+        let added = self.added_image(chat, name, data)?;
+        self.chats()?.attach(chat, vec![added]).map_err(|e| chat_error(e, chat))
+    }
+
+    /// 文脈を付ける会話。前に出ているもの、同じグループのもの、最後に動いたもの、の順に選ぶ。1 つも無ければ None。
+    pub(crate) fn chat_to_add(&self, task: TaskId) -> Result<Option<Chat>, Message> {
+        let (layout, chats) = (self.layout(task)?, self.chats()?);
+        let front = focused(&layout);
+        let shown = layout.groups.iter().flat_map(|group| {
+            let active = Some(group.id) == layout.active;
+            group.panes().into_iter().filter_map(move |pane| {
+                let chat = chats.find(chat_in(pane)?).ok()?;
+                Some(((Some(pane.id) == front, active, chat.notes.updated), chat))
+            })
+        });
+        Ok(shown.max_by_key(|(order, _)| *order).map(|(_, chat)| chat))
+    }
+
+    pub(crate) fn attach_context(&self, chat: &Chat, context: Context) -> Result<(), Message> {
+        let Context { source, name, at, text, note, image, .. } = context;
+        let name = if name.is_empty() { at.rsplit('/').next().unwrap_or_default().into() } else { name };
+        let mut added = vec![];
+        if !text.trim().is_empty() {
+            let folder = self.work_folder(chat.task)?;
+            added.push(Added::excerpt(source, &name, &place(&folder.to_string_lossy(), &at), &text, &note));
+        }
+        if let Some(image) = image {
+            added.push(self.added_image(chat.id, name, &image)?);
+        }
+        if added.is_empty() {
+            return Err(phrases::error_chat_blank());
+        }
+        self.chats()?.attach(chat.id, added).map_err(|e| chat_error(e, chat.id))
+    }
+
+    /// 付けた、抜き出した文。
+    pub fn attached_text(&self, chat: ChatId, id: u32) -> Result<Option<String>, Message> {
+        Ok(self.chats()?.body(chat, id).map_err(|e| chat_error(e, chat))?.map(|body| body.data))
+    }
+
+    /// 付けた、抜き出した文のコメントを変える。
+    pub fn annotate(&self, chat: ChatId, id: u32, note: &str) -> Result<(), Message> {
+        self.chats()?.annotate(chat, id, note).map_err(|e| chat_error(e, chat))
     }
 
     pub fn detach(&self, chat: ChatId, id: u32) -> Result<(), Message> {
@@ -94,7 +164,7 @@ impl Core {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
+    use std::{fs, path::PathBuf};
 
     use serde_json::{Value, json};
 
@@ -108,15 +178,53 @@ mod tests {
         core.run("plugin.enable", json!({ "plugin": id })).unwrap();
     }
 
+    /// 作業フォルダが `work` のタスク。
+    fn room(data: &Path) -> (Core, TaskId, PathBuf) {
+        let work = data.join("work");
+        fs::create_dir(&work).unwrap();
+        fs::write(work.join("資料.txt"), "x").unwrap();
+        let core = Core::open(data, "/no/such/program".into(), "".into());
+        let project = core.add_project(work.to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        (core, task, work)
+    }
+
+    #[test]
+    fn context_goes_to_the_chat_in_use_and_opens_one_if_there_is_none() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task, work) = room(data.path());
+        let attach = |args: Value| core.run("chat.attach", args);
+        let key = |args: Value| attach(args).unwrap_err().key;
+        let context =
+            json!({ "task": task, "source": "file", "at": "src/a.rs:3-4", "text": "let a;", "note": "消して" });
+        assert_eq!(key(context.clone()), "error-chat-no-agent");
+        plugin(&core, data.path(), "x");
+        let first = attach(context).unwrap();
+        let chat_of = |tab: &Value| core.chat_named(tab.as_str().unwrap()).unwrap();
+        let draft = chat_of(&first).notes.draft;
+        let Attached::Excerpt { source: Source::File, uri, note, .. } = &draft.attachments[0].kind else { panic!() };
+        assert_eq!((draft.attachments[0].name.as_str(), note.as_str()), ("a.rs:3-4", "消して"));
+        assert_eq!(*uri, format!("file://{}/src/a.rs#L3-4", work.display()));
+        assert_eq!(core.attached_text(chat_of(&first).id, draft.attachments[0].id), Ok(Some("let a;".into())));
+
+        // 開いてある会話のうち、使っているほうに付く。決めれば、そこに付く
+        let open = || core.run("tab.open", json!({ "task": task, "kind": "chat" })).unwrap();
+        let second = open();
+        core.run("tab.focus", json!({ "tab": second })).unwrap();
+        assert_eq!(attach(json!({ "task": task, "text": "x" })), Ok(second.clone()));
+        assert_eq!(attach(json!({ "to": first, "text": "x", "name": "a" })), Ok(first.clone()));
+        assert_eq!([&first, &second].map(|tab| chat_of(tab).notes.draft.attachments.len()), [2, 1]);
+
+        assert_eq!(key(json!({ "task": task, "text": " " })), "error-chat-blank");
+        assert_eq!(key(json!({ "text": "x" })), "error-chat-unknown");
+        assert_eq!(key(json!({ "task": task, "text": "x", "image": "!" })), "error-chat-image");
+        assert_eq!(key(json!({ "task": task, "text": "a".repeat(chat::LONG + 1) })), "error-chat-too-long");
+    }
+
     #[test]
     fn a_draft_stays_when_its_tab_is_closed_and_follows_when_the_agent_is_changed() {
         let data = tempfile::tempdir().unwrap();
-        let work = data.path().join("work");
-        fs::create_dir(&work).unwrap();
-        fs::write(work.join("資料.txt"), "x").unwrap();
-        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
-        let project = core.add_project(work.to_str().unwrap()).unwrap();
-        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        let (core, task, work) = room(data.path());
         plugin(&core, data.path(), "x");
         plugin(&core, data.path(), "y");
         let run = |id: &str, args: Value| core.run(id, args);
