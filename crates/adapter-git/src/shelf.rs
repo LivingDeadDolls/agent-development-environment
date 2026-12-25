@@ -3,6 +3,7 @@
 //! `git stash` は使わない。どの作業ツリーでも 1 つの一覧を分け合うので、エージェントの `git stash pop` が、こちらのものを取り出してしまう。
 
 use std::{
+    collections::HashSet,
     ffi::CString,
     fs::{self, OpenOptions},
     io,
@@ -116,13 +117,16 @@ impl Repository {
                 made => break made.map(|()| folder).map_err(said)?,
             }
         };
+        // ステージした分と、していない分の両方に、同じファイルが出ることがある
+        let mut seen = HashSet::new();
+        let paths = paths.iter().filter(|path| seen.insert(**path));
         let one = |(i, path): (usize, &&str)| {
             // 入っていたフォルダがリンクに替わっていると、その先の、別のファイルが見える
             let here = within(path) && self.blocked(path).is_none();
             let here = here && self.top.join(path).symlink_metadata().is_ok_and(|info| !info.is_dir());
             Item { path: (*path).into(), file: here.then(|| i.to_string()) }
         };
-        let items: Vec<_> = paths.iter().enumerate().map(one).collect();
+        let items: Vec<_> = paths.enumerate().map(one).collect();
         let list = || fs::write(folder.join(LIST), serde_json::to_vec(&items)?);
         let shelve = || {
             // 動かすなら、一覧を先に書く。途中でアプリが落ちても、動かしたものを見失わない
@@ -159,7 +163,7 @@ impl Repository {
             at.parent().map_or(Ok(()), fs::create_dir_all).and_then(|()| shift(&from, &at)).is_ok()
         };
         // 1 つできなくても、残りも戻す
-        if items.iter().map(back).fold(true, |all, one| all && one) {
+        if items.iter().filter(|item| !back(item)).count() == 0 {
             self.forget(id);
         }
     }

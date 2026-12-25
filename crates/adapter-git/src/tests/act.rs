@@ -1,6 +1,10 @@
 //! ステージ・コミット。
 
-use std::{os::unix::fs::symlink, thread, time::Duration};
+use std::{
+    os::unix::fs::{PermissionsExt, symlink},
+    thread,
+    time::Duration,
+};
 
 use changes::ChangeError;
 
