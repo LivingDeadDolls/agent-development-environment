@@ -1426,8 +1426,16 @@ test('プロジェクトの表示名とアイコンは、CLI からも設定か�
   for (const name of ['tall', 'favicon']) for (const type of ['gif', 'png']) rmSync(join(folder, `${name}.${type}`));
 });
 
+/** 後ろに開いた、エージェントのふりをするもののタブ。 */
+async function agentIn(task) {
+  const tab = cli(['tab', 'open', '--task', task]);
+  cli(['tab', 'send', tab, '--enter', '~/bin/claude']);
+  await reads(tab, '引数:');
+  return tab;
+}
+
 test('通知の種類と内容は、設定で変わる', async () => {
-  const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
+  const tab = await agentIn(2);
   const notice = async (state, message) => {
     say(tab, 'idle');
     cli(['task', 'open', 1]);
@@ -1435,61 +1443,71 @@ test('通知の種類と内容は、設定で変わる', async () => {
     await wait(1500);
     say(tab, state, message);
     await wait(3500);
-    return screen();
+    // 題は、サイドバーのタスクの下の行（ボタン）にも出る。通知の文は、押せない文字だけ
+    return screen().split('\n').filter((line) => line.includes('AXStaticText')).join('\n');
   };
-  // 説明が無ければ、タブの名前と同じ題を出す
-  say(tab, 'title', 'fix login');
-  assert.ok((await notice('blocked')).includes('fix login'));
-  click('button', '閉じる');
-  cli(['config', 'set', 'notifications.content', 'false']);
-  const hidden = await notice('blocked', 'secret');
-  assert.ok(hidden.includes('web-app ・ second') && !/secret|fix login/.test(hidden));
-  click('button', '閉じる');
-  say(tab, 'title');
-  cli(['config', 'set', 'notifications.blocked', 'false']);
-  assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
-  assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
-  click('button', '閉じる');
-  // 完了の後に、要約を付けてもう一度知らせるものがある。2 回は出さない
-  assert.ok((await notice('done')).includes('web-app ・ second'));
-  click('button', '閉じる');
-  say(tab, 'done', 'summary');
-  await wait(3500);
-  assert.ok(!screen().includes('web-app ・ second'), '同じ完了を 2 回知らせた');
-  cli(['config', 'set', 'notifications.active', 'off']);
-  assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
-  for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
-  say(tab, 'idle');
+  try {
+    // 説明が無ければ、タブの名前と同じ題を出す
+    say(tab, 'title', 'fix login');
+    assert.match(await notice('blocked'), /fix login/);
+    click('button', '閉じる');
+    cli(['config', 'set', 'notifications.content', 'false']);
+    const hidden = await notice('blocked', 'secret');
+    assert.ok(hidden.includes('web-app ・ second') && !/secret|fix login/.test(hidden), hidden);
+    click('button', '閉じる');
+    say(tab, 'title');
+    cli(['config', 'set', 'notifications.blocked', 'false']);
+    assert.ok(!(await notice('blocked', 'x')).includes('web-app ・ second'));
+    assert.ok((await notice('error', 'x')).includes('web-app ・ second'));
+    click('button', '閉じる');
+    // 完了の後に、要約を付けてもう一度知らせるものがある。2 回は出さない
+    assert.ok((await notice('done')).includes('web-app ・ second'));
+    click('button', '閉じる');
+    say(tab, 'done', 'summary');
+    await wait(3500);
+    assert.ok(!screen().includes('web-app ・ second'), '同じ完了を 2 回知らせた');
+    cli(['config', 'set', 'notifications.active', 'off']);
+    assert.ok(!(await notice('done', 'x')).includes('web-app ・ second'));
+  } finally {
+    // 残すと、後の試験の通知に、題と本文が出ない
+    for (const item of ['content', 'blocked', 'active']) cli(['config', 'reset', `notifications.${item}`]);
+    cli(['tab', 'close', tab, '--force']);
+  }
 });
 
 test('スクリプトから出した通知は、押すと、そのタブかタスクに移る', async () => {
-  const [other, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
-  cli(['tab', 'focus', other]);
-  cli(['task', 'open', 1]);
-  await gone('claude を閉じる');
-  cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
-  // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む。前の試験の通知が残っていても、新しいものがいちばん上
-  await until(() => {
-    const now = screen();
-    for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
-  });
-  click('button', '開く', { nth: 0 });
-  await sees('claude を閉じる');
-  await until(() => assert.equal(front(2), tab));
-  await gone('ビルドが終わりました');
-  cli(['task', 'open', 1]);
-  await gone('claude を閉じる');
-  // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
-  cli(['notice', 'show', 'タスクの通知'], { from: 2 });
-  await sees('タスクの通知');
-  click('button', '開く', { nth: 0 });
-  await sees('claude を閉じる');
-  cli(['config', 'set', 'notifications.content', 'false']);
-  cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
-  await sees('タイトル');
-  assert.ok(!screen().includes('本文'));
-  click('button', '閉じる', { nth: 0 });
-  cli(['config', 'reset', 'notifications.content']);
+  const [[other]] = rows('tab', 'list', '--task', 2);
+  const tab = await agentIn(2);
+  try {
+    cli(['tab', 'focus', other]);
+    cli(['task', 'open', 1]);
+    await gone('claude を閉じる');
+    cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
+    // 通知は 8 秒で消える。混んでいても、その前に押せるように、1 回で読む。前の試験の通知が残っていても、新しいものがいちばん上
+    await until(() => {
+      const now = screen();
+      for (const text of ['ビルドが終わりました', '警告が 3 件あります', 'web-app ・ second']) assert.ok(now.includes(text), `画面に「${text}」が無い\n${now}`);
+    });
+    click('button', '開く', { nth: 0 });
+    await sees('claude を閉じる');
+    await until(() => assert.equal(front(2), tab));
+    await gone('ビルドが終わりました');
+    cli(['task', 'open', 1]);
+    await gone('claude を閉じる');
+    // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
+    cli(['notice', 'show', 'タスクの通知'], { from: 2 });
+    await sees('タスクの通知');
+    click('button', '開く', { nth: 0 });
+    await sees('claude を閉じる');
+    cli(['config', 'set', 'notifications.content', 'false']);
+    cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
+    await sees('タイトル');
+    assert.ok(!screen().includes('本文'));
+    click('button', '閉じる', { nth: 0 });
+  } finally {
+    cli(['config', 'reset', 'notifications.content']);
+    cli(['tab', 'close', tab, '--force']);
+  }
 });
 
 test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
