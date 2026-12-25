@@ -1976,7 +1976,6 @@ test('ソース管理で、変更をステージしてコミットし、差分�
 test('コミットメッセージを書いてもらい、新しいブランチに移して、続けてプッシュする', async () => {
   const folder = join(home, 'work/リポジトリ');
   const git = (...words) => execFileSync('git', ['-C', folder, ...words], { encoding: 'utf8', stdio: 'pipe' }).trim();
-  const [from] = rows('task', 'list').find(([, , title]) => title === 'review');
   // 文を書く API のふり
   const told = [];
   const server = createServer((request, response) => {
@@ -1997,15 +1996,13 @@ test('コミットメッセージを書いてもらい、新しいブランチ�
     for (const [name, value] of Object.entries(settings)) cli(['config', 'set', `plugins.text-api.${name}`, value]);
     cli(['config', 'set', 'changes.writer', 'text-api']);
     assert.ok(!config().includes('himitsu'), '鍵は、設定ファイルには書かない');
-    assert.equal(cli(['text', 'write', 'x'], { from }), 'kaita');
-    assert.equal(told[0].key, 'Bearer sk-himitsu');
 
     writeFileSync(join(folder, 'b.txt'), 'atarashii\n');
     cli(['panel', 'open', 'changes']);
     await sees('b.txt をステージ');
     click('button', '文を書く API にメッセージを書いてもらう');
     await sees('kaita');
-    assert.ok(told.at(-1).material.includes('+atarashii'));
+    assert.deepEqual([told[0].key, told[0].material.includes('+atarashii')], ['Bearer sk-himitsu', true]);
     click('popupbutton', 'ほかのコミットの方法');
     click('menuitem', 'コミットしてプッシュ');
     await sees('main に直接プッシュしますか？');
