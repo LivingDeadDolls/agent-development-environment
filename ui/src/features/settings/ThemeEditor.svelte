@@ -73,7 +73,7 @@
 {#snippet fields(title: string, names: string[][])}
   <Section {title}>
     {#each names as [name, label] (name)}
-      <Row {label}><ColorField {label} value={colors[name]} onchange={(color) => change({ colors: { ...theme.colors, [name]: color } })} /></Row>
+      <Row {label} item="color.{name}"><ColorField {label} value={colors[name]} onchange={(color) => change({ colors: { ...theme.colors, [name]: color } })} /></Row>
     {/each}
   </Section>
 {/snippet}

@@ -106,7 +106,7 @@ mod tests {
         assert_eq!(core.set_pane_data(task, 1, large).unwrap_err().key, "error-tab-data");
 
         // 端末ホストと話せなくても、開けて、閉じられる
-        std::fs::create_dir(data.path().join("terminals")).unwrap();
+        std::fs::create_dir_all(data.path().join("terminals")).unwrap();
         std::fs::write(data.path().join("terminals/socket"), "").unwrap();
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         let tab = run("tab.open", page).unwrap();

@@ -1,6 +1,6 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
-import { changes, chats, diffs, documents, files, host, layouts, pages, panel, plugins, readings, servers, reviews, searches, settings, terminals, updates, words, workspace } from './app/composition.ts';
+import { changes, chats, diffs, documents, files, host, layouts, pages, panel, plugins, quicks, readings, servers, reviews, searches, settings, terminals, updates, words, workspace } from './app/composition.ts';
 import { logErrors } from './app/log-errors.ts';
 import './app.css';
 
@@ -12,4 +12,4 @@ const { light_theme, dark_theme } = settings.config.appearance;
 // 配色を選んでいるときだけ待つ（標準の色が一瞬出ないように）。ほかは、遅れても、メニューが後から出るだけ
 if (light_theme || dark_theme) await plugged.catch((error) => void host.logError(JSON.stringify(error)));
 
-mount(App, { target: document.getElementById('app')!, props: { app: { format: words.format, words, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, servers, chats, host } } });
+mount(App, { target: document.getElementById('app')!, props: { app: { format: words.format, words, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, quicks, layouts, terminals, servers, chats, host } } });
