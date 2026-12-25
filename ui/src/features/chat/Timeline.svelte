@@ -119,7 +119,7 @@
     resized.observe(content);
     resized.observe(box);
     // 見えていなかった行は、近くまで送ると、仮の高さから伸びる
-    const release = holdPlace(box, content, 0, () => following);
+    const release = holdPlace(box, content, 0, { free: () => following, grows: true });
     const { nearby, stop } = nearbyIn(box);
     near.nearby = nearby;
     return () => {

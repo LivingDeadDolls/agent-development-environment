@@ -8,7 +8,7 @@
    * near が false の間は、色を外す。色の数だけ要素が要るので、見えていない所の分まで持つと、長い会話で重くなる。
    */
   let { lang, text, near = true }: { lang: string; text: string; near?: boolean } = $props();
-  /** 続きが届いている間に、色を付け直す間隔（ミリ秒） */
+  /** 色を付けるまで待つ時間（ミリ秒）。続けて届く間と、速く送って通り過ぎる間は、付けない */
   const PACE = 120;
   // 親が読み直しただけで、中身が同じなら、付け直さない
   const name = $derived(lang);
@@ -19,15 +19,16 @@
 
   let [busy, gone] = [false, false];
   onDestroy(() => (gone = true));
-  /** 今の中身に、色を付ける。付けている間に変わったら、間を空けて、もう一度。 */
+  /** 今の中身に、色を付ける。待つ間に変わったら、もう一度。 */
   async function paint() {
     if (busy) return;
     busy = true;
     while (name && near && !gone && (painted.name !== name || painted.text !== source)) {
+      await new Promise((done) => setTimeout(done, PACE));
+      if (!near || gone) break;
       const [lang, text] = [name, source];
       const parts = await import('./code.ts').then(({ paint }) => paint(lang, text)).catch(() => [{ text, kind: '' }]);
       if (near) painted = { name: lang, text, parts };
-      await new Promise((done) => setTimeout(done, PACE));
     }
     busy = false;
   }
