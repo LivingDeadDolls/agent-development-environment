@@ -124,6 +124,6 @@ function commandRows(commands: Command[], query: string): Suggestion[] {
 
 function fileRow(path: string, folder: boolean): Suggestion {
   const name = path.slice(path.lastIndexOf('/') + 1);
-  const above = path.slice(0, path.length - name.length - 1);
+  const above = path.slice(0, Math.max(0, path.length - name.length - 1));
   return { id: folder ? `${path}/` : path, label: shownName(folder ? `${name}/` : name), detail: shownName(above), icon: folder ? 'folder' : 'file', text: mentionOf(folder ? `${path}/` : path), deeper: folder };
 }
