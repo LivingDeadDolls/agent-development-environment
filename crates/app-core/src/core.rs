@@ -456,22 +456,20 @@ impl Core {
     /// 印と知らせを調べるターミナルと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
     pub(crate) fn fronts(&self) -> Result<Option<Vec<(TerminalId, Front)>>, Message> {
         let board = self.board()?;
-        // 今の接続だけを確かめる。まだつながっていなければ、並びを読まず、ホストも探しに行かない。
-        if self.terminals.fronts(&[], &[]).is_none() {
-            return Ok(None);
-        }
-        // running はもう 1 本つなぐので、タスクが少なければ今の接続でそのまま聞く。
-        // ソケットだけが消えたときも空で返る。空か失敗なら、今の接続で確かめる（前の知らせを消さない）。
-        let running = if board.tasks.len() > 16 { self.terminals.running::<()>().unwrap_or_default() } else { vec![] };
-        let ids = self.panes_to_watch(board, &running);
-        Ok(self.terminals.fronts(&ids, &[]).map(|fronts| ids.into_iter().zip(fronts).collect()))
+        // もう 1 本つなぐ費用がある。小さな一覧では直接聞き、100 件ほどまでは開いた数が少ないときだけ絞る。
+        let tasks = board.tasks.len();
+        let narrow = |opened| tasks > 128 || (tasks > 16 && opened < tasks / 2);
+        Ok(self.terminals.watch_fronts(narrow, |running| self.panes_to_watch(board, running)))
     }
 
     /// 一覧とタブの順で、まだ並びにあるターミナルだけ。動いているものが分かれば、そのタスクの並びだけを読む。
-    fn panes_to_watch(&self, board: Board, running: &[TerminalId]) -> Vec<TerminalId> {
+    pub(crate) fn panes_to_watch(&self, board: Board, running: &[TerminalId]) -> Vec<TerminalId> {
         let mut by_task = BTreeMap::<_, BTreeSet<_>>::new();
-        for id in running {
-            by_task.entry(id.task).or_default().insert(id.number);
+        if !running.is_empty() {
+            // 一覧を調べた後に始まったセットアップも、結果を待っていれば直接聞く。
+            for id in running.iter().copied().chain(self.setups.watching()) {
+                by_task.entry(id.task).or_default().insert(id.number);
+            }
         }
         let mut ids = vec![];
         for task in board.tasks {
