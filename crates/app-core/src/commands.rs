@@ -307,6 +307,26 @@ mod tests {
     }
 
     #[test]
+    fn project_list_only_needs_readable_projects() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let project = core.add_project("/w/web").unwrap();
+        core.add_task(project.id, "a", None).unwrap();
+        let list = || core.run("project.list", Value::Null);
+        let corrupt = |sql: &str| {
+            let db = data.path().join("state.db");
+            assert!(std::process::Command::new("/usr/bin/sqlite3").arg(db).arg(sql).status().unwrap().success());
+        };
+
+        corrupt("UPDATE tasks SET title = x'ff'");
+        assert_eq!(core.board().unwrap_err().key, "error-store-failed");
+        assert_eq!(list().unwrap(), json!([{ "id": project.id, "name": "web", "path": "/w/web", "icon": null }]));
+
+        corrupt("UPDATE projects SET name = x'ff'");
+        assert_eq!(list().unwrap_err().key, "error-store-failed");
+    }
+
+    #[test]
     fn a_project_is_shown_by_the_name_and_the_image_given_to_it() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
