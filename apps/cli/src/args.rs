@@ -16,7 +16,7 @@ const OPTIONS: &[&str] = &[
     "agent", "path", "commit", "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "skip-cleanup", "staged"];
+const FLAGS: &[&str] = &["enter", "if-idle", "force", "worktree", "wait", "keep", "inside", "skip-cleanup", "staged"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
@@ -172,6 +172,11 @@ mod tests {
         ok("tab open --kind x.main --data {\"a\":1}", "tab.open", page);
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
+        ok(
+            "tab send 3.8 npm_test --enter --if-idle",
+            "tab.send",
+            json!({ "tab": "3.8", "text": "npm test", "enter": true, "if-idle": true }),
+        );
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
         ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));

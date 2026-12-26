@@ -49,8 +49,8 @@ impl App {
     }
 
     /// 今のものを、タブで許可したことにする。
-    fn allow(&self, folder: &Path) {
-        let script = self.core.setups.scripts.find(folder, CLEANUP).unwrap();
+    fn allow(&self, folder: &Path, name: &'static str) {
+        let script = self.core.setups.scripts.find(folder, name).unwrap();
         let ask = Some("?".to_owned());
         let setup =
             Setup { title: "".into(), folder: script.folder.clone(), command: "".into(), files: vec![script], ask };
@@ -82,9 +82,14 @@ fn what_runs_on_creation_is_the_setting_or_else_the_files_after_they_are_allowed
     app.commit(SETUP, "true");
     let (_, folder) = app.task();
     let both = format!("sh -e {SETUP}");
-    assert_eq!(app.plan(&folder), Some((both.clone(), vec![SETUP, CLEANUP], ask("setup-ask-files"))));
-    app.allow(&folder);
+    assert_eq!(app.plan(&folder), Some((both.clone(), vec![SETUP, CLEANUP], ask("setup-ask-both"))));
+    app.allow(&folder, SETUP);
+    assert_eq!(app.plan(&folder), Some((both.clone(), vec![SETUP, CLEANUP], ask("setup-ask-both"))));
+    app.set("run", "ask");
+    assert_eq!(app.plan(&folder), Some((both.clone(), vec![SETUP, CLEANUP], ask("setup-ask-both"))));
+    app.allow(&folder, CLEANUP);
     assert_eq!(app.plan(&folder), Some((both, vec![SETUP], ask("setup-ask-files"))));
+    app.set("run", "auto");
     app.set("setup", " make deps ");
     assert_eq!(app.plan(&folder), Some(("make deps".into(), vec![], None)));
     app.set("run", "ask");
@@ -121,6 +126,48 @@ fn a_task_is_kept_when_the_command_before_deletion_goes_wrong() {
 }
 
 #[test]
+fn only_the_setup_command_inherits_the_event_that_opened_its_tab() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let data = tempfile::tempdir().unwrap();
+    let setups = Setups::new(data.path());
+    let events = Events::default();
+    let tab = TerminalId { task: TaskId(1), number: 1 };
+    events.made(tab, &By::take(&mut json!({ "by": "relay/task-added" })));
+    let shell = data.path().join("shell");
+    let script = "#!/bin/sh\nif [ \"$1\" = -lic ]; then exec /bin/sh -c \"$2\"; fi\necho shell=${TASK_BY-unset}\n";
+    std::fs::write(&shell, script).unwrap();
+    std::fs::set_permissions(&shell, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let own = Worktree { setup: "echo setup=$TASK_BY".into(), ..Default::default() };
+    let setup = setups.plan(data.path(), own, |message| message.key).unwrap();
+    setups.starting.lock().unwrap().insert(tab, setup);
+    let start = || Start {
+        folder: data.path().display().to_string(),
+        shell: shell.display().to_string(),
+        env: BTreeMap::new(),
+    };
+    let job = setups.start(tab, start(), &events).unwrap();
+    let output = Command::new(job.shell).envs(job.env).output().unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        output.status.success() && said.contains("setup=relay/task-added") && said.contains("shell=unset"),
+        "{said}"
+    );
+    assert!(!setups.start(tab, start(), &events).unwrap().env.contains_key("TASK_BY"));
+}
+
+#[test]
+fn a_cleanup_started_by_an_event_keeps_its_origin() {
+    let app = App::new();
+    app.set("cleanup", "echo \"$TASK_BY\" > ../origin");
+    let (task, folder) = app.task();
+    let by = "relay/task-added";
+    app.core.run("task.remove", json!({ "task": task, "by": by })).unwrap();
+    let origin = folder.parent().unwrap().join("origin");
+    assert_eq!(std::fs::read_to_string(origin).unwrap().trim(), by);
+}
+
+#[test]
 fn a_cleanup_file_runs_only_as_it_was_allowed() {
     let app = App::new();
     app.commit(CLEANUP, "touch ../cleaned\n");
@@ -129,7 +176,7 @@ fn a_cleanup_file_runs_only_as_it_was_allowed() {
     let cleaned = folder.parent().unwrap().join("cleaned");
     assert_eq!(remove(task), Err("error-cleanup-refused".into()));
     assert!(folder.exists() && !cleaned.exists());
-    app.allow(&folder);
+    app.allow(&folder, CLEANUP);
     assert_eq!(remove(task), Ok(()));
     assert!(!folder.exists() && cleaned.exists());
     std::fs::remove_file(&cleaned).unwrap();
@@ -156,7 +203,7 @@ fn a_cleanup_file_can_be_allowed_while_deleting_but_only_as_it_was_shown() {
     git(&["update-index", "--assume-unchanged", CLEANUP]);
     std::fs::write(folder.join(CLEANUP), "touch ../other\n").unwrap();
     git(&["update-index", "--no-assume-unchanged", CLEANUP]);
-    app.core.clean_up(task, &Cleanup::Allow("touch ../cleaned\n".into())).unwrap_err();
+    app.core.clean_up(task, &Cleanup::Allow("touch ../cleaned\n".into()), &By::default()).unwrap_err();
     let ran = |name: &str| folder.parent().unwrap().join(name).exists();
     assert!(!ran("cleaned") && !ran("other"));
     git(&["checkout", "-q", CLEANUP]);

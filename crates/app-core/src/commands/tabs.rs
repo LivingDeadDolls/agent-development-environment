@@ -70,6 +70,9 @@ struct Send {
     /// 続けて Enter を押す
     #[serde(default)]
     enter: bool,
+    /// 送る直前にシェルが空いていると確かめられたときだけ入力する
+    #[serde(default, rename = "if-idle")]
+    if_idle: bool,
 }
 
 #[derive(Deserialize)]
@@ -184,7 +187,7 @@ impl Core {
                 DONE
             }
             "send" => {
-                let Send { tab, text, enter } = ask.read()?;
+                let Send { tab, text, enter, if_idle } = ask.read()?;
                 let terminal = self.terminal_tab(&tab)?;
                 let mut joined = self.join_terminal(terminal)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
@@ -195,9 +198,10 @@ impl Core {
                     joined = self.join_terminal(terminal)?;
                 }
                 if joined.ended {
+                    self.terminals.detach(joined.listener, 0);
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
-                self.type_in(terminal, joined.listener, &text, if enter { Enter::Yes } else { Enter::No })?;
+                self.type_in(terminal, joined.listener, &text, if enter { Enter::Yes } else { Enter::No }, if_idle)?;
                 DONE
             }
             "prompt" => {
@@ -298,7 +302,7 @@ impl Core {
         }
         // 制御文字は除く。写したファイルの中身に、貼り付けの終わりの印が混ざっていると、続きは打ったものになる
         let text: String = text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect();
-        self.type_in(terminal, joined.listener, &format!("\x1b[200~{text}\x1b[201~"), Enter::Free)
+        self.type_in(terminal, joined.listener, &format!("\x1b[200~{text}\x1b[201~"), Enter::Free, false)
     }
 
     /// 指示を打ち込める、エージェントのコマンドの名前。
@@ -310,22 +314,47 @@ impl Core {
     }
 
     /// 画面に出さずに付いたターミナルに打ち込んで、離れる。
-    fn type_in(&self, terminal: TerminalId, listener: ListenerId, text: &str, enter: Enter) -> Result<(), Message> {
+    fn type_in(
+        &self,
+        terminal: TerminalId,
+        listener: ListenerId,
+        text: &str,
+        enter: Enter,
+        if_idle: bool,
+    ) -> Result<(), Message> {
         let front = || self.terminals.front(terminal).map_err(host_error);
-        let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
-        self.terminals.write(listener, text.as_bytes(), false);
-        // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
-        if enter != Enter::No && !text.is_empty() {
-            std::thread::sleep(Duration::from_millis(200));
-        }
-        let held = enter == Enter::Free && front().is_ok_and(|front| front.status == Some(Status::Blocked));
-        if enter != Enter::No && !held {
-            self.terminals.write(listener, b"\r", false);
-            self.typed.add(terminal.task);
-        }
-        drop(turn);
+        let write = |bytes: &[u8]| {
+            if if_idle {
+                let now = front()?;
+                if now.busy || now.command.is_some() {
+                    return Err(phrases::error_tab_busy(Arg::Text(name(terminal))));
+                }
+                // ホストと切れたときにも、コマンドの無い返事が届く。シェルの番号まで確かめる
+                if now.foreground.is_none() {
+                    return Err(phrases::error_tab_idle_unknown(Arg::Text(name(terminal))));
+                }
+            }
+            self.terminals.write(listener, bytes, false);
+            Ok(())
+        };
+        let send = || -> Result<bool, Message> {
+            let _turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+            write(text.as_bytes())?;
+            // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
+            if enter != Enter::No && !text.is_empty() {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            let held = enter == Enter::Free && front().is_ok_and(|front| front.status == Some(Status::Blocked));
+            if enter != Enter::No && !held {
+                write(b"\r")?;
+                self.typed.add(terminal.task);
+            }
+            Ok(held)
+        };
+        let sent = send();
         // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
         self.terminals.detach(listener, 0);
+        let held = sent?;
         // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
         front()?;
         if held { Err(phrases::error_tab_blocked(Arg::Text(name(terminal)))) } else { Ok(()) }
@@ -440,6 +469,9 @@ pub(crate) fn focused(layout: &Layout) -> Option<u32> {
 fn group_of(layout: &Layout, pane: u32) -> Option<u32> {
     layout.groups.iter().find(|group| group.panes().iter().any(|p| p.id == pane)).map(|group| group.id)
 }
+
+#[cfg(test)]
+mod input;
 
 #[cfg(test)]
 mod tests {

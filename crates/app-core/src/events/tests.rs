@@ -138,6 +138,26 @@ fn what_a_script_did_does_not_run_the_same_script_again_and_does_not_switch_the_
 }
 
 #[test]
+fn the_event_chain_reaches_setting_pages_choices_and_branch_naming() {
+    let app = App::new();
+    app.plugin("relay", &[], r#"echo "${TASK_BY-user}" >> "$LOG""#);
+    let manifest = r#"
+        id = "relay"
+        branch_run = "go.sh"
+        settings = [{ key = "x", title = "X", default = "", choices = [""], choices_run = "go.sh" }]
+        setting_pages = [{ id = "p", title = "P", run = "go.sh" }]
+    "#;
+    std::fs::write(app.data.path().join("plugins/relay/plugin.toml"), manifest).unwrap();
+    let by = "a/task-added b/tab-done";
+    app.run("plugin.page", json!({ "plugin": "relay", "page": "p", "by": by }));
+    app.run("plugin.choices", json!({ "plugin": "relay", "key": "x", "by": by }));
+    app.task("x", json!({ "worktree": true, "by": by }));
+    assert_eq!(app.log(), [by; 3]);
+    app.run("plugin.page", json!({ "plugin": "relay", "page": "p" }));
+    assert_eq!(app.log(), ["user"]);
+}
+
+#[test]
 fn a_task_is_removed_after_the_tidying_but_a_stuck_or_failed_one_does_not_keep_it() {
     let app = App::new();
     app.plugin("a", &["task-removing"], "sleep 0.3; [ -d \"$TASK_WORKTREE\" ] && echo there >> \"$LOG\"");
