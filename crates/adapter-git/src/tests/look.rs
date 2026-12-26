@@ -85,6 +85,27 @@ fn every_kind_of_change_is_told_where_it_is() {
 }
 
 #[test]
+fn only_binary_files_with_changed_contents_remain_across_batches() {
+    let place = Place::new();
+    let mut names: Vec<_> = (0..130).map(|i| format!("bin/{i:03}")).collect();
+    names.extend(["--stdin", "a b", "line\nbreak", "日本語"].map(String::from));
+    for name in &names {
+        place.write(name, format!("\0{name}"));
+    }
+    place.commit("first");
+    // 時刻を変えて、どれも git に中身を確かめさせる。隣のファイルと同じ中身にしたものも変更。
+    for name in &names {
+        fs::File::open(place.at(name)).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
+    place.write("a b", b"\0--stdin");
+    place.write("bin/125", b"\0bin/126");
+    place.write("bin/126", b"\0bin/125");
+    place.write("日本語", b"\0changed");
+    let listed = place.repository().files(&Scope::Unstaged).unwrap();
+    assert_eq!(all(&listed.files), ["U M a b +x -x", "U M bin/125 +x -x", "U M bin/126 +x -x", "U M 日本語 +x -x"]);
+}
+
+#[test]
 fn a_huge_number_of_files_is_cut_and_the_rest_is_counted() {
     let place = Place::new();
     place.write("a", "");
