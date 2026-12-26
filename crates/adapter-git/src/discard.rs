@@ -9,8 +9,7 @@ use changes::{Area, ChangeError, File, Kind};
 
 use crate::{
     act::Hand,
-    shelf::{Item, clear, copy, said, shift},
-    status::INNER,
+    shelf::{Held, Item, clear, copy, said, shift},
 };
 
 /// 書く所にもうあるときの、git の文の終わり
@@ -62,12 +61,16 @@ impl Hand<'_> {
         let held = self.at.hold()?;
         let kept = self.at.take(&[&old[..], &listed, &new].concat())?;
         self.lay(&old, None, &kept)?;
-        drop(held);
-        listed.iter().chain(&new).for_each(|path| self.at.prune(path));
         // できなくても、破棄は済んでいる
-        if let Err(e) = self.settle(&old) {
-            ::log::warn!("could not refresh what was put back: {e:?}");
+        if !old.is_empty() {
+            let refreshed = self.refresh(&old, &held);
+            drop(held);
+            let read = ["update-index", "-q", "--ignore-submodules", "--unmerged", "--refresh"];
+            if let Err(e) = refreshed.and_then(|()| self.once(&read, b"")) {
+                ::log::warn!("could not refresh what was put back: {e:?}");
+            }
         }
+        listed.iter().chain(&new).for_each(|path| self.at.prune(path));
         Ok(kept)
     }
 
@@ -116,39 +119,35 @@ impl Hand<'_> {
         if refused.is_empty() { Ok(()) } else { Err(ChangeError::Overlaps(refused.join("\n"))) }
     }
 
-    /// 置いたもの（`paths`）の大きさと時刻を、git に覚え直させる。git は、覚えている大きさと違うと、中身を比べずに「変更あり」とみなすので、
-    /// 取り出すと大きさの変わるもの（改行の変換や filter）が、何度破棄しても一覧に残る。
-    fn settle(&self, paths: &[&str]) -> Result<(), ChangeError> {
-        if paths.is_empty() {
-            return Ok(());
-        }
-        // 変わったものが残っていると、失敗として終わる
-        let _ = self.once(&["update-index", "-q", "--refresh"], b"");
-        let read = ["diff-files", "--raw", "--no-abbrev", "-z", INNER];
-        let found = self.at.look.text(&read).map_err(ChangeError::Failed)?;
-        let mut records = found.split_terminator('\0');
+    /// 改行の変換などで大きさが変わると、git は中身を比べずに「変更あり」とみなす。
+    /// ステージの番号と種類をそのまま入れ直し、古い大きさと時刻だけを忘れさせる。
+    fn refresh(&self, paths: &[&str], held: &Held) -> Result<(), ChangeError> {
         let known: HashSet<_> = paths.iter().copied().collect();
-        let mut left = vec![];
-        while let Some((line, path)) = records.next().zip(records.next()) {
-            let fields: Vec<_> = line.trim_start_matches(':').split(' ').collect();
-            // 名前に改行のあるものは、下の `hash-object` に渡せない
-            if let [old, new, id, _, "M"] = fields[..]
-                && old == new
+        let staged = self.at.look.bytes(&["ls-files", "--stage", "-z"]).map_err(ChangeError::Failed)?;
+        let mut entries = vec![];
+        for entry in staged.split(|byte| *byte == 0) {
+            let Ok(line) = str::from_utf8(entry) else { continue };
+            if let Some((info, path)) = line.split_once('\t')
+                && info.ends_with(" 0")
                 && known.contains(path)
-                && !path.contains('\n')
             {
-                left.push((id, path));
+                entries.extend_from_slice(entry);
+                entries.push(0);
             }
         }
-        if left.is_empty() {
-            return Ok(());
+        // 本物のロックは、ステージを読んでから写しと入れ替えるまで、手放さない
+        let index = self.at.git.join("index");
+        let folder = tempfile::tempdir_in(&self.at.git).map_err(said)?;
+        let copy = folder.path().join("index");
+        fs::copy(&index, &copy).map_err(said)?;
+        let time = index.metadata().and_then(|info| info.modified()).map_err(said)?;
+        fs::File::options().write(true).open(&copy).and_then(|file| file.set_modified(time)).map_err(said)?;
+        let set = ["update-index", "-z", "--index-info"];
+        self.at.look.given_index(&copy, &set, &entries).map_err(ChangeError::Failed)?;
+        if !held.owns() {
+            return Err(ChangeError::Moved);
         }
-        // ステージと同じ中身のものだけ。違うもの（すぐ後にエージェントが書いたものなど）まで、ステージしてしまわないように
-        let lines: String = left.iter().map(|(_, path)| format!("{path}\n")).collect();
-        let now = self.once(&["hash-object", "--stdin-paths"], lines.as_bytes())?;
-        let same = left.iter().zip(now.lines()).filter(|((id, _), now)| id == now);
-        let same: String = same.map(|((_, path), _)| format!("{path}\0")).collect();
-        self.once(&["update-index", "-z", "--stdin"], same.as_bytes()).map(drop)
+        fs::rename(copy, index).map_err(said)
     }
 
     /// 破棄したものを、元に戻す。その後に変えたものは、別の控えに残す。
