@@ -7,6 +7,8 @@ import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
+import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -1437,6 +1439,54 @@ test('プラグインのページから、アプリの操作・本体の画面�
   assert.deepEqual([config(), rows('task', 'list')], before);
   for (const tab of tabs) cli(['tab', 'close', tab]);
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
+});
+
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
+  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+  const gh = join(home, 'gh');
+  cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
+  const app = repository(join(home, 'work/github'));
+  const [added] = cli(['project', 'add', app.folder]).split('\t');
+  const [task] = cli(['task', 'add', 'login', '--project', added]).split('\t');
+  // タスクの中のターミナルから呼んだときと同じ
+  const inside = { cwd: app.folder, from: task };
+  try {
+    cli(['plugin', 'enable', 'github']);
+    cli(['task', 'open', task]);
+    cli(['panel', 'open', 'github.side']);
+    await sees('ログインの後に、開いていたページへ戻す');
+    await sees('変更を依頼されています');
+    click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
+    await sees('Process completed with exit code 1.');
+    shot('GitHub のサイドパネル');
+    // 本文に細工があっても、動かず、画面にも重ならない
+    const tab = cli(['github', 'open', 12], inside);
+    cli(['tab', 'focus', tab]);
+    await sees('安全な文');
+    await sees('#12 ログインの後に、開いていたページへ戻す');
+    assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
+    shot('GitHub の PR');
+    // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
+    const state = gitHub(gh);
+    setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
+    assert.throws(() => cli(['github', 'write', '{"act":"create"}'], inside), /プラグインの画面で操作したときだけ実行できます/);
+    act({ click: { role: 'button', name: '更新', nth: 1 } });
+    await sees('プッシュして PR を作成');
+    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない'], inside);
+    await sees('外のサイトには戻さない');
+    shot('GitHub の PR を作る');
+    assert.deepEqual(writtenTo(gh), []);
+    click('button', 'プッシュして PR を作成');
+    await sees('#12・たった今');
+    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
+    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {

@@ -176,7 +176,7 @@ impl Core {
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
             Some(("skills", action)) => self.skills_command(action, ask),
-            Some((plugin, action)) => self.call_plugin(plugin, action, ask),
+            Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
     }
@@ -769,6 +769,39 @@ mod tests {
         assert_eq!(key(json!({ "action": "fly" })), "error-command-arguments");
         assert_eq!(key(json!({ "page": "x" })), "error-command-arguments");
         assert_eq!(page(json!({ "action": "use" })).unwrap_err().args["detail"], Arg::Text("who".into()));
+    }
+
+    #[test]
+    fn what_only_a_page_may_run_is_refused_from_everywhere_else() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            commands = [
+                { id = "send", title = "Send", run = "send.sh", page_only = true },
+                { id = "say", title = "Say", run = "send.sh" },
+            ]
+            pages = [{ id = "main", title = "Main", file = "a.html" }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("send.sh"), "#!/bin/sh\necho \"$TASK_ID $*\"\n").unwrap();
+        std::fs::set_permissions(folder.join("send.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = TaskId(run("task.add", json!({ "title": "a", "project": project })).unwrap().as_i64().unwrap());
+        let page = |command: &str| core.run_from_page("hi", command, task, vec!["a b".into(), "c".into()]);
+        assert_eq!(page("send").unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!([page("send"), page("say")], [(); 2].map(|()| Ok(json!(format!("{} a b c", task.0)))));
+        for args in [json!({ "args": ["a"] }), json!({ "page": true }), Value::Null] {
+            assert_eq!(run("hi.send", args).unwrap_err().key, "error-command-page-only");
+        }
+        assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
+        for command in ["fly", "../tab.list", "tab.list", ""] {
+            assert_eq!(page(command).unwrap_err().key, "error-command-unknown", "{command}");
+        }
     }
 
     #[test]

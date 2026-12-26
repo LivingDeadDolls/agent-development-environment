@@ -15,5 +15,6 @@ export const tauriPlugins: PluginPort = {
   act: (plugin, page, action, row, text) => run('plugin.page', { plugin, page, action, row, text }),
   cancelOnPage: (plugin, page) => run('plugin.page', { plugin, page, action: 'cancel' }),
   run: (plugin, command, task, args) => run(`${plugin}.${command}`, { task, args }),
+  runFromPage: (plugin, command, task, args) => invoke('run_page_command', { plugin, command, task, args }),
   openFolder: (plugin) => invoke('open_plugins', { plugin }),
 };

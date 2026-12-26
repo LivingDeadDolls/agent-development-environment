@@ -137,6 +137,7 @@ fn main() {
             commands::stop_keys,
             commands::composing,
             commands::run_command,
+            commands::run_page_command,
             commands::copy_text,
             commands::paste_clipboard,
             commands::board,

@@ -792,6 +792,7 @@ error-plugin-failed = { $command } failed: { $detail }
 error-config-shared = This setting can’t be changed per project: { $key }
 error-config-project = This setting is per project. Give the project number with --project: { $key }
 error-command-unknown = Command not found: { $command }
+error-command-page-only = { $command } only runs from the plugin’s own page.
 error-command-arguments = Invalid arguments for the command: { $command }
 error-tab-unknown = Tab not found: { $tab }
 error-tab-elsewhere = A tab can’t be placed beside a tab of another task

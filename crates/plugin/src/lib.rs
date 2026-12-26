@@ -117,6 +117,10 @@ pub struct Command {
     pub menu: Option<Menu>,
     /// メニューでは、この設定の選択肢を横に並べて、選んでもらう。選んだ値は、最後の引数で渡る
     pub choices: Option<String>,
+    /// このプラグインのページからだけ動かせる。外のサービスに書き込むものなどを、エージェントやほかのプラグインが、
+    /// 利用者の知らないうちに動かせないように
+    #[serde(default)]
+    pub page_only: bool,
     /// エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる。`programs` は、指示を打ち込める相手になる
     #[serde(default)]
     pub prompt: bool,
@@ -367,6 +371,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
         }
         if command.menu == Some(Menu::Panel) {
             return Err(format!("menu of command {:?} must be \"tab-new\" or \"tab\"", command.id));
+        }
+        if command.page_only && (command.menu.is_some() || pages.is_empty()) {
+            return Err(format!("command {:?} is page_only, so it needs a page and cannot have a menu", command.id));
         }
     }
     for (i, setting) in settings.iter().enumerate() {
@@ -621,6 +628,9 @@ mod tests {
         assert!(refused("\"main\"", "\"a.b\"").contains("page id"));
         assert!(refused("'tab-new'", "'tab'").contains("tab-new"));
         assert!(refused("menu = \"tab-new\"", "menu = \"panel\"").contains("menu of command"));
+        assert!(refused("menu = \"tab-new\"", "menu = \"tab-new\"\npage_only = true").contains("page_only"));
+        let alone = "id = 'x'\n[[commands]]\nid = 'a'\ntitle = 'A'\nrun = 'a'\npage_only = true";
+        assert!(read(alone, "x", &[]).unwrap_err().contains("needs a page"));
         assert!(refused("\"dark\"", "\"dim\"").contains("dim"));
         assert!(refused("bright_red", "pink").contains("bright_white"));
         for color in ["red", "#fff", "#12345g", "#ff0000;}"] {
