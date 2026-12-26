@@ -45,7 +45,7 @@ const projectSettings = async (label) => {
   await sees('設定の分類');
   click('popupbutton', '設定の対象');
   click('statictext', label);
-  await sees('アプリ内の表示だけが変わり');
+  await sees('アプリ内での名前です');
 };
 const close = () => key('escape');
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
@@ -336,7 +336,7 @@ test('ファイルを、名前でも、関数名でも、中身でも探して�
   type('view:2');
   await sees('view.test.ts');
   key('return');
-  await sees('2 行 1 列');
+  await sees('2 行、1 列');
   key('w', 'cmd');
   key('p', 'cmd');
   await sees('名前でファイルを開く');
@@ -345,7 +345,7 @@ test('ファイルを、名前でも、関数名でも、中身でも探して�
   type('showv');
   await sees('showView');
   key('return');
-  await sees('2 行 17 列');
+  await sees('2 行、17 列');
   key('w', 'cmd');
   key('f', 'cmd', 'shift');
   await sees('すべてのファイルから検索');
@@ -353,7 +353,7 @@ test('ファイルを、名前でも、関数名でも、中身でも探して�
   await sees('2 件（2 ファイル）');
   shot('中身の検索');
   click('row', 'export function showView() {}');
-  await sees('2 行 17 列');
+  await sees('2 行、17 列');
   // 仮のタブで見ている間も、続きは、検索の欄に打てる
   type('x');
   await sees('見つかりません');
@@ -376,7 +376,7 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   cli(['task', 'open', 1]);
   const tab = cli(['file', 'open', 'work/web-app/note.txt:2', '--task', 1]);
   cli(['tab', 'focus', tab]);
-  await sees('2 行 1 列');
+  await sees('2 行、1 列');
   type('ab');
   await sees('● note.txt');
   key('s', 'cmd');
@@ -658,7 +658,7 @@ test('ショートカットは、設定でキーを打つと変わり、ほか�
   click('button', '新しいタブ ⌘T');
   // 待っている間に打ったキーは、その操作をしない
   key('w', 'cmd');
-  await sees('⌘W は「タブを閉じる」で使っています');
+  await sees('⌘W は「タブを閉じる」に割り当て済みです');
   shot('ショートカット');
   key('n', 'ctrl', 'shift');
   await sees('新しいタブ ⌃⇧N');
@@ -793,6 +793,7 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku');
   click('popupbutton', '種類を選んでタブを開く');
   // キーで横の一覧だけを閉じ、親の行からもう一度開ける
+  key('down');
   key('right');
   await sees('会話を再開');
   key('left');
