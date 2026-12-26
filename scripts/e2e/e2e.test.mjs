@@ -95,9 +95,9 @@ test('タスクを作り、名前を変え、探し、消す', async () => {
   await gone('作成');
   await until(() => assert.equal(rows('task', 'list').length, 5));
   menu('AXButton', 'fix login');
-  click('menuitem', '名前を変更…');
-  await sees('タスクの名前を変更');
-  key('a', 'cmd');
+  click('menuitem', '名前を変更');
+  // その場で書き換える。初めは、全部を選んである
+  await sees('"タスク" = "fix login"');
   type('done');
   key('return');
   await until(() => assert.deepEqual(rows('task', 'list').map(([, , title]) => title).includes('done'), true));
@@ -162,6 +162,49 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
   cli(['plugin', 'disable', 'claude']);
+});
+
+test('タスクをピン留めし、並べ替え、アーカイブし、元に戻す。サイドバーを隠す', async () => {
+  const [a, b] = ['alpha', 'beta'].map((title) => cli(['task', 'add', title, '--project', 1]));
+  const listed = () => rows('task', 'list').filter(([, project]) => project === '1').map(([id, , , , place]) => (place ? `${id} ${place}` : id));
+  const shows = (...expected) => until(() => assert.deepEqual(listed(), expected));
+  await shows('1', '2', a, b);
+  menu('AXButton', 'beta');
+  click('menuitem', 'ピン留め');
+  await shows('1', '2', a, `${b} pinned`);
+  cli(['task', 'open', a]);
+  await until(() => assert.ok(front(a)));
+  choose('タスク', '上へ移動');
+  await shows('1', a, '2', `${b} pinned`);
+  // アーカイブしても、中のものは動いたまま。開いていたら、次のタスクを開く
+  cli(['tab', 'send', front(a), '--enter', 'sleep 300']);
+  await until(() => assert.equal(rows('tab', 'list', '--task', a)[0][2], 'sleep'));
+  await wait(1500);
+  choose('タスク', 'アーカイブ・解除');
+  await sees('sleep は動いたままです');
+  await shows('1', `${a} archived`, '2', `${b} pinned`);
+  assert.equal(rows('tab', 'list', '--task', a)[0][2], 'sleep');
+  shot('アーカイブしたすぐ後');
+  key('z', 'cmd');
+  await shows('1', a, '2', `${b} pinned`);
+  // アーカイブしたものも開け、続きを頼むと、一覧に戻る
+  cli(['task', 'archive', a]);
+  click('button', 'アーカイブ済み');
+  await sees('実行中: sleep');
+  click('button', 'alpha');
+  await sees('sleep を閉じる');
+  await wait(1500);
+  await shows('1', `${a} archived`, '2', `${b} pinned`);
+  shot('アーカイブ済み');
+  key('c', 'ctrl');
+  key('return');
+  await shows('1', a, '2', `${b} pinned`);
+  key('b', 'cmd');
+  await gone('プロジェクト・タスクを検索');
+  shot('サイドバーを隠す');
+  key('b', 'cmd');
+  await sees('プロジェクト・タスクを検索');
+  for (const task of [a, b]) cli(['task', 'remove', task]);
 });
 
 test('worktree を作ったときと消す前に、決めたコマンドが動く', async () => {

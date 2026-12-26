@@ -259,6 +259,11 @@ settings-program-copy-detail = ターミナルの中のプログラムが、ク�
 sidebar-label = プロジェクトとタスク
 sidebar-search = プロジェクト・タスクを検索
 sidebar-search-none = 一致するプロジェクト・タスクはありません
+sidebar-show = サイドバーを表示
+sidebar-hide = サイドバーを隠す
+sidebar-pinned = ピン留め
+sidebar-archived = アーカイブ済み
+sidebar-more = さらに { $count } 件を表示
 project-add = プロジェクトを追加
 project-add-hint = フォルダを選択してプロジェクトを追加
 task-new = 新しいタスク
@@ -273,9 +278,36 @@ task-creating = 作成中…
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、ワークツリーにコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。ワークツリーは、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
-task-rename = 名前を変更…
-task-rename-title = タスクの名前を変更
-task-rename-submit = 変更
+task-rename = 名前を変更
+task-pin = ピン留め
+task-unpin = ピン留めを外す
+task-archive = アーカイブ
+task-restore = アーカイブを解除
+task-archive-named = 「{ $task }」をアーカイブ
+task-restore-named = 「{ $task }」のアーカイブを解除
+task-running = 実行中: { $programs }
+undo-archive = { $count ->
+    [1] アーカイブしました
+   *[other] { $count } 件をアーカイブしました
+  }
+undo-restore = { $count ->
+    [1] アーカイブを解除しました
+   *[other] { $count } 件のアーカイブを解除しました
+  }
+undo-pin = { $count ->
+    [1] ピン留めしました
+   *[other] { $count } 件をピン留めしました
+  }
+undo-unpin = { $count ->
+    [1] ピン留めを外しました
+   *[other] { $count } 件のピン留めを外しました
+  }
+undo-move = { $count ->
+    [1] 移動しました
+   *[other] { $count } 件を移動しました
+  }
+undo-running = { $programs } は動いたままです
+undo-submit = 元に戻す
 task-remove = 削除…
 task-remove-title = 「{ $task }」を削除しますか？
 task-remove-detail = 実行中のターミナルは終了します。ファイルは削除されません。
@@ -584,13 +616,18 @@ cli-usage =
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
 
-    task list                           タスクの一覧（番号、プロジェクト、名前、ワークツリーのフォルダ）
+    task list                           タスクの一覧（番号、プロジェクト、名前、ワークツリーのフォルダ、
+                                        場所: ピン留めなら pinned、アーカイブしたものは archived）
     task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
                                         タスクを追加し、その番号を出す。--worktree を付けると、専用のワークツリーを作り、
                                         そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
                                         --wait を付けると、準備（セットアップコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
+    task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
+    task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
+    task archive <番号>                 アーカイブする（一覧の下にたたむ。中のターミナルは動き続ける）
+    task restore <番号>                 アーカイブを解除し、一覧に戻す
     task remove <番号> [--force] [--keep] [--skip-cleanup]
                                         タスクを、専用のワークツリーと一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
@@ -800,6 +837,13 @@ menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
 menu-pane = 表示
+menu-sidebar = サイドバーを表示・隠す
+menu-task = タスク
+menu-task-rename = 名前を変更
+menu-task-pin = ピン留め・外す
+menu-task-archive = アーカイブ・解除
+menu-task-up = 上へ移動
+menu-task-down = 下へ移動
 menu-palette = コマンドパレット…
 menu-split-right = 右に分割
 menu-split-down = 下に分割

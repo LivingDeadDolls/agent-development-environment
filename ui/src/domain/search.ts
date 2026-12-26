@@ -1,4 +1,4 @@
-import { plain } from './project-filter.ts';
+import { plain } from './plain.ts';
 
 /** 探されるもの。 */
 export interface Sought {
