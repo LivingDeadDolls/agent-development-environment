@@ -175,28 +175,49 @@ impl History {
             return (out, unseen);
         }
         let start = self.received - self.tail.len();
-        let seen = self.received - self.unseen();
-        let mut split = None;
-        // 制御シーケンスと文字の途中に印を入れると、壊れて文字として出てしまう
-        let mut reader = Settings::default();
-        let bytes = self.tail.iter().copied().map(Some).chain([None]);
-        for (at, byte) in (start..).zip(bytes) {
-            let whole = reader.sequence.is_empty() && !matches!(byte, Some(0x80..=0xbf));
-            while whole && let Some((_, size)) = sizes.next_if(|(from, _)| *from <= at) {
-                out.extend(resized(size, key));
-            }
-            if at == seen {
-                split = Some(out.len());
-            }
-            if let Some(byte) = byte {
-                out.push(byte);
-                if sizes.peek().is_some() {
-                    reader.read(byte);
+        let seen = self.tail.len() - self.unseen();
+        let mut unseen = Vec::with_capacity(self.unseen());
+        let (first, second) = self.tail.as_slices();
+        let copy = |from: usize, to: usize, dst: &mut Vec<u8>| {
+            dst.extend_from_slice(&first[from.min(first.len())..to.min(first.len())]);
+            dst.extend_from_slice(&second[from.saturating_sub(first.len())..to.saturating_sub(first.len())]);
+        };
+        let mut at = 0;
+        for (from, size) in sizes {
+            let Some(next) = self.mark_at(at, from - start) else { break };
+            let split = seen.clamp(at, next);
+            copy(at, split, &mut out);
+            copy(split, next, &mut unseen);
+            // 境目ちょうどの印は、前の画面に渡した側に入れる。
+            let dst = if next <= seen { &mut out } else { &mut unseen };
+            dst.extend(resized(size, key));
+            at = next;
+        }
+        copy(at, seen.max(at), &mut out);
+        copy(seen.max(at), self.tail.len(), &mut unseen);
+        (out, unseen)
+    }
+
+    /// 制御シーケンスと文字の途中を避けて、大きさの印を入れられる最初の位置を探す。
+    fn mark_at(&self, previous: usize, from: usize) -> Option<usize> {
+        let mut at = from.max(previous);
+        // Settings::read は ESC で必ず新しい列を始めるので、直前の ESC から読めば足りる。
+        if let Some(offset) = self.tail.range(previous..at).rposition(|&byte| byte == 0x1b) {
+            let mut reader = Settings::default();
+            let mut end = previous + offset;
+            loop {
+                reader.read(*self.tail.get(end)?);
+                end += 1;
+                if reader.sequence.is_empty() {
+                    break;
                 }
             }
+            at = at.max(end);
         }
-        let unseen = out.split_off(split.unwrap_or(out.len()));
-        (out, unseen)
+        while matches!(self.tail.get(at), Some(0x80..=0xbf)) {
+            at += 1;
+        }
+        Some(at)
     }
 }
 
@@ -1154,6 +1175,39 @@ mod tests {
         let (seen, unseen) = (without_key(seen, &new), without_key(unseen, &new));
         assert_eq!(seen, [&*sized(20, 5), b"a\x1b[3"].concat());
         assert_eq!(unseen, [b"1m", &*sized(8, 5), b"b\xe8\xaa\x9e", &sized(20, 5), b"c"].concat());
+    }
+
+    #[test]
+    fn delayed_size_marks_stay_together_at_the_read_boundary() {
+        let narrow = Size { cols: 8, ..SIZE };
+        let title = b"\x1b]0;title\x1b\\";
+        let rest = "語\x1b[6n".as_bytes();
+        let bytes = [&title[..], rest].concat();
+        let mut log = history(&[&title[..1]]);
+        log.resize(narrow);
+        log.push(&title[1..title.len() - 1], true);
+        log.resize(SIZE);
+        log.push(&[&title[title.len() - 1..], rest].concat(), true);
+        // 制御シーケンスの途中でリングが折り返し、どちらの印も終端の後に入る。
+        log.tail = VecDeque::with_capacity(bytes.len());
+        log.tail.extend(&bytes[4..]);
+        for &byte in bytes[..4].iter().rev() {
+            log.tail.push_front(byte);
+        }
+        assert!(!log.tail.as_slices().1.is_empty());
+        for split in 0..=bytes.len() {
+            log.seen();
+            log.unsee(bytes.len() - split);
+            let (seen, unseen) = log.replay();
+            let first = seen.split(|&b| b == 7).next().unwrap();
+            let key = std::str::from_utf8(first).unwrap().rsplit(';').next().unwrap().parse().unwrap();
+            let start = resized(SIZE, key);
+            let marks = [resized(narrow, key), resized(SIZE, key)].concat();
+            let expected = [&start[..], title, &marks, rest].concat();
+            let cut = start.len() + split + if split < title.len() { 0 } else { marks.len() };
+            assert_eq!(seen, &expected[..cut]);
+            assert_eq!(unseen, &expected[cut..]);
+        }
     }
 
     #[test]
