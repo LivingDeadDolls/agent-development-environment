@@ -410,6 +410,32 @@ impl Screen {
 /// 最後のその行数（`FARTHEST` まで）。無ければ、画面に出ている分だけ。
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let lines = lines.map(|lines| lines.min(FARTHEST));
+    plain_text(output, size, lines).unwrap_or_else(|| screen_text(output, size, lines))
+}
+
+/// 印字できる ASCII と CRLF だけで、どの行も右端に届かないなら、1 行が画面のちょうど 1 行になる。
+/// 途中に大きさの印や制御文字があれば、先頭から vt100 に任せる。
+fn plain_text(output: &[u8], size: Size, lines: Option<usize>) -> Option<String> {
+    let output = std::str::from_utf8(output).ok()?;
+    let fits = |line: &str| line.len() < usize::from(size.cols) && line.bytes().all(|b| (b' '..=b'~').contains(&b));
+    if size.rows == 0 || !output.split("\r\n").all(fits) {
+        return None;
+    }
+
+    // 最後の改行の後も 1 行を使う。画面と遡れる分に絞ってから、末尾の空行を除いて数える。
+    let kept = usize::from(size.rows) + lines.unwrap_or_default();
+    let mut shown: Vec<_> = output
+        .rsplit("\r\n")
+        .take(kept)
+        .map(str::trim_end)
+        .skip_while(|line| line.is_empty())
+        .take(lines.unwrap_or(kept))
+        .collect();
+    shown.reverse();
+    Some(shown.join("\n"))
+}
+
+fn screen_text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     // 最初の印が、本物の合言葉を持つ（`replay`）
     let mark = |bytes: &[u8]| {
         // 印でないものを、末尾まで探さない（改行の無い描画が続くと、制御シーケンスの数だけ繰り返す）
@@ -934,6 +960,52 @@ mod tests {
             terminal.process(rest.as_bytes());
         }
         terminal.screen().contents().lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn short_plain_lines_match_the_screen_including_blank_rows() {
+        let size = Size { cols: 6, rows: 2 };
+        for output in ["", "  ", " !~  ", "\r\na\r\n\r\n b  ", "a\r\nb\r\n", "a\r\nb\r\n \r\n\r\n\r\n"] {
+            for lines in [None, Some(0), Some(1), Some(2), Some(9)] {
+                let bytes = output.as_bytes();
+                assert_eq!(
+                    plain_text(bytes, size, lines),
+                    Some(screen_text(bytes, size, lines)),
+                    "{output:?} {lines:?}"
+                );
+            }
+        }
+        let long = numbered(1..=FARTHEST + 5);
+        assert_eq!(text(long.as_bytes(), size, Some(usize::MAX)), screen_text(long.as_bytes(), size, Some(FARTHEST)));
+    }
+
+    #[test]
+    fn anything_that_may_change_the_layout_needs_the_terminal() {
+        let size = Size { cols: 4, rows: 2 };
+        for output in [
+            &b"abcd"[..],
+            b"abcde",
+            b"x   \r\n",
+            b"a\nb",
+            b"a\rb",
+            b"b\r",
+            b"\x1b[H\r\na\r\nb\r\nc\r\nd",
+            b"\t",
+            b"\x7f",
+            b"\xff",
+            b"\x1b[31mx",
+            "語".as_bytes(),
+            "e\u{301}".as_bytes(),
+            b"\x1b[?2004h% ",
+        ] {
+            assert_eq!(plain_text(output, size, Some(1)), None, "{}", output.escape_ascii());
+        }
+        assert_eq!(plain_text(b"x", Size { rows: 0, ..size }, None), None);
+        assert_eq!(plain_text(b"x", Size { cols: 0, ..size }, None), None);
+        let mut log = history(&[b"a\r\n"]);
+        log.resize(size);
+        log.push(b"b", true);
+        assert_eq!(plain_text(&log.replay().0, size, None), None);
     }
 
     #[test]
