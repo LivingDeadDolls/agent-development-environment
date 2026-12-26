@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changeRows, targetsOf, type Area, type ChangedFile, type ChangeRow } from './changes.ts';
+import { changeRows, extendSelection, targetsOf, type Area, type ChangedFile, type ChangeRow } from './changes.ts';
 
 const file = (area: Area, path: string, more: Partial<ChangedFile> = {}): ChangedFile => ({ area, path, old: null, kind: 'changed', added: 1, deleted: 0, submodule: false, sides: null, ...more });
 const shown = (rows: ChangeRow[]) =>
@@ -10,6 +10,16 @@ const shown = (rows: ChangeRow[]) =>
   });
 
 const files = [file('untracked', 'b10'), file('untracked', 'b9'), file('unstaged', 'src/main/java/A.java'), file('unstaged', 'src/main/java/x/B.java'), file('unstaged', 'README'), file('staged', 'src/main/java/A.java')];
+
+test('絞り込みで始点が消えた後の範囲選択は、押した行だけが操作の対象になる', () => {
+  const rows = changeRows(files, false, new Set(), 'java');
+  const last = rows.at(-1)!;
+  const { anchor, selected } = extendSelection(rows, 'unstaged README', last);
+  assert.deepEqual(targetsOf(last, rows, selected, files, 'java').map((one) => one.path), ['src/main/java/x/B.java']);
+  assert.equal(anchor, last.id);
+  const first = rows.find((one) => one.id === 'unstaged src/main/java/A.java')!;
+  assert.deepEqual([...extendSelection(rows, anchor, first).selected], [first.id, last.id]);
+});
 
 test('置き場所ごとに分かれ、数字は大きさの順に並ぶ', () => {
   const rows = changeRows(files, false, new Set());

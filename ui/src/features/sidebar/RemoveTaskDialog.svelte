@@ -55,13 +55,15 @@
   run={() => remove(stopped ? 'skip' : 'run')}
   {onClose}
 >
-  {#if stopped}
-    <span role="alert">{stopped.why}</span>
-    {const text = $derived(stopped.shown)}
-    <CodeBlock {text} label={t('code-copy')} copied={t('code-copied')} oncopy={() => host.copy(text)} />
-  {:else}
-    {t(task.folder !== null && both ? 'task-remove-worktree-detail' : 'task-remove-detail')}
-    {#await unsaved then count}{#if count}<b>{t('task-remove-unsaved', { count })}</b>{/if}{/await}
-    {#if task.folder !== null}<SwitchField label={t('task-remove-worktree')} bind:checked={both} />{/if}
-  {/if}
+  {#snippet children(busy)}
+    {#if stopped}
+      <span role="alert">{stopped.why}</span>
+      {const text = $derived(stopped.shown)}
+      <CodeBlock {text} label={t('code-copy')} copied={t('code-copied')} oncopy={() => host.copy(text)} />
+    {:else}
+      {t(task.folder !== null && both ? 'task-remove-worktree-detail' : 'task-remove-detail')}
+      {#await unsaved then count}{#if count}<b>{t('task-remove-unsaved', { count })}</b>{/if}{/await}
+      {#if task.folder !== null}<SwitchField label={t('task-remove-worktree')} bind:checked={both} disabled={busy} />{/if}
+    {/if}
+  {/snippet}
 </Dialog>

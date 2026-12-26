@@ -4,7 +4,8 @@ import type { IconName } from '../../components/icons.ts';
 import type { MessageCall } from '../../domain/messages.gen.ts';
 import type { Plugin } from '../../domain/plugin.ts';
 import type { Sought } from '../../domain/search.ts';
-import type { Translate } from '../../domain/translate.ts';
+import { textOf, type Shortcut } from '../../domain/shortcut.ts';
+import type { Format, Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
@@ -17,6 +18,8 @@ export interface Place {
   project?: number;
   /** 詳細を開くプラグイン */
   plugin?: string;
+  /** プラグインの設定の子ページ */
+  subpage?: string;
   /** 見せる項目（行の data-item。標準の項目では、画面に出ている名前）。今の設定では出ない行もあるので、無ければ次のものを見せる */
   items?: string[];
 }
@@ -147,20 +150,35 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
       place: { page, items, ...(ofProject(page) && { project: project! }) },
     };
   });
+  // プラグインの名前は標準項目とも重なるので、検索結果の id だけに接頭辞を付ける
   const own = plugins.flatMap(({ id, name, icon: image, enabled, settings, setting_groups }): Item[] => {
     const icon = image ? { image } : 'plug';
     return [
-      { id, label: name, detail: t('settings-page-plugins'), words: wordsOf(`plugins.${id}`), icon, plugin: true, place: { page: 'plugins', plugin: id } },
+      { id: `plugin:${id}`, label: name, detail: t('settings-page-plugins'), words: wordsOf(`plugins.${id}`), icon, plugin: true, place: { page: 'plugins', plugin: id } },
       ...(enabled ? settings : []).map((setting): Item => {
         const item = `${id}.${setting.key}`;
         // 1 つにまとめたもの（権限など）は、折りたたんであれば、まとめた行を見せる
         const group = setting_groups.find(({ keys }) => keys.includes(setting.key));
-        const place: Place = { page: 'plugins', items: [item, ...(group ? [`${id}.${group.id}`] : [])], ...(scope !== null && setting.project ? { project: scope } : { plugin: id }) };
-        return { id: item, label: setting.title, detail: name, words: wordsOf(`plugins.${item}`), icon, plugin: true, place };
+        const items = [item, ...(group ? [`${id}.${group.id}`] : [])];
+        // 子ページがあるものも、プロジェクトごとの設定では通常の行になる
+        const place: Place = scope !== null && setting.project
+          ? { page: 'plugins', project: scope, items }
+          : { page: 'plugins', plugin: id, ...(setting.page ? { subpage: setting.page } : { items }) };
+        return { id: `plugin-setting:${item}`, label: setting.title, detail: name, words: wordsOf(`plugins.${item}`), icon, plugin: true, place };
       }),
     ];
   });
   return [...standard, ...own];
+}
+
+/** ショートカットの表と同じ文で探す。操作の名前と見出しは、今の言語で引き直す。 */
+export function shortcutItems(format: Format, shortcuts: Shortcut[]): Item[] {
+  const t = format as Translate;
+  return shortcuts.map(({ id, group, title }) => {
+    const item = `shortcuts.${id}`;
+    const detail = t('settings-place', { page: t(PAGES.shortcuts.label), part: textOf(format, group) });
+    return { id: item, label: textOf(format, title), detail, words: id.replaceAll('-', ' '), icon: 'keyboard', place: { page: 'shortcuts', items: [item] } };
+  });
 }
 
 /** 探す画面に出す、設定の項目。show は、設定の画面を開いて、その項目を見せる。テーマは、探す画面の中で変えられる。 */

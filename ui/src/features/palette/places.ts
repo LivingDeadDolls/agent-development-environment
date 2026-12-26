@@ -42,8 +42,8 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
             icon: { project: project.name, image: workspace.images[project.id] ?? null },
             status: status && { status, label: statusLabel(t, status) },
             run() {
-              workspace.toTerminal();
-              workspace.task = task.id;
+              workspace.show(task.id);
+              if (workspace.task === task.id) workspace.toTerminal();
             },
           };
         });
@@ -63,7 +63,10 @@ export function projects({ format, workspace }: AppContext): Source {
         label: name,
         detail: path,
         icon: { project: name, image: workspace.images[id] ?? null },
-        run: () => (workspace.project = id),
+        run() {
+          // パレットを開いた後で、ほかから消されたかもしれない
+          if (workspace.board.projects.some((project) => project.id === id)) workspace.project = id;
+        },
       })),
   };
 }

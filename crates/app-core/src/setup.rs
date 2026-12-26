@@ -18,7 +18,13 @@ use layout::Layout;
 use serde::Deserialize;
 use terminal::{Front, Start, Status, TerminalId};
 
-use crate::{Change, Core, errors::task_error, events::By, panes::TERMINAL, phrases};
+use crate::{
+    Change, Core,
+    errors::task_error,
+    events::{By, Events},
+    panes::TERMINAL,
+    phrases,
+};
 
 /// 消す前のコマンドを待つ時間。超えたら止めて、消すのもやめる。
 const LIMIT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
@@ -73,14 +79,16 @@ impl Setups {
     }
 
     /// 作ったときのコマンドを動かすタブなら、それを先に動かす起動のしかたにする。
-    pub fn start(&self, terminal: TerminalId, start: Start) -> Result<Start, Message> {
+    pub fn start(&self, terminal: TerminalId, start: Start, events: &Events) -> Result<Start, Message> {
         let setup = self.starting.lock().unwrap_or_else(PoisonError::into_inner).remove(&terminal);
         let Some(setup) = setup else { return Ok(start) };
         let (program, more) = self.scripts.in_tab(&setup, &shell(&start.shell)).map_err(|e| {
             log::error!("cannot place the script of a new tab: {e}");
             phrases::error_terminal_failed()
         })?;
-        Ok(Start { shell: program, env: start.env.into_iter().chain(more).collect(), ..start })
+        let by = events.maker(terminal);
+        let env = start.env.into_iter().chain(more).chain(by.env()).collect();
+        Ok(Start { shell: program, env, ..start })
     }
 
     /// 新しいタブで動かすもの。無ければ None。
@@ -95,15 +103,13 @@ impl Setups {
             Run::Ask => true,
             Run::Auto => false,
         };
-        let ask = |ask: bool, message| ask.then(|| say(message));
         if !setup.is_empty() {
-            let ask = ask(asks, phrases::setup_ask());
             return Some(Setup {
                 title: say(phrases::setup_title()),
                 folder: folder.into(),
                 command: setup,
                 files: vec![],
-                ask,
+                ask: asks.then(|| say(phrases::setup_ask())),
             });
         }
         let making = self.scripts.find(folder, SETUP);
@@ -111,22 +117,22 @@ impl Setups {
         let removing = cleanup.is_empty().then(|| self.scripts.find(folder, CLEANUP)).flatten();
         let top = making.as_ref().or(removing.as_ref())?.folder.clone();
         let command = making.as_ref().map(Script::command).unwrap_or_default();
-        let making = making.filter(|script| asks || !script.allowed);
-        let files: Vec<_> = making.into_iter().chain(removing.filter(|script| !script.allowed)).collect();
-        if command.is_empty() && files.is_empty() {
-            return None;
-        }
-        let message = match (command.is_empty(), asks) {
-            (true, _) => phrases::setup_ask_cleanup(),
-            (_, true) => phrases::setup_ask(),
-            _ => phrases::setup_ask_files(),
+        let removing = removing.filter(|script| !script.allowed);
+        // 削除前の許可を待つ間にセットアップが変わることがある。今すぐ動くものも見せて、答えたときに両方を照合する
+        let making = making.filter(|script| asks || !script.allowed || removing.is_some());
+        let prompt = match (making.is_some(), removing.is_some()) {
+            (true, true) => Some(phrases::setup_ask_both()),
+            (true, false) => Some(phrases::setup_ask_files()),
+            (false, true) => Some(phrases::setup_ask_cleanup()),
+            (false, false) if command.is_empty() => return None,
+            (false, false) => None,
         };
         Some(Setup {
             title: say(phrases::setup_title()),
             folder: top,
             command,
-            ask: ask(!files.is_empty(), message),
-            files,
+            ask: prompt.map(say),
+            files: making.into_iter().chain(removing).collect(),
         })
     }
 }
@@ -195,7 +201,7 @@ impl Core {
     }
 
     /// 消す前のコマンドを、裏で動かして待つ。うまくいかなければ、その理由（消すのをやめる）。
-    pub(crate) fn clean_up(&self, task: TaskId, cleanup: &Cleanup) -> Result<(), Message> {
+    pub(crate) fn clean_up(&self, task: TaskId, cleanup: &Cleanup, by: &By) -> Result<(), Message> {
         if *cleanup == Cleanup::Skip {
             return Ok(());
         }
@@ -225,6 +231,7 @@ impl Core {
         };
         let shell = shell(&config.terminal.shell);
         let mut env = self.control.env(Some(task), None);
+        env.extend(by.env());
         env.insert("SHELL".into(), shell.clone());
         // 画面に理由を出せるように、標準出力も集める
         let args = ["-c", r#"exec "$0" -lic "$1" >&2"#, &shell, &command];
