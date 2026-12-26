@@ -669,6 +669,25 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   cli(['config', 'reset', 'appearance.theme']);
 });
 
+test('メールアドレスでアカウントを選ぶと、最初に一致した設定で起動する', async () => {
+  cli(['task', 'open', 1]);
+  for (const plugin of ['codex', 'claude']) {
+    const folder = `mail-${plugin}`;
+    mkdirSync(join(home, folder));
+    writeFileSync(join(home, folder, 'who'), 'me@example.com\n');
+    cli(['plugin', 'enable', plugin]);
+    cli(['config', 'set', `plugins.${plugin}.accounts`, `~/unused, 仕事=~/${folder}, =`]);
+    // 1 回目の検索で、普段のログインも含めて全件の結果が保存される。
+    assert.throws(() => cli([plugin, 'start', '--account', 'missing@example.invalid'], { from: 1 }), /アカウントが見つかりません/);
+    const tab = cli([plugin, 'start', '--account', 'me@example.com'], { from: 1 });
+    await accounts(tab, folder);
+    await badge(tab, '仕事');
+    cli(['tab', 'close', tab, '--force']);
+    cli(['config', 'reset', `plugins.${plugin}.accounts`]);
+    cli(['plugin', 'disable', plugin]);
+  }
+});
+
 test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {
   await settings('プラグイン');
   click('checkbox', 'Claude Code');

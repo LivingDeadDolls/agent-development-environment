@@ -122,12 +122,14 @@ name_of() {
 # 名前か、メールアドレス（引数）の、設定ディレクトリ。見つからなければ失敗する
 folder_of() {
   accounts | NAME=$1 awk -F '\t' '$2 "" == ENVIRON["NAME"] "" { print $1; found = 1; exit } END { exit !found }' ||
-    accounts | cut -f 1 | {
-      while IFS= read -r folder; do
-        [ "$(who "$(home "$folder")" | cut -f 1)" != "$1" ] || {
+    accounts | EMAIL=$1 perl -C0 "$(dirname "$0")/rows.pl" folder "$who_minutes" | {
+      # 一致済みならフォルダだけ。タブのある行は、従来どおり順に調べ、見つかった所で止める
+      while IFS= read -r line; do
+        folder=${line%%	*}
+        if [ "$folder" = "$line" ] || [ "$(who "$(home "$folder")" | cut -f 1)" = "$1" ]; then
           printf '%s\n' "$folder"
           exit
-        }
+        fi
       done
       exit 1
     }
