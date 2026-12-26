@@ -1,7 +1,7 @@
 //! アプリ側。ホストにつなぎ、いなければ起動する。
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, HashMap, VecDeque},
     io,
     net::Shutdown,
     os::unix::{fs::MetadataExt, net::UnixStream},
@@ -59,8 +59,8 @@ struct Link {
     left_running: Vec<TerminalId>,
 }
 
-/// 動いているかを聞いて、返事を待っている相手。切れたら空になる。
-type Asked = Mutex<BTreeMap<TerminalId, Vec<Sender<Front>>>>;
+/// 端末ごとに、送った順で 1 件ずつ返す。時間切れでも、その返事を次の相手に渡さない。
+type Asked = Mutex<BTreeMap<TerminalId, VecDeque<Sender<Front>>>>;
 
 /// ホストを見分けるもの。ソケットのファイルの番号と、作られた時刻（ホストは、始まるたびに作り直す）。
 type Identity = (u64, i64, i64);
@@ -277,9 +277,7 @@ impl Client {
     /// 動いているコマンドに、短い文字を付ける。空なら外す。返すのは、付けた後の `front`（付けられない、前の版のホストなら、付いていない）。
     pub fn label<E>(&self, terminal: TerminalId, text: &str) -> Result<Front, HostError<E>> {
         let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
-        Self::ask_front(&link, terminal, false, Some(text.into()))?;
-        // 返事は、同じシェルのことを聞いて待っている全員に渡る。先に聞かれていた分の、付ける前の返事だったかもしれないので、聞き直す
-        Self::ask_front(&link, terminal, false, None)
+        Self::ask_front(&link, terminal, false, Some(text.into()))
     }
 
     /// ホストが動いていれば、つなぐ。いなくても、起動はしない。つながっていれば true。
@@ -304,8 +302,12 @@ impl Client {
         label: Option<String>,
     ) -> Result<Front, HostError<E>> {
         let (waiting, answer) = channel();
-        lock(&link.asked).entry(terminal).or_default().push(waiting);
-        link.send(&Request::Busy { terminal, seen, label }, &[]);
+        {
+            // 別のスレッドからも聞かれるので、登録と送信の順が入れ替わらないようにする
+            let mut asked = lock(&link.asked);
+            asked.entry(terminal).or_default().push_back(waiting);
+            link.send(&Request::Busy { terminal, seen, label }, &[]);
+        }
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {
             return Ok(Front::default());
@@ -497,9 +499,14 @@ impl Link {
             while let Ok((reply, body)) = wire::read(&mut reader) {
                 match reply {
                     Reply::Busy { terminal, front } => {
-                        let waiting = lock(&answered).remove(&terminal).unwrap_or_default();
-                        for asker in waiting {
-                            let _ = asker.send(front.clone());
+                        let mut asked = lock(&answered);
+                        if let Some(queue) = asked.get_mut(&terminal) {
+                            if let Some(asker) = queue.pop_front() {
+                                let _ = asker.send(front);
+                            }
+                            if queue.is_empty() {
+                                asked.remove(&terminal);
+                            }
                         }
                     }
                     reply => receive(&receiving, reply, &body),
@@ -600,15 +607,26 @@ mod tests {
 
     /// 止めたことにすると、ペインだけが消えて、戻れないシェルが残る。
     #[test]
-    fn a_host_that_does_not_answer_has_not_closed_the_shell() {
+    fn a_reply_to_an_earlier_question_does_not_confirm_close() {
         let (app, mut host) = UnixStream::pair().unwrap();
         io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
         let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new("/no/such".into(), launcher);
         *lock(&client.link) = Some(Link::new(app).unwrap());
-        let closed = client.close::<()>(TerminalId { task: TaskId(1), number: 1 });
-        assert!(matches!(closed, Err(HostError::Lost(_))));
-        drop(host);
+        let terminal = TerminalId { task: TaskId(1), number: 1 };
+        limit(&host, Some(PATIENCE)).unwrap();
+        io::Read::read_exact(&mut host, &mut [0]).unwrap(); // TALK
+        thread::scope(|scope| {
+            let earlier = scope.spawn(|| client.front::<()>(terminal));
+            assert!(matches!(wire::read(&mut host).unwrap().0, Request::Busy { .. }));
+            let closed = scope.spawn(|| client.close::<()>(terminal));
+            assert!(matches!(wire::read(&mut host).unwrap().0, Request::Close { .. }));
+            assert!(matches!(wire::read(&mut host).unwrap().0, Request::Busy { .. }));
+            let front = Front { busy: true, ..Front::default() };
+            io::Write::write_all(&mut host, &wire::frame(&Reply::Busy { terminal, front }, &[])).unwrap();
+            assert!(earlier.join().unwrap().unwrap().busy);
+            assert!(matches!(closed.join().unwrap(), Err(HostError::Lost(_))));
+        });
     }
 
     #[test]
