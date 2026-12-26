@@ -46,7 +46,11 @@ export function cli(words, { cwd = home, from, tab } = {}) {
 /** 一覧を、列の配列で。 */
 export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t'));
 /** タブの状態（working など。無ければ空）。 */
-export const statusOf = (tab) => rows('tab', 'list').find(([name]) => name === tab)?.[3];
+export function statusOf(tab) {
+  const row = rows('tab', 'list').find(([name]) => name === tab);
+  assert.ok(row, `タブ ${tab} が無い`);
+  return row[3] ?? '';
+}
 
 function driver(tool, args) {
   // 操作に失敗すると、結果を出してから、終了コード 1 で終わる

@@ -223,9 +223,9 @@ mod tests {
         let [notice] = &shown("")[..] else { panic!() };
         assert_eq!((notice.title.as_str(), notice.detail.as_str(), notice.task.as_str()), ("a b", "secret", "fix"));
         assert_eq!((&notice.project, notice.status), (&project.name, None));
+        core.watch(true, |_| panic!("2 回は出さない")).unwrap();
         assert_eq!(shown("content = false")[0].detail, "");
         assert_eq!([shown("active = \"off\"").len(), shown("active = \"system\"").len()], [0, 0]);
-        core.watch(true, |_| panic!("2 回は出さない")).unwrap();
 
         core.open_notice(&notice.id).unwrap();
         assert_eq!(*told.lock().unwrap(), [Change::Layout { task }, Change::Show { task }]);

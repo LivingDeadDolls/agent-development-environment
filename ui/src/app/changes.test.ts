@@ -305,7 +305,7 @@ test('メモを書いている間は、差分もメモの行も動かさず、�
 });
 
 test('濁点の分かれた名前も、見せ方を変えたことも、読み直しに効き、大きすぎるファイルは開かない', async () => {
-  const { changes, changed, diffs, state } = await place([file('ガイド.md')]);
+  const { changes, changed, diffs, state } = await place([file('web/ガイド.md'.normalize('NFD'))]);
   const view = diffs.of(1, { kind: 'commit', id: '1' });
   await view.load(null);
   const [one] = view.files;
@@ -319,12 +319,13 @@ test('濁点の分かれた名前も、見せ方を変えたことも、読み�
   changed(['ガイド.md'.normalize('NFD')]);
   await changes.load();
   assert.deepEqual([...changes.touched], ['web/ガイド.md']);
+  assert.equal(other.files[0].stale, false);
+  await other.load(changes.touched);
+  assert.ok(other.files[0].stale);
   changed(['a', '.git']);
   await changes.load();
   assert.equal(changes.touched, null, '外の変更は、どれか分からない');
   stop();
-  await other.load(new Set(['ガイド.md']));
-  assert.ok(other.files[0].stale);
   // ほかの範囲を見ている間に、空白だけの違いを隠した
   state.spaces = false;
   await view.load(null);

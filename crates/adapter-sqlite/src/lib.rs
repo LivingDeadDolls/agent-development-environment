@@ -462,7 +462,8 @@ mod tests {
             }
         );
         // 消した番号は使い回さない
-        assert_ne!(db.add_project("/w/web").unwrap(), web);
+        assert_eq!(db.remove_project(api), Ok(vec![d]));
+        assert!(db.add_project("/w/web").unwrap().0 > api.0);
     }
 
     #[test]

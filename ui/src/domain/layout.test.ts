@@ -80,6 +80,8 @@ test('タブの表示はペインの番号で比べ、並べ替えと、追加�
 
 test('まとめた印は、利用者を待っているものを先に見せる', () => {
   assert.deepEqual([mostUrgent(['done', 'working', 'blocked', 'error']), mostUrgent(['done', 'working']), mostUrgent([])], ['blocked', 'working', null]);
+  assert.equal(mostUrgent(['working', undefined, 'error']), 'error');
+  assert.equal(mostUrgent([undefined]), null);
 });
 
 test('開いているタスクの完了とエラーを除いてから、タスクごとに印を決める', () => {
@@ -88,7 +90,4 @@ test('開いているタスクの完了とエラーを除いてから、タス�
   assert.deepEqual(first, new Map([[1, 'working'], [2, 'error'], [3, 'blocked']]));
   assert.deepEqual(statusByTask(panes.toReversed(), 1), first);
   assert.deepEqual(statusByTask(panes, 2), new Map([[1, 'error'], [3, 'blocked']]));
-  // 折りたたんだプロジェクトには、その中のタスクだけをまとめて出す
-  const folded = (tasks: number[]) => mostUrgent(tasks.map((id) => first.get(id)));
-  assert.deepEqual([folded([1, 2, 4]), folded([1, 3]), folded([4])], ['error', 'blocked', null]);
 });

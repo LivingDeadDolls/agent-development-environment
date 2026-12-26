@@ -98,5 +98,6 @@ test('見ている範囲の外に区切りや拡張子があってもパスを�
 test('長い行では、見ている所に掛かるものだけを、限りのある数だけ調べる', () => {
   assert.deepEqual([...new Set(findPaths('src/a.rs  src/b.rs', 10, 18).map(({ target }) => target))], ['src/b.rs']);
   const many = findPaths('a/b,'.repeat(1000));
+  assert.ok(many.some(({ start, target }) => start === 0 && target === 'a/b'));
   assert.ok(many.length < 1500 && many.every(({ target }) => target.length <= 400));
 });

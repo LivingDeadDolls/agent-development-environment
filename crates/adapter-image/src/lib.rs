@@ -336,7 +336,8 @@ mod tests {
 
     #[test]
     fn a_chosen_image_is_made_small_whatever_its_type_and_size_are() {
-        let folder = tempfile::tempdir().unwrap();
+        let here = std::env::current_dir().unwrap();
+        let folder = tempfile::tempdir_in(&here).unwrap();
         let put = |name: &str, bytes: &[u8]| {
             let path = folder.path().join(name);
             std::fs::write(&path, bytes).unwrap();
@@ -362,7 +363,7 @@ mod tests {
             put("words.svg", svg("<text>x</text>").as_bytes()),
             folder.path().join("none.png"),
             folder.path().into(),
-            "Cargo.toml".into(),
+            shape.strip_prefix(&here).unwrap().to_owned(),
         ] {
             assert_eq!(FolderImages.read(&unusable), None, "{unusable:?}");
         }

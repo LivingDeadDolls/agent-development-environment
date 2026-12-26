@@ -308,11 +308,11 @@ mod tests {
     }
 
     #[test]
-    fn every_command_in_the_table_does_something_and_refuses_unknown_arguments() {
+    fn unknown_commands_and_invalid_argument_types_are_refused() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
         for command in COMMANDS {
-            let key = core.run(command.id, json!({ "typo": 1 })).unwrap_err().key;
+            let key = core.run(command.id, json!(false)).unwrap_err().key;
             assert_eq!(key, "error-command-arguments", "{}: することを足す", command.id);
         }
         for id in ["tab.fly", "x.list", "x"] {
@@ -1101,7 +1101,12 @@ mod tests {
         assert_eq!(run("command.list", Value::Null), Ok(json!([])));
         let env = || core.plugin_env(&core.load_config().config);
         assert_eq!(env(), [].into());
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        let switch = |id| {
+            told.lock().unwrap().clear();
+            run(id, json!({ "plugin": "hi" })).unwrap();
+            assert_eq!(*told.lock().unwrap(), [Change::Config]);
+        };
+        switch("plugin.enable");
         let more = folder.join("more").display().to_string();
         assert_eq!(env(), [("HI".into(), "yes".into()), ("HI_FOLDER".into(), more)].into());
         assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
@@ -1167,9 +1172,9 @@ mod tests {
         let selected = |choices: Value| choices.as_array().unwrap().iter().position(|c| c["selected"] == true);
         assert_eq!(selected(tones().unwrap()), Some(2), "今の値に、印が付く");
         run("config.reset", json!({ "key": "plugins.hi.tone" })).unwrap();
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.enable");
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
         std::fs::write(folder.join("tones.sh"), "#!/bin/sh\nprintf '\\tUsual\\tme\\t7d=85=85%%=warning\\nmid\\n'\n")
             .unwrap();
@@ -1203,7 +1208,7 @@ mod tests {
         assert_eq!(said, Ok(format!("hello you true {other} {task}.1").into()));
 
         // 配色は、有効にしなくても選べる。無いものと、逆の明るさのものは断る
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         let theme = |key: &str, value: &str| run("config.set", json!({ "key": key, "value": value }));
         assert_eq!(theme("appearance.dark_theme", "hi.night"), Ok(json!("hi.night")));
         assert_eq!(theme("appearance.light_theme", "hi.night").unwrap_err().key, "error-config-value");
@@ -1211,7 +1216,7 @@ mod tests {
         let listed = run("plugin.list", Value::Null).unwrap();
         let night = json!([{ "id": "night", "title": "Night", "base": "dark", "colors": { "panel": "#000000" } }]);
         assert_eq!(listed[0]["themes"], night);
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.enable");
 
         // 設定で選んだシェルも渡る
         run("config.set", json!({ "key": "terminal.shell", "value": "/bin/sh" })).unwrap();
@@ -1225,11 +1230,10 @@ mod tests {
         assert_eq!((broken.key.as_str(), &broken.args["plugin"]), ("error-plugin-broken", &Arg::Text("hi".into())));
         assert_eq!(key("plugin.enable", json!({ "plugin": "hi" })), "error-plugin-broken");
         assert!(run("plugin.list", Value::Null).unwrap()[0]["problem"].as_str().unwrap().contains("folder"));
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["enabled"], false);
         assert_eq!(theme("terminal.font", "x"), Ok(json!("x")), "配色が無くなっても、ほかの設定は変えられる");
         assert_eq!(theme("appearance.dark_theme", ""), Ok(json!("")));
         assert_eq!(key("plugin.enable", json!({ "plugin": "typo" })), "error-plugin-unknown");
-        assert!(told.lock().unwrap().contains(&Change::Config));
     }
 }

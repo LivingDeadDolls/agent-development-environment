@@ -346,7 +346,9 @@ mod tests {
                 assert!(!done.is_finished(), "{:?}", core.changes(task));
                 thread::sleep(Duration::from_millis(20));
             }
+            let stop = core.acting.running.lock().unwrap()[0].1.clone();
             core.stop_change(TaskId(99));
+            assert!(!stop.stopped());
             core.stop_change(task);
             assert_eq!(done.join().unwrap().unwrap_err().key, "error-change-stopped");
         });

@@ -257,10 +257,11 @@ fn a_branch_goes_away_only_after_it_is_merged() {
     run(&project, &["merge", "-q", "here"]);
     remove(&project, &here).unwrap();
     assert!(!has(&project, "here"), "手元に取り込んだ");
-    // 手元の main は、まだ進めていない
+    // 手元の main に含まれない、origin だけに取り込むコミット
     let there = near(&project, "there");
-    commit(&there);
+    run(&there, &["commit", "-q", "--allow-empty", "-m", "remote only"]);
     run(&there, &["push", "-q", "origin", "HEAD:main"]);
+    assert_eq!(run(&project, &["rev-list", "--count", "HEAD..there"]), "1");
     remove(&project, &there).unwrap();
     assert!(!has(&project, "there"), "origin に取り込んだ");
     let other = near(&project, "other");
@@ -593,11 +594,12 @@ fn two_apps_that_make_the_same_task_at_once_do_not_break_each_other() {
     for n in 0..6 {
         let title = format!("same-{n}");
         // `make` は毎回別の GitWorktrees を使うので、別のアプリと同じく、順番を待たない
-        let made: Vec<_> = std::thread::scope(|scope| {
+        let made = std::thread::scope(|scope| {
             let both = [(); 2].map(|()| scope.spawn(|| make(&project, Branch::Near(&title))));
-            both.into_iter().filter_map(|one| one.join().unwrap().ok()).collect()
+            both.map(|one| one.join().unwrap())
         });
-        for folder in made {
+        assert!(made.iter().any(Result::is_ok), "{title}: {made:?}");
+        for folder in made.into_iter().flatten() {
             run(&folder, &["rev-parse", "--verify", "HEAD"]);
         }
     }

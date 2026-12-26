@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { mostUrgent, statusByTask } from '../domain/layout.ts';
+import { sectionsOf } from '../domain/sections.ts';
 
 /** 部品を 1 つだけ描く場面。開くまで出ないもの（ダイアログなど）を描くため。 */
 const SCENE = '/src/scene.svelte';
@@ -93,6 +95,17 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
+  // 折りたたむと、ほかのプロジェクトの印は混ぜず、段ごとに見出しにまとめる
+  const two = { projects: [...board.projects, { ...board.projects[0], id: 5, name: '5' }], tasks: [task, { ...task, id: 3 }, { ...task, id: 4, project: 5 }], opened: null };
+  const statuses = statusByTask([[2, 'working'], [3, 'error'], [4, 'blocked']]);
+  const acts = { marksOf: () => ({}), statusOf: (ids: number[]) => mostUrgent(ids.map((id) => statuses.get(id))) };
+  const folded = [];
+  for (const section of sectionsOf(two, '')) {
+    const html = await drawPart('/src/features/sidebar/TaskSection.svelte', { section, open: false, projects: { classes: () => ({}) }, acts }, { board: two });
+    assert.doesNotMatch(html, /data-task=/);
+    folded.push([section.key, ...html.matchAll(/aria-label="⟦(tab-\w+)⟧"/g).map((match) => match[1])]);
+  }
+  assert.deepEqual(folded, [['1', 'tab-error'], ['5', 'tab-blocked']]);
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }] };
   assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false } } } }), /⟦sidebar-hide⟧.*⟦sidebar-pinned⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧/s);
   assert.match(await draw({ view: { now: { hidden: true, width: 1, folds: {} } } }), /⟦sidebar-show⟧/);

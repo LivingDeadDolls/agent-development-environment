@@ -40,7 +40,8 @@ test('変わった 1 行の、違う所だけが分かる', () => {
   assert.deepEqual(part('色は赤です', '色は青です'), ['赤', '青']);
   assert.deepEqual(part('ab😀', 'ab😁'), ['😀', '😁']);
   assert.equal(part('  return a;', '  let x = 5;'), null, '別の行');
-  assert.equal(part('a'.repeat(2000), 'b'), null);
+  assert.equal(part('a'.repeat(2000), 'aab'), null);
+  assert.equal(part('aab', 'a'.repeat(2000)), null);
 });
 
 test('前後に共通する文字と数字を合わせて UTF-16 で 2 単位あれば、違う所だけを示す', () => {

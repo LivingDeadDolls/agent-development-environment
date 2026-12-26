@@ -165,7 +165,7 @@ mod tests {
     use std::{
         fs,
         sync::mpsc::{RecvTimeoutError, channel},
-        time::Duration,
+        time::{Duration, Instant},
     };
 
     use super::*;
@@ -194,8 +194,11 @@ mod tests {
         while told.recv_timeout(Duration::from_secs(10)).expect("知らせが届く") != Some(vec!["src/b.rs".into()]) {
         }
         core.unwatch_files(1);
-        while told.recv_timeout(Duration::from_secs(5)).is_ok() {}
-        assert!(told.recv().is_err(), "やめたら、届かない");
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Some(wait) = end.checked_duration_since(Instant::now())
+            && told.recv_timeout(wait).is_ok()
+        {}
+        assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
 
         // 7 の見張りは、やめる頼みの後で始まった。
         let (send, told) = channel();

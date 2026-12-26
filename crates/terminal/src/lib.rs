@@ -415,12 +415,13 @@ mod tests {
         let (t, started) = terminals();
         let (gone, seen) = screen();
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, gone).unwrap();
+        (started.lock().unwrap()[0].out)(b"before");
         t.detach(FIRST, id, usize::MAX);
         (started.lock().unwrap()[0].out)(b"later");
-        assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "before"]);
         let (next, seen) = screen();
         t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, next).unwrap();
-        assert_eq!(*seen.lock().unwrap(), ["<redraw>|later"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>before|later"]);
     }
 
     #[test]

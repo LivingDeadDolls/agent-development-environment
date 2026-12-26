@@ -47,13 +47,14 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   workspace.show(9);
   assert.equal(workspace.task, 4, 'もう無いタスク');
   workspace.show(3);
-  assert.deepEqual([workspace.task, opened], [3, [4, 3]]);
+  assert.deepEqual([workspace.task, workspace.project, opened], [3, 1, [4, 3]]);
   board = { ...board, tasks: board.tasks.map((t) => (t.id === 3 ? { ...t, project: 2 } : t)) };
   await workspace.reload();
   assert.deepEqual([workspace.task, workspace.project], [3, 2], '同じタスクの所属先が変わった');
   board = { ...board, tasks: board.tasks.filter(({ id }) => id !== 3) };
   await workspace.reload();
   assert.deepEqual([workspace.task, workspace.project], [null, 2], 'ほかで消された');
+  workspace.project = 1;
   workspace.task = 4;
   await workspace.removeTask(4, false, 'run');
   assert.deepEqual([workspace.task, workspace.project], [null, 2]);
@@ -179,6 +180,7 @@ test('設定は、変えた項目だけを渡し、読めない間は今の設�
   await settings.load();
   loaded = { config: config(150), error: null };
   await settings.reload();
+  assert.deepEqual(settings.config, config(150));
   await settings.set('appearance', { theme: 'dark' });
   assert.deepEqual([changed, settings.config], [[{ appearance: { theme: 'dark' } }], config(150, 'dark')]);
   loaded = { config: config(100), error: { key: 'error-settings' } };

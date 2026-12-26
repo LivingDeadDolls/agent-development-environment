@@ -140,7 +140,7 @@ mod tests {
         fn kind(&self, path: &Path) -> Option<Kind> {
             match path.to_str()? {
                 "/w/src" => Some(Kind::Folder),
-                "/w/src/a.rs" | "/w/a.svelte" | "/h/メモ 1.md" => Some(Kind::File),
+                "/w/src/a.rs" | "/w/a.rs" | "/w/a.svelte" | "/h/メモ 1.md" => Some(Kind::File),
                 "/w/run.sh" => Some(Kind::Script),
                 "/w/X.app" => Some(Kind::Program),
                 _ => None,
@@ -236,6 +236,7 @@ mod tests {
         assert_eq!(links.find(&["/w".into()], "none.rs"), None);
         // 初めのフォルダにあれば、そちら
         assert_eq!(links.find(&["/w/src".into(), "/w".into()], "a.rs"), Some("/w/src/a.rs".into()));
+        assert_eq!(links.find(&["/w".into(), "/w/src".into()], "a.rs"), Some("/w/a.rs".into()));
         assert_eq!(links.find(&["/w/src".into(), "/w".into()], "run.sh"), Some("/w/run.sh".into()));
     }
 }

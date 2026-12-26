@@ -103,7 +103,8 @@ mod tests {
 
     #[test]
     fn a_gif_is_kept_as_is_and_the_others_are_made_into_jpeg() {
-        let folder = tempfile::tempdir().unwrap();
+        let here = std::env::current_dir().unwrap();
+        let folder = tempfile::tempdir_in(&here).unwrap();
         let put = |name: &str, bytes: &[u8]| {
             let path = folder.path().join(name);
             std::fs::write(&path, bytes).unwrap();
@@ -111,7 +112,9 @@ mod tests {
         };
         let moving = put("moving.gif", &gif(1));
         assert_eq!(moving, Some(format!("data:image/gif;base64,{}", STANDARD.encode(gif(1)))));
-        let png = drawn(&folder.path().join("moving.gif"), 8, "png", PATIENCE).unwrap();
+        let path = folder.path().join("moving.gif");
+        assert_eq!(background(path.strip_prefix(&here).unwrap()), None);
+        let png = drawn(&path, 8, "png", PATIENCE).unwrap();
         // 名前ではなく、中身で見分ける
         assert!(put("still.gif", &png).unwrap().starts_with("data:image/jpeg;base64,/9j/"));
         assert_eq!(put("huge.gif", &gif(30_000)), None);
@@ -130,6 +133,5 @@ mod tests {
         assert_eq!(put("text.png", b"not an image"), None);
         assert_eq!(background(folder.path()), None);
         assert_eq!(background(&folder.path().join("none.png")), None);
-        assert_eq!(background(Path::new("Cargo.toml")), None);
     }
 }

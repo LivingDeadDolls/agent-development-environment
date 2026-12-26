@@ -261,8 +261,11 @@ mod tests {
         fs::write(root.join(".git/HEAD"), "a").unwrap();
         next(&told, ".git");
         drop(watching);
-        while told.recv_timeout(Duration::from_secs(5)).is_ok() {}
-        assert!(told.recv().is_err(), "手放したら、止まる");
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Some(wait) = end.checked_duration_since(Instant::now())
+            && told.recv_timeout(wait).is_ok()
+        {}
+        assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
     }
 
     #[test]

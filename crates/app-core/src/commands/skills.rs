@@ -108,6 +108,19 @@ fn failed(detail: &str) -> Message {
 mod tests {
     use super::*;
 
+    // 実際のホームに書かずに、CLI から渡る引数だけを確かめる。
+    #[test]
+    fn skill_arguments_reject_extra_fields() {
+        fn check<T: serde::de::DeserializeOwned>(mut args: Value) {
+            serde_json::from_value::<T>(args.clone()).unwrap();
+            args["typo"] = json!(1);
+            assert!(serde_json::from_value::<T>(args).is_err());
+        }
+        check::<Install>(json!({ "force": true }));
+        check::<Nothing>(json!({}));
+        check::<Named>(json!({ "name": "x" }));
+    }
+
     #[test]
     fn the_skill_tells_where_the_command_is_and_goes_where_plugins_say() {
         let home = tempfile::tempdir().unwrap();

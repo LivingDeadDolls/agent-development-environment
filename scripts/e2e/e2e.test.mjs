@@ -28,7 +28,7 @@ const config = () => readFileSync(join(data(), 'config.toml'), 'utf8');
 const read = (tab) => cli(['tab', 'read', tab]);
 const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
-const has = (tab, status) => until(() => assert.equal(statusOf(tab) ?? '', status));
+const has = (tab, status) => until(() => assert.equal(statusOf(tab), status));
 /** worktree を作れるプロジェクト（2 番目）。 */
 const project = join(home, 'work/日本語 フォルダ');
 /** 先の試験が落ちて、まだリポジトリになっていなくても、外側（作業中のリポジトリ）に書かない。 */
@@ -57,7 +57,8 @@ const fill = (name, text) => {
   key('return');
 };
 /** 撮った画像の色は、モニターの設定で少しずれる */
-const similar = (color, expected) => assert.ok(color.every((value, i) => Math.abs(value - expected[i]) < 12), `${color} が ${expected} でない`);
+const sameColor = (color, expected) => color.every((value, i) => Math.abs(value - expected[i]) < 12);
+const similar = (color, expected) => assert.ok(sameColor(color, expected), `${color} が ${expected} でない`);
 /** 窓で一番広い色（ターミナルの背景）。設定を開いていると、背景が暗くなっていて測れない */
 const near = (expected) => until(() => similar(mainColor(), expected));
 /** 1 画素の GIF。color は 16 進の 6 桁 */
@@ -307,10 +308,21 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
 });
 
 test('プロジェクトを折りたたみ、広げる', async () => {
+  // 両方に同名のタスクがあるので、プロジェクトの見出しで分けて調べる。
+  const titles = (part) => [...part.matchAll(/AXButton "(first|second)"/g)].map(([, title]) => title);
+  const check = (action, expected) => until(() => {
+    const tree = screen().normalize();
+    const from = tree.indexOf(`web-app のタスク一覧を${action}`);
+    const to = tree.indexOf(`${basename(project)} のタスク一覧を折りたたむ`);
+    assert.ok(from >= 0 && to > from, tree);
+    assert.deepEqual(titles(tree.slice(from, to)), expected);
+    assert.deepEqual(titles(tree.slice(to)), ['first', 'second']);
+  });
+  await check('折りたたむ', ['first', 'second']);
   click('button', 'web-app のタスク一覧を折りたたむ');
-  await sees('web-app のタスク一覧を展開');
+  await check('展開', []);
   click('button', 'web-app のタスク一覧を展開');
-  await sees('web-app のタスク一覧を折りたたむ');
+  await check('折りたたむ', ['first', 'second']);
 });
 
 test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {
@@ -487,9 +499,18 @@ test('キーで分割し、使うペインを閉じる', async () => {
 test('タブを、番号のキーで選ぶ', async () => {
   cli(['task', 'open', 1]);
   const tabs = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
-  for (const [number, tab] of [['9', tabs.at(-1)], ['1', tabs[0]]]) {
-    key(number, 'cmd');
-    await until(() => assert.equal(front(1), tab));
+  const extra = tabs.length === 1 && cli(['tab', 'open', '--task', 1]);
+  try {
+    if (extra) await sees('Terminal 2 を閉じる');
+    const last = extra || tabs.at(-1);
+    assert.notEqual(last, tabs[0]);
+    assert.equal(front(1), tabs[0]);
+    key('9', 'cmd');
+    await until(() => assert.equal(front(1), last));
+    key('1', 'cmd');
+    await until(() => assert.equal(front(1), tabs[0]));
+  } finally {
+    if (extra) cli(['tab', 'close', extra]);
   }
 });
 
@@ -671,8 +692,8 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
 });
 
 test('ショートカットは、設定でキーを打つと変わり、ほかの操作のキーは奪わず、標準に戻せる', async () => {
-  const count = () => rows('tab', 'list', '--task', 1).length;
-  const before = count();
+  const tabs = () => rows('tab', 'list', '--task', 1).map(([tab]) => tab);
+  const before = tabs();
   // 直に書いた、読めないもの。ほかは使える
   writeFileSync(join(data(), 'config.toml'), `${config().replace('[shortcuts]\n', '')}\n[shortcuts]\nfind = "cmd-k"\n`);
   await settings('ショートカット');
@@ -681,19 +702,26 @@ test('ショートカットは、設定でキーを打つと変わり、ほか�
   // 待っている間に打ったキーは、その操作をしない
   key('w', 'cmd');
   await sees('⌘W は「タブを閉じる」に割り当て済みです');
+  assert.deepEqual(tabs(), before);
   shot('ショートカット');
   key('n', 'ctrl', 'shift');
   await sees('新しいタブ ⌃⇧N');
   assert.match(config(), /\[shortcuts\]\nfind = "cmd-k"\ntab-new = "ctrl\+shift\+n"/);
   close();
   await gone('設定の分類');
+  assert.deepEqual(tabs(), before);
   // 前のキーと、⇧ を足した別のキーは、何もしない
-  key('t', 'cmd');
-  key('w', 'cmd', 'shift');
+  for (const keys of [['t', 'cmd'], ['w', 'cmd', 'shift']]) {
+    key(...keys);
+    await wait(500);
+    assert.deepEqual(tabs(), before);
+  }
   key('n', 'ctrl', 'shift');
-  await until(() => assert.equal(count(), before + 1));
+  await until(() => assert.equal(tabs().length, before.length + 1));
   await wait(500);
-  assert.equal(count(), before + 1);
+  const added = front(1);
+  assert.ok(added && !before.includes(added));
+  assert.deepEqual(tabs().filter((tab) => tab !== added), before);
   for (const id of ['tab-new', 'find']) cli(['config', 'reset', `shortcuts.${id}`]);
   // 外したキーは、ターミナルに届く
   cli(['config', 'set', 'shortcuts.tab-next', '']);
@@ -722,7 +750,7 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
   shot('テーマ');
   // 「システム」なら、前に選んだものは使わず、標準のライトとダーク
   await choose('システム', /dark_theme = "colors.blue-gray"/, (text) => assert.doesNotMatch(text, /^theme =/m));
-  assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
+  assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /設定「appearance\.dark_theme」に使えない値です: colors\.cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);
   cli(['config', 'reset', 'appearance.theme']);
@@ -769,7 +797,7 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   cli(['config', 'set', 'appearance.background_strength', 50]);
   await near([0x3a, 0x45, 0x50]);
   shot('背景の画像');
-  assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /zshrc/);
+  assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /背景画像に使えません: .*\/\.zshrc/);
   await settings('表示');
   await sees('背景.gif');
   click('textfield', 'ウィンドウの透明度');
@@ -1077,8 +1105,8 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   await has(first, 'working');
   key('c', 'ctrl');
   await has(first, '');
-  cli(['tab', 'send', first, '--enter', '~/bin/claude']);
-  await reads(first, '引数:');
+  cli(['tab', 'send', first, '--enter', '~/bin/claude restarted']);
+  await reads(first, '引数: restarted');
 });
 
 test('プログラムが付けた題が、タブの名前になる', async () => {
@@ -1141,8 +1169,9 @@ test('プロジェクトの表示名とアイコンは、CLI からも設定か�
   const icon = (name, expected) => until(() => similar(colorOf('AXButton', name, 10), expected));
   cli(['project', 'rename', 1, 'site']);
   cli(['project', 'icon', 1, 'tall.png'], { cwd: folder });
-  await icon('site', [0x90, 0x60, 0x70]);
-  assert.throws(() => similar(colorOf('AXButton', 'site', 3), [0x90, 0x60, 0x70]), '縦長の画像が、枠からはみ出している');
+  const tall = [0x90, 0x60, 0x70];
+  await icon('site', tall);
+  assert.ok(!sameColor(colorOf('AXButton', 'site', 3), tall), '縦長の画像が、枠からはみ出している');
   shot('プロジェクトの表示名とアイコン');
   await projectSettings('site');
   await sees('"アイコン" = "tall.png"');
@@ -1267,7 +1296,7 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   await sees('開いているタブ（15）');
   shot('記号');
   click('popupbutton', '開いているタブ');
-  await sees('確認待ち claude');
+  await until(() => assert.match(screen('確認待ち'), /AXMenuItem "確認待ち claude"/));
   key('escape');
   for (const [extra] of rows('tab', 'list', '--task', 2).slice(3)) cli(['tab', 'close', extra, '--force']);
   await gone('開いているタブ（');
@@ -1489,8 +1518,9 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
 
 test('ターミナルに出たファイルを ⌘ を押しながらクリックすると、選んだエディターで、その行が開く', async () => {
   const folder = join(home, 'work/web-app/src');
+  const file = join(folder, 'メモ a.md');
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, 'メモ a.md'), 'x\n');
+  writeFileSync(file, 'x\n');
   await settings('エディター');
   click('popupbutton', 'ファイルを開くアプリ');
   await sees('Vim');
@@ -1510,7 +1540,7 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
     shot('リンク');
   });
   const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
-  await reads(opened, '引数: +call cursor(12, 5)|');
+  await until(() => assert.equal(read(opened).normalize().split('\n').at(-1), `引数: +call cursor(12, 5)|${file}`.normalize()));
   // エディターを終えると、シェルも終わり、タブが閉じる。開いて 5 秒のうちなら、閉じずに知らせる。
   // 裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ
   cli(['tab', 'send', opened, '\x04']);
@@ -1599,7 +1629,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   const page = tabs().find(({ front }) => front);
   assert.equal(page.kind, 'memo.main');
   assert.throws(() => cli(['tab', 'send', page.tab, 'x']), /ターミナルのタブではありません/);
-  assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /memo\.typo/);
+  assert.throws(() => cli(['tab', 'open', '--task', 1, '--kind', 'memo.typo']), /この種類のタブは開けません: memo\.typo/);
   // ページの入力欄に打て、⌃Tab で隣のタブへ移れる
   act({ click: { role: 'textfield', name: '書く所' } }, { press_key: { key: 'a' } });
   await sees('書いた a');
@@ -1832,8 +1862,11 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
 });
 
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
-  cli(['config', 'set', 'terminal.font_size', 15]);
-  assert.match(config(), /font_size = 15/);
+  cli(['config', 'set', 'terminal.font_size', 16]);
+  const saved = config();
+  assert.match(saved, /^font_size = 16$/m);
+  writeFileSync(join(data(), 'config.toml'), saved.replace(/^font_size = 16$/m, 'font_size = 15'));
+  assert.equal(rows('config', 'list').find(([name]) => name === 'terminal.font_size')[1], '15');
   await settings('ターミナル');
   await sees('"フォントサイズ" = "15"');
   close();

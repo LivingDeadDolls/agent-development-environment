@@ -43,7 +43,7 @@ mod tests {
     fn folders_show_the_most_important_mark_inside() {
         let changes =
             [("a/b/new.rs", Mark::Added), ("a/c.rs", Mark::Changed), ("d/", Mark::Added), ("e", Mark::Conflicted)];
-        let all = marks(changes.map(|(path, mark)| (path.into(), mark)).into());
+        let mut changes = changes.map(|(path, mark)| (path.into(), mark));
         let expected = [
             ("a", Mark::Changed),
             ("a/b", Mark::Added),
@@ -53,6 +53,9 @@ mod tests {
             ("d/", Mark::Added),
             ("e", Mark::Conflicted),
         ];
-        assert_eq!(all, expected.map(|(path, mark)| (path.to_owned(), mark)).into());
+        let expected = expected.map(|(path, mark)| (path.to_owned(), mark)).into();
+        assert_eq!(marks(changes.clone().into()), expected);
+        changes.reverse();
+        assert_eq!(marks(changes.into()), expected);
     }
 }

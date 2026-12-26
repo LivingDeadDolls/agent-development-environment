@@ -80,13 +80,17 @@ mod tests {
         let dep = |pkg: &str| json!({ "pkg": pkg, "dep_kinds": [{ "kind": null }] });
         let package = |id: &str, name: &str| json!({ "id": id, "name": name });
         let meta = json!({
-            "packages": [package("k", "kernel"), package("x@1", "x"), package("x@2", "x"), package("t", "tokio")],
+            "packages": [
+                package("k", "kernel"), package("x@1", "x"), package("x@2", "x"),
+                package("t", "tokio"), package("s", "serde"),
+            ],
             "workspace_members": ["k"],
             "resolve": { "nodes": [
                 { "id": "k", "deps": [dep("x@1")] },
                 { "id": "x@1", "deps": [dep("t")] },
-                { "id": "x@2", "deps": [] },
+                { "id": "x@2", "deps": [dep("s")] },
                 { "id": "t", "deps": [] },
+                { "id": "s", "deps": [] },
             ] },
         });
         let graph = Graph::from_metadata(&meta).unwrap();
