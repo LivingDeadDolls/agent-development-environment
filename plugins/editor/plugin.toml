@@ -9,7 +9,7 @@ open_run = "./open.sh"
 [[settings]]
 key = "app"
 title = { ja = "エディター", en = "Editor" }
-detail = { ja = "有効にすると、この Mac にあるものから選べます。", en = "Once enabled, you can choose from the ones on this Mac." }
+detail = { ja = "指定なしの場合は、既定のアプリで開きます。", en = "If not set, files open in the default app." }
 default = ""
 choices = [""]
 choices_run = "./choices.sh"
