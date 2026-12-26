@@ -591,7 +591,9 @@ mod tests {
         until(false);
         // Ctrl-Z で止めると、前面ではなくなる
         shell.write(b"sleep 30\r");
-        until(true);
+        // シェルから分かれた直後は、まだ sleep に替わっていない。そこに送った Ctrl-Z は、捨てられる
+        wait("sleep", &|| shell.command().as_deref() == Some("sleep"));
+        assert!(shell.busy());
         assert!(!shell.stopped());
         let group = shell.group();
         shell.write(b"\x1a");
@@ -599,7 +601,8 @@ mod tests {
         // 戻っても、同じ番号
         shell.write(b"fg\r");
         assert!(group.is_some());
-        wait("同じ番号", &|| shell.group() == group);
+        // 止まったままの間に送った Ctrl-Z は、再開したときに捨てられる
+        wait("同じ番号で再開", &|| shell.group() == group && !shell.stopped());
         shell.write(b"\x1a");
         until(false);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
