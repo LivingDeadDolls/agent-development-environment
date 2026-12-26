@@ -78,6 +78,23 @@ test('URL の中と、ただの記号や数は、パスとして調べない', (
   assert.deepEqual(findPaths('https://a.example/src/a.rs ... / ~ // -- ok'), []);
 });
 
+test('進捗の点や整数の並びは、折り返してもパスにならない', () => {
+  assert.deepEqual(findPaths('.'.repeat(12800), 6400, 6720), []);
+  assert.deepEqual(findPaths('src/a.rs ' + '.'.repeat(12800), 6400, 6720), []);
+  assert.deepEqual(findPaths('[12,43,22],'.repeat(100), 480, 600), []);
+});
+
+test('見ている範囲の外に区切りや拡張子があってもパスを見つける', () => {
+  const path = '/' + 'あ'.repeat(399);
+  assert.deepEqual(findPaths(path + ':3', 400, 402), [{ start: 0, end: 402, target: path, at: [3] }]);
+  const file = 'a'.repeat(398) + '.0';
+  assert.deepEqual(findPaths(file, 0, 1), [{ start: 0, end: 400, target: file, at: [] }]);
+  assert.deepEqual(findPaths('a._:3', 0, 1), [
+    { start: 0, end: 3, target: 'a._', at: [] },
+    { start: 0, end: 5, target: 'a._', at: [3] },
+  ]);
+});
+
 test('長い行では、見ている所に掛かるものだけを、限りのある数だけ調べる', () => {
   assert.deepEqual([...new Set(findPaths('src/a.rs  src/b.rs', 10, 18).map(({ target }) => target))], ['src/b.rs']);
   const many = findPaths('a/b,'.repeat(1000));

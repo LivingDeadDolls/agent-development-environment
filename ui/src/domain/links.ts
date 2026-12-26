@@ -51,21 +51,26 @@ export function findUrls(text: string): FoundLink[] {
 
 /** `from` から `to` までに掛かる、パスかもしれないもの。重なりうる。本当にあるかは、呼ぶ側が確かめる。 */
 export function findPaths(text: string, from = 0, to = text.length): FoundLink[] {
+  // パスは見ている範囲の前後 LONGEST 文字まで。そこにフォルダの区切りも拡張子の始まりもなければ、探さずに済む
+  const first = Math.max(0, from - LONGEST);
+  const last = to < text.length ? to + LONGEST : text.length;
+  if (!/\/|\.\w/.test(text.slice(first, last))) return [];
   const urls = findUrls(text);
   const ends = Array.from(text.matchAll(ENDS), ({ index }) => index);
   const found: FoundLink[] = [];
   for (const { index: start } of text.matchAll(STARTS)) {
     if (start >= to || found.length > MOST) break;
-    if (start + LONGEST < from) continue;
+    if (start < first) continue;
     while (ends[0] <= start) ends.shift();
     REACH.lastIndex = start;
     const reach = start + Math.min(REACH.exec(text)?.[0].length ?? 0, LONGEST);
     for (const end of ends) {
       if (end > reach) break;
       const target = text.slice(start, end);
+      if (!/\/|\.\w+$/.test(target)) continue;
+      // 前後に、記号だけの語が付いたものは除く
       const words = target.split(/\s/);
-      // フォルダの区切りか拡張子のあるもの。前後に、記号だけの語が付いたものは除く
-      if (!/\/|\.\w+$/.test(target) || ![words[0], words.at(-1)!].every((word) => /[\p{L}\p{N}]/u.test(word))) continue;
+      if (![words[0], words.at(-1)!].every((word) => /[\p{L}\p{N}]/u.test(word))) continue;
       PLACE.lastIndex = end;
       const place = PLACE.exec(text);
       const links = [{ start, end, target, at: [] as number[] }];
