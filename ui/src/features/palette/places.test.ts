@@ -64,6 +64,13 @@ test('パレットでは開いているタスクのエラーも出す。状態�
   assert.deepEqual((await load(source)).map(({ status }) => status?.status), ['error', 'done', undefined]);
   layouts.active = async () => Promise.reject(new Error());
   assert.deepEqual((await load(source)).map(({ detail, status }) => [detail, status]), [['web (one/web)', null], ['web (two/web)', null], ['web (one/web)', null]]);
+  // タスクの無いプロジェクトも、ほかの画面と同じように見分ける
+  workspace.board = { ...workspace.board, projects: [...projects, { id: 9, name: 'web', path: '/new/one/web' }] };
+  assert.deepEqual((await load(source)).map(({ detail }) => detail), ['web (/one/web)', 'web (two/web)', 'web (/one/web)']);
+  workspace.board.tasks = workspace.board.tasks.slice(0, 1);
+  assert.deepEqual((await load(source)).map(({ detail }) => detail), ['web (/one/web)']);
+  workspace.board.tasks = [];
+  assert.deepEqual(await load(source), []);
 });
 
 test('タブは、見分けの付くものだけ。打つ前は、利用者を待っているものから', async () => {
