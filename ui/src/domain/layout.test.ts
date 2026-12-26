@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, mostUrgent, half, labelOf, type LayoutNode, neighbor, panesOf, resized, sideAt } from './layout.ts';
+import { arrange, half, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -66,4 +66,15 @@ test('同じ名前のペインは、その中での番号で見分ける', () =>
 
 test('まとめた印は、利用者を待っているものを先に見せる', () => {
   assert.deepEqual([mostUrgent(['done', 'working', 'blocked', 'error']), mostUrgent(['done', 'working']), mostUrgent([])], ['blocked', 'working', null]);
+});
+
+test('開いているタスクの完了とエラーを除いてから、タスクごとに印を決める', () => {
+  const panes: [number, Status][] = [[1, 'error'], [2, 'done'], [1, 'working'], [3, 'blocked'], [3, 'error'], [2, 'error']];
+  const first = statusByTask(panes, 1);
+  assert.deepEqual(first, new Map([[1, 'working'], [2, 'error'], [3, 'blocked']]));
+  assert.deepEqual(statusByTask(panes.toReversed(), 1), first);
+  assert.deepEqual(statusByTask(panes, 2), new Map([[1, 'error'], [3, 'blocked']]));
+  // 折りたたんだプロジェクトには、その中のタスクだけをまとめて出す
+  const folded = (tasks: number[]) => mostUrgent(tasks.map((id) => first.get(id)));
+  assert.deepEqual([folded([1, 2, 4]), folded([1, 3]), folded([4])], ['error', 'blocked', null]);
 });
