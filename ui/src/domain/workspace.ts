@@ -65,3 +65,38 @@ export function projectLabel({ id, name, path }: Project, all: Project[]): strin
   while (end(path, count) !== path && same.some((other) => end(other.path, count) === end(path, count))) count++;
   return `${name} (${end(path, count)})`;
 }
+
+// Map.groupBy は macOS 14.3 までの WebKit に無い
+function groupBy<T>(items: T[], key: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const value = key(item);
+    const group = groups.get(value);
+    if (group) group.push(item);
+    else groups.set(value, [item]);
+  }
+  return groups;
+}
+
+/** 一覧用の projectLabel。候補ごとに全件を探さず、同じ名前の中で、まだ見分けが付かないものだけ 1 階層ずつ伸ばす。 */
+export function projectLabels(projects: Project[]): ReadonlyMap<number, string> {
+  const labels = new Map<number, string>();
+  for (const [name, same] of groupBy(projects, (project) => project.name)) {
+    if (same.length === 1) {
+      labels.set(same[0].id, name);
+      continue;
+    }
+    let pending = same.map(({ id, path }) => ({ id, parts: path.split('/') }));
+    for (let count = 1; pending.length; count++) {
+      const ends = groupBy(pending, ({ parts }) => parts.slice(-count).join('/'));
+      pending = [];
+      for (const [end, matches] of ends) {
+        for (const item of matches) {
+          if (matches.length === 1 || count === item.parts.length) labels.set(item.id, `${name} (${end})`);
+          else pending.push(item);
+        }
+      }
+    }
+  }
+  return labels;
+}

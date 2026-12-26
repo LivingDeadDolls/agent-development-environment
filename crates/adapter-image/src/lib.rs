@@ -120,7 +120,8 @@ fn drawn(image: &Path, side: u32, format: &str, patience: Duration) -> Option<Ve
     std::fs::read(&made).ok()
 }
 
-fn url(mime: &str, bytes: &[u8]) -> String {
+/// 画面に出せる URL。
+pub fn url(mime: &str, bytes: &[u8]) -> String {
     format!("data:{mime};base64,{}", STANDARD.encode(bytes))
 }
 

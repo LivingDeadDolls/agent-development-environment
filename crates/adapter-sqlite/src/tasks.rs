@@ -11,6 +11,12 @@ use crate::Database;
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
 
+fn projects(tx: &Transaction) -> rusqlite::Result<Vec<Project>> {
+    tx.prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
+        .query_map([], read_project)?
+        .collect()
+}
+
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
     tx.prepare(
         "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
@@ -31,13 +37,14 @@ fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
-            let projects = tx
-                .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], read_project)?
-                .collect::<rusqlite::Result<_>>()?;
+            let projects = projects(tx)?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
             Ok(Board { projects, tasks: tasks(tx)?, opened })
         })
+    }
+
+    fn projects(&self) -> Result<Vec<Project>, StoreError> {
+        self.run(projects)
     }
 
     fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
