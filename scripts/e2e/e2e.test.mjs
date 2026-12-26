@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
-import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -1107,6 +1107,43 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   assert.throws(() => cli(['codex', 'fork', forked]), /このタブの会話が分かりません/);
   for (const tab of [first, second, forked]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);
+});
+
+test('ターミナルに出たファイルを ⌘ を押しながらクリックすると、選んだエディターで、その行が開く', async () => {
+  const folder = join(home, 'work/web-app/src');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'メモ a.md'), 'x\n');
+  await settings('プラグイン');
+  click('checkbox', 'エディター');
+  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
+  click('button', 'エディター バージョン');
+  click('popupbutton', 'エディター');
+  await sees('Vim');
+  shot('エディターの設定');
+  click('statictext', 'Vim');
+  await until(() => assert.match(config(), /app = "vim"/));
+  close();
+  await gone('設定の分類');
+  const shell = cli(['tab', 'open', '--task', 1]);
+  cli(['tab', 'focus', shell]);
+  // cd した先の相対パス。cat が動いている間、カーソルは、出したパスのすぐ右にある
+  cli(['tab', 'send', shell, '--enter', "cd src; clear; printf 'error: メモ a.md:12:5'; cat"]);
+  await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+  await sees('cat を閉じる');
+  await openLinkAtCursor(async () => {
+    await sees('⌘ を押しながらクリックで開く: メモ a.md:12:5');
+    shot('リンク');
+  });
+  const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+  await reads(opened, '引数: +call cursor(12, 5)|');
+  // エディターを終えると、シェルも終わり、タブが閉じる。開いて 5 秒のうちなら、閉じずに知らせる。
+  // 裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ
+  cli(['tab', 'send', opened, '\x04']);
+  const left = () => rows('tab', 'list').some(([tab]) => tab === opened);
+  await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
+  if (left()) cli(['tab', 'close', opened]);
+  cli(['tab', 'close', shell, '--force']);
+  cli(['plugin', 'disable', 'editor']);
 });
 
 test('言語を変えると、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {

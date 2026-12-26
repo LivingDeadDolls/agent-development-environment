@@ -52,6 +52,8 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
     pub branch_run: Option<String>,
+    /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
+    pub open_run: Option<String>,
     /// このエージェントがスキルを読むフォルダ（`~/` で始まる）。共通の場所（`~/.agents/skills`）を読まないものだけが書く
     pub skill_folder: Option<String>,
     /// 新しいタブの環境変数に足すもの。「./」で始まる値は、プラグインのフォルダからのパス

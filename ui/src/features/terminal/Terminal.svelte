@@ -70,8 +70,8 @@
       },
       onResize: (size) => session?.resize(size),
       links: {
-        findFiles: (texts) => terminals.findFiles(task, texts),
-        open: (target) => void terminals.openLink(task, target).catch((e) => (workspace.error = toMessage(e))),
+        findFiles: (texts) => terminals.findFiles(task, pane, texts),
+        open: (target, at) => void terminals.openLink(task, pane, target, at).catch((e) => (workspace.error = toMessage(e))),
         // 並びを逆にする文字と、行を分ける文字（本物の行き先を、画面の外へ押し出せる）は、行き先を偽れるので除く
         onHover: (target) => (link = target?.replace(/[\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g, '') ?? null),
       },

@@ -104,6 +104,22 @@ pub(crate) struct Joined {
     pub ended: bool,
 }
 
+/// 出力の相対パスを見る所の順。`now` は、中で動いているものが今いるフォルダ（リンクをたどった先で届く）。
+/// 別の作業ツリーにいれば（タスクのものではない worktree など）、そちらが先。逆だと、どちらにもある名前の、違うほうを開く。
+/// 同じ作業ツリーの中のフォルダなら、タスクのフォルダが先（git は、どこで動かしても、一番上からのパスを出すことが多い）。
+fn folders(task: PathBuf, now: Option<PathBuf>) -> Vec<PathBuf> {
+    let real = task.canonicalize().unwrap_or_else(|_| task.clone());
+    let Some(now) = now.filter(|now| *now != real) else { return vec![task] };
+    // 書き方は、タスクのほうにそろえる（エディターが、同じファイルを、別のものとして開かないように）
+    let named = |folder: &Path| folder.strip_prefix(&real).map_or(folder.into(), |inside| task.join(inside));
+    let top = now.ancestors().take_while(|folder| *folder != real).find(|folder| folder.join(".git").exists());
+    match top {
+        Some(top) => vec![named(&now), named(top), task],
+        None if now.starts_with(&real) => vec![task.clone(), named(&now)],
+        None => vec![now, task],
+    }
+}
+
 pub(crate) fn background(path: &str) -> Result<String, Message> {
     let unusable = || phrases::error_background(Arg::Text(path.into()));
     adapter_image::background(Path::new(path)).ok_or_else(unusable)
@@ -186,7 +202,7 @@ impl Core {
     pub fn open_config(&self) -> Result<(), Message> {
         let failed = |e: std::io::Error| settings_error(StoreError::Failed(e.to_string()), &self.settings_path);
         File::options().append(true).create(true).open(&self.settings_path).map_err(failed)?;
-        self.links.open(Path::new("/"), &self.settings_path.to_string_lossy()).map_err(open_error)
+        self.links.open(&["/".into()], &self.settings_path.to_string_lossy(), |_| false).map_err(open_error)
     }
 
     pub(crate) fn tasks(&self) -> Result<&Tasks, Message> {
@@ -414,17 +430,24 @@ impl Core {
         Ok(ids)
     }
 
-    /// タスクのターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
-    // shortcut: 相対パスは、タスクのフォルダから見る。シェルの中で cd した先のものは見つからない。困ったら、端末ホストに今のフォルダを聞く
-    pub fn find_files(&self, task: TaskId, texts: &[String]) -> Result<Vec<bool>, Message> {
-        let folder = self.tasks()?.folder(task).map_err(task_error)?;
-        Ok(texts.iter().map(|text| self.links.find(Path::new(&folder), text).is_some()).collect())
+    /// ターミナルの出力に書かれたもののうち、本当にあるファイルかフォルダ。
+    pub fn find_files(&self, terminal: TerminalId, texts: &[String]) -> Result<Vec<bool>, Message> {
+        let folders = self.folders_of(terminal)?;
+        Ok(texts.iter().map(|text| self.links.find(&folders, text).is_some()).collect())
     }
 
-    /// 出力にあるリンク（URL かファイルのパス）を開く。
-    pub fn open_link(&self, task: TaskId, link: &str) -> Result<(), Message> {
-        let folder = self.tasks()?.folder(task).map_err(task_error)?;
-        self.links.open(Path::new(&folder), link).map_err(open_error)
+    /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
+    pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
+        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
+    }
+
+    /// 出力の相対パスを見る所。分からないことがあっても（前の版のホストなど）、タスクのフォルダからは見る。
+    // shortcut: 前の出力の後で cd していると、見つからないか、別のものが見つかる。困ったら、出力ごとに覚える
+    fn folders_of(&self, terminal: TerminalId) -> Result<Vec<PathBuf>, Message> {
+        let task = self.tasks()?.folder(terminal.task).map_err(task_error)?;
+        let now = self.terminals.front::<()>(terminal).ok().and_then(|front| adapter_pty::folder(front.foreground?));
+        Ok(folders(task.into(), now.map(PathBuf::from)))
     }
 
     pub fn open_terminal(
@@ -579,6 +602,27 @@ mod tests {
         assert_eq!(add(&link), add(&real));
         assert_ne!(add(&link), add(&other));
         assert_eq!(core.board().unwrap().projects.len(), 2);
+    }
+
+    #[test]
+    fn a_relative_path_is_looked_up_first_in_the_working_tree_the_program_is_in() {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path().canonicalize().unwrap();
+        let [real, link, other] = ["web", "link", "other"].map(|name| root.join(name));
+        std::fs::create_dir_all(real.join("src")).unwrap();
+        std::fs::create_dir_all(real.join(".trees/fix/src")).unwrap();
+        std::fs::write(real.join(".trees/fix/.git"), "gitdir: x").unwrap();
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let at = |now: &Path| folders(link.clone(), Some(now.into()));
+        assert_eq!(at(&real.join("src")), [link.clone(), link.join("src")]);
+        assert_eq!(at(&other), [other.clone(), link.clone()]);
+        // 中と、隣にある worktree。git が出すパスのために、その一番上も見る
+        let fix = Path::new(".trees/fix");
+        assert_eq!(at(&real.join(fix).join("src")), [link.join(fix).join("src"), link.join(fix), link.clone()]);
+        std::fs::create_dir_all(other.join("src")).unwrap();
+        std::fs::write(other.join(".git"), "gitdir: x").unwrap();
+        assert_eq!(at(&other.join("src")), [other.join("src"), other.clone(), link.clone()]);
+        assert_eq!([at(&real), folders(link.clone(), None)], [[link.clone()], [link]]);
     }
 
     #[test]
