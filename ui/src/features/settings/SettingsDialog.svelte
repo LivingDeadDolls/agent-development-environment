@@ -3,7 +3,9 @@
   import { getFormat, getHost, getPlugins, getReadings, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import CodeBlock from '../../components/CodeBlock.svelte';
+  import FileField from '../../components/FileField.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
+  import ProjectImage from '../../components/ProjectImage.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
@@ -11,8 +13,10 @@
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { find } from '../../domain/search.ts';
   import { textOf } from '../../domain/shortcut.ts';
-  import { projectLabel } from '../../domain/workspace.ts';
+  import { projectLabels } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import BrowserPage from './BrowserPage.svelte';
+  import EditorPage from './EditorPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
@@ -42,13 +46,16 @@
     void installed.load();
   });
   const { general, appearance, terminal } = $derived(settings.config);
+  /** 背景画像のファイルの名前 */
+  const backdrop = $derived(appearance.background_image.split('/').at(-1) ?? '');
   const projects = $derived(getWorkspace().board.projects);
+  const labels = $derived(projectLabels(projects));
   const chosen = $derived(projects.find(({ id }) => id === project));
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'notifications', 'shortcuts');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'notifications', 'shortcuts');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -130,7 +137,7 @@
       inline
       label={t('settings-scope')}
       bind:value={() => chosen?.id ?? null, choose}
-      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map((one) => ({ value: one.id, label: projectLabel(one, projects) }))]}
+      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))]}
     />
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
@@ -158,11 +165,18 @@
   {:else if page === 'appearance'}
     <AppearancePage>
       <Section title={t('settings-section-background')}>
-        <Row label={t('settings-background')} detail={appearance.background_image.split('/').at(-1) || t('settings-background-none')}>
-          <div class="buttons">
-            {#if appearance.background_image}<Button label={t('settings-background-remove')} size="small" onclick={() => void setAppearance({ background_image: '' })} />{/if}
-            <Button label={t('settings-background-choose')} size="small" onclick={() => void settings.chooseBackground()} />
-          </div>
+        <Row label={t('settings-background')} detail={t('settings-background-detail')}>
+          <FileField
+            label={t('settings-background')}
+            value={backdrop}
+            placeholder={t('settings-image-none')}
+            chooseLabel={t('settings-image-choose')}
+            clearLabel={t('settings-image-remove')}
+            onchoose={() => void settings.chooseBackground()}
+            onclear={() => void setAppearance({ background_image: '' })}
+          >
+            {#if backdrop && settings.background}<ProjectImage src={settings.background} name={backdrop} />{/if}
+          </FileField>
         </Row>
         {#if appearance.background_image}
           {@render number(t('settings-background-strength'), appearance.background_strength, t('settings-unit-percent'), 0, 100, (background_strength) => setAppearance({ background_strength }), undefined, 5)}
@@ -187,6 +201,10 @@
         {@render toggle(t('settings-dim'), appearance.dim_unused, (dim_unused) => setAppearance({ dim_unused }), t('settings-dim-detail'))}
       </Section>
     </AppearancePage>
+  {:else if page === 'editor'}
+    <EditorPage />
+  {:else if page === 'browser'}
+    <BrowserPage />
   {:else if page === 'notifications'}
     <NotificationsPage />
   {:else if page === 'shortcuts'}
@@ -233,7 +251,7 @@
     </Section>
   {:else}
     {#if page === 'plugins'}
-      {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
+      {#if chosen}<p class="note">{t('settings-project-note', { project: labels.get(chosen.id)! })}</p>{/if}
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
     {:else if chosen && page === 'worktree'}
       {#key chosen.id}<WorktreePage project={chosen} />{/key}
@@ -245,11 +263,6 @@
 </PagesDialog>
 
 <style>
-  .buttons {
-    display: flex;
-    gap: var(--space-2);
-  }
-
   .found {
     flex-direction: column;
     gap: 0;

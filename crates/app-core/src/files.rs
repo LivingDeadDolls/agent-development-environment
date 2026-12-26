@@ -6,15 +6,20 @@ use std::{
     sync::PoisonError,
 };
 
-use adapter_files::{changes, watch};
-use files::{FileError, Listing, Mark, marks};
+use adapter_files::{LocalDisk, changes, watch};
+use files::{FileError, Listing, Mark, Moved, listing, marks};
 use kernel::{Arg, Message, TaskId};
+use serde_json::json;
 
 use crate::{
     Core,
+    control::quote,
     errors::{file_error, open_error, task_error},
     phrases,
 };
+
+/// 設定の `general.editor` に書く、既定のアプリ。
+pub(crate) const DEFAULT_APP: &str = "default";
 
 impl Core {
     pub fn work_folder(&self, task: TaskId) -> Result<PathBuf, Message> {
@@ -24,7 +29,7 @@ impl Core {
     /// それぞれのフォルダ（作業フォルダから見たパス。空なら作業フォルダそのもの）の中身。もう無いか、読めないフォルダは None。
     pub fn list_files(&self, task: TaskId, folders: &[String]) -> Result<Vec<Option<Listing>>, Message> {
         let root = self.work_folder(task)?;
-        let one = |folder: &String| match self.files.list(&root, folder) {
+        let one = |folder: &String| match listing(&LocalDisk, &root, folder) {
             Ok(listing) => Ok(Some(listing)),
             Err(FileError::Missing(_)) if folder.is_empty() => {
                 Err(phrases::error_project_folder_missing(Arg::Text(root.display().to_string())))
@@ -64,9 +69,81 @@ impl Core {
         *watching = watching.take().filter(|(watched, _)| *watched != id);
     }
 
+    /// 空のファイルかフォルダを作る。
+    pub fn create_file(&self, task: TaskId, path: &str, folder: bool) -> Result<(), Message> {
+        self.files.create(&self.work_folder(task)?, path, folder).map_err(file_error)
+    }
+
+    /// 名前か場所を変える。見せているタブも付いてくる。
+    pub fn rename_file(&self, task: TaskId, from: &str, to: &str) -> Result<(), Message> {
+        self.files.rename(&self.work_folder(task)?, from, to).map_err(file_error)?;
+        self.follow(task, &[(from.into(), to.into())])
+    }
+
+    /// `folder`（空なら作業フォルダそのもの）の中へ動かし、動かした後のパスを返す。
+    pub fn shift_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        let Moved { moved, failed } = self.files.shift(&self.work_folder(task)?, paths, folder);
+        // 途中で止まっても、動いた分のタブと直しは、付いていかせる
+        self.follow(task, &moved)?;
+        failed.map_or_else(|| Ok(moved.into_iter().map(|(_, to)| to).collect()), |e| Err(file_error(e)))
+    }
+
+    /// `folder` の中へ写し、写した先のパスを返す。`paths` は、外のもの（絶対パス）でもよい。
+    pub fn copy_files(&self, task: TaskId, paths: &[String], folder: &str) -> Result<Vec<String>, Message> {
+        self.files.copy(&self.work_folder(task)?, paths, folder).map_err(file_error)
+    }
+
+    /// ごみ箱に入れる。
+    pub fn trash_files(&self, task: TaskId, paths: &[String]) -> Result<(), Message> {
+        self.files.trash(&self.work_folder(task)?, paths).map_err(file_error)
+    }
+
+    /// 上の 5 つのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+    pub fn undo_files(&self, task: TaskId) -> Result<bool, Message> {
+        let Some(Moved { moved, failed }) = self.files.undo(&self.work_folder(task)?) else { return Ok(false) };
+        self.follow(task, &moved)?;
+        failed.map_or(Ok(true), |e| Err(file_error(e)))
+    }
+
     /// 既定のアプリで開く。
     pub fn open_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.links.open_path(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)
+    }
+
+    /// 設定で選べるエディター。（設定に書く値、名前）
+    pub fn editors(&self) -> Vec<(String, String)> {
+        self.links.editors()
+    }
+
+    /// ターミナルに出たファイルを、設定で選んだ所（アプリの中か、エディター）で開く。既定のアプリに任せるときと、開けなければ false。
+    /// `at` は、行と桁。
+    pub(crate) fn open_chosen(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let editor = self.load_config().config.general.editor;
+        match editor.as_str() {
+            "" => return self.open_inside(task, path, at),
+            DEFAULT_APP => return false,
+            _ => {}
+        }
+        let opened = self.links.open_in(&editor, path, at).is_ok_and(|words| match words {
+            Some(words) => self.edit_in_tab(task, &words).is_ok(),
+            None => true,
+        });
+        // 理由には、ターミナルに出たパスが入ることがある
+        if !opened {
+            log::warn!("{editor} did not open a file");
+        }
+        opened
+    }
+
+    /// ターミナルで使うエディターを、新しいタブで動かす。
+    fn edit_in_tab(&self, task: TaskId, words: &[String]) -> Result<(), Message> {
+        let tab = self.run("tab.open", json!({ "task": task }))?;
+        self.run("tab.focus", json!({ "tab": tab }))?;
+        let command: Vec<_> = words.iter().map(|word| quote(word)).collect();
+        // ⌃U: 先に打たれていた文字を消す。残すと、コマンドの前に混ざって動かない。空白で始めると、履歴に残らない。
+        // エディターを終えたら、タブも閉じる
+        let text = format!("\u{15} {} && exit", command.join(" "));
+        self.run("tab.send", json!({ "tab": tab, "text": text, "enter": true })).map(drop)
     }
 
     /// Finder で場所を示す。

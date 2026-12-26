@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { getPages } from '../../app/context.ts';
   import type { SidebarView } from '../../app/sidebar-view.svelte.ts';
   import { FIRST_VIEW } from '../../domain/workspace.ts';
 
   /** サイドバーの右の境目。つかんで幅を変える。狭めきると隠れ、隠れているときに引き出すと、また出る。ダブルクリックで、初めの幅に戻る。 */
   let { view }: { view: SidebarView } = $props();
+  const pages = getPages();
   const [LEAST, MOST] = [180, 480];
   let edge: HTMLDivElement;
   /** つかむ前の形 */
@@ -36,6 +38,7 @@
   bind:this={edge}
   class={{ dragging: before }}
   role="presentation"
+  {@attach pages.over}
   onpointerdown={(event) => {
     if (event.button !== 0) return;
     event.preventDefault();

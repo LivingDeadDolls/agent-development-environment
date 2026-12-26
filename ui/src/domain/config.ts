@@ -5,7 +5,10 @@ export interface Config {
   general: GeneralConfig;
   appearance: AppearanceConfig;
   terminal: TerminalConfig;
+  editor: EditorConfig;
+  files: FilesConfig;
   notifications: NotificationsConfig;
+  browser: BrowserConfig;
   changes: ChangesConfig;
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
@@ -14,7 +17,7 @@ export interface Config {
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
   /** プロジェクトごとの設定（フォルダの絶対パス → 決めたものだけ）。base は、起点のブランチ */
-  projects: Record<string, { worktree?: Partial<WorktreeConfig>; base?: string }>;
+  projects: Record<string, { worktree?: Partial<WorktreeConfig>; base?: string; browser?: { profile?: string; automation?: boolean } }>;
 }
 
 /** タスクの worktree を作ったときと消す前に動かすもの。 */
@@ -25,7 +28,7 @@ export interface WorktreeConfig {
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'browser' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;
@@ -40,6 +43,8 @@ export interface GeneralConfig {
   language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
+  /** ターミナルに出たファイルを開くエディター。空なら、アプリの中。default なら、既定のアプリ */
+  editor: string;
 }
 
 export interface AppearanceConfig {
@@ -65,6 +70,37 @@ export interface NotificationsConfig {
   sound: boolean;
   content: boolean;
   badge: boolean;
+}
+
+export interface EditorConfig {
+  autosave: boolean;
+  autosave_delay: number;
+  wrap: boolean;
+  whitespace: boolean;
+  font: string;
+  font_size: number;
+}
+
+/** ファイルの一覧に、. で始まるもの（hidden）と、git が無視しているもの（ignored）も出すか */
+export interface FilesConfig {
+  hidden: boolean;
+  ignored: boolean;
+}
+
+export interface BrowserConfig {
+  /** 検索サービスの URL。%s に、言葉が入る */
+  search: string;
+  home: string;
+  /** リンクを開く所。既定のブラウザーか、アプリの中の新しいタブか、横に分けた所 */
+  links: 'outside' | 'tab' | 'split';
+  link_menu: boolean;
+  link_preview: boolean;
+  automation: boolean;
+  zoom: number;
+  /** 新しいタブで使うもの。空なら、標準 */
+  profile: string;
+  /** ID → 名前 */
+  profiles: Record<string, string>;
 }
 
 /** 変更の一覧と、差分の見せ方 */

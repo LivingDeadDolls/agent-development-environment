@@ -50,12 +50,25 @@
   const statuses = $derived(statusByTask(statusesOf(active), workspace.task));
 
   let list: HTMLDivElement;
-  const projects = new Reorder(
+  const projectIds = $derived(sections.flatMap(({ project }) => project?.id ?? []));
+  const projectOrder = new Reorder(
     'y',
-    () => sections.flatMap(({ project }) => project?.id ?? []),
+    () => projectIds,
     () => list.querySelectorAll('section[data-project]'),
     (project, index) => void workspace.moveProject(project, index),
   );
+  // 見出しごとに並びをたどらず、印を付けるプロジェクトを先に求める
+  const draggedProject = $derived(projectOrder.dragging?.id);
+  const projectIndex = $derived(projectOrder.dragging?.index);
+  const otherProjects = $derived(projectIds.filter((id) => id !== draggedProject));
+  const beforeProject = $derived(projectIndex != null ? otherProjects[projectIndex] : undefined);
+  const afterProject = $derived(projectIndex != null && projectIndex >= otherProjects.length ? otherProjects.at(-1) : undefined);
+  const projects = {
+    press: (event: PointerEvent, id: number) => projectOrder.press(event, id),
+    swallow: projectOrder.swallow,
+    classes: (id: number) => ({ dragged: draggedProject === id, before: beforeProject === id, after: afterProject === id }),
+  };
+
   /** ドラッグの行き先になるもの。見えている段の見出しとタスクを、上から並べたもの */
   const spots = $derived(sections.flatMap(({ open, tasks }, i) => [spotOf(i), ...(open ? tasks.map(({ id }) => id) : [])]));
   const drawn = () => [...list.querySelectorAll<HTMLElement>('[data-spot]')];
