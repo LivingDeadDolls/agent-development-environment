@@ -96,7 +96,7 @@ keys = ["sandbox", "approval", "reviewer"]
 
 [[setting_groups.sets]]
 title = { ja = "指定なし", en = "Not set" }
-detail = { ja = "Codex の設定に従う", en = "Follows your Codex settings" }
+detail = { ja = "Codex の設定", en = "Follows your Codex settings" }
 values = { sandbox = "", approval = "", reviewer = "" }
 
 [[setting_groups.sets]]

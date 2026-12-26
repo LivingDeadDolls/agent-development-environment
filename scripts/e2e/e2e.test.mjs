@@ -707,13 +707,13 @@ test('ターミナルの中を検索する', async () => {
   key('f', 'cmd');
   type('f.nd');
   await sees('見つかりません');
-  click('checkbox', '正規表現を使用');
+  click('checkbox', '正規表現');
   await sees('/ 2');
   click('checkbox', '大文字と小文字を区別');
   await sees('/ 1');
   shot('検索');
   click('checkbox', '大文字と小文字を区別');
-  click('checkbox', '正規表現を使用');
+  click('checkbox', '正規表現');
   key('escape');
   await gone('ターミナルを検索');
 });

@@ -1,5 +1,5 @@
 #!/bin/sh
-# アカウントの設定ディレクトリ（引数）の中の設定を、「アカウントごとの設定」（PLUGIN_ACCOUNT_SETTINGS）のとおりにする。
+# アカウントの設定ディレクトリ（引数）の中の設定を、「各アカウントの設定」（PLUGIN_ACCOUNT_SETTINGS）のとおりにする。
 # shared なら、普段のログインのもの（~/.claude）へのリンクを置く。元からあったものは、消さずに .own に移しておく。
 # separate なら、リンクを外し、.own のものを戻す。
 # ログイン情報（.claude.json と、キーチェーンか .credentials.json）、会話の記録、メモリには触らない。

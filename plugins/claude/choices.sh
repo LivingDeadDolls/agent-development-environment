@@ -12,8 +12,8 @@ if [ "$1" = config_dir ]; then
 fi
 if [ "$1" = account_settings ]; then
   case $TASK_LANGUAGE in
-    ja) printf 'shared\t共有する\nseparate\t分ける\n' ;;
-    *) printf 'shared\tShare\nseparate\tKeep separate\n' ;;
+    ja) printf 'shared\t共通\nseparate\t個別\n' ;;
+    *) printf 'shared\tShared\nseparate\tSeparate\n' ;;
   esac
   exit
 fi

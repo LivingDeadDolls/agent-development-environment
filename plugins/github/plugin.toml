@@ -99,7 +99,7 @@ page = "accounts"
 
 [[settings]]
 key = "confirm_push"
-title = { ja = "プッシュする前に確認", en = "Confirm before pushing" }
+title = { ja = "プッシュ前に確認", en = "Confirm before pushing" }
 default = true
 project = true
 
