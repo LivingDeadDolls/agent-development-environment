@@ -2,7 +2,7 @@ import type { AppContext } from '../../app/context.ts';
 import type { Source } from '../../app/sources.ts';
 import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
-import { labelOf, mostUrgent, URGENT, type Label, type Pane } from '../../domain/layout.ts';
+import { labelOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { projectLabel } from '../../domain/workspace.ts';
 
@@ -20,19 +20,22 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
     first: (all) => all.filter(({ id }) => id !== `${workspace.task}`).slice(0, FIRST),
     async load() {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
-      const active = await layouts.active().catch(() => []);
+      const statuses = statusByTask(statusesOf(await layouts.active().catch(() => [])));
       const { projects, tasks } = workspace.board;
+      const byProject = new Map(projects.map((project) => [project.id, project]));
+      const labels = new Map<number, string>();
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
       return tasks
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
-          const project = projects.find(({ id }) => id === task.project)!;
-          const status = mostUrgent(active.flatMap((one) => (one.task === task.id && one.status ? one.status : [])));
+          const project = byProject.get(task.project)!;
+          if (!labels.has(project.id)) labels.set(project.id, projectLabel(project, projects));
+          const status = statuses.get(task.id) ?? null;
           return {
             id: `${task.id}`,
             label: task.title,
-            detail: projectLabel(project, projects),
+            detail: labels.get(project.id),
             // worktree のフォルダの名前は、ブランチの名前から付けてある
             words: task.folder === null ? undefined : lastOf(task.folder),
             icon: { project: project.name, image: workspace.images[project.id] ?? null },

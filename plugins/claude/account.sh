@@ -8,7 +8,8 @@ set -eu
 case ${1-}:${LOCKED-} in
   use: | rename: | remove: | move: | register:) exec env LOCKED=1 lockf -k "$TASK_PLUGIN_DATA/accounts.lock" "$0" "$@" ;;
 esac
-. "$(dirname "$0")/accounts.sh"
+here=$(dirname "$0")
+. "$here/accounts.sh"
 
 set_to() { "$TASK_CLI" config set "plugins.claude.$1" -- "$2" > /dev/null; }
 # 待っている間などに変わっていることがあるので、変える直前に読み直す
@@ -34,34 +35,7 @@ save() {
 stop=$TASK_PLUGIN_DATA/stop-login
 
 case ${1-} in
-  "")
-    adopt
-    look_up
-    now=$(home "$PLUGIN_CONFIG_DIR")
-    case $TASK_LANGUAGE in
-      ja) out="ログインしていません" ;;
-      *) out="Not signed in" ;;
-    esac
-    accounts | while IFS= read -r line; do
-      dir=$(home "${line%%	*}")
-      actions="use rename remove"
-      current=
-      [ "$dir" != "$now" ] || {
-        current=current
-        actions="rename remove"
-      }
-      [ -n "$dir" ] || actions=${actions% remove}
-      who=$(who "$dir" saved)
-      used=
-      [ "$(printf %s "$who" | cut -f 4)" = out ] || used=$(used "$dir" saved | meters)
-      shown "$line" | WHO=$who USED=$used OUT=$out CURRENT=$current ACTIONS=$actions awk -F '\t' '{
-        split(ENVIRON["WHO"], who, "\t")
-        detail = who[2] (who[2] != "" && who[3] != "" ? " · " : "") who[3]
-        if (who[4] == "out") detail = ENVIRON["OUT"]
-        print $0 "\t" detail "\t" ENVIRON["CURRENT"] "\t" ENVIRON["ACTIONS"] "\t" ENVIRON["USED"]
-      }'
-    done
-    ;;
+  "") account_rows page ;;
   add)
     rm -f "$stop"
     mkdir -p "$TASK_PLUGIN_DATA/accounts"

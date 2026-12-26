@@ -10,7 +10,7 @@
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
-  import { mostUrgent, type Active } from '../../domain/layout.ts';
+  import { mostUrgent, statusByTask, statusesOf, type Active } from '../../domain/layout.ts';
   import { ARCHIVED, foldedAtFirst, landing, nextAt, PINNED, sectionsOf, spotOf } from '../../domain/sections.ts';
   import type { Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
@@ -38,8 +38,16 @@
 
   const layouts = getLayouts();
   let active = $state.raw<Active[]>([]);
-  // 印が出ないだけなので、失敗は知らせない
-  onMount(() => everySecond(async () => void (active = await layouts.active().catch(() => []))));
+  onMount(() =>
+    everySecond(async () => {
+      // 印が出ないだけなので、失敗は知らせない
+      const next = await layouts.active().catch(() => []);
+      // 変わっていないときは、一覧の全行に読み直させない
+      if (JSON.stringify(next) !== JSON.stringify(active)) active = next;
+    }),
+  );
+  /** 開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
+  const statuses = $derived(statusByTask(statusesOf(active), workspace.task));
 
   let list: HTMLDivElement;
   const projects = new Reorder(
@@ -75,8 +83,7 @@
   });
 
   const acts: RowActs = {
-    /** 開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
-    statusOf: (tasks) => mostUrgent(active.flatMap(({ task, status }) => (status && tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked') ? status : []))),
+    statusOf: (tasks) => mostUrgent(tasks.map((task) => statuses.get(task))),
     programsOf: (tasks) => [...new Set(active.flatMap(({ task, command }) => (command && tasks.includes(task) ? command : [])))],
     isStop: ({ id }) => id === (workspace.task ?? visible[0]?.id),
     marksOf: (spot) => ({ dragged: marked.dragged === spot, before: marked.before === spot, after: marked.after === spot }),

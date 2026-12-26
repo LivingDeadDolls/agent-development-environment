@@ -60,7 +60,7 @@ impl Tasks {
         let trimmed = path.trim_end_matches('/');
         let path = if trimmed.is_empty() { path } else { trimmed };
         let project = self.repository.add_project(path)?;
-        self.project(project)?.ok_or(TaskError::UnknownProject(project))
+        self.repository.project(project)?.ok_or(TaskError::UnknownProject(project))
     }
 
     /// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
@@ -93,7 +93,7 @@ impl Tasks {
 
     /// 一覧に出す画像の URL。選んだものが使えなければ、フォルダの中から探す。ファイルを読むので、時間がかかることがある。
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
-        Ok(self.project(project)?.and_then(|Project { path, icon, .. }| {
+        Ok(self.repository.project(project)?.and_then(|Project { path, icon, .. }| {
             let chosen = icon.and_then(|icon| self.images.read(Path::new(&icon)));
             chosen.or_else(|| self.images.find(Path::new(&path)))
         }))
@@ -101,7 +101,7 @@ impl Tasks {
 
     /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
     pub fn can_have_worktrees(&self, project: ProjectId) -> Result<bool, TaskError> {
-        Ok(self.worktrees.available(Path::new(&self.path(project)?)))
+        Ok(self.worktrees.available(Path::new(&self.project_path(project)?)))
     }
 
     /// `worktree` は、作る worktree のブランチの名前。None なら作らない。空なら、`suggest` の返したものを元に付ける
@@ -119,7 +119,7 @@ impl Tasks {
             Ok(Task::new(id, project, title.into(), folder))
         };
         let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
-        let path = self.path(project)?;
+        let path = self.project_path(project)?;
         let path = Path::new(&path);
         let base = self.worktrees.base(path)?;
         let branch = branch.trim();
@@ -200,7 +200,7 @@ impl Tasks {
         let Some(folder) = task.folder else { return Ok(()) };
         self.worktrees.remove(Path::new(&project), Path::new(&folder))?;
         // 中の画像を一覧に出していたら、プロジェクトのフォルダの、同じ所のものにする
-        let icon = self.project(task.project)?.and_then(|project| project.icon);
+        let icon = self.repository.project(task.project)?.and_then(|project| project.icon);
         if let Some(inside) = icon.as_ref().and_then(|icon| Path::new(icon).strip_prefix(folder).ok()) {
             let image = Path::new(&project).join(inside);
             self.repository.set_project_icon(task.project, Some(&image.to_string_lossy()))?;
@@ -229,20 +229,14 @@ impl Tasks {
         self.find(task).map(|(_, project)| project)
     }
 
+    /// プロジェクトの番号から、設定を引くためのフォルダを返す。
+    pub fn project_path(&self, project: ProjectId) -> Result<String, TaskError> {
+        self.repository.project(project)?.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
+    }
+
     /// タスクと、プロジェクトのフォルダ。
     fn find(&self, task: TaskId) -> Result<(Task, String), TaskError> {
-        let Board { projects, tasks, .. } = self.repository.load()?;
-        let task = tasks.into_iter().find(|t| t.id == task).ok_or(TaskError::UnknownTask)?;
-        let project = projects.into_iter().find(|p| p.id == task.project).ok_or(TaskError::UnknownTask)?;
-        Ok((task, project.path))
-    }
-
-    fn project(&self, project: ProjectId) -> Result<Option<Project>, TaskError> {
-        Ok(self.repository.load()?.projects.into_iter().find(|p| p.id == project))
-    }
-
-    fn path(&self, project: ProjectId) -> Result<String, TaskError> {
-        self.project(project)?.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
+        self.repository.task_with_project_folder(task)?.ok_or(TaskError::UnknownTask)
     }
 }
 
@@ -263,6 +257,17 @@ mod tests {
     impl TaskRepository for InMemory {
         fn load(&self) -> Result<Board, StoreError> {
             Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
+            Ok(self.0.lock().unwrap().projects.iter().find(|p| p.id == project).cloned())
+        }
+
+        fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
+            let board = self.0.lock().unwrap();
+            let Some(task) = board.tasks.iter().find(|t| t.id == task) else { return Ok(None) };
+            let project = board.projects.iter().find(|p| p.id == task.project);
+            Ok(project.map(|p| (task.clone(), p.path.clone())))
         }
 
         fn add_project(&self, path: &str) -> Result<ProjectId, StoreError> {
@@ -513,7 +518,12 @@ mod tests {
         assert_eq!(task.title, "fix login");
         assert_eq!(t.board().unwrap().tasks, std::slice::from_ref(&task));
         assert_eq!(t.folder(task.id).unwrap(), "/w/api");
-        assert_eq!(t.folder(TaskId(99)), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_folder(task.id), t.project_path(api));
+        t.remove_project(api).unwrap();
+        assert_eq!(t.folder(task.id), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_folder(task.id), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_path(api), Err(TaskError::UnknownProject(api)));
+        assert_eq!(t.project_image(api), Ok(None));
     }
 
     #[test]

@@ -314,7 +314,7 @@ if (['menu', 'remove', 'remove-stopped', 'remove-refused'].includes(scene)) {
   const { left, top } = row.getBoundingClientRect();
   row.querySelector('.task').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 100, clientY: top + 20 }));
   await wait(50);
-  if (scene !== 'menu') row.querySelector('[role="menu"] button:last-child').click();
+  if (scene !== 'menu') [...document.querySelectorAll('[role="menu"] button')].find((button) => button.textContent.trim() === t('task-remove'))?.click();
   await wait(50);
   // 消す前のコマンドが失敗して、止まったところ
   if (['remove-stopped', 'remove-refused'].includes(scene)) document.querySelector('dialog form').requestSubmit();
@@ -352,7 +352,7 @@ if (scene === 'tab-list') {
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない
-if (scene === 'fold') document.querySelector('nav [aria-expanded="true"]')?.click();
+if (scene === 'fold') document.querySelector('nav section .fold [aria-expanded="true"], nav section [aria-expanded="true"]')?.click();
 if (scene === 'search') {
   const input = document.querySelector('nav input');
   if (input) input.value = 'second';
