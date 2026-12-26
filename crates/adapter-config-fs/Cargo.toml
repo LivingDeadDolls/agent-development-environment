@@ -10,6 +10,4 @@ workspace = true
 [dependencies]
 kernel.workspace = true
 config.workspace = true
-
-[dev-dependencies]
 tempfile.workspace = true

@@ -2,28 +2,47 @@
   import type { HTMLInputAttributes } from 'svelte/elements';
 
   /** 行の右端に置く、小さな入力欄。label は読み上げの名前。code は、シェルで動かす文字を打つ、幅いっぱいの欄（見た目は CodeBlock と同じ）。打ち終えると commit が呼ばれ、終わったら、そのときの value に合わせ直す（直されることがある）。 */
-  interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value' | 'onchange'> {
+  interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value' | 'onchange' | 'oninput' | 'onblur'> {
     label: string;
     value: string | number;
     unit?: string;
     code?: boolean;
     commit: (text: string) => Promise<void>;
   }
-  let { label, value, unit, code = false, commit, type = 'text', ...rest }: Props = $props();
-  /** 保存を待っている数。待つ間に変えた続きを、前の値に戻さない */
-  let waiting = $state(0);
-  let typed = $state('');
+  let { label, value, unit, code = false, commit, type = 'text', placeholder, ...rest }: Props = $props();
+  /** 数だけの欄は狭くする。placeholder が文（「全体の設定に従う（…）」など）なら、狭いと読めない */
+  const narrow = $derived(type === 'number' && !/\D/.test(placeholder ?? ''));
+  /** 保存を待つ間に打った続きは、次の change が届く前から守る */
+  let waiting = 0;
+  let editing = false;
+  let typed = $state<string | null>(null);
 
+  function oninput({ currentTarget }: Event & { currentTarget: HTMLInputElement }) {
+    editing = true;
+    typed = currentTarget.value;
+  }
+  function onblur() {
+    // 打ち直して元の値に戻したときは、change が来ない
+    editing = false;
+    if (!waiting) typed = null;
+  }
   async function onchange({ currentTarget: input }: Event & { currentTarget: HTMLInputElement }) {
+    editing = false;
     waiting++;
     typed = input.value;
-    await commit(typed);
-    if (!--waiting) input.value = String(value);
+    try {
+      await commit(typed);
+    } finally {
+      if (!--waiting && !editing) {
+        typed = null;
+        input.value = String(value);
+      }
+    }
   }
 </script>
 
 <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
-<input {type} class={{ code }} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+<input {type} class={{ code, narrow }} {placeholder} aria-label={label} value={typed ?? value} {oninput} {onchange} {onblur} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
 {#if unit}<span>{unit}</span>{/if}
 
 <style>
@@ -57,10 +76,10 @@
     text-align: end;
   }
 
-  /* placeholder は文なので、狭いと読めない */
-  [type='number']:not([placeholder]) {
+  .narrow {
     width: 72px;
   }
+
 
   input:disabled {
     opacity: 0.4;

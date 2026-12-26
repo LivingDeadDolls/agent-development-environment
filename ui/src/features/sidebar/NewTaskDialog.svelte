@@ -5,13 +5,15 @@
   import SelectField from '../../components/SelectField.svelte';
   import SwitchField from '../../components/SwitchField.svelte';
   import TextField from '../../components/TextField.svelte';
-  import { projectLabel, type Project } from '../../domain/workspace.ts';
+  import { projectLabels, type Project } from '../../domain/workspace.ts';
 
   /** project と title は、最初に入れておくもの。onCreate は、作ったタスクを開く前に呼ばれる */
   let { project, title = '', onCreate, onClose }: { project: Project; title?: string; onCreate: (project: number) => void; onClose: () => void } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const workspace = getWorkspace();
+  const projects = $derived(workspace.board.projects);
+  const labels = $derived(projectLabels(projects));
 
   let chosen = $state(untrack(() => project.id));
   let worktree = $state(true);
@@ -33,7 +35,7 @@
 </script>
 
 <Dialog title={t('task-new')} submit={t('task-create')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={!title.trim()} {run} onClose={close}>
-  <SelectField label={t('task-project')} bind:value={chosen} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects) }))} />
+  <SelectField label={t('task-project')} bind:value={chosen} options={projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))} />
   <TextField label={t('task-title')} bind:value={title} autofocus placeholder={t('task-title-example')} required />
   {#await possible then can}
     {#if can}

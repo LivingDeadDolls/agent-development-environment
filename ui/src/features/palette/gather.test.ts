@@ -43,3 +43,14 @@ test('出しきれない分は、続きが出る行にまとめる', async () =>
   assert.equal((await files.at(-1)!.next!()).length, 5000);
   assert.equal(rows('login4')[0].length, 101, 'ほかの見出しが無ければ、多めに出す');
 });
+
+test('見出しが 1 つの「ほか」は、続きだけを出し、最後の 1 件までたどれる', async () => {
+  const all = items(...Array.from({ length: 201 }, (_, i) => `login${i}`));
+  const next = [{ id: 'next', title: () => '', first: (items: Found[]) => items }];
+  const rows = (found: Found[], query = '') => gather(next, { next: found }, {}, query, new Map(), String)[0].rows;
+  const first = rows(all, 'login');
+  const second = rows(await first.at(-1)!.next!());
+  const last = rows(await second.at(-1)!.next!());
+  assert.deepEqual([first.at(-1)!.label, second.at(-1)!.label, last.length], ['101', '1', 1]);
+  assert.deepEqual([...first, ...second, ...last].filter(({ next }) => !next).map(({ label }) => label), all.map(({ label }) => label));
+});

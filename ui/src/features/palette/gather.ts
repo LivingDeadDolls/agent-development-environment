@@ -46,7 +46,9 @@ export function gather(sources: Source[], loaded: Loaded, asked: Loaded, query: 
   const most = shown.length < 2 ? ALONE : word ? BESIDE : FIRST;
   return shown.map(({ source, found }) => {
     const title = source.title();
-    const rest: Found[] = found.length > most ? [{ id: 'more', label: more(found.length - most), icon: 'more', asking: title, next: () => found }] : [];
+    // 複数の見出しから選ぶときは、その見出しの先頭から。すでに 1 つなら、見せた分の続きから
+    const next = () => shown.length === 1 ? found.slice(most) : found;
+    const rest: Found[] = found.length > most ? [{ id: 'more', label: more(found.length - most), icon: 'more', asking: title, next }] : [];
     return { title, rows: rowsOf(source.id, [...found.slice(0, most), ...rest]) };
   });
 }
