@@ -1241,6 +1241,10 @@ pub fn palette_settings() -> Message {
     Message { key: "palette-settings".into(), args: [].into() }
 }
 
+pub fn palette_plugin() -> Message {
+    Message { key: "palette-plugin".into(), args: [].into() }
+}
+
 pub fn palette_theme() -> Message {
     Message { key: "palette-theme".into(), args: [].into() }
 }

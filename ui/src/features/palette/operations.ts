@@ -21,6 +21,7 @@ export function operations({ format, workspace, settings, plugins, layouts, host
       return {
         id: `${plugin}.${command}`,
         label: title,
+        badge: t('palette-plugin'),
         detail: title.includes(from) ? undefined : from,
         icon: image,
         keys: keys.get(`${plugin}.${command}`),
@@ -35,6 +36,7 @@ export function operations({ format, workspace, settings, plugins, layouts, host
       ...pages.map(({ kind, title, icon }): Found => ({
         id: kind,
         label: title,
+        badge: t('palette-plugin'),
         icon: icon ? { image: icon } : 'plug',
         async run() {
           workspace.toTerminal();
