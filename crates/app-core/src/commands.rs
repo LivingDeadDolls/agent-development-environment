@@ -479,7 +479,13 @@ mod tests {
         std::fs::set_permissions(plugin.join("go.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         run("plugin.enable", json!({ "plugin": "x" })).unwrap();
         run("config.set", json!({ "key": "plugins.x.word", "value": "own", "project": project })).unwrap();
-        assert_eq!(run("x.go", json!({ "task": task })).unwrap(), json!(format!("own {}", folder.display())));
+        let went = |word: &str| json!(format!("{word} {}", folder.display()));
+        assert_eq!(run("x.go", json!({ "task": task })).unwrap(), went("own"));
+        // 1 回だけの設定は、保存した値の代わりに渡り、後には残らない
+        assert_eq!(run("x.go", json!({ "task": task, "settings": { "word": "once" } })).unwrap(), went("once"));
+        assert_eq!(run("x.go", json!({ "task": task })).unwrap(), went("own"));
+        let refused = run("x.go", json!({ "task": task, "settings": { "typo": "a" } }));
+        assert_eq!(refused.unwrap_err().key, "error-config-unknown");
         // 名前を付けるプラグインは、設定がオンの間だけ使える。使えない文字は直し、もうある名前には番号を付ける
         let of = serde_json::from_value(project.clone()).unwrap();
         assert_eq!(core.namers(of).unwrap(), Vec::<String>::new());

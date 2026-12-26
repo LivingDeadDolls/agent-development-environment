@@ -135,6 +135,9 @@ pub struct Command {
     /// `programs` は、指示を打ち込める相手になる
     #[serde(default)]
     pub prompt: bool,
+    /// 新しいタスクの画面で、このエージェントと一緒に選べる設定（`choices` のあるもの）。選んだ値は、その起動だけで使う
+    #[serde(default)]
+    pub options: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -377,6 +380,10 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     }
     if skill_folder.as_ref().is_some_and(|at| !at.starts_with("~/") || at.split('/').any(|part| part == "..")) {
         return Err("skill_folder must be a folder in the home folder, like \"~/.x/skills\"".into());
+    }
+    let chosen = |key: &String| settings.iter().any(|setting| setting.key == *key && !setting.choices.is_empty());
+    if let Some(command) = commands.iter().find(|one| !one.options.iter().all(chosen)) {
+        return Err(format!("options of command {:?} must be keys of settings that have choices", command.id));
     }
     let switches = |key: &str| settings.iter().any(|setting| setting.key == key && setting.default.is_bool());
     if names.as_ref().is_some_and(|names| !switches(&names.setting)) {

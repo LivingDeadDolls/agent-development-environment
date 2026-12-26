@@ -1,8 +1,7 @@
 <script lang="ts" module>
   import { on } from 'svelte/events';
   import { createSubscriber } from 'svelte/reactivity';
-  import type { Status } from '../domain/layout.ts';
-  import type { IconName } from './icons.ts';
+  import type { Picture } from './ItemIcon.svelte';
 
   // キーで開く前から、最後にマウスが動いた場所を覚える。窓で 1 回だけ受け取り、一覧がすべて消えたら外す。
   let spot = '';
@@ -19,8 +18,7 @@
     badge?: string | null;
     /** 名前の左に出す、割合の円。どれかにあれば、無い行も左を空けて、名前の頭をそろえる */
     meter?: { ratio: number; tone: 'warning' | 'error' | null; label: string } | null;
-    /** 表のアイコンか、画像の URL か、プログラムの状態 */
-    icon?: IconName | { image: string } | { status: Status; label: string };
+    icon?: Picture;
     onclick?: () => void;
     /** 横に開く一覧 */
     submenu?: MenuItem[];
@@ -41,8 +39,8 @@
   import Badge from './Badge.svelte';
   import Donut from './Donut.svelte';
   import Icon from './Icon.svelte';
+  import ItemIcon from './ItemIcon.svelte';
   import MenuList from './MenuList.svelte';
-  import StatusMark from './StatusMark.svelte';
 
   /**
    * 押すと開く一覧。開くボタン（popovertarget に id を渡す）のすぐ次に置くか、openAt で開く。外を押すか Escape で閉じる。
@@ -212,7 +210,7 @@
         onclick?.();
       }}
     >
-      {#if typeof icon === 'string'}<Icon name={icon} size={14} />{:else if icon && 'status' in icon}<StatusMark {...icon} size={14} />{:else if icon}<img src={icon.image} alt="" width="14" height="14" draggable="false" />{/if}
+      {#if icon}<ItemIcon {icon} />{/if}
       {#if metered}<span class="meter">{#if meter}<Donut {...meter} />{/if}</span>{/if}
       <span class="label">{label}{#if detail}<small>{detail}</small>{/if}</span>
       {#if badge}<Badge text={badge} />{/if}

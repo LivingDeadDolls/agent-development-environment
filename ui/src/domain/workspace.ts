@@ -46,6 +46,8 @@ export interface Launch {
   command: string;
   /** 最初の指示。空なら、渡さない */
   prompt: string;
+  /** この起動だけの設定（プラグインの設定の名前 → 値） */
+  settings?: Record<string, string>;
 }
 
 /** タスクを使えるようにするまでに、残っていること */

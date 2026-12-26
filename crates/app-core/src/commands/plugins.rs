@@ -53,6 +53,9 @@ struct Choices {
     plugin: String,
     key: String,
     project: Option<ProjectId>,
+    /// 保存せずに、この値になっているものとして聞く（選べる effort は、モデルで変わる）
+    #[serde(default)]
+    settings: BTreeMap<String, String>,
 }
 
 /// プラグインのファイル 1 つと、動かすときのフォルダと環境変数。
@@ -82,6 +85,33 @@ struct Call {
     tab: Option<String>,
     task: Option<TaskId>,
     folder: Option<String>,
+    /// この 1 回だけの設定
+    #[serde(default)]
+    settings: BTreeMap<String, String>,
+}
+
+/// 選んだ値を、設定の代わりに渡す。宣言に無いものと、使えない値は断る。
+fn choose(
+    env: &mut BTreeMap<String, String>,
+    plugin: &str,
+    settings: &[Setting],
+    chosen: BTreeMap<String, String>,
+) -> Result<(), Message> {
+    for (key, value) in chosen {
+        let name = format!("plugins.{plugin}.{key}");
+        let setting = settings.iter().find(|setting| setting.key == key);
+        let setting = setting.ok_or_else(|| phrases::error_config_unknown(Arg::Text(name.clone())))?;
+        if !setting.accepts(&value.clone().into()) {
+            return Err(wrong(&name, &json!(value), setting.default.is_bool(), &setting.choices));
+        }
+        env.insert(variable(setting), value);
+    }
+    Ok(())
+}
+
+/// 設定の値を渡す、環境変数の名前。
+fn variable(setting: &Setting) -> String {
+    format!("PLUGIN_{}", setting.key.to_uppercase())
 }
 
 impl Core {
@@ -118,7 +148,7 @@ impl Core {
                         pages,
                         ..
                     } = manifest;
-                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt });
+                    let command = |c: plugin::Command| json!({ "id": c.id, "title": c.title.of(language), "menu": c.menu, "choices": c.choices, "prompt": c.prompt, "options": c.options });
                     let theme = |t: plugin::Theme| json!({ "id": t.id, "title": t.title.of(language), "base": t.base, "colors": t.colors });
                     let events: Vec<_> = events.into_iter().map(|hook| hook.on).collect();
                     let setting = |s: plugin::Setting| {
@@ -191,7 +221,7 @@ impl Core {
 
     /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字<タブ>棒`。棒は、子ページの行と同じ形）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
-        let Choices { plugin: id, key, project } = ask.read()?;
+        let Choices { plugin: id, key, project, settings: chosen } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
         let settings = manifest.map_err(|problem| broken(&id, problem))?.settings;
         let unknown_key = || phrases::error_config_unknown(Arg::Text(format!("plugins.{id}.{key}")));
@@ -200,9 +230,10 @@ impl Core {
         let project = project.map(|project| self.project_path(project)).transpose()?;
         // 有効にしていないプラグインのスクリプトは、動かさない
         let script = setting.choices_run.as_ref().filter(|_| config.plugins.enabled.contains(&id));
+        let mut env = self.control.env(None, None);
+        env.extend(self.given(&config, project.as_deref(), &id, &settings));
+        choose(&mut env, &id, &settings, chosen)?;
         let said = script.and_then(|script| {
-            let mut env = self.control.env(None, None);
-            env.extend(self.given(&config, project.as_deref(), &id, &settings));
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
             // 理由には、設定の値などが入ることがある
             said.inspect_err(|_| log::warn!("cannot ask for the choices of plugins.{id}.{key}")).ok()
@@ -388,7 +419,7 @@ impl Core {
         if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
-        let Call { tab, task, folder: from, .. } = call;
+        let Call { tab, task, folder: from, settings: chosen, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
@@ -403,6 +434,7 @@ impl Core {
         }
         let mut env = self.control.env(task, tab);
         env.extend(self.given(&config, project.as_deref(), id, settings));
+        choose(&mut env, id, settings, chosen)?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
             return Err(phrases::error_folder_missing(Arg::Text(cwd.display().to_string())));
@@ -424,7 +456,7 @@ impl Core {
                 config::Value::String(text) => text,
                 other => other.to_string(),
             };
-            (format!("PLUGIN_{}", setting.key.to_uppercase()), value)
+            (variable(setting), value)
         };
         let data = self.plugin_folders[1].with_file_name("plugin-data").join(plugin);
         if let Err(e) = std::fs::create_dir_all(&data) {

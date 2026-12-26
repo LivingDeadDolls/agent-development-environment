@@ -8,9 +8,11 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
+  import Icon from './Icon.svelte';
+  import type { IconName } from './icons.ts';
 
   /** 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。 */
-  let { label, value = $bindable(), options, placeholder }: { label: string; value: string; options: Option[]; placeholder?: string } = $props();
+  let { label, value = $bindable(), options, placeholder, icon }: { label: string; value: string; options: Option[]; placeholder?: string; icon?: IconName } = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -73,25 +75,27 @@
 <div class="field">
   <label for={id}>{label}</label>
   <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
-  <input
-    {id}
-    bind:this={input}
-    bind:value
-    {placeholder}
-    role="combobox"
-    aria-autocomplete="list"
-    aria-expanded={open}
-    aria-controls="{id}-list"
-    aria-activedescendant={shown[active] && `${id}-${active}`}
-    autocomplete="off"
-    autocapitalize="off"
-    autocorrect="off"
-    spellcheck={false}
-    onclick={() => show()}
-    oninput={() => show(true)}
-    onblur={hide}
-    {onkeydown}
-  />
+  <span class="box">
+    {#if icon}<Icon name={icon} size={14} />{/if}<input
+      {id}
+      bind:this={input}
+      bind:value
+      {placeholder}
+      role="combobox"
+      aria-autocomplete="list"
+      aria-expanded={open}
+      aria-controls="{id}-list"
+      aria-activedescendant={shown[active] && `${id}-${active}`}
+      autocomplete="off"
+      autocapitalize="off"
+      autocorrect="off"
+      spellcheck={false}
+      onclick={() => show()}
+      oninput={() => show(true)}
+      onblur={hide}
+      {onkeydown}
+    />
+  </span>
 </div>
 <div
   id="{id}-list"
@@ -122,9 +126,30 @@
     gap: 6px;
   }
 
+  /* 横に広げない。広げると、見出しの右の余白を押しても、欄に入る */
   label {
+    align-self: flex-start;
     color: var(--muted);
     font-size: var(--text-s);
+    line-height: 1.5;
+  }
+
+  .box {
+    position: relative;
+    display: grid;
+    color: var(--muted);
+  }
+
+  .box > :global(svg) {
+    position: absolute;
+    top: 50%;
+    left: var(--space-3);
+    translate: 0 -50%;
+    pointer-events: none;
+  }
+
+  .box > :global(svg + input) {
+    padding-inline-start: calc(2 * var(--space-3) + 10px);
   }
 
   input {
@@ -133,9 +158,10 @@
     border-radius: var(--radius-m);
     outline: none;
     background: var(--bg);
-    color: inherit;
+    color: var(--fg);
     font: inherit;
     font-size: var(--text-xl);
+    line-height: 1.5;
   }
 
   input:focus {

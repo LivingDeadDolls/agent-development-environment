@@ -1357,8 +1357,24 @@ pub fn task_title_example() -> Message {
     Message { key: "task-title-example".into(), args: [].into() }
 }
 
-pub fn task_worktree() -> Message {
-    Message { key: "task-worktree".into(), args: [].into() }
+pub fn task_place() -> Message {
+    Message { key: "task-place".into(), args: [].into() }
+}
+
+pub fn task_place_worktree() -> Message {
+    Message { key: "task-place-worktree".into(), args: [].into() }
+}
+
+pub fn task_place_project() -> Message {
+    Message { key: "task-place-project".into(), args: [].into() }
+}
+
+pub fn task_branch_use() -> Message {
+    Message { key: "task-branch-use".into(), args: [].into() }
+}
+
+pub fn task_branch_existing(arg_branch: Arg) -> Message {
+    Message { key: "task-branch-existing".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
 pub fn task_branch() -> Message {

@@ -5,8 +5,8 @@ import type { PageRow, Plugin, PluginChoice, SettingGroup, SettingValue } from '
 export interface PluginPort {
   /** project は、設定の値を聞くプロジェクト */
   list(project: number | null): Promise<Plugin[]>;
-  /** 設定の選択肢。プラグインが調べ終わるまで待つ */
-  choices(plugin: string, key: string, project: number | null): Promise<PluginChoice[]>;
+  /** 設定の選択肢。プラグインが調べ終わるまで待つ。settings は、保存せずに、その値になっているものとして聞くとき */
+  choices(plugin: string, key: string, project: number | null, settings?: Record<string, string>): Promise<PluginChoice[]>;
   enable(plugin: string, on: boolean): Promise<void>;
   /** project が null なら、全体の設定 */
   set(plugin: string, key: string, value: SettingValue, project: number | null): Promise<void>;

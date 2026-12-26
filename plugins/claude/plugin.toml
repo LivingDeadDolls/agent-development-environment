@@ -21,6 +21,7 @@ title = "Claude Code"
 run = "./start.sh"
 menu = "tab-new"
 prompt = true
+options = ["model", "effort"]
 
 [[commands]]
 id = "pick"
@@ -64,7 +65,7 @@ project = true
 
 [[settings]]
 key = "effort"
-title = { ja = "effort レベル", en = "Effort level" }
+title = { ja = "effort", en = "Effort" }
 default = ""
 choices = ["", "low", "medium", "high", "xhigh", "max"]
 choices_run = "./choices.sh"

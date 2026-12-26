@@ -7,7 +7,7 @@ const run = <T = void>(id: string, args: object) => invoke<T>('run_command', { i
 
 export const tauriPlugins: PluginPort = {
   list: (project) => run<Plugin[]>('plugin.list', { project, icons: true }),
-  choices: (plugin, key, project) => run<PluginChoice[]>('plugin.choices', { plugin, key, project }),
+  choices: (plugin, key, project, settings) => run<PluginChoice[]>('plugin.choices', { plugin, key, project, settings }),
   enable: (plugin, on) => run(on ? 'plugin.enable' : 'plugin.disable', { plugin }),
   set: (plugin, key, value, project) => run('config.set', { key: `plugins.${plugin}.${key}`, value, project }),
   reset: (plugin, key, project) => run('config.reset', { key: `plugins.${plugin}.${key}`, project }),

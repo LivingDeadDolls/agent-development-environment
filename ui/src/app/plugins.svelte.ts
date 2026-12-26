@@ -1,4 +1,4 @@
-import { pageUrl, type PageAction, type PageRow, type Plugin, type PluginChoice, type PluginCommand } from '../domain/plugin.ts';
+import { pageUrl, type PageAction, type PageRow, type Plugin, type PluginChoice, type PluginCommand, type PluginSetting } from '../domain/plugin.ts';
 import type { PluginPort } from '../ports/plugins.ts';
 
 /** メニューに並べるコマンド 1 つ。 */
@@ -125,9 +125,11 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
-  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。 */
-  get starters(): { plugin: string; command: string; title: string; icon: string | null }[] {
-    return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ id, title }) => ({ plugin, command: `${plugin}.${id}`, title, icon })));
+  /** 指示を渡して始められる、エージェント。新しいタスクで、一緒に始めるものとして選べる。command は、頼むときの名前（`claude.start`）。options は、そこで選べる設定。 */
+  get starters(): { plugin: string; command: string; title: string; icon: string | null; options: PluginSetting[] }[] {
+    return this.#usable.flatMap(({ id: plugin, icon, commands, settings }) =>
+      commands.filter(({ prompt }) => prompt).map(({ id, title, options }) => ({ plugin, command: `${plugin}.${id}`, title, icon, options: options.flatMap((key) => settings.find((setting) => setting.key === key) ?? []) })),
+    );
   }
 
   /** 指示を打ち込める、エージェントのコマンドか。 */

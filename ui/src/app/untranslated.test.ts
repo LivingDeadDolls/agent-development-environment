@@ -59,7 +59,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
-    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
+    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null, options: [{ key: '1', title: '1', choices: [''], value: '', own: null }] }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
@@ -90,8 +90,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
   const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, ...state });
-  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-worktree⟧.*⟦task-folder⟧.*⟦task-name-example⟧.*⟦task-branch⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
-  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
+  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-place⟧.*⟦task-place-worktree⟧.*⟦task-place-project⟧.*⟦task-folder⟧.*⟦task-name-example⟧.*⟦task-branch⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
+  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦settings-none⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
   assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);

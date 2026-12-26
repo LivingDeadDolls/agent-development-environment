@@ -16,9 +16,12 @@
     gap: 6px;
   }
 
+  /* 横に広げない。広げると、見出しの右の余白を押しても、欄に入る */
   label {
+    align-self: flex-start;
     color: var(--muted);
     font-size: var(--text-s);
+    line-height: 1.5;
   }
 
   textarea {

@@ -129,7 +129,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
   await sees('作成');
-  assert.ok(!screen().includes('ワークツリーを作成'), 'git で管理していないフォルダ');
+  assert.ok(!screen().includes('作業場所'), 'git で管理していないフォルダ');
   key('escape');
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
@@ -220,6 +220,12 @@ test('選んだブランチから、エージェントへの最初の指示を�
     await ask();
     click('popupbutton', 'エージェント');
     click('statictext', 'Claude Code');
+    // ここで選んだモデルは、この起動だけで使う。effort は、そのモデルで選べるものに替わる
+    await sees('モデル 指定なし');
+    click('popupbutton', 'モデル');
+    await sees('Haiku 9');
+    click('statictext', 'Haiku 9');
+    await sees('モデル Haiku 9');
     click('textarea', '最初の指示');
     type('fix it');
     click('combobox', 'ベースブランチ');
@@ -235,7 +241,8 @@ test('選んだブランチから、エージェントへの最初の指示を�
     writeFileSync(go, '');
     const [id, folder] = await made();
     const tab = await until(() => rows('tab', 'list', '--task', id).find(([, , command]) => command === 'claude')?.[0] ?? assert.fail('claude が無い'), 15000);
-    await reads(tab, '引数: --|fix it');
+    await reads(tab, '引数: --model|haiku|--|fix it');
+    assert.doesNotMatch(config(), /haiku/, '設定は変わらない');
     assert.equal(rows('tab', 'list', '--task', id).length, 1, '1 つ目のタブで始まる');
     assert.equal(execFileSync('git', ['-C', folder, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
     // 画面が切り替わるなら、すぐに切り替わる

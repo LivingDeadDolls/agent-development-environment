@@ -49,6 +49,9 @@ pub struct Launch {
     /// 最初の指示。空なら、渡さない
     #[serde(default)]
     pub prompt: String,
+    /// この起動だけの設定（プラグインの設定の名前 → 値）。書いていないものは、設定のとおり
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub settings: BTreeMap<String, String>,
 }
 
 /// タスクを使えるようにするまでに、残っていること。
@@ -279,7 +282,8 @@ mod tests {
     use crate::tests::{Shelf, tasks_on};
 
     fn plan(branch: &str, base: &str, start: bool) -> Plan {
-        let launch = Launch { command: "x.start".into(), prompt: "\n  go now \nplease".into() };
+        let launch =
+            Launch { command: "x.start".into(), prompt: "\n  go now \nplease".into(), settings: BTreeMap::new() };
         Plan {
             place: Place::New { branch: branch.into(), base: base.into(), folder: String::new() },
             launch: start.then_some(launch),

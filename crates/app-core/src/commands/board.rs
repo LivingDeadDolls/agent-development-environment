@@ -266,7 +266,11 @@ impl Core {
                     None => self.project_at(&new.folder)?,
                 };
                 let start = |agent: String| {
-                    Ok(Launch { command: self.starter(&agent)?, prompt: new.prompt.unwrap_or_default() })
+                    Ok(Launch {
+                        command: self.starter(&agent)?,
+                        prompt: new.prompt.unwrap_or_default(),
+                        settings: Default::default(),
+                    })
                 };
                 let launch = new.agent.map(start).transpose()?;
                 let (task, preparing) = self.new_task_by(project, &new.title, Plan { place, launch }, by)?;

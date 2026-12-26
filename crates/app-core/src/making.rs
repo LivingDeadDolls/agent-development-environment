@@ -173,12 +173,19 @@ impl Core {
     }
 
     /// 決めてあるものを、新しいタブで始める。
-    fn launch(&self, task: TaskId, Launch { command, prompt }: &Launch, asked: &Asked) -> Result<(), Message> {
+    fn launch(
+        &self,
+        task: TaskId,
+        Launch { command, prompt, settings }: &Launch,
+        asked: &Asked,
+    ) -> Result<(), Message> {
         // 「- 」で始まる箇条書きなどが、オプションとして読まれないように
         let prompt = format!("{}{}", if prompt.trim().starts_with('-') { " " } else { "" }, prompt.trim());
         let args: Vec<_> = Some(prompt).filter(|prompt| !prompt.is_empty()).into_iter().collect();
         let by = asked.by.env().map(|(_, by)| by);
-        let started = self.run(command, json!({ "task": task, "tab": asked.tab, "args": args, "by": by })).map(drop);
+        let started = self
+            .run(command, json!({ "task": task, "tab": asked.tab, "args": args, "settings": settings, "by": by }))
+            .map(drop);
         // 何も開かれなければ、いつものターミナルを出す
         let layout = self.arrange(task, |layout| {
             if layout.groups.is_empty() {
@@ -247,7 +254,7 @@ mod tests {
             room.git(&["branch", "dev"]);
             let plugin = room.data.path().join("plugins/x");
             std::fs::create_dir_all(&plugin).unwrap();
-            let manifest = "id = 'x'\n[[commands]]\nid = 'go'\ntitle = 'Go'\nrun = 'go.sh'\n[[commands]]\nid = 'start'\ntitle = 'X'\nrun = 'go.sh'\nprompt = true\n";
+            let manifest = "id = 'x'\n[[commands]]\nid = 'go'\ntitle = 'Go'\nrun = 'go.sh'\n[[commands]]\nid = 'start'\ntitle = 'X'\nrun = 'go.sh'\nprompt = true\n[[settings]]\nkey = 'word'\ntitle = 'W'\ndefault = ''\n";
             std::fs::write(plugin.join("plugin.toml"), manifest).unwrap();
             room.script("");
             room.core.run("plugin.enable", json!({ "plugin": "x" })).unwrap();
@@ -267,7 +274,10 @@ mod tests {
         /// start が、書き足した後にすること。
         fn script(&self, then: &str) {
             let path = self.data.path().join("plugins/x/go.sh");
-            let body = format!("#!/bin/sh\necho \"$TASK_ID|$*|$(pwd -P)\" >> '{}'\n{then}\n", self.ran().display());
+            let body = format!(
+                "#!/bin/sh\necho \"$TASK_ID|$PLUGIN_WORD$*|$(pwd -P)\" >> '{}'\n{then}\n",
+                self.ran().display()
+            );
             std::fs::write(&path, body).unwrap();
             std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         }
@@ -277,7 +287,11 @@ mod tests {
         }
 
         fn new_task(&self, title: &str, place: Place, prompt: Option<&str>) -> TaskId {
-            let launch = prompt.map(|prompt| Launch { command: "x.start".into(), prompt: prompt.into() });
+            let launch = prompt.map(|prompt| Launch {
+                command: "x.start".into(),
+                prompt: prompt.into(),
+                settings: [("word".into(), "own".into())].into(),
+            });
             self.core.new_task(self.project, title, Plan { place, launch }).unwrap().id
         }
 
@@ -312,7 +326,7 @@ mod tests {
         let folder = room.web().with_file_name("web.worktrees").join("fix-it");
         assert_eq!((room.task(task).making, room.task(task).folder.as_deref()), (None, folder.to_str()));
         let ran = std::fs::read_to_string(room.ran()).unwrap();
-        assert_eq!(ran, format!("{}|fix it\nplease|{}\n", task.0, folder.display()));
+        assert_eq!(ran, format!("{}|ownfix it\nplease|{}\n", task.0, folder.display()));
         assert_eq!(room.core.layout(task).unwrap().panes().len(), 1, "何も開かれなければ、いつものターミナル");
         assert!(room.told.lock().unwrap().iter().all(|change| !matches!(change, Change::Made { .. })));
         assert_eq!(room.marked(), []);
@@ -324,7 +338,7 @@ mod tests {
         assert!(!shown(), "始めたものがタブを前に出しても、利用者の見ている所は変えない");
         room.core.make_task(plain).unwrap();
         let ran = std::fs::read_to_string(room.ran()).unwrap();
-        assert!(ran.ends_with(&format!("\n{}||{}\n", plain.0, room.web().display())), "{ran}");
+        assert!(ran.ends_with(&format!("\n{}|own|{}\n", plain.0, room.web().display())), "{ran}");
     }
 
     #[test]

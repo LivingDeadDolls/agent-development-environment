@@ -58,6 +58,8 @@ export interface PluginCommand {
   choices: string | null;
   /** エージェントを始めるもので、1 つ目の引数に、初めの指示を渡せる */
   prompt: boolean;
+  /** 新しいタスクの画面で、一緒に選べる設定（PluginSetting の key） */
+  options: string[];
 }
 
 /** いくつかの設定を、決まった組み合わせから 1 つ選んで、まとめて変えるもの */

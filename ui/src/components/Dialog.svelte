@@ -92,7 +92,10 @@
   bind:this={dialog}
   class={{ danger }}
   onclose={onClose}
-  onmousedown={(event) => event.target === dialog && event.preventDefault()}
+  onmousedown={(event) => {
+    // 外を押して閉じたときは、戻ったフォーカスを奪わない。開いたまま（候補を出していた）なら、欄から外す
+    if (event.target === dialog && (busy || !dialog.open)) event.preventDefault();
+  }}
   onpointerdown={(event) => event.target === dialog && !busy && !dialog.querySelector(':popover-open') && dialog.close()}
   aria-labelledby={id}
 >
