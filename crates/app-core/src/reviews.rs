@@ -59,19 +59,13 @@ impl Core {
     /// メモの番号 → 今の行（両端を含む）。`from` と `to` は、比べている前と後。書き換えられて見つからないものは、入れない。
     /// 大きすぎて探せないファイルでは、付けたときの行のまま。
     pub fn note_places(&self, task: TaskId, from: &Point, to: &Point) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
-        let notes = self.review(task)?.notes;
+        let review = self.review(task)?;
         // メモが無ければ、git を動かさない
-        if notes.is_empty() {
+        if review.notes.is_empty() {
             return Ok(BTreeMap::new());
         }
         let repository = self.repository(task)?;
-        let mut texts = BTreeMap::new();
-        let place = |note: Note| {
-            let read = || repository.text(if note.old { from } else { to }, &note.path).ok();
-            let text = texts.entry((note.old, note.path.clone())).or_insert_with(read).as_ref()?;
-            Some((note.id, text.as_deref().map_or(Some((note.from, note.to)), |text| note.place(text))?))
-        };
-        Ok(notes.into_iter().filter_map(place).collect())
+        Ok(review.note_places(|old, path| repository.text(if old { from } else { to }, path)))
     }
 
     /// メモを、まとめて渡す。`notes` が None なら、まだ渡していないものの全部。
@@ -179,6 +173,35 @@ mod tests {
         let project = core.add_project(web.to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         (data, core, task)
+    }
+
+    #[test]
+    fn moving_many_notes_on_the_same_file_keeps_their_individual_context() {
+        let (data, core, task) = place();
+        fs::write(data.path().join("web/a.rs"), "x\r\nd\r\nx\r\na\r\nx \r\nb\r\n\t\r\n").unwrap();
+        let cases = [
+            ("a\nx\nb", 2, 2, Some((5, 5))),
+            ("p\nx\nq", 2, 2, Some((3, 3))),
+            ("x\nb\n\n", 1, 3, Some((5, 7))),
+            ("x\ny", 1, 2, None),
+        ];
+        let mut expected = BTreeMap::new();
+        for count in [1, 20, 100] {
+            core.reviews()
+                .unwrap()
+                .change(task, |review| {
+                    while review.notes.len() < count {
+                        let (was, from, to, now) = cases[review.notes.len() % cases.len()];
+                        let note = NewNote::on(was, "a.rs".into(), from, to, "x".into()).unwrap();
+                        let id = review.apply(ReviewAct::Note(note)).unwrap();
+                        if let Some(range) = now {
+                            expected.insert(id, range);
+                        }
+                    }
+                })
+                .unwrap();
+            assert_eq!(core.note_places(task, &Point::Index, &Point::Work).unwrap(), expected);
+        }
     }
 
     #[test]
