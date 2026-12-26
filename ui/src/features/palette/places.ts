@@ -2,7 +2,7 @@ import type { AppContext } from '../../app/context.ts';
 import type { Source } from '../../app/sources.ts';
 import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
-import { labelOf, statusByTask, URGENT, type Label, type Pane } from '../../domain/layout.ts';
+import { labelOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { projectLabel } from '../../domain/workspace.ts';
 
@@ -20,7 +20,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
     first: (all) => all.filter(({ id }) => id !== `${workspace.task}`).slice(0, FIRST),
     async load() {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
-      const statuses = statusByTask(await layouts.statuses().catch(() => []));
+      const statuses = statusByTask(statusesOf(await layouts.active().catch(() => [])));
       const { projects, tasks } = workspace.board;
       const byProject = new Map(projects.map((project) => [project.id, project]));
       const labels = new Map<number, string>();

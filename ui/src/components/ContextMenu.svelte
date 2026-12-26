@@ -2,7 +2,7 @@
   import { onDestroy, type Snippet } from 'svelte';
   import MenuList, { type MenuItem } from './MenuList.svelte';
 
-  /** 中身を右クリックすると、その場所に開くメニュー。 */
+  /** 中身を右クリックすると、その場所に開くメニュー。items が空なら、何も起きない。 */
   let { label, items, children }: { label: string; items: MenuItem[]; children: Snippet } = $props();
   const id = $props.id();
   let list: MenuList;
@@ -14,7 +14,7 @@
   function press() {
     cancel();
     pressed = true;
-    // 外で離すこともあるので、押している行だけが窓で受ける
+    // 外で離すこともあるので、押している間だけ窓で受ける
     addEventListener('pointerup', release, true);
     addEventListener('pointercancel', cancel, true);
   }
@@ -34,15 +34,13 @@
   onDestroy(cancel);
 
   function open({ clientX, clientY }: MouseEvent) {
-    // 押している間に開くと、離したときに「外を押した」とみなされて閉じる。キーボードや読み上げからは、押さずに届く
-    if (!pressed) {
+    const show = () => {
       cancel();
-      return list.openAt(clientX, clientY);
-    }
-    opening = () => {
-      opening = undefined;
-      list.openAt(clientX, clientY);
+      if (items.length) list.openAt(clientX, clientY);
     };
+    // 押している間に開くと、離したときに「外を押した」とみなされて閉じる。キーボードや読み上げからは、押さずに届く
+    if (pressed) opening = show;
+    else show();
   }
 </script>
 
