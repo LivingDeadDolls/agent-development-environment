@@ -1344,7 +1344,7 @@ error-panel-unknown = There’s no view with this name: { $view } (valid names: 
 error-link = Couldn’t open this. The file was moved or deleted, or this kind of link isn’t supported.
 error-shell-missing = Shell not found: { $path }. For “Shell” in Settings, enter a full path such as /bin/zsh.
 error-terminal-failed = Couldn’t open the terminal
-error-terminal-old = This terminal was opened by an earlier version. Open a new tab to use this
+error-terminal-old = This isn’t available while terminals from before the app was updated are running. End the running commands, then reopen the app
 error-terminal-lost = Couldn’t connect to the background process that runs terminals
 error-terminal-version = { $count ->
     [0] The previous version of { -app } is still open. Quit it, then open this one again.

@@ -1291,7 +1291,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
-error-terminal-old = 前のバージョンで開いたターミナルでは使えません。新しいタブを開いてください
+error-terminal-old = アプリの更新前から動いているターミナルがあるため、使えません。実行中のコマンドを終了してから、アプリを開き直してください
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください

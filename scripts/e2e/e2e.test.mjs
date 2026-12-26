@@ -139,7 +139,6 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('ワークツリーを作成');
-  await sees('ブランチ名');
   type('tree');
   key('return');
   await until(() => assert.equal(rows('task', 'list').length, 5));

@@ -245,9 +245,9 @@ impl Maker<'_> {
             Place::Existing { branch } => (branch.trim(), Some(Branch::Existing(branch.trim()))),
         };
         let base = worktrees.base(project, from, &self.stop)?;
-        let suggested = if named.is_none() { suggest(&self.stop) } else { None };
         jobs.step(self.task.id, Step::Create);
         tell();
+        let suggested = if named.is_none() { suggest(&self.stop) } else { None };
         let branch = named.unwrap_or(Branch::Near(suggested.as_deref().unwrap_or(&self.task.title)));
         let Made { folder, incomplete } = worktrees.create(project, &base, branch, &self.stop)?;
         let rest = Plan { place: Place::Project, launch: self.plan.launch.clone() };
