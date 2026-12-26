@@ -651,6 +651,7 @@ pane-detach = Remove from Group
 pane-close = Close
 pane-close-others = Close Others
 pane-close-others-title = Close the other tabs?
+pane-rename = Rename { $name }
 pane-zoom = Maximize This Tab
 pane-unzoom = Restore Size
 
@@ -1059,6 +1060,8 @@ cli-usage =
                                         including those scrolled away (up to 10000)
     tab label <tab> <text>              Show a short text after the name of a tab until its running command ends.
                                         An empty text removes it. Refused when no command is running
+    tab info <tab> <json>               Show details of the running command in the terminal header until it ends. An empty text removes them.
+                                        See plugins/README.md for the format
     tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
                                         Refused in a full-screen program
     tab reset <tab>                     Bring the keyboard, mouse, and display back to normal, such as after a crash.
@@ -1253,6 +1256,7 @@ error-page-fit = Not available while the page has a fixed screen size. Use brows
 error-page-late = Timed out while waiting
 error-page-file = Couldn’t save the file: { $path }
 error-page-no-notes = There are no notes to send
+error-tab-info = Can’t read the header details. The JSON is malformed or too large
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-full-screen = Can't clear the screen while a full-screen program is running: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }

@@ -1000,6 +1000,30 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
+test('ターミナルの見出しに、claude の情報が出る。名前を付けると、タブの名前にもなり、空にすると戻る', async () => {
+  const tab = front(2);
+  const status = { session_name: '費用を減らす', model: { display_name: 'Opus 9.1' }, effort: { level: 'low' }, context_window: { used_percentage: 41.6 }, version: '1' };
+  cli(['tab', 'send', tab, '--enter', '--', `status ${JSON.stringify(status)}`]);
+  await sees('Opus 9.1 / low');
+  await sees('42%');
+  shot('見出し');
+  click('button', '費用を減らす の名前を変更');
+  type('mine');
+  key('return');
+  await sees('mine の名前を変更');
+  await until(() => assert.equal(screen().split('mine を閉じる').length, 3, 'タブと見出しの両方'));
+  click('button', 'mine の名前を変更');
+  key('delete');
+  key('return');
+  await sees('費用を減らす の名前を変更');
+  await gone('mine を閉じる');
+  // オフにすると、次に届いたときに消える
+  cli(['config', 'set', 'plugins.claude.session_info', 'false']);
+  cli(['tab', 'send', tab, '--enter', '--', `status ${JSON.stringify(status)}`]);
+  await gone('Opus 9.1 / low');
+  cli(['config', 'reset', 'plugins.claude.session_info']);
+});
+
 test('プラグインのコマンドにも、ショートカットを付けられる', async () => {
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);

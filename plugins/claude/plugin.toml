@@ -53,6 +53,11 @@ id = "remember"
 title = { ja = "タブの会話を覚える（claude の hook が呼ぶ）", en = "Remember the conversation in the tab (called by claude hooks)" }
 run = "./remember.sh"
 
+[[commands]]
+id = "status"
+title = { ja = "タブの見出しに情報を出す（claude のステータスラインが呼ぶ）", en = "Show details in the tab header (called by the claude status line)" }
+run = "./status.pl"
+
 # 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている claude に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
@@ -109,6 +114,13 @@ page = "accounts"
 key = "usage"
 title = { ja = "使用量を表示", en = "Show usage" }
 detail = { ja = "アカウントのページとメニューに、利用枠の使用率を表示します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
+default = true
+
+# オフにすると、ステータスラインとして受け取らない（open.sh）
+[[settings]]
+key = "session_info"
+title = { ja = "見出しに情報を表示", en = "Show session details" }
+detail = { ja = "ターミナルの見出しに、モデルや使用率を表示します。", en = "Shows the model and usage in the terminal header." }
 default = true
 
 [[settings]]

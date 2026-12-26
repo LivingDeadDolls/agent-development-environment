@@ -1,23 +1,20 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { getSettings } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
-  import Badge from '../../components/Badge.svelte';
-  import IconButton from '../../components/IconButton.svelte';
   import type { Pane, Rect } from '../../domain/layout.ts';
   import type { KindOf } from './kind.ts';
-  import TabIcon from './TabIcon.svelte';
+  import PaneHead from './PaneHead.svelte';
 
   /** 1 つのペイン。divided は、一緒に見せるペインがあるか。shown でないときは、隠して持っているだけ。 */
   let { task, pane, at, divided, shown, kindOf, tabs, focused }: { task: number; pane: Pane; at: Rect; divided: boolean; shown: boolean; kindOf: KindOf; tabs: Tabs; focused: boolean } = $props();
-  const t = getTranslate();
   const settings = getSettings();
-  const { view: View, icon, title, bare } = $derived(kindOf(pane));
+  const kind = $derived(kindOf(pane));
+  const { view: View, bare } = $derived(kind);
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
   const covered = $derived(!shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id));
   const used = $derived(tabs.front?.focused === pane.id);
-  const badge = $derived(tabs.badge(pane));
   const percent = (part: number) => `${part * 100}%`;
 
   let section: HTMLElement;
@@ -37,18 +34,6 @@
     await tick();
     if (at instanceof HTMLElement && at.isConnected) at.focus();
   }
-
-  /** 見出しを押しても、ターミナルからキーボードを奪わない */
-  function press(event: MouseEvent) {
-    event.preventDefault();
-    if (!used) void tabs.focus(pane.id);
-  }
-
-  /** 広げられるのは、使っているペインだけ */
-  async function zoom() {
-    if (!used) await tabs.focus(pane.id);
-    if (used) tabs.zoom();
-  }
 </script>
 
 <!-- tabindex: 中身のどこを押しても、使っているペインになる -->
@@ -64,12 +49,7 @@
   style:height={percent(at.height)}
   onfocusin={() => shown && !used && tabs.focus(pane.id)}
 >
-  {#if divided}
-    <div class="head" role="presentation" onmousedown={press}>
-      <TabIcon {icon} command={tabs.label(pane).command} size={12} /><span class="name">{title(tabs.label(pane))}</span>{#if badge}<Badge text={badge} />{/if}
-      <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
-    </div>
-  {/if}
+  {#if divided || pane.kind === 'terminal'}<PaneHead {pane} {kind} {divided} {used} {covered} {tabs} />{/if}
   <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} {divided} shown={!covered} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
@@ -86,29 +66,10 @@
     isolation: isolate;
   }
 
-  /* 左は、ターミナルの文字とそろえる */
-  .head {
-    display: flex;
-    flex: none;
-    gap: var(--space-1);
-    align-items: center;
-    height: 24px;
-    padding-inline: var(--space-2) var(--space-1);
-    color: var(--muted);
-    font-size: var(--text-s);
-  }
-
   /* 下に敷いたものを見せるペインがあれば、全体（TabArea）ではなく、ほかのペインと、見出しだけを塗る */
   :global(.holed) > section:not(.bare),
-  .bare > .head {
+  .bare > :global(.head) {
     background: var(--panel-veil);
-  }
-
-  .name {
-    overflow: hidden;
-    flex: 1;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
 
   /* 出ていないときと、ほかのペインを広げている間。大きさは変えない（中のシェルに、大きさの変化を知らせないように） */

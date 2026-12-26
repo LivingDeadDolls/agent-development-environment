@@ -11,7 +11,7 @@ pub use history::text;
 pub use pty::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
 pub use session::{Listener, ListenerId, Output};
 pub use settings::{cleared, pastes, reset};
-pub use status::Status;
+pub use status::{Status, plain};
 pub use watch::{News, Said, Watch};
 
 use std::{
@@ -49,6 +49,9 @@ pub struct Front {
     /// 外（プラグインなど）から、そのコマンドに付けた短い文字（使っているアカウントの名前など）
     #[serde(default)]
     pub label: Option<String>,
+    /// 外（プラグインなど）から、そのコマンドに付けた、見出しに出すもの。形は付ける側が決め、ここでは読まない
+    #[serde(default)]
+    pub info: Option<String>,
     /// プログラムが知らせた状態
     #[serde(default, deserialize_with = "status::known")]
     pub status: Option<Status>,
@@ -258,6 +261,11 @@ impl Terminals {
     /// 今動いているコマンドに、短い文字を付ける。空なら外す。何も動いていなければ、付かない。
     pub fn label(&self, terminal: TerminalId, text: &str) {
         self.with(terminal, |s| s.label(text));
+    }
+
+    /// 今動いているコマンドに、見出しに出すものを付ける。空なら外す。何も動いていなければ、付かない。
+    pub fn info(&self, terminal: TerminalId, info: &str) {
+        self.with(terminal, |s| s.info(info));
     }
 
     /// 中のプログラムの出力として足す（画面を消す、入力の形を戻すなど）。シェルが動いていなければ、何もしない。

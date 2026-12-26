@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, half, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask } from './layout.ts';
+import { arrange, half, headingName, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask, valueOf } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -77,4 +77,24 @@ test('開いているタスクの完了とエラーを除いてから、タス�
   // 折りたたんだプロジェクトには、その中のタスクだけをまとめて出す
   const folded = (tasks: number[]) => mostUrgent(tasks.map((id) => first.get(id)));
   assert.deepEqual([folded([1, 2, 4]), folded([1, 3]), folded([4])], ['error', 'blocked', null]);
+});
+
+test('見出しの名前は、自分で付けたもの、していること、題、エージェント、フォルダの順', () => {
+  const heading = { name: 'コスト・レイテンシ削減', items: [], more: [] };
+  const names: [Parameters<typeof headingName>, string | null][] = [
+    [['自分の', heading, '題', 'Claude Code', 'web'], '自分の'],
+    [['', heading, '題', 'Claude Code', 'web'], 'コスト・レイテンシ削減'],
+    [[undefined, { items: [], more: [] }, '題', 'Claude Code', 'web'], '題'],
+    [[undefined, null, 'web', 'Codex', 'web'], 'Codex'],
+    [[undefined, null, null, 'Codex', 'web'], 'Codex'],
+    [[undefined, null, 'README.md - Nvim', null, 'web'], 'README.md - Nvim'],
+    [[undefined, null, null, null, 'web'], 'web'],
+    [[undefined, null, null, null, null], null],
+  ];
+  for (const [given, expected] of names) assert.equal(headingName(...given), expected);
+});
+
+test('見出しの値は、文か、残りの時間か、経過した時間', () => {
+  const values = [{ text: '42%' }, { until: 1299 }, { until: 900 }, { since: 1000 - 3904 }].map((value) => valueOf({ title: '', ...value }, 1000));
+  assert.deepEqual(values, ['42%', '4:59', '0:00', '1:05:04']);
 });

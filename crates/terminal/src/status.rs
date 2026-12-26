@@ -229,9 +229,9 @@ fn read(body: &[u8]) -> Option<Report> {
     })
 }
 
-/// 題。先頭の、動き続ける印（点字の文字で回る）は除く。残すと、名前が変わり続け、同じ題とも見分けられない。
+/// 題。先頭の、作業中かどうかで変わる印（点字の文字、Claude Code の ✳ と ◐）は除く。残すと、名前が変わり続け、同じ題とも見分けられない。
 fn title(body: &[u8]) -> Option<String> {
-    let spins = |c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}');
+    let spins = |c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}' | '✳' | '◐'..='◓');
     let text: String = std::str::from_utf8(body).ok()?.trim_start_matches(spins).chars().take(TITLE).collect();
     plain(&text)
 }
@@ -247,7 +247,7 @@ fn message(encoded: &str) -> Option<String> {
 
 /// 利用者に見せる文。制御文字の入ったものは使わない。並びを逆にする・行を分ける・見えない、など、見た目を変える文字は除く
 /// （行を分ける U+2028 と U+2029 は、1 行に収めるはずの通知を何行にもする）。字をつなぐ U+200C と U+200D は、絵文字などに要るので残す。
-fn plain(text: &str) -> Option<String> {
+pub fn plain(text: &str) -> Option<String> {
     let hidden = |c| matches!(c, '\u{ad}' | '\u{61c}' | '\u{200b}' | '\u{200e}' | '\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}' | '\u{2066}'..='\u{2069}' | '\u{feff}');
     let shown: String = text.chars().filter(|c| !hidden(*c)).collect();
     (!shown.trim().is_empty() && !shown.contains(char::is_control)).then_some(shown)
@@ -354,6 +354,8 @@ mod tests {
         for (told, title) in [
             ("0;直す", Some("直す")),
             ("2;⠙ fix | web", Some("fix | web")),
+            ("0;✳ fix", Some("fix")),
+            ("0;◐ fix", Some("fix")),
             ("0;", None),
             ("0;⠙", None),
             ("2;a\u{202e}b", Some("ab")),

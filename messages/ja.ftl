@@ -647,6 +647,7 @@ pane-detach = グループから外す
 pane-close = 閉じる
 pane-close-others = その他を閉じる
 pane-close-others-title = その他のタブを閉じますか？
+pane-rename = { $name } の名前を変更
 pane-zoom = このタブだけを広げる
 pane-unzoom = 元の大きさに戻す
 
@@ -1025,6 +1026,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab info <タブ> <JSON>              動いているコマンドのことを、ターミナルの見出しに出す。コマンドが終わると消える。空の文字なら外す。
+                                        形は plugins/README.md
     tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
     tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
@@ -1207,6 +1210,7 @@ error-page-fit = 画面の大きさを決めているページには使えませ
 error-page-late = 時間内に、待っていた状態になりませんでした
 error-page-file = ファイルに保存できませんでした: { $path }
 error-page-no-notes = 渡すメモがありません
+error-tab-info = 見出しに出す内容を読み取れません。JSON の形が正しくないか、大きすぎます
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-full-screen = 全画面のプログラムの実行中は、画面をクリアできません: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません

@@ -587,6 +587,18 @@ impl Core {
         Ok(folders(task.into(), now.map(PathBuf::from)))
     }
 
+    /// 中のプログラム（無ければシェル）が今いるフォルダの名前。ホームは `~`。分からなければ None。
+    /// つながらないネットワークのフォルダにいると、返事が無い
+    pub fn pane_folder(&self, terminal: TerminalId) -> Option<String> {
+        let folder = PathBuf::from(adapter_pty::folder(self.terminals.front::<()>(terminal).ok()?.foreground?)?);
+        let name = if std::env::home_dir().is_some_and(|home| home == folder) {
+            "~".into()
+        } else {
+            folder.file_name()?.to_string_lossy()
+        };
+        Some(name.into())
+    }
+
     pub fn open_terminal(
         &self,
         terminal: TerminalId,

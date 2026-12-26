@@ -31,6 +31,10 @@ export interface LayoutPort {
   setPanel(panel: Panel): Promise<void>;
   /** ペインが何を見せているかを変える */
   setPaneData(task: number, pane: number, data: unknown): Promise<Layout>;
+  /** ペインに名前を付ける。空なら、中身が決める名前に戻す */
+  renamePane(task: number, pane: number, title: string): Promise<Layout>;
+  /** 中のプログラム（無ければシェル）が今いるフォルダの名前。分からなければ null */
+  paneFolder(task: number, pane: number): Promise<string | null>;
   /** 動いているターミナルの全部。サイドバーの順 */
   running(): Promise<Running[]>;
   /** 全部のタスクの、開いているタブ。サイドバーと、タブ列の順 */

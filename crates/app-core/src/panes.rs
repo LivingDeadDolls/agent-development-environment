@@ -32,6 +32,11 @@ impl Core {
         self.arrange(task, |l| l.set_data(pane, data))
     }
 
+    /// ペインに名前を付ける。空なら、中身が決める名前に戻す。
+    pub fn rename_pane(&self, task: TaskId, pane: u32, title: &str) -> Result<Layout, Message> {
+        self.arrange(task, |l| l.set_title(pane, title))
+    }
+
     /// 開ける種類か確かめる。無ければ、ターミナル。
     pub fn content(&self, task: TaskId, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());

@@ -313,10 +313,16 @@ impl Client {
         Self::ask_front(&link, terminal, false, Some(text.into()))
     }
 
+    /// 動いているコマンドに、見出しに出すものを付ける。空なら外す。返すのは、`label` と同じ。
+    pub fn info<E>(&self, terminal: TerminalId, info: &str) -> Result<Front, HostError<E>> {
+        let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
+        Self::ask(&link, terminal, false, None, Some(info.into()), None).map(|(front, _)| front)
+    }
+
     /// 中のプログラムの出力として足す。足せない、前の版のホストなら false。
     pub fn show<E>(&self, terminal: TerminalId, output: String) -> Result<bool, HostError<E>> {
         let Some(link) = self.connect(false)? else { return Ok(true) };
-        Self::ask(&link, terminal, false, None, Some(output)).map(|(_, shows)| shows)
+        Self::ask(&link, terminal, false, None, None, Some(output)).map(|(_, shows)| shows)
     }
 
     /// このアプリの、今の画面にだけ、出力として足す。
@@ -378,7 +384,7 @@ impl Client {
         seen: bool,
         label: Option<String>,
     ) -> Result<Front, HostError<E>> {
-        Self::ask(link, terminal, seen, label, None).map(|(front, _)| front)
+        Self::ask(link, terminal, seen, label, None, None).map(|(front, _)| front)
     }
 
     fn ask<E>(
@@ -386,6 +392,7 @@ impl Client {
         terminal: TerminalId,
         seen: bool,
         label: Option<String>,
+        info: Option<String>,
         show: Option<String>,
     ) -> Result<(Front, bool), HostError<E>> {
         // 切れたので、シェルも終わっている
@@ -395,7 +402,7 @@ impl Client {
             // 別のスレッドからも聞かれるので、登録と送信の順が入れ替わらないようにする
             let mut asked = lock(&link.asked);
             asked.entry(terminal).or_default().push_back(waiting);
-            link.send(&Request::Busy { terminal, seen, label, show }, &[]);
+            link.send(&Request::Busy { terminal, seen, label, info, show }, &[]);
         }
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {

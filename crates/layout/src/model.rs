@@ -42,7 +42,13 @@ pub struct Pane {
     /// 何を見せているか（ファイルのパス、URL など）。形は種類が決め、ここでは読まない。無ければ null
     #[serde(default, skip_serializing_if = "Value::is_null")]
     pub data: Value,
+    /// 利用者が付けた名前。空なら、中身が決める
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
 }
+
+/// 利用者が付ける名前の長さの上限（文字）。
+const TITLE: usize = 100;
 
 /// これから開くペインの中身。項目の意味は `Pane` と同じ。
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -187,6 +193,14 @@ impl Layout {
         }
     }
 
+    /// ペインに名前を付ける。空なら、中身が決める名前に戻す。
+    pub fn set_title(&mut self, pane: u32, title: &str) {
+        if let Some(Node::Pane(found)) = self.groups.iter_mut().find_map(|group| group.root.find(pane)) {
+            let plain: String = title.chars().filter(|c| !c.is_control()).collect();
+            found.title = plain.trim().chars().take(TITLE).collect();
+        }
+    }
+
     /// ペインが見せているものを変える。
     pub fn set_data(&mut self, pane: u32, data: Value) {
         if let Some(Node::Pane(found)) = self.groups.iter_mut().find_map(|group| group.root.find(pane)) {
@@ -261,7 +275,7 @@ impl Layout {
     fn pane(&mut self, Content { kind, data }: Content) -> Pane {
         let taken: Vec<_> = self.panes().into_iter().filter(|p| p.kind == kind).map(|p| p.number).collect();
         let number = (1..).find(|n| !taken.contains(n)).unwrap_or_default();
-        Pane { id: self.number(), kind, number, data }
+        Pane { id: self.number(), kind, number, data, title: String::new() }
     }
 
     fn position(&self, group: u32) -> Option<usize> {
@@ -312,7 +326,7 @@ impl Node {
     fn put_beside(&mut self, pane: u32, side: Side, id: u32, new: Self) {
         let Some(old) = self.find(pane) else { return };
         // 置き換えるまでの間だけの、仮のもの
-        let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0, data: Value::Null });
+        let hole = Self::Pane(Pane { id: 0, kind: String::new(), number: 0, data: Value::Null, title: String::new() });
         *old = std::mem::replace(old, hole).beside(side, id, new);
         self.level_around(pane, side.direction());
     }
@@ -709,5 +723,19 @@ pub(crate) mod tests {
         assert_eq!(again, l);
         let shown: Vec<_> = again.panes().iter().map(|p| (p.id, p.data.clone())).collect();
         assert_eq!(shown, [(1, "c".into()), (3, page("b").data)]);
+    }
+
+    #[test]
+    fn a_pane_keeps_the_name_the_user_gave_and_an_empty_one_brings_the_usual_back() {
+        let mut l = Layout::default();
+        l.add("x");
+        let pane = l.panes()[0].id;
+        let usual = serde_json::to_string(&l).unwrap();
+        assert!(!usual.contains("title"), "付けていなければ、前と同じ形で保存する");
+        l.set_title(pane, &format!(" a\nb{} ", "c".repeat(200)));
+        let saved: Layout = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        assert_eq!(saved.panes()[0].title, format!("ab{}", "c".repeat(98)));
+        l.set_title(pane, " ");
+        assert_eq!(serde_json::to_string(&l).unwrap(), usual);
     }
 }

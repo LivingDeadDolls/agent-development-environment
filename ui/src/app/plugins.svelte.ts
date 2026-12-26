@@ -122,6 +122,9 @@ export class Plugins {
   /** そのコマンドが動いているタブを受け持つもの。 */
   #of = (command: string | null): Plugin[] => this.#usable.filter(({ programs }) => command !== null && programs.includes(command));
 
+  /** そのコマンドがエージェントなら、その名前。 */
+  agentName = (command: string | null): string | null => (this.isAgent(command) ? (this.#of(command)[0]?.name ?? null) : null);
+
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 

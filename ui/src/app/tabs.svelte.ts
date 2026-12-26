@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, type Content, type Front, type Group, type Heading, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -63,6 +63,8 @@ export class Tabs {
   focus = (pane: number) => this.#change((port, task) => port.focusPane(task, pane));
   move = (group: number, index: number) => this.#change((port, task) => port.moveGroup(task, group, index));
   equalize = () => this.#change((port, task) => port.equalizePanes(task));
+  /** 名前を付ける。空なら、中身が決める名前に戻す。 */
+  rename = (pane: number, title: string) => this.#change((port, task) => port.renamePane(task, pane, title));
   /** ペインが何を見せているかを変える。開き直しても残る。失敗したら、画面に出してから reject する（覚えたつもりで先へ進まないように）。 */
   setData = async (pane: number, data: unknown): Promise<void> => {
     let failed: unknown;
@@ -134,6 +136,14 @@ export class Tabs {
   message = (pane: Pane): string | null => this.#fronts[pane.id]?.message ?? null;
   /** 名前の後ろに出す、外から付けた短い文字 */
   badge = (pane: Pane): string | null => this.#fronts[pane.id]?.label ?? null;
+
+  /** 見出しに出す、外から付けた情報 */
+  heading(pane: Pane): Heading | null {
+    const info = this.#fronts[pane.id]?.info;
+    return info ? JSON.parse(info) : null;
+  }
+  /** 中のプログラムが今いるフォルダの名前。分からなければ null */
+  folder = (pane: Pane): Promise<string | null> => this.#port.paneFolder(this.#task, pane.id).catch(() => null);
 
   /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {

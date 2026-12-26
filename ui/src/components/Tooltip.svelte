@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
-   * 乗せたときの説明。App に 1 つだけ置き、出したい要素には `data-tooltip="文"` を付ける。
+   * 乗せたときの説明。App に 1 つだけ置き、出したい要素には `data-tooltip="文"` を付ける。文は、何行でもよい。
    * 1 つずつの要素で受けないのは、WebKit が押せないボタンにマウスの動きを知らせないため。
    */
   const DELAY = 400;
-  /** 下に出すのに要る高さ（px） */
+  /** 下に出すのに要る高さ（px）と、2 行目からの 1 行ずつ */
   const ROOM = 40;
+  const LINE = 20;
   let tip: HTMLDivElement;
   let shown = $state.raw({ text: '', x: 0, y: 0, above: false });
   let over: HTMLElement | null = null;
@@ -40,7 +41,7 @@
     // メニューや一覧を開いている間は出さない（開いたものに重なる）
     if (document.querySelector('[popover="auto"]:popover-open')) return;
     const { left, width, top, bottom } = over.getBoundingClientRect();
-    const above = bottom + ROOM > innerHeight;
+    const above = bottom + ROOM + LINE * (text.split('\n').length - 1) > innerHeight;
     shown = { text, x: left + width / 2, y: above ? top : bottom, above };
     tip.showPopover();
   }
@@ -82,7 +83,8 @@
     color: var(--on-tip);
     font-size: var(--text-s);
     text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.5;
+    white-space: pre;
     pointer-events: none;
     /* 真ん中にそろえ、窓の左右にはみ出す分だけ内側にずらす（100% は自分の幅） */
     translate: clamp(var(--gap) - var(--x), -50%, 100vw - 100% - var(--gap) - var(--x)) 0;

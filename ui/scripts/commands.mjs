@@ -108,6 +108,8 @@ export const SHAPES = [
   ['crates/kernel/src/message.rs', 'Message', 'ui/src/domain/translate.ts', 'Message'],
   ['crates/message/src/lib.rs', 'Table', 'ui/src/domain/translate.ts', 'MessageTable'],
   ['crates/terminal/src/lib.rs', 'Front', 'ui/src/domain/layout.ts', 'Front', 'busy', 'foreground', 'changes', 'result'],
+  ['crates/app-core/src/heading.rs', 'Heading', 'ui/src/domain/layout.ts', 'Heading'],
+  ['crates/app-core/src/heading.rs', 'HeadingItem', 'ui/src/domain/layout.ts', 'HeadingItem'],
   ['crates/terminal/src/pty.rs', 'Size', 'ui/src/ports/terminal.ts', 'TerminalSize'],
 ];
 

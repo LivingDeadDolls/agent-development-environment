@@ -27,6 +27,20 @@ fi
 command=$command$servers
 # 利用者が引数として書いたものなので、囲まない
 [ -z "$PLUGIN_ARGS" ] || command="$command $PLUGIN_ARGS"
+# 見出しに出す情報は、ステータスラインとして受け取る（terminal/status.pl）。引数に --settings があれば、後のものだけが効くので、付けない。
+# 中身ごとに別のファイルにする。同じファイルを書き換えると、動いている claude が読み直す
+case "$PLUGIN_SESSION_INFO $PLUGIN_ARGS" in
+  "false "* | *" --settings"*) ;;
+  *)
+    status=$(/usr/bin/perl "$(dirname "$0")/terminal/status.pl" settings "${FOLDER:-$PWD}" "$dir")
+    file=$TASK_PLUGIN_DATA/status-$(printf %s "$status" | cksum | cut -d ' ' -f 1).json
+    [ -e "$file" ] || {
+      printf '%s\n' "$status" > "$file.$$"
+      mv "$file.$$" "$file"
+    }
+    command="$command --settings=$(quote "$file")"
+    ;;
+esac
 option --model "$PLUGIN_MODEL"
 option --permission-mode "$PLUGIN_PERMISSION_MODE"
 option --effort "$PLUGIN_EFFORT"

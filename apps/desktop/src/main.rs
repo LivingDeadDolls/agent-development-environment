@@ -245,6 +245,8 @@ fn main() {
             commands::keep_draft,
             commands::unsaved,
             commands::set_pane_data,
+            commands::rename_pane,
+            commands::pane_folder,
             commands::changes,
             commands::changed_files,
             commands::patches,

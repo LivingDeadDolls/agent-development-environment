@@ -79,7 +79,11 @@
     const named = (data as { title?: unknown } | null | undefined)?.title;
     return { keep: true, view: PluginPage, icon: page?.icon ? { image: page.icon } : 'plug', title: ({ number }) => (typeof named === 'string' && named) || t('tab-command', { command: page?.title ?? kind, number }) };
   }
-  const kindOf = (pane: Pane, task = workspace.task) => (standard[pane.kind] ?? pageKind)(pane, task);
+  /** 利用者が付けた名前があれば、それを使う */
+  function kindOf(pane: Pane, task = workspace.task): TabKind {
+    const kind = (standard[pane.kind] ?? pageKind)(pane, task);
+    return pane.title ? { ...kind, title: () => pane.title! } : kind;
+  }
   /** 探す画面で見つかるもの。足すときは、作る関数を機能のフォルダに置き、ここに 1 行足す。同じくらい合うものは、この順に並ぶ */
   const sources: Source[] = [tasks(app), tabs(app, kindOf), projects(app), operations(app), settingItems(app, showSetting)];
   let sidebar = $state<Sidebar>();

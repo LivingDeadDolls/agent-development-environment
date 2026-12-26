@@ -73,6 +73,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
+    act("tab.info", &["tab", "info"]),
     act("tab.clear", &["tab"]),
     act("tab.reset", &["tab"]),
     act("tab.move", &["tab", "place"]),
@@ -557,6 +558,9 @@ mod tests {
         assert_eq!(key("tab.open", json!({ "task": 99 })), "error-task-unknown");
         assert_eq!(key("tab.label", json!({ "tab": tab(1), "text": "a" })), "error-tab-label", "何も動いていない");
         assert_eq!(core.run("tab.label", json!({ "tab": tab(1), "text": "" })), Ok(Value::Null));
+        assert_eq!(key("tab.info", json!({ "tab": tab(1), "info": "{}" })), "error-tab-label", "何も動いていない");
+        assert_eq!(key("tab.info", json!({ "tab": tab(1), "info": "x" })), "error-tab-info");
+        assert_eq!(core.run("tab.info", json!({ "tab": tab(1), "info": "" })), Ok(Value::Null));
         for (tab, expected) in
             [("99.1", "error-task-unknown"), ("1.99", "error-tab-unknown"), ("x", "error-tab-unknown")]
         {

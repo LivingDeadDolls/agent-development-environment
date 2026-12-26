@@ -236,8 +236,11 @@ hook() { [ -z "\${CLAUDE_CODE_PLUGIN_DIRS-}" ] || printf '{"session_id":"%s","cw
 hook
 echo "会話: $id、場所: \${PWD:t}"
 echo "設定: \${CLAUDE_CONFIG_DIR:-なし}"
-echo "引数: \${(j:|:)@}"
+# 見出しの情報を受け取るための引数は、どの起動にも付くので、出さない
+echo "引数: \${(j:|:)\${(@)@:#--settings=*}}"
 while read -r state message; do
+  # 本物は、渡された設定に書いてあるステータスラインを動かす
+  [ "$state" = status ] && { printf %s "$message" | sh -c "$(plutil -extract statusLine.command raw -o - "\${\${(M)@:#--settings=*}#*=}")"; continue; }
   [ "$state" = quit ] && { hook end; exit; }
   [ "$state" = title ] && { printf '\\e]0;%s\\a' "$message"; continue; }
   [ "$state" = paste ] && { printf '\\e[?2004h'; continue; }

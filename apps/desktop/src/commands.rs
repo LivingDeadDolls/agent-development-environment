@@ -501,6 +501,18 @@ pub fn set_pane_data(core: State<Core>, task: TaskId, pane: u32, data: Value) ->
     core.set_pane_data(task, pane, data)
 }
 
+/// ペインに名前を付ける。空なら、中身が決める名前に戻す。
+#[command(async)]
+pub fn rename_pane(core: State<Core>, task: TaskId, pane: u32, title: String) -> Result<Layout, Message> {
+    core.rename_pane(task, pane, &title)
+}
+
+/// 中のプログラムが今いるフォルダの名前。返事が来ないことがあるので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn pane_folder(app: AppHandle, task: TaskId, pane: u32) -> Option<String> {
+    spawn_blocking(move || app.state::<Core>().pane_folder(TerminalId { task, number: pane })).await.ok().flatten()
+}
+
 /// グループを、別のグループの `pane` の `side` の側に入れる。中のシェルは動き続ける。
 #[command(async)]
 pub fn merge_group(core: State<Core>, task: TaskId, group: u32, pane: u32, side: Side) -> Result<Layout, Message> {

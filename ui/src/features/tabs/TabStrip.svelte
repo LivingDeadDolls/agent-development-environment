@@ -11,8 +11,9 @@
   import Menu from '../../components/Menu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
-  import { panesOf, sideAt, type Group, type Pane, type Side } from '../../domain/layout.ts';
+  import { panesOf, sideAt, type Group, type Pane } from '../../domain/layout.ts';
   import type { KindOf } from './kind.ts';
+  import { sides } from './sides.ts';
   import TabIcon from './TabIcon.svelte';
   import TabList from './TabList.svelte';
 
@@ -192,17 +193,11 @@
     inside = null;
   }
 
-  const sides = (act: (side: Side) => void): MenuItem[] => [
-    { label: t('side-right'), icon: 'panel-right', onclick: () => act('right') },
-    { label: t('side-left'), icon: 'panel-left', onclick: () => act('left') },
-    { label: t('side-down'), icon: 'panel-down', onclick: () => act('down') },
-    { label: t('side-up'), icon: 'panel-up', onclick: () => act('up') },
-  ];
   const menu = (group: Group, pane: Pane): MenuItem[] => [
-    { label: t('tab-split'), icon: 'split-right', submenu: sides((side) => tabs.split(pane.id, side)) },
+    { label: t('tab-split'), icon: 'split-right', submenu: sides(t, (side) => tabs.split(pane.id, side)) },
     ...(divided(group)
       ? ([
-          { label: t('pane-place'), icon: 'move', submenu: sides((side) => tabs.place(pane.id, side)) },
+          { label: t('pane-place'), icon: 'move', submenu: sides(t, (side) => tabs.place(pane.id, side)) },
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
         ] satisfies MenuItem[])
       : []),

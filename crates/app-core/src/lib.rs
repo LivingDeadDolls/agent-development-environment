@@ -9,6 +9,7 @@ mod errors;
 mod events;
 mod files;
 mod finding;
+mod heading;
 mod language;
 mod making;
 mod notices;

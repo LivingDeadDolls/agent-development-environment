@@ -18,6 +18,7 @@ use crate::{
     core::Joined,
     errors::{host_error, task_error},
     events::By,
+    heading,
     panes::TERMINAL,
     phrases,
 };
@@ -85,6 +86,14 @@ struct Prompt {
 struct Read {
     tab: String,
     lines: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ForHeading {
+    tab: String,
+    /// `heading.rs` の形の JSON。空なら外す
+    info: String,
 }
 
 #[derive(Deserialize)]
@@ -204,6 +213,16 @@ impl Core {
                 let front = self.terminals.label(self.tab(&tab)?, &text).map_err(host_error)?;
                 // 動き始める前に頼まれたものは、付かない。付くまで頼み直せるように、失敗にする
                 if front.label.is_none() && !text.is_empty() {
+                    return Err(phrases::error_tab_label(Arg::Text(tab)));
+                }
+                DONE
+            }
+            "info" => {
+                let ForHeading { tab, info } = ask.read()?;
+                let terminal = self.tab(&tab)?;
+                let info = heading::read(&info).ok_or_else(phrases::error_tab_info)?;
+                let front = self.terminals.info(terminal, &info).map_err(host_error)?;
+                if front.info.is_none() && !info.is_empty() {
                     return Err(phrases::error_tab_label(Arg::Text(tab)));
                 }
                 DONE

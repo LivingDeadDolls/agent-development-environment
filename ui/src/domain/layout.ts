@@ -25,6 +25,8 @@ export interface Pane {
   number: number;
   /** 何を見せているか（ファイルのパス、URL など）。形は種類が決める */
   data?: unknown;
+  /** 利用者が付けた名前。無ければ、中身が決める */
+  title?: string;
 }
 
 /** これから開くペインの中身。項目の意味は Pane と同じ */
@@ -116,9 +118,51 @@ export interface Front {
   title: string | null;
   /** 外（プラグインなど）から、そのコマンドに付けた短い文字（使っているアカウントの名前など） */
   label: string | null;
+  /** 同じく、見出しに出すもの（Heading の JSON） */
+  info: string | null;
   status: Status | null;
   /** その説明（何の確認を待っているかなど） */
   message: string | null;
+}
+
+/** ターミナルの見出しに出すもの。プラグインが付ける */
+export interface Heading {
+  /** 今していることの名前（会話の名前など） */
+  name?: string;
+  /** 右側に、この順で並べる。幅が足りなければ、後ろのものから隠れる */
+  items: HeadingItem[];
+  /** 乗せたときにだけ出す */
+  more: HeadingItem[];
+}
+
+/** 値は、文か、時刻（1970 年からの秒）のどれか 1 つ */
+export interface HeadingItem {
+  title: string;
+  /** 見出しには、題を付けずに文だけを出す */
+  alone?: boolean;
+  text?: string;
+  /** この時刻までの残りを出す */
+  until?: number;
+  /** この時刻からの経過を出す */
+  since?: number;
+}
+
+/** 画面に出す値。時間は 4:59 か 1:04:59 の形。 */
+export function valueOf({ text, until, since }: HeadingItem, now: number): string {
+  if (text !== undefined) return text;
+  const left = Math.max(0, Math.floor(until === undefined ? now - (since ?? now) : until - now));
+  const two = (n: number) => String(n).padStart(2, '0');
+  const [hours, minutes, seconds] = [Math.floor(left / 3600), Math.floor(left / 60) % 60, two(left % 60)];
+  return hours ? `${hours}:${two(minutes)}:${seconds}` : `${minutes}:${seconds}`;
+}
+
+/**
+ * ターミナルの見出しの名前: 自分で付けた名前、していることの名前、エージェントなら、付けた題かその名前。ほかは、付けた題かフォルダ。
+ * agent は、動いているエージェントの名前。フォルダと同じ題は、していることの名前ではない。
+ */
+export function headingName(own: string | undefined, heading: Heading | null, title: string | null, agent: string | null, folder: string | null): string | null {
+  const said = agent !== null && title === folder ? null : title;
+  return own || heading?.name || said || agent || folder;
 }
 
 /** 開いているタブ 1 つ */

@@ -209,7 +209,7 @@ mod tests {
         assert_eq!(other.home_task(web), Ok(home));
         assert_eq!(db.rename_task(home, "x"), Ok(false));
         let shown = Task { home: true, ..Task::new(home, web, String::new(), None) };
-        assert_eq!(db.load().unwrap().tasks, [shown.clone()]);
+        assert_eq!(db.load().unwrap().tasks, std::slice::from_ref(&shown));
         assert_eq!(db.task_with_project_folder(home), Ok(Some((shown, "/w/web".into()))));
         assert_eq!(db.remove_empty_project(web), Ok(Ok(vec![home])));
         assert_eq!(other.project(web), Ok(None));

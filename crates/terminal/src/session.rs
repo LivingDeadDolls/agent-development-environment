@@ -88,6 +88,15 @@ fn has(data: &[u8], ask: &[u8]) -> bool {
     data.windows(ask.len()).any(|part| part == ask)
 }
 
+/// 動いているコマンド（プロセスグループ）に付ける。何も動いていなければ、付かない。
+fn give(all: &mut BTreeMap<i32, String>, group: Option<i32>, text: Option<String>) {
+    let Some(group) = group else { return };
+    match text {
+        Some(text) => drop(all.insert(group, text)),
+        None => drop(all.remove(&group)),
+    }
+}
+
 #[derive(Default)]
 pub struct Session {
     /// 動いているシェル。終わったら手放す（端末とスレッドを残さない）
@@ -100,6 +109,8 @@ pub struct Session {
     /// 動いているコマンド（プロセスグループ）に、外から付けた短い文字。名前で持つと、同じ名前の別のもの（止めてある claude と、
     /// その後に動かした claude）を取り違える
     labels: BTreeMap<i32, String>,
+    /// 同じく、見出しに出すもの
+    infos: BTreeMap<i32, String>,
     screens: Vec<Screen>,
     /// 打ち込むか、直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）
     glances: Vec<ListenerId>,
@@ -128,19 +139,23 @@ impl Session {
         if !busy && !stopped {
             self.title = None;
             self.labels.clear();
+            self.infos.clear();
         }
         if seen {
             self.status.see();
         }
         let command = process.command();
         let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
-        let label = process.group().and_then(|group| self.labels.get(&group)).cloned();
+        let group = process.group();
+        let given = |all: &BTreeMap<i32, String>| group.and_then(|group| all.get(&group)).cloned();
+        let (label, info) = (given(&self.labels), given(&self.infos));
         let (status, message) = self.status.now().unzip();
         let front = Front {
             busy: busy || stopped,
             command,
             title,
             label,
+            info,
             foreground: process.foreground(),
             changes: self.status.changes(),
             result: self.status.result(),
@@ -206,11 +221,18 @@ impl Session {
 
     /// 前面のコマンドに、短い文字を付ける。空なら外す。
     pub fn label(&mut self, text: &str) {
-        let Some(group) = self.process.as_ref().and_then(|process| process.group()) else { return };
-        match status::label(text) {
-            Some(text) => drop(self.labels.insert(group, text)),
-            None => drop(self.labels.remove(&group)),
-        }
+        let group = self.group();
+        give(&mut self.labels, group, status::label(text));
+    }
+
+    /// 前面のコマンドに、見出しに出すものを付ける。空なら外す。
+    pub fn info(&mut self, info: &str) {
+        let group = self.group();
+        give(&mut self.infos, group, (!info.is_empty()).then(|| info.into()));
+    }
+
+    fn group(&self) -> Option<i32> {
+        self.process.as_ref().and_then(|process| process.group())
     }
 
     /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
@@ -498,6 +520,26 @@ mod tests {
             session.label(text);
             assert_eq!(label(&mut session).as_deref(), expected, "{text:?}");
         }
+    }
+
+    #[test]
+    fn info_belongs_to_the_process_it_was_given_to() {
+        let front = Arc::new(Mutex::new((None, false)));
+        let mut session = Session::default();
+        session.started(Box::new(Agents(front.clone())));
+        let info = |session: &mut Session| session.front(false).info;
+        session.info("{}");
+        *front.lock().unwrap() = (Some(1), false);
+        assert_eq!(info(&mut session), None, "何も動いていないときには付かない");
+        session.info("{}");
+        assert_eq!(info(&mut session).as_deref(), Some("{}"));
+        session.info("");
+        assert_eq!(info(&mut session), None);
+        session.info("{}");
+        *front.lock().unwrap() = (None, false);
+        assert_eq!(info(&mut session), None);
+        *front.lock().unwrap() = (Some(1), false);
+        assert_eq!(info(&mut session), None, "終わった後に、同じ番号が使い回された");
     }
 
     #[test]

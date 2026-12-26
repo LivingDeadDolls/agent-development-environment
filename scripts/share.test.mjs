@@ -17,7 +17,7 @@ function setup(t) {
   put(cli, `#!/bin/sh\ncase $1 in quote) shift; for one; do printf "'%s' " "$one"; done ;; tab) [ "$2" != open ] || echo 1.2; [ "$2" != send ] || printf '%s\\n' "$4" > "${root}/sent" ;; esac\n`);
   execFileSync('chmod', ['+x', cli]);
   const run = (script, mode, ...args) =>
-    execFileSync(`plugins/claude/${script}`, args, { encoding: 'utf8', env: { HOME: home, PATH: '/usr/bin:/bin', TASK_CLI: cli, TASK_LANGUAGE: 'ja', TASK_PLUGIN_DATA: data, PLUGIN_ACCOUNT_SETTINGS: mode, PLUGIN_COMMAND: '', PLUGIN_ARGS: '', PLUGIN_MODEL: '', PLUGIN_PERMISSION_MODE: '', PLUGIN_EFFORT: '', PLUGIN_ACCOUNTS: '', PLUGIN_CONFIG_DIR: account } });
+    execFileSync(`plugins/claude/${script}`, args, { encoding: 'utf8', env: { HOME: home, PATH: '/usr/bin:/bin', TASK_CLI: cli, TASK_LANGUAGE: 'ja', TASK_PLUGIN_DATA: data, PLUGIN_ACCOUNT_SETTINGS: mode, PLUGIN_SESSION_INFO: 'false', PLUGIN_COMMAND: '', PLUGIN_ARGS: '', PLUGIN_MODEL: '', PLUGIN_PERMISSION_MODE: '', PLUGIN_EFFORT: '', PLUGIN_ACCOUNTS: '', PLUGIN_CONFIG_DIR: account } });
   const read = (...path) => readFileSync(join(account, ...path), 'utf8');
   return { home, account, put, run, read, share: (mode) => run('share.sh', mode, account), sent: () => readFileSync(join(root, 'sent'), 'utf8') };
 }

@@ -2445,6 +2445,10 @@ pub fn pane_close_others_title() -> Message {
     Message { key: "pane-close-others-title".into(), args: [].into() }
 }
 
+pub fn pane_rename(arg_name: Arg) -> Message {
+    Message { key: "pane-rename".into(), args: [("name".into(), arg_name)].into() }
+}
+
 pub fn pane_zoom() -> Message {
     Message { key: "pane-zoom".into(), args: [].into() }
 }
@@ -3863,6 +3867,10 @@ pub fn error_page_file(arg_path: Arg) -> Message {
 
 pub fn error_page_no_notes() -> Message {
     Message { key: "error-page-no-notes".into(), args: [].into() }
+}
+
+pub fn error_tab_info() -> Message {
+    Message { key: "error-tab-info".into(), args: [].into() }
 }
 
 pub fn error_tab_label(arg_tab: Arg) -> Message {
