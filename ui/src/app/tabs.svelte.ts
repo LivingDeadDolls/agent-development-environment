@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, sameFronts, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -11,6 +11,8 @@ export class Tabs {
   #fronts = $state.raw<Record<number, Front>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
+  /** タブの名前を求めるたびに、分割の木をたどり直さずに済むようにする */
+  #all = $derived(this.layout?.groups.flatMap(panesOf) ?? []);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
   /** マウスを乗せているタブ */
@@ -109,10 +111,6 @@ export class Tabs {
     if (!front || this.zoomed !== front.focused || 'pane' in front.root) this.zoomed = null;
   }
 
-  get #all(): Pane[] {
-    return this.layout?.groups.flatMap(panesOf) ?? [];
-  }
-
   /** ペインの名前の元。 */
   label(pane: Pane): Label {
     const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
@@ -138,7 +136,8 @@ export class Tabs {
       const panes = this.#all.map((pane) => pane.id);
       // 名前と印が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
       const fronts = await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
-      if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
+      // 見たことは毎回伝え、表示が変わったときだけタブ列を描き直す
+      if (fronts && !sameFronts(this.#fronts, panes, fronts)) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
     });
 
   closeGroup = (group: Group): Promise<void> => this.#closeAll(panesOf(group));
