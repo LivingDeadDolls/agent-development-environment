@@ -127,6 +127,7 @@ fn main() {
             commands::log_error,
             commands::load_config,
             commands::change_config,
+            commands::set_plugin_group,
             commands::choose_background,
             commands::background,
             commands::open_config,

@@ -123,7 +123,7 @@ impl Core {
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
-                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                    put(&mut config, project.as_deref(), &plugin, &setting, None);
                 } else if project.is_some() {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
                 } else {
@@ -219,12 +219,44 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
-        // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
-        let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
-        put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
+        put(&mut config, project.as_deref(), &plugin, &setting, Some(read.clone()));
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(json!(read))
+    }
+
+    /// 画面で選んだセットを一度に変える。全項目が null なら、まとめて元に戻す。
+    pub fn set_plugin_group(
+        &self,
+        plugin: &str,
+        group: &str,
+        values: Value,
+        project: Option<ProjectId>,
+    ) -> Result<(), Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = format!("plugins.{plugin}.{group}");
+        let manifest = self.plugin(plugin).ok_or_else(|| unknown(&key))?.manifest;
+        let manifest = manifest.map_err(|problem| broken(plugin, problem))?;
+        let group = manifest.setting_groups.iter().find(|g| g.id == group).ok_or_else(|| unknown(&key))?;
+        // 画面を出した後に宣言が変わったら、別の値を入れたり、別の項目を消したりしない
+        let reset: Value = group.keys.iter().map(|key| (key.clone(), Value::Null)).collect();
+        let chosen = if values == reset {
+            None
+        } else {
+            let set = group.sets.iter().find(|set| json!(set.values) == values);
+            Some(set.ok_or_else(|| wrong(&key, &values, false, &[]))?)
+        };
+        // 宣言を読むときに、全項目の値が使えることと、project が同じことを確かめてある
+        let mut parts = manifest.settings.iter().filter(|setting| group.keys.contains(&setting.key)).peekable();
+        let project = self.changeable(&key, parts.peek().ok_or_else(|| unknown(&key))?, project)?;
+        let mut config = self.config_now()?;
+        for setting in parts {
+            let value = chosen.and_then(|set| set.values.get(&setting.key)).cloned();
+            put(&mut config, project.as_deref(), plugin, setting, value);
+        }
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(())
     }
 
     /// プロジェクトの、worktree を作ったときと消す前のコマンド。`value` が None なら、既定に戻す。
