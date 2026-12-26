@@ -697,16 +697,16 @@ pub fn settings_project_icon_detail() -> Message {
     Message { key: "settings-project-icon-detail".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_none() -> Message {
-    Message { key: "settings-project-icon-none".into(), args: [].into() }
+pub fn settings_image_none() -> Message {
+    Message { key: "settings-image-none".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_choose() -> Message {
-    Message { key: "settings-project-icon-choose".into(), args: [].into() }
+pub fn settings_image_choose() -> Message {
+    Message { key: "settings-image-choose".into(), args: [].into() }
 }
 
-pub fn settings_project_icon_remove() -> Message {
-    Message { key: "settings-project-icon-remove".into(), args: [].into() }
+pub fn settings_image_remove() -> Message {
+    Message { key: "settings-image-remove".into(), args: [].into() }
 }
 
 pub fn settings_worktree_setup() -> Message {
@@ -1069,16 +1069,8 @@ pub fn settings_background() -> Message {
     Message { key: "settings-background".into(), args: [].into() }
 }
 
-pub fn settings_background_none() -> Message {
-    Message { key: "settings-background-none".into(), args: [].into() }
-}
-
-pub fn settings_background_choose() -> Message {
-    Message { key: "settings-background-choose".into(), args: [].into() }
-}
-
-pub fn settings_background_remove() -> Message {
-    Message { key: "settings-background-remove".into(), args: [].into() }
+pub fn settings_background_detail() -> Message {
+    Message { key: "settings-background-detail".into(), args: [].into() }
 }
 
 pub fn settings_background_strength() -> Message {

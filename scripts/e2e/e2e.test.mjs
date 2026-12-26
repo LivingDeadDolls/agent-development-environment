@@ -657,7 +657,7 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   await until(() => assert.match(config(), /transparency = 20/));
   shot('背景の設定');
   cli(['config', 'reset', 'appearance.transparency']);
-  click('button', '外す');
+  click('button', '画像を外す');
   await gone('画像の濃さ');
   assert.doesNotMatch(config(), /background_image/);
   close();

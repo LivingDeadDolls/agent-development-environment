@@ -43,9 +43,9 @@
     <FileField
       label={t('settings-project-icon')}
       value={icon?.split('/').at(-1) ?? ''}
-      placeholder={t('settings-project-icon-none')}
-      chooseLabel={t('settings-project-icon-choose')}
-      clearLabel={t('settings-project-icon-remove')}
+      placeholder={t('settings-image-none')}
+      chooseLabel={t('settings-image-choose')}
+      clearLabel={t('settings-image-remove')}
       onchoose={() => void choose()}
       onclear={() => void act(() => workspace.resetProjectIcon(id))}
     >

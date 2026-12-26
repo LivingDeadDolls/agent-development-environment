@@ -3,7 +3,9 @@
   import { getFormat, getHost, getPlugins, getReadings, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import CodeBlock from '../../components/CodeBlock.svelte';
+  import FileField from '../../components/FileField.svelte';
   import PagesDialog from '../../components/PagesDialog.svelte';
+  import ProjectImage from '../../components/ProjectImage.svelte';
   import SearchField from '../../components/SearchField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import Switch from '../../components/Switch.svelte';
@@ -44,6 +46,8 @@
     void installed.load();
   });
   const { general, appearance, terminal } = $derived(settings.config);
+  /** 背景画像のファイルの名前 */
+  const backdrop = $derived(appearance.background_image.split('/').at(-1) ?? '');
   const projects = $derived(getWorkspace().board.projects);
   const chosen = $derived(projects.find(({ id }) => id === project));
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
@@ -161,11 +165,18 @@
   {:else if page === 'appearance'}
     <AppearancePage>
       <Section title={t('settings-section-background')}>
-        <Row label={t('settings-background')} detail={appearance.background_image.split('/').at(-1) || t('settings-background-none')}>
-          <div class="buttons">
-            {#if appearance.background_image}<Button label={t('settings-background-remove')} size="small" onclick={() => void setAppearance({ background_image: '' })} />{/if}
-            <Button label={t('settings-background-choose')} size="small" onclick={() => void settings.chooseBackground()} />
-          </div>
+        <Row label={t('settings-background')} detail={t('settings-background-detail')}>
+          <FileField
+            label={t('settings-background')}
+            value={backdrop}
+            placeholder={t('settings-image-none')}
+            chooseLabel={t('settings-image-choose')}
+            clearLabel={t('settings-image-remove')}
+            onchoose={() => void settings.chooseBackground()}
+            onclear={() => void setAppearance({ background_image: '' })}
+          >
+            {#if backdrop && settings.background}<ProjectImage src={settings.background} name={backdrop} />{/if}
+          </FileField>
         </Row>
         {#if appearance.background_image}
           {@render number(t('settings-background-strength'), appearance.background_strength, t('settings-unit-percent'), 0, 100, (background_strength) => setAppearance({ background_strength }), undefined, 5)}
@@ -250,11 +261,6 @@
 </PagesDialog>
 
 <style>
-  .buttons {
-    display: flex;
-    gap: var(--space-2);
-  }
-
   .found {
     flex-direction: column;
     gap: 0;

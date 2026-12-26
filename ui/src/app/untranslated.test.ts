@@ -118,9 +118,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
   const projectPage = (icon: string | null, page = 'project') => drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page, project: 1 } }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
-  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
-  assert.doesNotMatch(await projectPage(null), /⟦settings-project-icon-remove⟧/);
-  assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-image-none⟧.*⟦settings-image-choose⟧/s);
+  assert.doesNotMatch(await projectPage(null), /⟦settings-image-remove⟧/);
+  assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-image-remove⟧.*⟦settings-image-choose⟧/s);
   const shortcut = (more: object) => drawPart('/src/features/settings/ShortcutRow.svelte', { title: '1', keys: '1', changed: true, waiting: false, error: null, ...more });
   assert.match(await shortcut({}), /⟦settings-shortcut-clear⟧.*⟦settings-shortcut-reset⟧/s);
   assert.match(await shortcut({ keys: null }), /⟦settings-shortcut-none⟧/);
