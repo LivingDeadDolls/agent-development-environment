@@ -72,6 +72,10 @@ impl Repository {
 
     /// `origin/main` の形の名前の、リモート。手元のブランチなら None。
     pub(crate) fn remote_of(&self, name: &str) -> Option<String> {
+        if name.starts_with("refs/heads/") {
+            return None;
+        }
+        let name = name.strip_prefix("refs/remotes/").unwrap_or(name);
         let theirs = |remote: &String| name.strip_prefix(remote.as_str()).is_some_and(|rest| rest.starts_with('/'));
         self.remotes().into_iter().find(theirs)
     }

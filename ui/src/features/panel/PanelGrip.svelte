@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { getPanel } from '../../app/context.ts';
+  import { getPages, getPanel } from '../../app/context.ts';
 
   /** サイドパネルの左の端。つかんで幅を変える。 */
   const panel = getPanel();
+  const pages = getPages();
   /** 狭める限り（px） */
   const LEAST = 200;
   /** つかむ前の幅。動かしていなければ null */
@@ -32,6 +33,7 @@
 <div
   class={{ dragging: before !== null }}
   role="presentation"
+  {@attach pages.over}
   onpointerdown={(event) => {
     if (event.button !== 0) return;
     event.preventDefault();

@@ -59,6 +59,16 @@ test('作ったタスクは、返事より先に一覧を読み直しても、1 
   assert.deepEqual(workspace.board.tasks, [task]);
 });
 
+test('worktree を作るとき、取得とコピーの両方が失敗したら、両方の警告を出す', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  for (const stale of [false, true]) for (const incomplete of [false, true]) {
+    const workspace = new Workspace({ addTask: async () => ({ task: { id: 1 }, stale, incomplete }) });
+    assert.equal(await workspace.addTask(1, 'a', 'topic'), 1);
+    const shown = [workspace.error?.key, workspace.error?.also?.key].filter(Boolean);
+    assert.deepEqual(shown, [stale && 'task-worktree-stale', incomplete && 'task-worktree-incomplete'].filter(Boolean));
+  }
+});
+
 test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const board = (icon: string | null) => ({ opened: null, projects: [{ id: 1, name: 'a', path: '/a', folder_name: 'a', icon }], tasks: [] });
@@ -80,6 +90,23 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
   answers[0]('old');
   await Promise.all(loads);
   assert.deepEqual(slow.images, { 1: 'new' });
+});
+
+test('前後のタブは、使っているペインを一度だけ調べ、分割も含めて端から端へ移る', async (t) => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
+  const split = { split: { id: 9, direction: 'right', ratio: 0.5, children: [pane(3), pane(1)] } };
+  const groups = [{ id: 10, root: split, focused: 3 }, { id: 11, root: pane(2), focused: 2 }];
+  const tabs = new Tabs(1, {}, assert.fail, () => false);
+  const front = t.mock.getter(tabs, 'front');
+  const focus = t.mock.method(tabs, 'focus', async () => {});
+  tabs.layout = { groups, active: 11 };
+  await tabs.step(1);
+  assert.equal(front.mock.callCount(), 1);
+  tabs.layout = { groups, active: 10 };
+  await tabs.step(-1);
+  await tabs.step(1);
+  assert.deepEqual(focus.mock.calls.map((call) => call.arguments[0]), [3, 2, 1]);
 });
 
 test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
@@ -108,7 +135,7 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   const closed: number[] = [];
   let [busy, confirm] = [true, true];
   const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
-  const tabs = new Tabs(1, port, assert.fail, () => confirm);
+  const tabs = new Tabs(1, port, assert.fail, () => confirm, () => true);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   layout.groups.push({ id: 12, root: pane(4), focused: 4 });

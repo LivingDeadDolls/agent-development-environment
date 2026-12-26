@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getFormat, getHost, getPlugins, getSettings, getTranslate } from '../../app/context.ts';
+  import { getFormat, getHost, getSettings, getTranslate } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import type { MessageCall } from '../../domain/messages.gen.ts';
   import { textOf, type Label, type Shortcut } from '../../domain/shortcut.ts';
@@ -9,23 +9,15 @@
   import ShortcutRow from './ShortcutRow.svelte';
 
   /** ショートカット。行を押すと、次に打ったキーに変わる。 */
+  let { all, load }: { all: Shortcut[]; load: () => Promise<void> } = $props();
   const t = getTranslate();
   const format = getFormat();
   const host = getHost();
   const settings = getSettings();
-  const plugins = getPlugins();
-  let all = $state.raw<Shortcut[]>([]);
   /** 新しいキーを待っている操作。待つたびに作り直し、前に待っていた分の答えと見分ける */
   let waiting = $state.raw<{ id: string } | null>(null);
   /** 変えられなかった操作と、その理由 */
   let refused = $state.raw<{ id: string; reason: string } | null>(null);
-
-  const load = async () => void (all = await settings.shortcuts());
-  $effect(() => {
-    // 変わったら（CLI から変えたときも）、読み直す
-    void [settings.config, plugins.all];
-    void load();
-  });
 
   const name = (label: Label) => textOf(format, label);
   const groups = $derived([...new Set(all.map(({ group }) => name(group)))].map((title) => ({ title, rows: all.filter(({ group }) => name(group) === title) })));

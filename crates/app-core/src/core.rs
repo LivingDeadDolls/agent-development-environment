@@ -2,20 +2,25 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_config_fs::TomlFile;
-use adapter_files::{LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId, Records, Saving};
 use changes::Reviews;
 use config::{Config, Language, Settings};
-use files::Files;
+use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
@@ -85,6 +90,9 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    records: Box<dyn Records>,
+    drafts: Box<dyn Drafts>,
+    recents: Box<dyn Recents>,
     reviews: Reviews,
 }
 
@@ -98,8 +106,17 @@ pub struct Core {
     pub(crate) terminals: Client,
     pub(crate) links: Links,
     pub(crate) files: Files,
+    pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
+    /// ブラウザーのダウンロード。アプリを終えるまで覚える
+    pub(crate) savings: Mutex<Vec<Saving>>,
+    /// ブラウザーのページを撮ったものを置く所
+    pub(crate) shots: PathBuf,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -173,18 +190,29 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                records: Box::new(r.clone()),
+                drafts: Box::new(r.clone()),
+                recents: Box::new(r.clone()),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
+            finder: Finder::default(),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
+            savings: Mutex::default(),
+            shots: data.join("shots"),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -251,6 +279,20 @@ impl Core {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
     }
 
+    pub(crate) fn records(&self) -> Result<&dyn Records, Message> {
+        self.saved.as_ref().map(|saved| &*saved.records).map_err(Clone::clone)
+    }
+
+    /// 保存していない、ファイルの直し。
+    pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
+        self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
+    }
+
+    /// 最近開いたファイル。
+    pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
+        self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
+    }
+
     pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
         self.saved.as_ref().map(|saved| &saved.reviews).map_err(Clone::clone)
     }
@@ -309,7 +351,7 @@ impl Core {
     ) -> Result<(Added, [Receiver<()>; 2]), Message> {
         // origin に最新のものを聞いている間に、付けてもらう
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
-        let naming = unnamed.then(|| self.name_branch(project, title));
+        let naming = unnamed.then(|| self.name_branch(project, title, by));
         let suggest = || naming.and_then(|wait| wait());
         let added = self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)?;
         let task = added.task.id;
@@ -341,7 +383,7 @@ impl Core {
         self.terminals.ready().map_err(host_error)?;
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
         if with_worktree {
-            self.clean_up(task, cleanup)?;
+            self.clean_up(task, cleanup, by)?;
         }
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -403,7 +445,12 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
+        let left = self.arrange(task, |l| l.close(pane))?;
+        // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
+        lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
+        self.browser.close(PageId { task, pane });
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -528,7 +575,8 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_chosen(task, path, at);
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 
@@ -570,7 +618,7 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        self.setups.start(terminal, Start { folder, shell, env })
+        self.setups.start(terminal, Start { folder, shell, env }, &self.events)
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -644,7 +692,11 @@ impl Core {
             return true;
         }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
-        let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
+        let Ok(left) = self.terminals.left_running() else { return false };
+        if left.is_empty() {
+            return true;
+        }
+        let Ok(board) = self.board() else { return false };
         let left = left.into_iter().map(|terminal| terminal.task);
         let orphans: Vec<_> = left.filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
         self.terminals.close_tasks(&orphans);
@@ -801,10 +853,25 @@ mod tests {
         assert!(watch(&[orphan, closed]).is_empty());
         // 並びは初めて読むと保存される。シェルの無いタスクには触らない
         let db = Database::open(&data.path().join("state.db")).unwrap();
-        assert_eq!(db.load(idle).unwrap(), None);
+        assert_eq!(LayoutRepository::load(&db, idle).unwrap(), None);
         // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
         assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
         assert_eq!(core.tabs().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn no_board_is_needed_when_no_shells_were_left_running() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        assert!(core.board().is_ok());
+        // 開いた後で一覧を読めなくする。照合する相手がいなければ、やり直す必要はない
+        let edited = std::process::Command::new("/usr/bin/sqlite3")
+            .arg(data.path().join("state.db"))
+            .arg("PRAGMA user_version = 2147483647")
+            .status();
+        assert!(edited.unwrap().success());
+        assert_eq!(core.board().unwrap_err().key, "error-store-newer");
+        assert!(core.close_orphans());
     }
 
     #[test]

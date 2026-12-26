@@ -18,6 +18,7 @@ use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
     Core,
     errors::task_error,
+    events::By,
     phrases,
     plugins::{Installed, misused, own, shared},
 };
@@ -102,6 +103,7 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
+                    let themes_only = manifest.themes_only();
                     let Manifest {
                         name,
                         version,
@@ -139,7 +141,7 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "themes_only": themes_only, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -159,7 +161,7 @@ impl Core {
 
     /// 設定の子ページの行。操作（`action`）を頼まれたら、それをして、終わるまで待つ。
     fn setting_page(&self, ask: Ask) -> Result<Value, Message> {
-        let id = ask.id.to_owned();
+        let (id, by) = (ask.id.to_owned(), ask.by);
         let Page { plugin, page, action, row, text } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
         let config = self.config_now()?;
@@ -176,6 +178,7 @@ impl Core {
         };
         let mut env = self.control.env(None, None);
         env.extend(self.given(&config, None, &plugin, &settings));
+        env.extend(by.env());
         let args: Vec<_> = match &action {
             Some(action) => vec![action.clone(), row.unwrap_or_default(), text.unwrap_or_default()],
             None => vec![],
@@ -190,6 +193,7 @@ impl Core {
 
     /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字<タブ>棒`。棒は、子ページの行と同じ形）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
+        let by = ask.by;
         let Choices { plugin: id, key, project } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
         let settings = manifest.map_err(|problem| broken(&id, problem))?.settings;
@@ -202,6 +206,7 @@ impl Core {
         let said = script.and_then(|script| {
             let mut env = self.control.env(None, None);
             env.extend(self.given(&config, project.as_deref(), &id, &settings));
+            env.extend(by.env());
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);
             // 理由には、設定の値などが入ることがある
             said.inspect_err(|_| log::warn!("cannot ask for the choices of plugins.{id}.{key}")).ok()
@@ -234,16 +239,22 @@ impl Core {
         let commands = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, commands, .. }| {
             let one =
                 move |c: plugin::Command| json!({ "command": format!("{id} {}", c.id), "title": c.title.of(language) });
-            commands.into_iter().map(one)
+            commands.into_iter().filter(|command| !command.page_only).map(one)
         });
         Ok(commands.collect())
     }
 
     /// ブランチの名前を付けてもらい始める。返す関数は、付くまで待つ。付けるものが無いか、間に合わなければ None。
-    pub(crate) fn name_branch(&self, project: ProjectId, title: &str) -> impl FnOnce() -> Option<String> + use<> {
+    pub(crate) fn name_branch(
+        &self,
+        project: ProjectId,
+        title: &str,
+        by: &By,
+    ) -> impl FnOnce() -> Option<String> + use<> {
         let (tell, named) = channel();
         let start = Instant::now();
-        if let Some((script, folder, env)) = self.branch_namer(project) {
+        if let Some((script, folder, mut env)) = self.branch_namer(project) {
+            env.extend(by.env());
             let title = title.to_owned();
             // 間に合わなければ、待たずに置いていく
             std::thread::spawn(move || match adapter_plugin_folder::run(&script, &[title], &folder, &env) {
@@ -308,8 +319,22 @@ impl Core {
         DONE
     }
 
-    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。
-    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask) -> Result<Value, Message> {
+    /// プラグインのページから頼まれた、そのプラグインのコマンドを動かす。`page_only` のものが動くのは、ここからだけ。
+    /// CLI・メニュー・標準のコマンドの中からは、どれも `run` を通る。
+    pub fn run_from_page(
+        &self,
+        plugin: &str,
+        command: &str,
+        task: TaskId,
+        args: Vec<String>,
+    ) -> Result<Value, Message> {
+        let id = format!("{plugin}.{command}");
+        let ask = Ask { id: &id, args: json!({ "task": task, "args": args }), by: &By::default() };
+        self.call_plugin(plugin, command, ask, true)
+    }
+
+    /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
+    pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
         if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
@@ -317,6 +342,9 @@ impl Core {
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
         let Some(command) = manifest.commands.iter().find(|command| command.id == action) else { return ask.unknown() };
         let (name, by) = (ask.id.to_owned(), ask.by);
+        if command.page_only && !page {
+            return Err(phrases::error_command_page_only(Arg::Text(name)));
+        }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;

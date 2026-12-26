@@ -43,3 +43,13 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
   assert.equal(withNotes(rows, [], {}, null), rows);
 });
+
+test('同じ行番号が続いても最初の行にだけ、左右のメモを元の順で並べてから書く欄を出す', () => {
+  const rows = diffRows(patch, true);
+  const repeated = [...rows, ...rows];
+  const notes = [note(4, false, 3), note(2, true, 3), note(1, false, 7), note(3, true, 4)];
+  const writing = { ...note(3, true, 3), note: 3 };
+  const all = withNotes(repeated, notes, { 1: [2, 3] }, writing);
+  assert.deepEqual(shown(all), ['…', 'b|b', 'c|C', 4, 2, 1, '_', ...shown(rows.slice(3)), ...shown(rows)]);
+  assert.equal(withNotes(rows, [note(5, false, 6), note(6, true, 8)], {}, null), rows);
+});

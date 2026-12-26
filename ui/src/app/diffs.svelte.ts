@@ -1,7 +1,7 @@
 import type { ChangedFile } from '../domain/changes.ts';
 import { sameScope, type Listing, type Opened, type Patch, type Scope } from '../domain/patch.ts';
 import type { Places, Writing } from '../domain/review.ts';
-  import type { Message } from '../domain/translate.ts';
+import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
 import type { TaskReview } from './reviews.svelte.ts';
 import { toMessage } from './to-message.ts';
@@ -12,8 +12,6 @@ const LARGE = 1500;
 const BATCH = 20;
 /** 覚えておく差分の数（タスクと、比べる範囲ごと） */
 const KEPT = 12;
-
-
 
 /** 差分の中の、1 つのファイル。読み直しても、折りたたみと、開いた所は残る。 */
 export class FileDiff {
@@ -108,8 +106,11 @@ export class DiffView {
     this.#turn = this.#turn.then(async () => {
       // ほかの範囲を見ている間に、見せ方が変わっていた
       if (this.#spaced !== this.#spaces()) this.refresh();
-      // コミットの中身は変わらない
-      if (this.loaded && this.scope.kind === 'commit') return;
+      // コミットは、一度読めたものだけを再利用する
+      if (this.#listing && this.scope.kind === 'commit') {
+        for (const one of this.files) if (one.failed) one.stale = true;
+        return;
+      }
       try {
         const listing = await this.#port.files(this.task, this.scope);
         const moved = !touched || JSON.stringify([listing.from, listing.to]) !== JSON.stringify([this.#listing?.from, this.#listing?.to]) || (touched.has('.git') && [listing.from, listing.to].includes('index'));
@@ -122,7 +123,7 @@ export class DiffView {
           keys.add(key);
           const one = known.get(key);
           if (!one) return new FileDiff(file, key);
-          if (moved || touches(touched, file.path) || JSON.stringify(one.file) !== JSON.stringify(file)) one.stale = true;
+          if (one.failed || moved || touches(touched, file.path) || JSON.stringify(one.file) !== JSON.stringify(file)) one.stale = true;
           one.file = file;
           return one;
         });
@@ -183,13 +184,14 @@ export class DiffView {
         // 待っている間に、書き始めた。終わってから読み直す
         if (one.held && one.patch) return void (one.stale = true);
         const patch = patches[i] ?? null;
-        // 同じなら、描き直させない
+        // 読み直しに失敗したら、前の差分を今のものとして表示したり、確認済みにしたりしない
+        one.failed = !patch;
         if (!patch || patch.version !== one.patch?.version) {
-          one.failed = !patch;
-          one.patch = patch ?? one.patch;
+          one.patch = patch;
           one.sealed = false;
           // 開いた所を見せるために読んだ中身も、古くなった
-          if (one.text) void this.#read(one);
+          one.text = null;
+          if (patch && one.opened.length) void this.#read(one);
         }
         this.#place(one);
       });
@@ -199,8 +201,10 @@ export class DiffView {
   }
 
   async #read(one: FileDiff): Promise<void> {
-    if (!this.#listing) return;
+    const patch = one.patch;
+    if (!this.#listing || !patch) return;
     const text = await this.#port.text(this.task, this.#listing.to, one.file.path).catch(() => null);
+    if (patch !== one.patch) return;
     one.sealed = text === null;
     one.text = text === null ? null : (text.endsWith('\n') ? text.slice(0, -1) : text).split('\n');
   }

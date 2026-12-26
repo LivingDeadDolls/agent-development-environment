@@ -1,2 +1,4 @@
 /* 許可を尋ねる画面の文。英語は、Info.plist にある */
 "NSLocalNetworkUsageDescription" = "ターミナルで実行したコマンドが、ローカルネットワーク上の機器に接続します。";
+"NSCameraUsageDescription" = "ブラウザーで開いた Web ページが、カメラを使います。";
+"NSMicrophoneUsageDescription" = "ブラウザーで開いた Web ページが、マイクを使います。";
