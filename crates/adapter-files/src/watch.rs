@@ -8,7 +8,11 @@ use std::{
     time::{Duration, Instant},
 };
 
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
+use notify::{
+    Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
+    event::{CreateKind, ModifyKind},
+    recommended_watcher,
+};
 
 /// 続けて起きるものを、まとめて待つ時間。
 const GATHER: Duration = Duration::from_millis(150);
@@ -65,6 +69,7 @@ pub fn watch(root: &Path, tell: impl Fn(Option<Vec<String>>) + Send + 'static) -
 struct Found {
     paths: BTreeSet<String>,
     bytes: usize,
+    may_shrink: bool,
     all: bool,
 }
 
@@ -73,18 +78,19 @@ impl Found {
         if self.all {
             return;
         }
-        let Ok(event) = event else {
+        let Some(event) = event.ok().filter(|event| !event.need_rescan() && !event.paths.is_empty()) else {
             self.all = true;
             return;
         };
-        if event.need_rescan() || event.paths.is_empty() {
-            self.all = true;
-            return;
-        }
+        // 削除や移動で子がフォルダ 1 つになると、親とつながって 1 行になる。大量なら親から読み直す。
+        self.may_shrink |= !matches!(
+            event.kind,
+            EventKind::Create(CreateKind::File) | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_))
+        );
         for path in event.paths.iter().filter_map(|path| name(root, git, path)) {
             // 無視の規則が変わると、どのフォルダの見え方も変わる
             let bytes = path.len();
-            if path.ends_with(".gitignore") || bytes > PATH_BYTES {
+            if path.ends_with(".gitignore") {
                 self.all = true;
                 break;
             }
@@ -106,7 +112,9 @@ impl Found {
         if self.paths.len() > MOST {
             // ビルドの出力など、一番上の 1 フォルダの直下だけなら、開いているかを画面で判断できる。
             let Some((folder, _)) = first.split_once('/') else { return tell(None) };
-            if !self.paths.iter().all(|path| path.rsplit_once('/').is_some_and(|(parent, _)| parent == folder)) {
+            if self.may_shrink
+                || !self.paths.iter().all(|path| path.rsplit_once('/').is_some_and(|(parent, _)| parent == folder))
+            {
                 return tell(None);
             }
             // 無視するフォルダの中にも追跡中のファイルがありうる。印は従来どおり聞き直し、差分には全パスを渡す。
@@ -170,9 +178,8 @@ mod tests {
     use super::*;
 
     fn outputs(n: usize) -> Event {
-        let mut event = Event::default();
-        event.paths = (0..n).map(|i| PathBuf::from(format!("/w/build/{i:04}.js"))).collect();
-        event
+        let paths = (0..n).map(|i| PathBuf::from(format!("/w/build/{i:04}.js"))).collect();
+        Event { paths, ..Event::new(EventKind::Create(CreateKind::File)) }
     }
 
     fn batch(events: impl IntoIterator<Item = notify::Result<Event>>) -> Option<Vec<String>> {
@@ -204,6 +211,8 @@ mod tests {
             assert_eq!(batch([Ok(outputs(800).add_path(extra.into()))]), None, "{extra}");
         }
         for event in [
+            Ok(outputs(1).set_kind(EventKind::Remove(notify::event::RemoveKind::File))),
+            Ok(outputs(1).set_kind(EventKind::Modify(ModifyKind::Name(notify::event::RenameMode::Any)))),
             Ok(outputs(1).set_flag(notify::event::Flag::Rescan)),
             Ok(Event::default()),
             Err(notify::Error::generic("watch")),
@@ -216,8 +225,8 @@ mod tests {
     fn oversized_batches_fall_back_without_sending_a_partial_list() {
         assert_eq!(batch([Ok(outputs(ONE_FOLDER + 1))]), None);
         assert_eq!(batch([Ok(outputs(30_000))]), None);
-        let mut long = Event::default();
-        long.paths = (0..400).map(|i| PathBuf::from(format!("/w/build/{}-{i}", "x".repeat(200)))).collect();
+        let paths = (0..400).map(|i| PathBuf::from(format!("/w/build/{}-{i}", "x".repeat(200)))).collect();
+        let long = Event { paths, ..Event::default() };
         assert_eq!(batch([Ok(long)]), None);
     }
 
