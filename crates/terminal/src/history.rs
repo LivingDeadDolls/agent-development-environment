@@ -103,6 +103,11 @@ impl History {
         self.sizes.back().map(|&(_, size)| size)
     }
 
+    /// 大きさを変えただけでは、まだ打ち込めるとはみなさない。
+    pub fn has_output(&self) -> bool {
+        self.received != 0
+    }
+
     /// 次の `replay` で、まだどの画面にも渡していないとされるバイト数。
     pub fn unseen(&self) -> usize {
         self.unseen.min(self.tail.len())
