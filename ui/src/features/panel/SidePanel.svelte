@@ -60,7 +60,7 @@
 
   .title-row {
     box-sizing: border-box;
-    padding-inline: var(--space-1) 36px;
+    padding-inline: var(--space-1) 64px;
   }
 
   .tabs {

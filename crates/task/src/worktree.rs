@@ -11,6 +11,8 @@ pub trait Worktrees: Send + Sync {
     fn available(&self, project: &Path) -> bool;
     /// 起点に選べるブランチ。最後のコミットが新しい順。
     fn branches(&self, project: &Path) -> Result<Vec<Known>, WorktreeError>;
+    /// 起点を決めていないときに使うブランチの名前（`origin/main` など）。どのブランチにもいなければ None。
+    fn default_base(&self, project: &Path) -> Option<String>;
     /// リモートのブランチの、最新のものを取る。取れたら true。
     fn refresh(&self, project: &Path) -> bool;
     /// 作れそうか。すぐに分かる間違い（使えない名前など）だけを、通信せずに見る。

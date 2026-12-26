@@ -231,7 +231,12 @@ impl Core {
                 if force {
                     self.remove_project_by(project, by)?;
                 } else {
-                    self.tasks()?.remove_empty_project(project).map_err(task_error)?;
+                    let home = self.board()?.tasks.into_iter().find(|task| task.project == project && task.home);
+                    if let Some(Task { id, .. }) = home {
+                        self.check_idle(id, &self.panes_of(id)?, force)?;
+                    }
+                    let removed = self.tasks()?.remove_empty_project(project).map_err(task_error)?;
+                    self.route(removed);
                 }
                 self.tell(Change::Board);
                 DONE
@@ -247,6 +252,7 @@ impl Core {
                 // 片付けたものも出す。番号から引くスクリプトが、無いものと取り違えないように
                 let one = |t: Task| {
                     let place = match t {
+                        Task { home: true, .. } => "home",
                         Task { archived: Some(_), .. } => "archived",
                         Task { pinned: true, .. } => "pinned",
                         _ => "",

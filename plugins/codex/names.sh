@@ -20,7 +20,8 @@ END
 printf '%s\n' "$1" >> "$work/how"
 # 利用者の設定（MCP サーバー・フック・プラグイン）を読まず、何も書き換えられない形で聞き、会話も残さない
 "$codex" exec --ignore-user-config --ignore-rules --ephemeral --skip-git-repo-check -s read-only \
-  -c 'model_reasoning_effort="low"' -c features.plugins=false -c features.apps=false -c features.hooks=false \
+  ${PLUGIN_NAMES_MODEL:+--model "$PLUGIN_NAMES_MODEL"} ${PLUGIN_NAMES_EFFORT:+-c "model_reasoning_effort=$PLUGIN_NAMES_EFFORT"} \
+  -c features.plugins=false -c features.apps=false -c features.hooks=false \
   --output-schema "$work/shape" - < "$work/how" > "$work/answer" 2> "$work/log" || {
   tail -n 1 "$work/log" >&2
   exit 1

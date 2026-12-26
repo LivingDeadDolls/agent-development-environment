@@ -55,6 +55,8 @@ const workspace = new Workspace({
   saveView: async () => {},
   changeTasks: async (ids, change) => ({ ...board, tasks: board.tasks.map((task) => (ids.includes(task.id) ? { ...task, ...change } : task)) }),
   canHaveWorktrees: async () => true,
+  defaultBase: async () => 'origin/main',
+  homeTask: async (project) => ({ id: 90 + project, project, title: '', folder: null, making: null, pinned: false, archived: null, home: true }),
   // 候補を開いたときは、取りに行っている途中
   fetchBranches: () => new Promise(() => {}),
   branches: async () => [{ name: 'fix/login', remote: false, folder: '/work/web-app.worktrees/fix-login', task: 1 }, { name: 'main', remote: false, folder: '/work/web-app', task: null }, { name: 'origin/main', remote: true, folder: null, task: null }, { name: 'origin/feature/a-long-name-of-a-branch', remote: true, folder: null, task: null }],
@@ -121,14 +123,15 @@ const layout = {
   'changes-menu': { groups: [single(1)], active: 101 },
   'changes-replace-moved': { groups: [single(1)], active: 101 },
   'changes-notes': { groups: [single(1), diff()], active: 109 },
+  project: { groups: [split, single(2)], active: 100 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
   hidden: { groups: [split, single(2)], active: 100 },
   arranged: { groups: [single(1)], active: 101 },
   palette: { groups: [single(1)], active: 101 },
 }[scene.split('-')[0] === 'palette' ? 'palette' : scene];
-if (layout) workspace.task = 1;
-if (['dialog', 'fold'].includes(scene)) workspace.project = 1;
+if (layout && scene !== 'project') workspace.task = 1;
+if (['dialog', 'fold', 'project'].includes(scene)) workspace.project = 1;
 if (scene.startsWith('making')) workspace.task = 1;
 const running = [{ task: 1, pane: 2, number: 1, busy: true, command: 'claude' }, { task: 2, pane: 3, number: 2, busy: false, command: null }];
 const commands = ['split', 'status', 'symbols', 'icons', 'theme'].includes(scene) ? { 3: 'claude', 4: 'vim', 5: 'claude' } : {};
@@ -159,7 +162,7 @@ settings.shortcuts = async () => [
 settings.setShortcut = () => Promise.reject(phrase('error-shortcut-taken', { keys: '⌘W', by: 'pane-close' }));
 /** 新しいキーを聞かれた回数 */
 let keyed = 0;
-const model = { key: 'model', title: own('モデル', 'Model'), detail: own('opus・sonnet・haiku など。空欄なら、Claude Code の設定に従います。', 'Such as opus, sonnet, or haiku. Leave blank to follow the settings of Claude Code.'), choices: [], project: true, value: 'opus', own: null };
+const model = { key: 'model', title: own('モデル', 'Model'), detail: own('opus・sonnet・haiku など。未設定の場合は、Claude Code の設定に従います。', 'Such as opus, sonnet, or haiku. Leave blank to follow the settings of Claude Code.'), choices: [], project: true, value: 'opus', own: null };
 const claude = { id: 'claude', programs: ['claude'], builtin: true, version: '1.0.0', author: '', name: 'Claude Code', detail: own('Claude Code を新しいタブで開きます。', 'Opens Claude Code in a new tab.'), enabled: true, problem: null, commands: [{ id: 'start', title: 'Claude Code', menu: 'tab-new', choices: null }, { id: 'resume', title: own('会話を再開', 'Resume a Conversation'), menu: 'tab-new', choices: null }], events: [], settings: [model, { ...model, key: 'mode', title: own('権限モード', 'Permission mode'), detail: '', choices: ['', 'plan'], value: '' }, { ...model, key: 'plan', title: own('計画から始める', 'Start with a plan'), detail: '', value: false }, { ...model, key: 'args', title: own('追加の引数', 'Additional arguments'), detail: own('例: --add-dir ../docs', 'e.g. --add-dir ../docs'), value: '--add-dir ../docs', code: true }], pages: [], setting_groups: [], setting_pages: [{ id: 'accounts', title: own('アカウント', 'Accounts'), heading: own('ログイン中のアカウント', 'Signed-in accounts'), icon: 'person', actions: [{ id: 'add', title: own('アカウントを追加', 'Add an account'), place: 'heading', icon: 'person-plus', input: null, waiting: null }, { id: 'use', title: own('切り替え', 'Switch'), place: 'row', icon: null, input: null, waiting: null }, { id: 'rename', title: own('名前を変更', 'Rename'), place: 'more', icon: null, input: own('名前', 'Name'), waiting: null }, { id: 'move', title: own('並べ替え', 'Reorder'), place: 'drag', icon: null, input: null, waiting: null }] }], themes: [] };
 const used = (title, ratio, tone = null) => ({ title, ratio, text: own(`${ratio}% 使用済み`, `${ratio}% used`), tone });
 /** アカウントのページの行。1 つ目には、5h の枠が無い。長いメールアドレスと、名前を付けたもの */
@@ -181,7 +184,7 @@ const dot = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="htt
 const accounts = signedIn.map(({ value, title, label, meters }) => ({ value, title, label: label || null, meter: meters.filter((one) => one.title !== 'Fable').sort((a, b) => b.ratio - a.ratio)[0] ?? null, selected: value === 'a' }));
 const agent = (plugin, name, color) => [{ command: 'start', title: name, picks: null }, { command: 'pick', title: own('アカウント選択', 'Choose an Account'), picks: accounts }, { command: 'resume', title: own('会話を再開', 'Resume a Conversation'), picks: null }, { command: 'reopen', title: own('中断した会話をすべて再開', 'Resume All Interrupted Conversations'), picks: null }].map((one) => ({ ...one, plugin, icon: dot(color) }));
 const openers = [...agent('claude', 'Claude Code', 'orange'), ...agent('codex', 'Codex', 'cornflowerblue'), { plugin: 'memo', command: 'open', title: own('項目が 1 つのもの', 'With a single item'), icon: null, picks: null }];
-const plugins = { all: [claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, starters: [{ plugin: 'claude', command: 'claude.start', title: 'Claude Code', icon: dot('orange'), options: [{ key: 'model', title: 'モデル', choices: ['', 'opus'], value: 'opus', own: null }, { key: 'effort', title: 'effort', choices: ['', 'high'], value: 'high', own: null }] }, { plugin: 'codex', command: 'codex.start', title: 'Codex', icon: dot('cornflowerblue'), options: [{ key: 'model', title: 'モデル', choices: ['', 'gpt-6.3-astra'], value: 'gpt-6.3-astra', own: null }, { key: 'effort', title: 'effort', choices: ['', 'low'], value: 'low', own: null }] }], isAgent: (command) => command === 'claude', actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { namers: async () => ['claude'], choices: async () => Promise.reject(new Error('聞けない')), list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, colors, memo, broken]) } };
+const plugins = { all: [claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, starters: [{ plugin: 'claude', command: 'claude.start', title: 'Claude Code', icon: dot('orange'), options: [{ key: 'model', title: 'モデル', choices: ['', 'opus'], value: 'opus', own: null }, { key: 'effort', title: 'effort', choices: ['', 'high'], value: 'high', own: null }] }, { plugin: 'codex', command: 'codex.start', title: 'Codex', icon: dot('cornflowerblue'), options: [{ key: 'model', title: 'モデル', choices: ['', 'gpt-6.3-astra'], value: 'gpt-6.3-astra', own: null }, { key: 'effort', title: 'effort', choices: ['', 'low'], value: 'low', own: null }] }], isAgent: (command) => command === 'claude', actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { namers: async () => ['claude'], choices: async () => Promise.reject(new Error('聞けない')), list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, memo, broken]) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
@@ -468,16 +471,16 @@ if (scene === 'tooltip') {
   document.querySelector(`nav button[aria-label="${t('project-add-hint')}"]`)?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
 }
 
-// 新しいタスクで、エージェントと指示を決め、詳細を開く。branch は、ベースの候補も。used は、もう使っているブランチの続き
+// 新しいタスクで、エージェントを決めて開く。branch は、ベースの候補も。used は、もう使っているブランチの続き
 if (scene.startsWith('new-task')) {
   workspace.view.change({ starter: 'claude.start' });
-  workspace.draft.prompt = 'ログインした後に、元のページへ戻らない。\n原因を調べて直し、試験を足して。';
   await wait(100);
   document.querySelector(`nav button[aria-label="${t('task-new')}"]`).click();
   await wait(100);
   const base = document.querySelector('dialog [role="combobox"]');
   if (scene === 'new-task-branch') base?.click();
   if (scene === 'new-task-used' && base) {
+    base.focus();
     base.value = 'fix/login';
     base.dispatchEvent(new Event('input', { bubbles: true }));
     base.blur();

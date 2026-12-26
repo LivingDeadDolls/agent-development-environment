@@ -28,11 +28,11 @@
   let removing = $state(false);
   async function remove() {
     removing = true;
-    // 直して作り直せるように、書いたものを、新しいタスクの画面に戻す
-    const written = { title, prompt: plan.launch?.prompt ?? '' };
+    // 直して作り直せるように、名前を、新しいタスクの画面に戻す
+    const written = title;
     try {
       await workspace.removeTask(task, false, 'run');
-      if (!workspace.draft.title && !workspace.draft.prompt) workspace.draft = written;
+      workspace.draft.title ||= written;
     } catch (e) {
       workspace.error = toMessage(e);
     }

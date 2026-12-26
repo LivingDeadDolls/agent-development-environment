@@ -27,6 +27,7 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
       return tasks
+        .filter(({ home }) => !home)
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
           const project = byProject.get(task.project)!;
@@ -62,7 +63,10 @@ export function projects({ format, workspace }: AppContext): Source {
         label: name,
         detail: path,
         icon: { project: name, image: workspace.images[id] ?? null },
-        run: () => (workspace.project = id),
+        run() {
+          workspace.toTerminal();
+          workspace.project = id;
+        },
       })),
   };
 }
@@ -94,7 +98,7 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
           return {
             id: `${id}.${pane.id}`,
             label: title(labelOf(label(tab), own.get(id)!.map(label))),
-            detail: t('running-place', { project: project?.name ?? '', task: task?.title ?? '' }),
+            detail: t('running-place', { project: project?.name ?? '', task: task?.home ? t('task-home') : (task?.title ?? '') }),
             words: [front.command, front.label].filter(Boolean).join(' '),
             icon: image ? { image } : icon,
             status: front.status && { status: front.status, label: statusLabel(t, front.status) },

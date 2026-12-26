@@ -89,9 +89,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
-  const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, ...state });
-  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-place⟧.*⟦task-place-worktree⟧.*⟦task-place-project⟧.*⟦task-folder⟧.*⟦task-name-example⟧.*⟦task-branch⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
-  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦settings-none⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
+  const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, defaultBase: async () => '', ...state });
+  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-place⟧.*⟦task-place-worktree⟧.*⟦task-place-project⟧.*⟦task-folder⟧.*⟦task-folder-example⟧.*⟦task-branch⟧.*⟦task-branch-example⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
+  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-example⟧.*⟦task-agent⟧.*⟦settings-none⟧/s);
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
   assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);
@@ -102,7 +102,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }] };
-  assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false } } } }), /⟦sidebar-hide⟧.*⟦sidebar-pinned⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧/s);
+  assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false } } } }), /⟦sidebar-pinned⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧.*⟦sidebar-hide⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ view: { now: { hidden: true, width: 1, folds: {} } } }), /⟦sidebar-show⟧/);
   for (const act of ['archive', 'restore', 'pin', 'unpin', 'move']) {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${act === 'archive' ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));

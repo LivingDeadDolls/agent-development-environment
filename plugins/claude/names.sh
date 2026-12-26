@@ -10,5 +10,5 @@ worktree: 2-5 lowercase English words that say what the task does, joined with h
 branch: the same words after a type and a slash, for example feat/speed-up-search. The type is one of feat, fix, docs, refactor, chore.'
 shape='{"type":"object","properties":{"worktree":{"type":"string"},"branch":{"type":"string"}},"required":["worktree","branch"],"additionalProperties":false}'
 # 指示ファイル・フック・MCP サーバーを読まず、会話も残さない。失敗の理由は、返事の中に入っていることがある
-answer=$("$claude" -p --model haiku --safe-mode --no-session-persistence --tools "" --output-format json --json-schema "$shape" --system-prompt "$how" -- "$1") || [ -n "$answer" ]
+answer=$("$claude" -p ${PLUGIN_NAMES_MODEL:+--model "$PLUGIN_NAMES_MODEL"} ${PLUGIN_NAMES_EFFORT:+--effort "$PLUGIN_NAMES_EFFORT"} --safe-mode --no-session-persistence --tools "" --output-format json --json-schema "$shape" --system-prompt "$how" -- "$1") || [ -n "$answer" ]
 printf %s "$answer" | osascript -l JavaScript "$here/names.js"

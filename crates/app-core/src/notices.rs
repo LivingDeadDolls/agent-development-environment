@@ -155,7 +155,8 @@ impl Core {
         let board = self.board()?;
         let Some(task) = board.tasks.into_iter().find(|one| one.id == task) else { return Ok(None) };
         let project = board.projects.into_iter().find(|project| project.id == task.project);
-        Ok(Some((project.map(|project| project.name).unwrap_or_default(), task.title)))
+        let title = if task.home { self.text(&phrases::task_home()) } else { task.title };
+        Ok(Some((project.map(|project| project.name).unwrap_or_default(), title)))
     }
 
     /// 頼まれた知らせを、次に `watch` が呼ばれたときに出す。`to` は、押したときに移る所（タブの名前か、タスクの番号）。

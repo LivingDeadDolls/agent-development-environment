@@ -95,7 +95,7 @@ project = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "空欄の場合は、ターミナルの gh を使います。", en = "Leave blank to use gh from the terminal." }
+detail = { ja = "未設定の場合は、PATH にある gh を使用します。", en = "Leave blank to use gh from the terminal." }
 default = ""
 
 # 設定の子ページ。行と操作は account.pl が受け持つ

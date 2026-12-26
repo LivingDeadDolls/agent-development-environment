@@ -1,5 +1,5 @@
 #!/bin/sh
-# 設定の選択肢を出す。引数は、設定の項目（config_dir・model・effort）。
+# 設定の選択肢を出す。引数は、設定の項目（config_dir・model・effort と、名前の生成に使う names_model・names_effort）。
 # モデルと effort は、入っている claude に聞く。/model の一覧と同じもので、API は呼ばれない。
 # 返事は保存しておき、claude の版が変わったら聞き直す。版が同じでも、ログインや claude の設定で変わるので、1 時間より古ければ、
 # 保存したものを出しつつ、次のために裏で聞き直す
@@ -35,4 +35,5 @@ if [ "$(head -n 1 "$saved" 2>/dev/null)" != "$now" ]; then
 elif [ -n "$(find "$saved" -mmin +60)" ]; then
   renew > /dev/null 2>&1 &
 fi
-osascript -l JavaScript "$here/choices.js" "$1" "$PLUGIN_MODEL" < "$saved"
+case $1 in names_*) model=$PLUGIN_NAMES_MODEL ;; *) model=$PLUGIN_MODEL ;; esac
+osascript -l JavaScript "$here/choices.js" "${1#names_}" "$model" < "$saved"

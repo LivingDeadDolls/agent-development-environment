@@ -22,6 +22,8 @@ export interface Task {
   pinned: boolean;
   /** 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま */
   archived: number | null;
+  /** プロジェクトのフォルダそのもの。プロジェクトを選んだときに開く。一覧には並ばず、名前も無い */
+  home: boolean;
 }
 
 /** タスクの整理の変更。書いた項目だけを変える。 */

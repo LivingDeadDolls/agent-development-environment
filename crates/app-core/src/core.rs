@@ -26,7 +26,7 @@ use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
 use serde::Serialize;
 use serde_json::json;
-use task::{Board, Project, ProjectId, Tasks};
+use task::{Board, Project, ProjectId, Task, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
@@ -341,6 +341,11 @@ impl Core {
 
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, Message> {
         self.tasks()?.rename_task(task, title).map_err(task_error)
+    }
+
+    /// プロジェクトのフォルダそのものを開くためのタスク（`Task::home`）。まだ無ければ作る。準備のコマンドは動かさない。
+    pub fn home_task(&self, project: ProjectId) -> Result<Task, Message> {
+        self.tasks()?.home(project).map_err(task_error)
     }
 
     /// 次に起動したときに開くタスクとして覚える。

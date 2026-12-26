@@ -121,6 +121,11 @@ impl Tasks {
         Ok(self.worktrees.branches(Path::new(&self.project_path(project)?))?)
     }
 
+    /// 起点を決めていないときに使うブランチの名前。
+    pub fn default_base(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
+        Ok(self.worktrees.default_base(Path::new(&self.project_path(project)?)))
+    }
+
     /// リモートのブランチの、最新のものを取る。取れたら true。
     pub fn fetch_branches(&self, project: ProjectId) -> Result<bool, TaskError> {
         Ok(self.worktrees.refresh(Path::new(&self.project_path(project)?)))
@@ -129,6 +134,12 @@ impl Tasks {
     /// 名前の案を、そのまま使える形にする。
     pub fn usable_names(&self, project: ProjectId, names: Names) -> Result<Names, TaskError> {
         Ok(self.worktrees.usable(Path::new(&self.project_path(project)?), names)?)
+    }
+
+    /// プロジェクトのフォルダそのもの（`Task::home`）。まだ無ければ作る。
+    pub fn home(&self, project: ProjectId) -> Result<Task, TaskError> {
+        self.project_path(project)?;
+        Ok(self.find(self.repository.home_task(project)?)?.0)
     }
 
     /// 一覧に足す。`plan` があれば、それが済むまで使えない（続きは `make`）。名前が空なら、最初の指示の 1 行目から付ける。
@@ -158,7 +169,7 @@ impl Tasks {
     /// ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす。
     pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, TaskError> {
         self.repository.edit_tasks(&mut |all| {
-            all.iter_mut().filter(|task| tasks.contains(&task.id)).for_each(|task| change.apply(task));
+            all.iter_mut().filter(|task| tasks.contains(&task.id) && !task.home).for_each(|task| change.apply(task));
         })?;
         self.board()
     }
@@ -241,11 +252,10 @@ impl Tasks {
         Ok(removed.into_iter().map(Event::TaskRemoved).collect())
     }
 
-    pub fn remove_empty_project(&self, project: ProjectId) -> Result<(), TaskError> {
-        match self.repository.remove_empty_project(project)? {
-            0 => Ok(()),
-            count => Err(TaskError::ProjectNotEmpty(count)),
-        }
+    pub fn remove_empty_project(&self, project: ProjectId) -> Result<Vec<Event>, TaskError> {
+        let removed = self.repository.remove_empty_project(project)?.map_err(TaskError::ProjectNotEmpty)?;
+        removed.iter().for_each(|task| self.forget(*task));
+        Ok(removed.into_iter().map(Event::TaskRemoved).collect())
     }
 
     /// タスクの作業フォルダ。まだ決まっていなければ断る（プロジェクトのフォルダで、別の作業に混ざって動いてしまう）。
@@ -335,6 +345,16 @@ mod tests {
             Ok(id)
         }
 
+        fn home_task(&self, project: ProjectId) -> Result<TaskId, StoreError> {
+            let tasks = &mut self.0.lock().unwrap().tasks;
+            if let Some(home) = tasks.iter().find(|t| t.project == project && t.home) {
+                return Ok(home.id);
+            }
+            let id = TaskId(tasks.len() as i64 + 1);
+            tasks.push(Task { home: true, ..Task::new(id, project, String::new(), None) });
+            Ok(id)
+        }
+
         fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
             let tasks = &mut self.0.lock().unwrap().tasks;
             let Some(task) = tasks.iter_mut().find(|t| t.id == task) else { return Ok(false) };
@@ -347,7 +367,7 @@ mod tests {
 
         fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
             let tasks = &mut self.0.lock().unwrap().tasks;
-            let found = tasks.iter_mut().find(|t| t.id == task);
+            let found = tasks.iter_mut().find(|t| t.id == task && !t.home);
             Ok(found.map(|t| t.title = title.into()).is_some())
         }
 
@@ -373,13 +393,9 @@ mod tests {
             Ok(())
         }
 
-        fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
-            let mut board = self.0.lock().unwrap();
-            let count = board.tasks.iter().filter(|t| t.project == project).count() as i64;
-            if count == 0 {
-                board.projects.retain(|p| p.id != project);
-            }
-            Ok(count)
+        fn remove_empty_project(&self, project: ProjectId) -> Result<Result<Vec<TaskId>, i64>, StoreError> {
+            let count = self.0.lock().unwrap().tasks.iter().filter(|t| t.project == project && !t.home).count();
+            if count > 0 { Ok(Err(count as i64)) } else { self.remove_project(project).map(Ok) }
         }
 
         fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
@@ -424,6 +440,10 @@ mod tests {
 
         fn branches(&self, _: &Path) -> Result<Vec<Known>, WorktreeError> {
             Ok(vec![])
+        }
+
+        fn default_base(&self, _: &Path) -> Option<String> {
+            None
         }
 
         fn refresh(&self, _: &Path) -> bool {
@@ -674,6 +694,27 @@ mod tests {
         t.change_tasks(&[a], &TaskChange { archived: Some(Some(1)), ..TaskChange::default() }).unwrap();
         assert_eq!(ids(t.place_task(c, 0)), [a, y, b, c, x], "段に 1 つだけなら、動かない");
         assert_eq!(t.place_task(TaskId(99), 0), Err(TaskError::UnknownTask));
+    }
+
+    #[test]
+    fn the_folder_of_a_project_opens_like_a_task_but_is_not_arranged_or_counted_as_one() {
+        let t = tasks();
+        let web = t.add_project("/w/web").unwrap().id;
+        let a = add(&t, web, "a").id;
+        let home = t.home(web).unwrap();
+        assert_eq!((home.home, t.home(web).unwrap().id, t.folder(home.id)), (true, home.id, Ok("/w/web".into())));
+        let change = TaskChange { pinned: Some(true), archived: Some(Some(1)) };
+        assert_eq!(t.change_tasks(&[home.id], &change).unwrap().tasks[1], home);
+        assert_eq!(t.rename_task(home.id, "x"), Err(TaskError::UnknownTask));
+        let b = add(&t, web, "b").id;
+        let ids: Vec<_> = t.place_task(a, 1).unwrap().tasks.into_iter().map(|t| t.id).collect();
+        assert_eq!(ids, [home.id, b, a], "順番に数えない");
+        assert_eq!(t.remove_empty_project(web), Err(TaskError::ProjectNotEmpty(2)));
+        for task in [a, b] {
+            t.remove_task(task).unwrap();
+        }
+        assert_eq!(t.remove_empty_project(web), Ok(vec![Event::TaskRemoved(home.id)]));
+        assert_eq!(t.home(web), Err(TaskError::UnknownProject(web)));
     }
 
     #[test]

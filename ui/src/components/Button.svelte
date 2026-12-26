@@ -3,20 +3,20 @@
   import Icon from './Icon.svelte';
   import type { IconName } from './icons.ts';
 
-  /** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つにだけ使う。danger は、元に戻せない操作に使う。wide は幅いっぱい。 */
+  /** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つにだけ使う。danger は、元に戻せない操作に使う。tiny は、見出しの行に添えるもの。wide は幅いっぱい。 */
   interface Props extends Omit<HTMLButtonAttributes, 'children' | 'class' | 'style' | 'title'> {
     label: string;
     icon?: IconName;
     primary?: boolean;
     danger?: boolean;
-    size?: 'normal' | 'small' | 'wide';
+    size?: 'normal' | 'small' | 'tiny' | 'wide';
   }
   let { label, icon, primary = false, danger = false, size = 'normal', type = 'button', ...rest }: Props = $props();
 </script>
 
 <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
 <button {type} tabindex={0} class={[size, { primary, danger }]} {...rest}>
-  {#if icon}<Icon name={icon} size={14} />{/if}{label}
+  {#if icon}<Icon name={icon} size={size === 'tiny' ? 12 : 14} />{/if}{label}
 </button>
 
 <style>
@@ -41,6 +41,14 @@
 
   .small {
     padding: 2px var(--space-2);
+  }
+
+  .tiny {
+    gap: var(--space-1);
+    padding: 0 6px;
+    border-radius: var(--radius-s);
+    font-size: var(--text-s);
+    line-height: 1.6;
   }
 
   .wide {

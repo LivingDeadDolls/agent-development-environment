@@ -17,13 +17,14 @@ export const foldedAtFirst = (key: string) => key === ARCHIVED;
 
 /**
  * 上から、ピン留め・プロジェクトごと・片付け済み（新しく片付けた順）。タスクは、どれか 1 つの段にだけ出る。
+ * プロジェクトのフォルダそのもの（Task.home）は、プロジェクトの見出しで開くので、並べない。
  * query があれば、名前が一致したプロジェクトのタスクは全部、ほかは一致したタスクだけを残す。何も残らない段は出さない。
  */
 export function sectionsOf({ projects, tasks }: Board, query: string): Section[] {
   const word = plain(query.trim());
   const hit = (text: string) => plain(text).includes(word);
   const named = new Set(projects.filter(({ name }) => hit(name)).map(({ id }) => id));
-  const found = tasks.filter((task) => named.has(task.project) || hit(task.title));
+  const found = tasks.filter((task) => !task.home && (named.has(task.project) || hit(task.title)));
   const listed = found.filter((task) => task.archived === null);
   const archived = found.filter((task) => task.archived !== null).toSorted((a, b) => b.archived! - a.archived!);
   const own = (key: string, tasks: Task[]): Section[] => (tasks.length ? [{ key, project: null, tasks }] : []);

@@ -72,6 +72,8 @@ const STEPS: &[&str] = &[
     )",
     // まだ使えないタスクの、残っていること（JSON）。使えるなら NULL
     "ALTER TABLE tasks ADD COLUMN plan TEXT",
+    // プロジェクトのフォルダそのもの（`task::Task::home`）なら 1。前の版は、名前の無いタスクとして一覧に出すので、開かせない
+    "ALTER TABLE tasks ADD COLUMN home INTEGER NOT NULL DEFAULT 0",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

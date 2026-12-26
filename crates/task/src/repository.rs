@@ -18,9 +18,11 @@ pub trait TaskRepository: Send + Sync {
     fn set_project_icon(&self, project: ProjectId, image: Option<&str>) -> Result<bool, StoreError>;
     /// `plan` は、使えるようにするまでに残っていること。
     fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError>;
+    /// プロジェクトのフォルダそのもの（`Task::home`）。まだ無ければ作る。
+    fn home_task(&self, project: ProjectId) -> Result<TaskId, StoreError>;
     /// タスクだけの作業フォルダと、まだ残っていることを覚える。タスクが無ければ false。
     fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError>;
-    /// タスクが無ければ false。
+    /// タスクが無いか、`Task::home` なら false。
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError>;
     /// 最後に開いたタスクとして覚える。もう無ければ、何も覚えていないことになる。
     fn open_task(&self, task: TaskId) -> Result<(), StoreError>;
@@ -30,8 +32,8 @@ pub trait TaskRepository: Send + Sync {
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 一覧に出す順を覚える。`order` に無いものは、その後に足した順で出す。
     fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError>;
-    /// 空なら消す。タスクがあれば消さずに件数を返す。件数の確認と削除はひと続きに行う。
-    fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError>;
+    /// 空なら消し、一緒に消した `Task::home` を返す。ほかのタスクがあれば、消さずに件数を返す。件数の確認と削除はひと続きに行う。
+    fn remove_empty_project(&self, project: ProjectId) -> Result<Result<Vec<TaskId>, i64>, StoreError>;
     /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
     /// 一覧の見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ None。

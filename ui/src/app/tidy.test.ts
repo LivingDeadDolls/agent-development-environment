@@ -11,7 +11,7 @@ after(() => vite.close());
 /** core のふり。タスクは 1〜5 で、どれも同じプロジェクトのもの */
 async function start(more: Record<number, Partial<Task>> = {}) {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
-  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, ...more[id] }));
+  let tasks: Task[] = [1, 2, 3, 4, 5].map((id) => ({ id, project: 9, title: `${id}`, folder: null, pinned: false, archived: null, home: false, ...more[id] }));
   const board = (): Board => ({ projects: [{ id: 9, name: 'p', path: '/p', folder_name: 'p', icon: null }], tasks, opened: 2 });
   const asked: [number[], TaskChange][] = [];
   const workspace = new Workspace({
@@ -19,6 +19,11 @@ async function start(more: Record<number, Partial<Task>> = {}) {
     view: async () => ({ width: 300 }),
     saveView: async () => {},
     openTask: async () => {},
+    homeTask: async (project: number) => {
+      const home = { ...tasks[0], id: 90, project, title: '', home: true };
+      tasks = [...tasks, home];
+      return home;
+    },
     changeTasks: async (ids: number[], change: TaskChange) => {
       asked.push([ids, change]);
       tasks = tasks.map((task) => (ids.includes(task.id) ? { ...task, ...change } : task));
@@ -45,9 +50,15 @@ test('片付けると次のタスクを開き、続けて片付けたものは�
   assert.deepEqual([tidy.last.act, tidy.last.tasks.map(({ id }: Task) => id)], ['archive', [2, 3, 5]]);
   await tidy.undo();
   assert.deepEqual([workspace.board.tasks, workspace.task, tidy.last], [first, 2, null]);
-  // 次が無ければ、プロジェクトを選んだまま閉じる。その後で別のものを開いていたら、戻しても移らない
+  // 次が無ければ、プロジェクトのフォルダを開く。その後で別のものを開いていたら、戻しても移らない
+  const settled = () => new Promise((resolve) => setTimeout(resolve));
   await tidy.archive([2], null);
-  assert.deepEqual([workspace.task, workspace.project], [null, 9]);
+  await settled();
+  assert.deepEqual([workspace.task, workspace.project], [90, 9]);
+  await tidy.undo();
+  assert.equal(workspace.task, 2);
+  await tidy.archive([2], null);
+  await settled();
   workspace.task = 5;
   await tidy.undo();
   assert.equal(workspace.task, 5);

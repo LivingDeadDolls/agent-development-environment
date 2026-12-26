@@ -48,6 +48,7 @@
   provideApp(app);
   const { format, words, workspace, settings, plugins, documents, pages, panel, updates } = app;
   const t = format as Translate;
+  const { view } = $derived(workspace);
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane, task: number | null) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
@@ -194,7 +195,7 @@
   // 設定を読めなければ、確かめない（切ってあるかもしれない）
   onMount(() => void (inUse || updates.start(!settings.error && settings.config.general.check_updates)));
   /** 開いているタスクが無いときの案内。一覧を読めなかったときは、消えたように見えるので「ありません」と書かない */
-  const guide = $derived(failed || workspace.board.tasks.length ? 'terminal-none' : workspace.board.projects.length ? 'terminal-no-task' : 'terminal-no-project');
+  const guide = $derived(failed || workspace.board.tasks.some(({ home }) => !home) ? 'terminal-none' : workspace.board.projects.length ? 'terminal-no-task' : 'terminal-no-project');
 </script>
 
 <!-- WebKit が最初から持つ右クリックメニュー（再読み込み・Web で検索・共有など）は出さない -->
@@ -231,7 +232,10 @@
   {#if !inUse}
     {#if panel.open}<SidePanel {views} />{/if}
     <!-- 開いても閉じても、同じ所にある -->
-    <div class="toggle"><IconButton icon="panel-right" size={16} label={panel.open ? t('panel-close') : t('panel-open')} aria-expanded={panel.open} onclick={togglePanel} /></div>
+    <div class="toggles">
+      <IconButton icon="panel-left" size={16} label={view.now.hidden ? t('sidebar-show') : t('sidebar-hide')} aria-expanded={!view.now.hidden} onclick={() => view.change({ hidden: !view.now.hidden })} />
+      <IconButton icon="panel-right" size={16} label={panel.open ? t('panel-close') : t('panel-open')} aria-expanded={panel.open} onclick={togglePanel} />
+    </div>
   {/if}
 </div>
 <Tooltip />
@@ -301,17 +305,18 @@
     min-width: 0;
   }
 
-  /* 右上の角の、サイドパネルのボタンの分。パネルを開いていれば、パネルの上に重なる */
+  /* 右上の角の、左右を開け閉めするボタンの分。パネルを開いていれば、パネルの上に重なる */
   .alone > :global(.title-row) {
-    padding-inline-end: 36px;
+    padding-inline-end: 64px;
   }
 
-  .toggle {
+  .toggles {
     position: absolute;
     top: 0;
     right: var(--space-2);
-    display: grid;
-    place-items: center;
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
     height: 35px;
   }
 

@@ -34,8 +34,12 @@
   const project = $derived(section.project);
   const name = $derived(project?.name ?? (section.key === ARCHIVED ? t('sidebar-archived') : t('sidebar-pinned')));
   const chosen = $derived(!!project && workspace.project === project.id);
-  /** 折りたたむとタスクの印が見えないので、まとめて出す */
-  const hidden = $derived(open ? null : acts.statusOf(section.tasks.map(({ id }) => id)));
+  /** 開いているのが、中のタスクではなく、プロジェクトのフォルダそのもの */
+  const shownHere = $derived(chosen && (workspace.home || workspace.task === null));
+  /** プロジェクトのフォルダそのもの。開いたことがあれば、ある */
+  const home = $derived(workspace.board.tasks.find((task) => task.home && task.project === project?.id));
+  /** 見出しに出す印。折りたたむとタスクの印が見えないので、まとめて出す */
+  const status = $derived(acts.statusOf([...(home ? [home] : []), ...(open ? [] : section.tasks)].map(({ id }) => id)));
 
   /** 片付けたものは増え続けるので、一度に出す数を限る */
   const STEP = 20;
@@ -46,11 +50,11 @@
 </script>
 
 <section class={[{ current: chosen }, project && projects.classes(project.id)]} data-project={project?.id}>
-  <div class={['head', { into: acts.marksOf(spot).after }]} data-spot={spot}>
+  <div class={['head', { into: acts.marksOf(spot).after, open: shownHere }]} data-spot={spot}>
     {#if project}
       <h2 onpointerdown={(event) => !searching && projects.press(event, project.id)} onclickcapture={projects.swallow}>
-        <button aria-current={chosen && workspace.task === null} data-tooltip={project.path} onclick={() => (workspace.project = project.id)}>
-          <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
+        <button aria-current={shownHere} data-tooltip={project.path} onclick={() => acts.pickProject(project.id)}>
+          <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
         </button>
       </h2>
       <span class={['fold', { open }]}>
@@ -60,7 +64,7 @@
     {:else}
       <h2>
         <button aria-expanded={open} disabled={searching} onclick={onToggle}>
-          <span class="icon"><Icon name={section.key === ARCHIVED ? 'archive' : 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if hidden}<StatusMark status={hidden} label={statusLabel(t, hidden)} />{/if}
+          <span class="icon"><Icon name={section.key === ARCHIVED ? 'archive' : 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
           <span class={['fold', { open }]}><Icon name="chevron-down" size={14} /></span>
         </button>
       </h2>
@@ -94,6 +98,12 @@
     align-items: center;
     padding: var(--space-1);
     border-radius: inherit;
+  }
+
+  .head.open {
+    outline: 1px solid var(--line);
+    outline-offset: -1px;
+    background: var(--raised);
   }
 
   section:not(.current) .head:hover {

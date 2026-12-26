@@ -20,6 +20,7 @@ interface List {
   board: Board;
   task: number | null;
   project: number | null;
+  readonly home: boolean;
   error: Message | null;
 }
 
@@ -82,7 +83,10 @@ export class Tidy {
     this.last = null;
     return this.#queue(async () => {
       for (const step of last?.back ?? []) this.#list.board = await step();
-      if (last?.left && this.#list.task === last.left.to) this.#list.task = last.left.from;
+      if (!last?.left) return;
+      const { from, to } = last.left;
+      // 次が無くて開いた、プロジェクトのフォルダを見ている間も、戻す
+      if (this.#list.task === to || (to === null && this.#list.home)) this.#list.task = from;
     });
   }
 

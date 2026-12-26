@@ -368,7 +368,11 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
         assert_eq!(key("task.remove", json!({ "task": task })), "error-task-unknown");
         assert_eq!(key("project.remove", json!({ "project": b })), "error-project-unknown");
+        // 開いただけの、元のフォルダは数えない
+        let home = core.home_task(ProjectId(a.as_i64().unwrap())).unwrap();
+        assert_eq!(run("task.list", Value::Null).unwrap()[0]["place"], "home");
         run("project.remove", json!({ "project": a })).unwrap();
+        assert_eq!(key("task.open", json!({ "task": home.id })), "error-task-unknown");
         // コマンドが対象を確かめた直後に、ほかの接続から消された場合
         let stale = ProjectId(a.as_i64().unwrap());
         assert_eq!(core.add_task(stale, "x", None).unwrap_err().key, "error-project-unknown");

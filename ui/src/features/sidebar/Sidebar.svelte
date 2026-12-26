@@ -84,7 +84,7 @@
   const acts: RowActs = {
     statusOf: (tasks) => mostUrgent(tasks.map((task) => statuses.get(task))),
     programsOf: (tasks) => [...new Set(active.flatMap(({ task, command }) => (command && tasks.includes(task) ? command : [])))],
-    isStop: ({ id }) => id === (workspace.task ?? visible[0]?.id),
+    isStop: ({ id }) => id === (workspace.home ? visible[0]?.id : (workspace.task ?? visible[0]?.id)),
     marksOf: (spot) => ({ dragged: marked.dragged === spot, before: marked.before === spot, after: marked.after === spot }),
     press: (event, task) => {
       if (!searching && !(event.target as Element).closest('.tool, input')) rows.press(event, task.id);
@@ -93,6 +93,10 @@
     pick(task) {
       workspace.toTerminal();
       workspace.task = task.id;
+    },
+    pickProject(project) {
+      workspace.toTerminal();
+      workspace.project = project;
     },
     // 行が詰まって来るので、ダブルクリックの 2 回目は捨てる
     archive: single(archive),
@@ -229,7 +233,7 @@
   onMount(() =>
     host.onMenu((command) => {
       if (document.querySelector('dialog[open]')) return;
-      const task = workspace.board.tasks.find(({ id }) => id === workspace.task);
+      const task = workspace.board.tasks.find(({ id, home }) => id === workspace.task && !home);
       // タスクを開いていれば、「新しいタブ」は、タブの側（TabArea）が受ける
       if (command === 'task-new' || (command === 'tab-new' && workspace.task === null && current)) newTask();
       else if (command === 'project-add') void addProject();

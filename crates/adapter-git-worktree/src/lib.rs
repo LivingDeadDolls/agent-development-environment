@@ -151,6 +151,14 @@ impl Worktrees for GitWorktrees {
         branch::all(project).map_err(WorktreeError::Failed)
     }
 
+    fn default_base(&self, project: &Path) -> Option<String> {
+        if !self.available(project) {
+            return None;
+        }
+        let here = || git(project, &["symbolic-ref", "--quiet", "--short", "HEAD"]).ok();
+        default_branch(project).map(|branch| format!("origin/{branch}")).or_else(here)
+    }
+
     fn refresh(&self, project: &Path) -> bool {
         let on = AtomicBool::new(false);
         let _turn = wait_for(&self.fetching, &on);

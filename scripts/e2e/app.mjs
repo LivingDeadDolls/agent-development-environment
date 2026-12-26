@@ -41,8 +41,8 @@ export function cli(words, { cwd = home, from, tab } = {}) {
     throw new Error(`${words.join(' ')}: ${e.stderr}`, { cause: e });
   }
 }
-/** 一覧を、列の配列で。 */
-export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t'));
+/** 一覧を、列の配列で。タスクの一覧では、画面に並ばない、プロジェクトの元のフォルダ（場所が home）を除く。 */
+export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t')).filter((row) => words[0] !== 'task' || row[4] !== 'home');
 /** タブの状態（working など。無ければ空）。 */
 export const statusOf = (tab) => rows('tab', 'list').find(([name]) => name === tab)?.[3];
 

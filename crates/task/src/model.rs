@@ -39,17 +39,21 @@ pub struct Task {
     pub pinned: bool,
     /// 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま
     pub archived: Option<i64>,
+    /// プロジェクトのフォルダそのもの。プロジェクトを選んだときに開く。プロジェクトに 1 つで、一覧には並ばず、名前も無い
+    pub home: bool,
 }
 
 impl Task {
     /// 使えて、まだ整理していないタスク。
     pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
-        Self { id, project, title, folder, making: None, pinned: false, archived: None }
+        Self { id, project, title, folder, making: None, pinned: false, archived: None, home: false }
     }
 
     /// 一覧で、同じ段に並ぶか。ピン留めの段には、どのプロジェクトのものも並ぶ。
     pub(crate) fn beside(&self, other: &Self) -> bool {
-        self.archived.is_some() == other.archived.is_some()
+        !self.home
+            && !other.home
+            && self.archived.is_some() == other.archived.is_some()
             && self.pinned == other.pinned
             && (self.pinned || self.project == other.project)
     }

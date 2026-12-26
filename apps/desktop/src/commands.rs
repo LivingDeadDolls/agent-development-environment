@@ -334,6 +334,18 @@ pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<V
     spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
 }
 
+/// 起点を決めていないときに使うブランチの名前。
+#[command]
+pub async fn default_base(handle: AppHandle, project: ProjectId) -> Result<Option<String>, Message> {
+    spawn_blocking(move || handle.state::<Core>().default_base(project)).await.expect("default_base panicked")
+}
+
+/// プロジェクトのフォルダそのものを開くためのタスク。まだ無ければ作る。
+#[command(async)]
+pub fn home_task(core: State<Core>, project: ProjectId) -> Result<Task, Message> {
+    core.home_task(project)
+}
+
 /// リモートのブランチの、最新のものを取る。取れたら true。
 #[command]
 pub async fn fetch_branches(handle: AppHandle, project: ProjectId) -> Result<bool, Message> {

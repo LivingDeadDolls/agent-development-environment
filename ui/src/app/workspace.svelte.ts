@@ -29,7 +29,7 @@ export class Workspace {
   /** 新しいタスクの画面で、初めに選んでおくプロジェクト。開いていなければ null */
   creating = $state.raw<Project | null>(null);
   /** 新しいタスクの画面で、書きかけのもの。閉じても、次に開くまで残す */
-  draft = $state({ title: '', prompt: '' });
+  draft = $state({ title: '' });
   /** 足したばかりのタスクのプロジェクト。サイドバーが、折りたたみや検索で隠れていれば見せる */
   added = $state.raw<{ project: number } | null>(null);
   /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
@@ -64,13 +64,35 @@ export class Workspace {
     return this.board.tasks.find((t) => t.id === this.task)?.making ?? null;
   }
 
-  /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
+  /** 開いているのが、プロジェクトのフォルダそのものか。 */
+  get home(): boolean {
+    return this.board.tasks.find((t) => t.id === this.task)?.home ?? false;
+  }
+
+  /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、プロジェクトのフォルダを開く。 */
   get project(): number | null {
     return this.#project;
   }
   set project(project: number | null) {
     this.task = null;
     this.#picked = project;
+    if (project !== null) void this.#openHome(project);
+  }
+
+  async #openHome(project: number): Promise<void> {
+    let home = this.board.tasks.find((t) => t.home && t.project === project);
+    if (!home) {
+      try {
+        const made = await this.#port.homeTask(project);
+        if (!this.board.tasks.some(({ id }) => id === made.id)) this.board = { ...this.board, tasks: [...this.board.tasks, made] };
+        home = made;
+      } catch (e) {
+        this.error = toMessage(e);
+        return;
+      }
+    }
+    // 待つ間に、ほかのものを開いたら、そちらを見せたままにする
+    if (this.task === null && this.#picked === project) this.task = home.id;
   }
 
   /** 利用者が、ターミナルを使うと決めた。打っている途中の入力欄（検索欄など）からも、キーボードを移す。 */
@@ -167,6 +189,11 @@ export class Workspace {
     return this.#port.branches(project).catch(() => []);
   }
 
+  /** 起点を決めていないときに使うブランチの名前。分からなければ空。 */
+  async defaultBase(project: number): Promise<string> {
+    return (await this.#port.defaultBase(project).catch(() => null)) ?? '';
+  }
+
   /** プロジェクトごとの、最後に取りに行ったもの */
   readonly #fetches = new Map<number, { at: number; done: Promise<boolean> }>();
 
@@ -187,7 +214,7 @@ export class Workspace {
     if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
     // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
-    this.draft = { title: '', prompt: '' };
+    this.draft = { title: '' };
     this.added = { project };
     return task.id;
   }

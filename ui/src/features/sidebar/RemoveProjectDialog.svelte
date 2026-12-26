@@ -15,6 +15,6 @@
 </script>
 
 <Dialog title={t('project-remove-title', { project: projectLabel(project, workspace.board.projects) })} submit={t('project-remove-submit')} working={t('task-removing')} cancel={t('dialog-cancel')} danger run={() => attempt(() => workspace.removeProject(project.id))} {onClose}>
-  {t('project-remove-detail', { count: tasks.length })}
+  {t('project-remove-detail', { count: tasks.filter(({ home }) => !home).length })}
   {#await unsaved then count}{#if count}<b>{t('task-remove-unsaved', { count })}</b>{/if}{/await}
 </Dialog>

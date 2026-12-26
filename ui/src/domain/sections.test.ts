@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { landing, sectionsOf, spotOf } from './sections.ts';
 import type { Board, Task } from './workspace.ts';
 
-const task = (id: number, project: number, title: string, more: Partial<Task> = {}): Task => ({ id, project, title, folder: null, pinned: false, archived: null, ...more });
+const task = (id: number, project: number, title: string, more: Partial<Task> = {}): Task => ({ id, project, title, folder: null, making: null, pinned: false, archived: null, home: false, ...more });
 const board: Board = {
   projects: ['web-app', 'cli', '\u30ab\u3099イド'].map((name, id) => ({ id, name, path: `/w/${name}`, folder_name: name, icon: null })),
   tasks: [task(1, 0, 'ログインを直す'), task(2, 0, 'CSV を出す'), task(3, 1, 'bump deps')],
@@ -14,6 +14,7 @@ const found = (query: string, tasks = board.tasks) => sectionsOf({ ...board, tas
 test('検索語が無ければ全部。タスクの無いプロジェクトも残す', () => {
   const all = [['0', 1, 2], ['1', 3], ['2']];
   assert.deepEqual([found(''), found('  ')], [all, all]);
+  assert.deepEqual(found('', [...board.tasks, task(4, 2, '', { home: true })]), all, 'プロジェクトのフォルダそのものは、並べない');
 });
 
 test('プロジェクト名ならタスクを全部、タスク名ならそのタスクだけ', () => {

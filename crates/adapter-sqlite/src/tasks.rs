@@ -22,7 +22,7 @@ const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
     tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived, plan FROM tasks ORDER BY position IS NULL, position, id",
+        "SELECT id, project, title, folder, pinned, archived, plan, home FROM tasks ORDER BY position IS NULL, position, id",
     )?
     .query_map([], read_task)?
     .collect()
@@ -36,7 +36,17 @@ fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
     let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
     let making = row.get::<_, Option<String>>(6)?.map(plan);
     let task = Task::new(TaskId(row.get(0)?), ProjectId(row.get(1)?), row.get(2)?, row.get(3)?);
-    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, making, ..task })
+    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, making, home: row.get(7)?, ..task })
+}
+
+/// プロジェクトと、中のタスクを消す。返すのは、消したタスク。
+fn remove(tx: &Transaction, project: ProjectId) -> rusqlite::Result<Vec<TaskId>> {
+    let tasks = tx
+        .prepare("DELETE FROM tasks WHERE project = ?1 RETURNING id")?
+        .query_map([project.0], |r| r.get(0).map(TaskId))?
+        .collect::<rusqlite::Result<_>>()?;
+    tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+    Ok(tasks)
 }
 
 impl TaskRepository for Database {
@@ -62,10 +72,10 @@ impl TaskRepository for Database {
     fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
         self.run(|tx| {
             tx.prepare_cached(
-                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, t.plan, p.path
+                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, t.plan, t.home, p.path
                  FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
             )?
-            .query_row([task.0], |row| Ok((read_task(row)?, row.get(7)?)))
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(8)?)))
             .optional()
         })
     }
@@ -93,13 +103,24 @@ impl TaskRepository for Database {
         })
     }
 
+    fn home_task(&self, project: ProjectId) -> Result<TaskId, StoreError> {
+        self.run(|tx| {
+            let known = "SELECT id FROM tasks WHERE project = ?1 AND home";
+            if let Some(home) = tx.query_row(known, [project.0], |r| r.get(0)).optional()? {
+                return Ok(TaskId(home));
+            }
+            tx.execute("INSERT INTO tasks (project, title, home) VALUES (?1, '', 1)", [project.0])?;
+            Ok(TaskId(tx.last_insert_rowid()))
+        })
+    }
+
     fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
         let (plan, sql) = (written(plan)?, "UPDATE tasks SET folder = ?2, plan = ?3 WHERE id = ?1");
         self.run(|tx| Ok(tx.execute(sql, (task.0, folder, &plan))? > 0))
     }
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
-        self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1", (task.0, title))? > 0))
+        self.run(|tx| Ok(tx.execute("UPDATE tasks SET title = ?2 WHERE id = ?1 AND NOT home", (task.0, title))? > 0))
     }
 
     fn open_task(&self, task: TaskId) -> Result<(), StoreError> {
@@ -143,26 +164,19 @@ impl TaskRepository for Database {
         })
     }
 
-    fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+    fn remove_empty_project(&self, project: ProjectId) -> Result<Result<Vec<TaskId>, i64>, StoreError> {
         self.run(|tx| {
             // IMMEDIATE の中で数えるので、消すまでに別の接続から追加されない
-            let count = tx.query_row("SELECT count(*) FROM tasks WHERE project = ?1", [project.0], |r| r.get(0))?;
-            if count == 0 {
-                tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+            let count = "SELECT count(*) FROM tasks WHERE project = ?1 AND NOT home";
+            match tx.query_row(count, [project.0], |r| r.get(0))? {
+                0 => remove(tx, project).map(Ok),
+                count => Ok(Err(count)),
             }
-            Ok(count)
         })
     }
 
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
-        self.run(|tx| {
-            let tasks = tx
-                .prepare("DELETE FROM tasks WHERE project = ?1 RETURNING id")?
-                .query_map([project.0], |r| r.get(0).map(TaskId))?
-                .collect::<rusqlite::Result<_>>()?;
-            tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
-            Ok(tasks)
-        })
+        self.run(|tx| remove(tx, project))
     }
 
     fn load_view(&self) -> Result<Option<String>, StoreError> {
@@ -187,10 +201,17 @@ mod tests {
         let web = db.add_project("/w/web").unwrap();
         assert!(db.load().unwrap().tasks.is_empty());
         let task = other.add_task(web, "added", None).unwrap();
-        assert_eq!(db.remove_empty_project(web), Ok(1));
+        assert_eq!(db.remove_empty_project(web), Ok(Err(1)));
         assert_eq!(db.load().unwrap().tasks[0].id, task);
         other.remove_task(task).unwrap();
-        assert_eq!(db.remove_empty_project(web), Ok(0));
+        // プロジェクトのフォルダそのものは、何度開いても 1 つで、数えず、一緒に消える
+        let home = db.home_task(web).unwrap();
+        assert_eq!(other.home_task(web), Ok(home));
+        assert_eq!(db.rename_task(home, "x"), Ok(false));
+        let shown = Task { home: true, ..Task::new(home, web, String::new(), None) };
+        assert_eq!(db.load().unwrap().tasks, [shown.clone()]);
+        assert_eq!(db.task_with_project_folder(home), Ok(Some((shown, "/w/web".into()))));
+        assert_eq!(db.remove_empty_project(web), Ok(Ok(vec![home])));
         assert_eq!(other.project(web), Ok(None));
     }
 

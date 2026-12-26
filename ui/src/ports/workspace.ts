@@ -19,6 +19,10 @@ export interface WorkspacePort {
   canHaveWorktrees(project: number): Promise<boolean>;
   /** worktree の起点に選べるブランチ。最近のものから */
   branches(project: number): Promise<Branch[]>;
+  /** 起点を決めていないときに使うブランチの名前。どのブランチにもいなければ null */
+  defaultBase(project: number): Promise<string | null>;
+  /** プロジェクトのフォルダそのものを開くためのタスク（Task.home）。まだ無ければ作られる */
+  homeTask(project: number): Promise<Task>;
   /** リモートのブランチの、最新のものを取る。取れたら true */
   fetchBranches(project: number): Promise<boolean>;
   /** 一覧に足し、残っていること（worktree を作るなど）を裏で始める。題が空なら、最初の指示の 1 行目から付ける */

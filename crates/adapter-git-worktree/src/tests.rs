@@ -175,6 +175,9 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     commit(&project);
     let newest = run(&other, &["rev-parse", "HEAD"]);
     assert_eq!(trees.base(&project, "", &GO), Ok(Base { commit: newest.clone(), stale: false }));
+    let named = trees.default_base(&project).unwrap();
+    assert!(named.starts_with("origin/"), "{named}");
+    assert_eq!(trees.base(&project, &named, &GO).unwrap().commit, newest);
     assert_eq!(run(&near(&project, "a"), &["rev-parse", "HEAD"]), newest);
     // つながらない
     std::fs::rename(&origin, root.path().join("moved")).unwrap();
@@ -184,6 +187,9 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     std::fs::create_dir(&alone).unwrap();
     let alone = repository(&alone);
     assert_eq!(trees.base(&alone, "", &GO), Ok(Base { commit: run(&alone, &["rev-parse", "HEAD"]), stale: false }));
+    assert_eq!(trees.default_base(&alone), Some(run(&alone, &["branch", "--show-current"])));
+    run(&alone, &["checkout", "-q", "--detach"]);
+    assert_eq!(trees.default_base(&alone), None);
 }
 
 #[test]

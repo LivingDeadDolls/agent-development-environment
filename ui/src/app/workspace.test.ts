@@ -7,7 +7,9 @@ import { createServer } from 'vite';
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-workspace-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
 after(() => vite.close());
 
-test('選んでいるプロジェクトは、開いているタスクに付いていき、タスクを消しても残る', async () => {
+const settled = () => new Promise((resolve) => setTimeout(resolve));
+
+test('選んでいるプロジェクトは、開いているタスクに付いていき、プロジェクトを選ぶか、タスクを消すと、元のフォルダを開く', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const opened: number[] = [];
   let board = {
@@ -18,7 +20,9 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
       { id: 4, project: 2, title: 'b' },
     ],
   };
-  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
+  const homes: number[] = [];
+  const homeTask = async (project: number) => (homes.push(project), { id: 10 + project, project, title: '', home: true });
+  const workspace = new Workspace({ homeTask, board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
   assert.equal(workspace.project, null);
   await workspace.load();
   assert.deepEqual([workspace.task, workspace.project], [3, 1], '最後に開いていたタスク');
@@ -26,6 +30,12 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.deepEqual([workspace.task, workspace.project], [null, 1]);
   workspace.task = 4;
   assert.equal(workspace.project, 2);
+  await settled();
+  assert.deepEqual([workspace.task, homes], [4, [1]], '待つ間に開いたほうを、見せたままにする');
+  workspace.project = 1;
+  assert.deepEqual([workspace.task, workspace.project, workspace.home, homes], [11, 1, true, [1]], '2 回目からは、すぐに開く');
+  opened.length = 0;
+  workspace.task = 4;
   assert.deepEqual(opened, [4], '開いたタスクだけを覚える');
   workspace.show(9);
   assert.equal(workspace.task, 4, 'もう無いタスク');
@@ -36,10 +46,11 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.deepEqual([workspace.task, workspace.project], [3, 2], '同じタスクの所属先が変わった');
   board = { ...board, tasks: board.tasks.filter(({ id }) => id !== 3) };
   await workspace.reload();
-  assert.deepEqual([workspace.task, workspace.project], [null, 2], 'ほかで消された');
+  await settled();
+  assert.deepEqual([workspace.task, workspace.project], [12, 2], 'ほかで消された');
   workspace.task = 4;
   await workspace.removeTask(4, false, 'run');
-  assert.deepEqual([workspace.task, workspace.project], [null, 2]);
+  assert.deepEqual([workspace.task, workspace.project], [12, 2]);
   await workspace.removeProject(2);
   assert.equal(workspace.project, null);
 });

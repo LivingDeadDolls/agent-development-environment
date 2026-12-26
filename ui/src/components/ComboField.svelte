@@ -13,6 +13,7 @@
 
   /**
    * 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。
+   * 押して開くと、全部を選んだ状態にする（そのまま打つと、入っていたものと替わる）。
    * onopen は、候補を開いたときに呼ばれる。note は、候補の下に出す短い文（調べている途中など）。
    * inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。commit は、選んだときと、打って離れたときに呼ばれる。
    */
@@ -108,7 +109,10 @@
       autocapitalize="off"
       autocorrect="off"
       spellcheck={false}
-      onclick={() => show()}
+      onclick={() => {
+        if (!open) input.select();
+        show();
+      }}
       oninput={() => show(true)}
       onblur={() => {
         hide();

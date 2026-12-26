@@ -24,7 +24,7 @@
   function place({ task }: Running): string {
     const found = workspace.board.tasks.find((other) => other.id === task);
     const project = workspace.board.projects.find((other) => other.id === found?.project);
-    return t('running-place', { project: project?.name ?? '', task: found?.title ?? '' });
+    return t('running-place', { project: project?.name ?? '', task: found?.home ? t('task-home') : (found?.title ?? '') });
   }
 
   async function attempt(act: () => Promise<void>) {

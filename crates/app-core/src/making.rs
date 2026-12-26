@@ -77,6 +77,11 @@ impl Core {
         Ok(all.map(one).collect())
     }
 
+    /// 起点を決めていないときに使うブランチの名前。プロジェクトの設定は見ない。
+    pub fn default_base(&self, project: ProjectId) -> Result<Option<String>, Message> {
+        self.tasks()?.default_base(project).map_err(task_error)
+    }
+
     /// リモートのブランチの、最新のものを取る。取れたら true。
     pub fn fetch_branches(&self, project: ProjectId) -> Result<bool, Message> {
         self.tasks()?.fetch_branches(project).map_err(task_error)

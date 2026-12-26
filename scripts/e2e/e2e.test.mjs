@@ -129,7 +129,7 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 1]);
   click('button', '新しいタスク');
   await sees('作成');
-  assert.ok(!screen().includes('作業場所'), 'git で管理していないフォルダ');
+  assert.ok(!screen().includes('ワークツリー名'), 'git で管理していないフォルダ');
   key('escape');
   git('init', '-q');
   git('commit', '-q', '--allow-empty', '-m', 'first');
@@ -139,14 +139,14 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('ワークツリー名');
-  await sees('AI で生成');
+  await sees('AI生成');
   type('tree');
   // 失敗したら、理由を出し、欄は変えない。押しただけでは作られない
   writeFileSync(join(home, 'bin/no-names'), '');
-  click('button', 'AI で生成');
+  click('button', 'AI生成');
   await sees('名前を生成できませんでした: not today');
   rmSync(join(home, 'bin/no-names'));
-  click('button', 'AI で生成');
+  click('button', 'AI生成');
   await sees('named-tree');
   await sees('fix/named');
   await gone('名前を生成できませんでした');
@@ -195,13 +195,13 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('ワークツリー名');
-  await gone('AI で生成');
+  await gone('AI生成');
   key('escape');
   cli(['config', 'reset', 'plugins.claude.generate_names']);
   cli(['plugin', 'disable', 'claude']);
 });
 
-test('選んだブランチから、エージェントへの最初の指示を付けて作る。作る間もほかのタスクを使え、途中でやめられる', async () => {
+test('選んだブランチから、エージェントとモデルを選んで作る。作る間もほかのタスクを使え、途中でやめられる', async () => {
   git('switch', '-q', '-c', 'dev');
   git('commit', '-q', '--allow-empty', '-m', 'from dev');
   git('switch', '-q', '-');
@@ -218,6 +218,9 @@ test('選んだブランチから、エージェントへの最初の指示を�
   };
   try {
     await ask();
+    // 既定のブランチが、初めから入っている
+    await sees(git('branch', '--show-current'));
+    type('fix it');
     click('popupbutton', 'エージェント');
     click('statictext', 'Claude Code');
     // ここで選んだモデルは、この起動だけで使う。effort は、そのモデルで選べるものに替わる
@@ -226,8 +229,6 @@ test('選んだブランチから、エージェントへの最初の指示を�
     await sees('Haiku 9');
     click('statictext', 'Haiku 9');
     await sees('モデル Haiku 9');
-    click('textarea', '最初の指示');
-    type('fix it');
     click('combobox', 'ベースブランチ');
     type('dev');
     shot('新しいタスク');
@@ -241,7 +242,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
     writeFileSync(go, '');
     const [id, folder] = await made();
     const tab = await until(() => rows('tab', 'list', '--task', id).find(([, , command]) => command === 'claude')?.[0] ?? assert.fail('claude が無い'), 15000);
-    await reads(tab, '引数: --model|haiku|--|fix it');
+    await reads(tab, '引数: --model|haiku');
     assert.doesNotMatch(config(), /haiku/, '設定は変わらない');
     assert.equal(rows('tab', 'list', '--task', id).length, 1, '1 つ目のタブで始まる');
     assert.equal(execFileSync('git', ['-C', folder, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
@@ -249,14 +250,14 @@ test('選んだブランチから、エージェントへの最初の指示を�
     await wait(1500);
     assert.ok(!screen().includes('claude を閉じる'), '見ている所が変わった');
     cli(['task', 'remove', id, '--force']);
-    // 起点を設定で決めておくと、空欄のままで、そこから作られる
+    // 起点を設定で決めておくと、選ばなくても、そこから作られる
     cli(['config', 'set', 'changes.base', 'dev', '--project', 2]);
     const usual = cli(['task', 'add', 'usual', '--project', 2, '--worktree']);
     const from = rows('task', 'list').find(([one]) => one === usual)[3];
     assert.equal(execFileSync('git', ['-C', from, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
     cli(['task', 'remove', usual, '--force']);
     await ask();
-    await sees('空欄の場合は dev');
+    await until(() => assert.match(screen(), /ベースブランチ[^\n]*dev/));
     key('escape');
     cli(['config', 'reset', 'changes.base', '--project', 2]);
     rmSync(go);
@@ -405,6 +406,27 @@ test('プロジェクトを折りたたみ、広げる', async () => {
   await sees('web-app のタスク一覧を展開');
   click('button', 'web-app のタスク一覧を展開');
   await sees('web-app のタスク一覧を折りたたむ');
+});
+
+test('プロジェクトを選ぶと、元のフォルダを、タスクと同じように開く', async () => {
+  const homes = () => cli(['task', 'list']).split('\n').map((line) => line.split('\t')).filter((row) => row[4] === 'home' && row[1] === '1').map(([id]) => id);
+  cli(['task', 'open', 1]);
+  click('button', 'web-app');
+  const [home] = await until(() => (homes().length ? homes() : assert.fail('まだ開いていない')));
+  const tab = await until(() => front(home) ?? assert.fail('タブが無い'));
+  cli(['tab', 'send', tab, '--enter', 'pwd']);
+  await reads(tab, 'work/web-app');
+  click('button', 'サイドパネルを開く');
+  await sees('ファイルの一覧');
+  shot('プロジェクトを選んだ所');
+  click('button', 'サイドパネルを閉じる');
+  // 選び直しても、増えない
+  cli(['task', 'open', 1]);
+  click('button', 'web-app');
+  await until(() => assert.ok(cli(['tab', 'read', tab]).includes('work/web-app')));
+  assert.deepEqual(homes(), [home]);
+  cli(['task', 'open', 1]);
+  cli(['task', 'remove', home]);
 });
 
 test('サイドパネルのファイルの一覧は、外で変わるとすぐに変わる', async () => {

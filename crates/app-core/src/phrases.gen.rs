@@ -749,10 +749,6 @@ pub fn settings_worktree_base_detail() -> Message {
     Message { key: "settings-worktree-base-detail".into(), args: [].into() }
 }
 
-pub fn settings_worktree_base_auto() -> Message {
-    Message { key: "settings-worktree-base-auto".into(), args: [].into() }
-}
-
 pub fn settings_worktree_base_words() -> Message {
     Message { key: "settings-worktree-base-words".into(), args: [].into() }
 }
@@ -763,6 +759,10 @@ pub fn settings_worktree_setup() -> Message {
 
 pub fn settings_worktree_setup_detail() -> Message {
     Message { key: "settings-worktree-setup-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_setup_example() -> Message {
+    Message { key: "settings-worktree-setup-example".into(), args: [].into() }
 }
 
 pub fn settings_worktree_run() -> Message {
@@ -783,6 +783,10 @@ pub fn settings_worktree_run_never() -> Message {
 
 pub fn settings_worktree_cleanup() -> Message {
     Message { key: "settings-worktree-cleanup".into(), args: [].into() }
+}
+
+pub fn settings_worktree_cleanup_example() -> Message {
+    Message { key: "settings-worktree-cleanup-example".into(), args: [].into() }
 }
 
 pub fn settings_worktree_cleanup_detail() -> Message {
@@ -1373,6 +1377,10 @@ pub fn task_title_example() -> Message {
     Message { key: "task-title-example".into(), args: [].into() }
 }
 
+pub fn task_home() -> Message {
+    Message { key: "task-home".into(), args: [].into() }
+}
+
 pub fn task_place() -> Message {
     Message { key: "task-place".into(), args: [].into() }
 }
@@ -1397,12 +1405,16 @@ pub fn task_branch() -> Message {
     Message { key: "task-branch".into(), args: [].into() }
 }
 
+pub fn task_branch_example() -> Message {
+    Message { key: "task-branch-example".into(), args: [].into() }
+}
+
 pub fn task_folder() -> Message {
     Message { key: "task-folder".into(), args: [].into() }
 }
 
-pub fn task_name_example() -> Message {
-    Message { key: "task-name-example".into(), args: [].into() }
+pub fn task_folder_example() -> Message {
+    Message { key: "task-folder-example".into(), args: [].into() }
 }
 
 pub fn task_names_generate() -> Message {
@@ -1429,10 +1441,6 @@ pub fn task_open() -> Message {
     Message { key: "task-open".into(), args: [].into() }
 }
 
-pub fn task_title_from_prompt() -> Message {
-    Message { key: "task-title-from-prompt".into(), args: [].into() }
-}
-
 pub fn task_agent() -> Message {
     Message { key: "task-agent".into(), args: [].into() }
 }
@@ -1441,24 +1449,12 @@ pub fn task_agent_none() -> Message {
     Message { key: "task-agent-none".into(), args: [].into() }
 }
 
-pub fn task_prompt() -> Message {
-    Message { key: "task-prompt".into(), args: [].into() }
-}
-
-pub fn task_prompt_example() -> Message {
-    Message { key: "task-prompt-example".into(), args: [].into() }
-}
-
 pub fn task_base() -> Message {
     Message { key: "task-base".into(), args: [].into() }
 }
 
 pub fn task_base_example() -> Message {
     Message { key: "task-base-example".into(), args: [].into() }
-}
-
-pub fn task_base_usual(arg_branch: Arg) -> Message {
-    Message { key: "task-base-usual".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
 pub fn task_base_fetching() -> Message {

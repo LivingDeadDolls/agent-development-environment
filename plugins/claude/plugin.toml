@@ -110,6 +110,22 @@ default = true
 project = true
 
 [[settings]]
+key = "names_model"
+title = { ja = "AI生成のモデル", en = "Model for generated names" }
+default = "haiku"
+choices = ["", "fable", "opus", "sonnet", "haiku", "opusplan"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
+key = "names_effort"
+title = { ja = "AI生成の effort", en = "Effort for generated names" }
+default = ""
+choices = ["", "low", "medium", "high", "xhigh", "max"]
+choices_run = "./choices.sh"
+project = true
+
+[[settings]]
 key = "args"
 title = { ja = "追加の引数", en = "Additional arguments" }
 detail = { ja = "例: --add-dir ../docs", en = "e.g. --add-dir ../docs" }
@@ -120,7 +136,7 @@ code = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "空欄の場合は、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }
+detail = { ja = "未設定の場合は、PATH にある claude を使用します。", en = "Leave blank to use claude from the terminal." }
 default = ""
 
 # 設定の子ページ。行と操作は account.sh が受け持つ
