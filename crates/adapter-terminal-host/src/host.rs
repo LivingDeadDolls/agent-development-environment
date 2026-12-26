@@ -203,12 +203,15 @@ impl Host {
             }
             Request::Close { terminal } => self.terminals.close(terminal),
             Request::CloseTask { task } => self.terminals.close_task(task),
-            Request::Busy { terminal, seen, label, info, show } => {
+            Request::Busy { terminal, seen, label, info, name, show } => {
                 if let Some(label) = label {
                     self.terminals.label(terminal, &label);
                 }
                 if let Some(info) = info {
                     self.terminals.info(terminal, &info);
+                }
+                if let Some(name) = name {
+                    self.terminals.name(terminal, &name);
                 }
                 if let Some(output) = show {
                     self.terminals.show(terminal, output.as_bytes());

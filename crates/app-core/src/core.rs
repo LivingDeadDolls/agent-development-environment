@@ -588,6 +588,11 @@ impl Core {
         Ok(folders(task.into(), now.map(PathBuf::from)))
     }
 
+    /// 中のプログラム（無ければシェル）が動き始めた時刻（1970 年からの秒）。分からなければ None。
+    pub fn pane_started(&self, terminal: TerminalId) -> Option<i64> {
+        adapter_pty::started(self.terminals.front::<()>(terminal).ok()?.foreground?)
+    }
+
     /// 中のプログラム（無ければシェル）が今いるフォルダの名前。ホームは `~`。分からなければ None。
     /// つながらないネットワークのフォルダにいると、返事が無い
     pub fn pane_folder(&self, terminal: TerminalId) -> Option<String> {

@@ -110,6 +110,17 @@ export function statusByTask(statuses: [number, Status][], current: number | nul
   return result;
 }
 
+/** 指示 1 つ分の作業。時刻は、1970 年からのミリ秒 */
+export interface Run {
+  start: number;
+  /** 終わった時刻。まだなら null */
+  end: number | null;
+  /** 完了かエラー。途中で止めたなら null */
+  result: Status | null;
+  /** プログラムが動き始めてから、何回目か */
+  nth: number;
+}
+
 /** ペインの中で、前面にあるもの */
 export interface Front {
   /** 動いていないか、分からなければ null */
@@ -120,6 +131,10 @@ export interface Front {
   label: string | null;
   /** 同じく、見出しに出すもの（Heading の JSON） */
   info: string | null;
+  /** 同じく、していることの短い名前。タブに出す */
+  name: string | null;
+  /** 最後の作業（指示 1 つ分）。状態を知らせないプログラムなら null */
+  run: Run | null;
   status: Status | null;
   /** その説明（何の確認を待っているかなど） */
   message: string | null;
@@ -143,25 +158,30 @@ export interface HeadingItem {
   text?: string;
   /** この時刻までの残りを出す */
   until?: number;
-  /** この時刻からの経過を出す */
-  since?: number;
 }
 
-/** 画面に出す値。時間は 4:59 か 1:04:59 の形。 */
-export function valueOf({ text, until, since }: HeadingItem, now: number): string {
+const two = (n: number) => String(n).padStart(2, '0');
+
+/** 画面に出す値。残りの時間は 4:59 の形。 */
+export function valueOf({ text, until }: HeadingItem, now: number): string {
   if (text !== undefined) return text;
-  const left = Math.max(0, Math.floor(until === undefined ? now - (since ?? now) : until - now));
-  const two = (n: number) => String(n).padStart(2, '0');
-  const [hours, minutes, seconds] = [Math.floor(left / 3600), Math.floor(left / 60) % 60, two(left % 60)];
-  return hours ? `${hours}:${two(minutes)}:${seconds}` : `${minutes}:${seconds}`;
+  const left = Math.max(0, Math.floor((until ?? now) - now));
+  return `${Math.floor(left / 60)}:${two(left % 60)}`;
+}
+
+/** かかった時間（秒）。45s・1m 05s・1h 05m の形。 */
+export function duration(seconds: number): string {
+  const all = Math.max(0, Math.floor(seconds));
+  const [hours, minutes] = [Math.floor(all / 3600), Math.floor(all / 60) % 60];
+  return hours ? `${hours}h ${two(minutes)}m` : minutes ? `${minutes}m ${two(all % 60)}s` : `${all}s`;
 }
 
 /**
  * ターミナルの見出しの名前: 自分で付けた名前、していることの名前、エージェントなら、付けた題かその名前。ほかは、付けた題かフォルダ。
- * agent は、動いているエージェントの名前。フォルダと同じ題は、していることの名前ではない。
+ * agent は、動いているエージェントの名前。題のうちフォルダの名前は、していることの名前ではない（Codex は「会話の名前 | フォルダ」）。
  */
 export function headingName(own: string | undefined, heading: Heading | null, title: string | null, agent: string | null, folder: string | null): string | null {
-  const said = agent !== null && title === folder ? null : title;
+  const said = agent === null ? title : title?.split(' | ').filter((part) => part !== folder).join(' | ');
   return own || heading?.name || said || agent || folder;
 }
 
@@ -173,6 +193,12 @@ export interface Opened {
   used: boolean;
   front: Front;
 }
+
+/**
+ * ターミナルのタブに出す名前: 自分で付けた名前、エージェントなら、タスクに紐付けたものの番号（label）、していることの短い名前、エージェントの名前（agent）。
+ * ほかは、付けた題。会話の名前は、見出しに出す（headingName）。
+ */
+export const tabName = (own: string | undefined, front: Pick<Front, 'title' | 'name'> | undefined, label: string, agent: string | null): string | null => own || (agent === null ? (front?.title ?? null) : label || front?.name || agent);
 
 /** 動いているものの呼び方。何も動いていなければ null */
 export const nameOf = ({ command, title }: Label): string | null => title ?? command;

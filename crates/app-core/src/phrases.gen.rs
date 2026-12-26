@@ -533,6 +533,26 @@ pub fn settings_project_automation() -> Message {
     Message { key: "settings-project-automation".into(), args: [].into() }
 }
 
+pub fn settings_section_place() -> Message {
+    Message { key: "settings-section-place".into(), args: [].into() }
+}
+
+pub fn settings_section_source() -> Message {
+    Message { key: "settings-section-source".into(), args: [].into() }
+}
+
+pub fn settings_section_naming() -> Message {
+    Message { key: "settings-section-naming".into(), args: [].into() }
+}
+
+pub fn settings_section_setup() -> Message {
+    Message { key: "settings-section-setup".into(), args: [].into() }
+}
+
+pub fn settings_section_cleanup() -> Message {
+    Message { key: "settings-section-cleanup".into(), args: [].into() }
+}
+
 pub fn settings_section_start() -> Message {
     Message { key: "settings-section-start".into(), args: [].into() }
 }
@@ -1847,6 +1867,14 @@ pub fn tab_done() -> Message {
 
 pub fn tab_error() -> Message {
     Message { key: "tab-error".into(), args: [].into() }
+}
+
+pub fn run_stopped() -> Message {
+    Message { key: "run-stopped".into(), args: [].into() }
+}
+
+pub fn run_session() -> Message {
+    Message { key: "run-session".into(), args: [].into() }
 }
 
 pub fn tab_menu(arg_tab: Arg) -> Message {

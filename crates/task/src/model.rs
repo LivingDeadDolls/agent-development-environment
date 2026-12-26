@@ -41,12 +41,24 @@ pub struct Task {
     pub archived: Option<i64>,
     /// プロジェクトのフォルダそのもの。プロジェクトを選んだときに開く。プロジェクトに 1 つで、一覧には並ばず、名前も無い
     pub home: bool,
+    /// 紐付けたもの（Issue や PR など）の番号。プラグインが付ける。無ければ空
+    pub label: String,
 }
 
 impl Task {
     /// 使えて、まだ整理していないタスク。
     pub fn new(id: TaskId, project: ProjectId, title: String, folder: Option<String>) -> Self {
-        Self { id, project, title, folder, making: None, pinned: false, archived: None, home: false }
+        Self {
+            id,
+            project,
+            title,
+            folder,
+            making: None,
+            pinned: false,
+            archived: None,
+            home: false,
+            label: String::new(),
+        }
     }
 
     /// 一覧で、同じ段に並ぶか。ピン留めの段には、どのプロジェクトのものも並ぶ。
@@ -66,6 +78,7 @@ pub struct TaskChange {
     pub pinned: Option<bool>,
     #[serde(deserialize_with = "written")]
     pub archived: Option<Option<i64>>,
+    pub label: Option<String>,
 }
 
 /// null と書いてあるもの（空にする）を、書いていないもの（変えない）と分ける。
@@ -75,7 +88,10 @@ fn written<'de, T: Deserialize<'de>, D: Deserializer<'de>>(from: D) -> Result<Op
 
 impl TaskChange {
     pub(crate) fn apply(&self, task: &mut Task) {
-        let Self { pinned, archived } = self.clone();
+        let Self { pinned, archived, label } = self.clone();
+        if let Some(label) = label {
+            task.label = label;
+        }
         task.pinned = pinned.unwrap_or(task.pinned);
         task.archived = archived.unwrap_or(task.archived);
     }

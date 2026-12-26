@@ -1,6 +1,6 @@
 <script lang="ts">
   import { agentsIn, recipients, type Agent } from '../../../app/agents.ts';
-  import { getLayouts, getPlugins, getTranslate } from '../../../app/context.ts';
+  import { getLayouts, getPlugins, getTranslate, getWorkspace } from '../../../app/context.ts';
   import type { TaskReview } from '../../../app/reviews.svelte.ts';
   import Icon from '../../../components/Icon.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
@@ -11,6 +11,7 @@
   let { task, review, places, onShow }: { task: number; review: TaskReview; places: Places; onShow: (note: Note) => void } = $props();
   const t = getTranslate();
   const plugins = getPlugins();
+  const workspace = getWorkspace();
   const layouts = getLayouts();
   const id = $props.id();
   /** 一覧に出す、メモの初めの文字の数 */
@@ -21,7 +22,7 @@
   let sending = $state(false);
 
   /** メニューを開くときに聞く */
-  const look = async () => void (agents = await agentsIn(task, layouts, plugins.isAgent, t).catch(() => []));
+  const look = async () => void (agents = await agentsIn(task, layouts, plugins.agentName, workspace.labelOf(task), t).catch(() => []));
   async function send(to: Recipient) {
     if (sending) return;
     sending = true;

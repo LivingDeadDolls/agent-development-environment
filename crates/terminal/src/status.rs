@@ -1,7 +1,10 @@
 //! 中のプログラムが端末に知らせる、自分の状態（OSC 7501、Program Status Protocol）と、題（OSC 0 と 2）。
 //! 仕様: <https://www.superlogical.com/rex/docs/build/program-status>
 
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use base64::{
     Engine,
@@ -24,6 +27,8 @@ const LIMIT: usize = 4096;
 const TITLE: usize = 100;
 /// 外から付ける短い文字の、文字数の上限。
 const LABEL: usize = 30;
+/// 完了してからこの時間（ミリ秒）のうちにまた作業中になったら、続きとみなす。作業の途中で、一瞬だけ完了になるものがある。
+const BLINK: i64 = 1000;
 /// 覚えておく、一部の作業の数の上限。仕様は、64 は覚えることを求めている。
 const PARTS: usize = 256;
 /// 末尾の = は、あってもなくてもよい。
@@ -60,6 +65,23 @@ pub fn known<'de, D: Deserializer<'de>>(from: D) -> Result<Option<Status>, D::Er
     Ok(name.and_then(|name| Status::deserialize(IntoDeserializer::<Error>::into_deserializer(name)).ok()))
 }
 
+/// 指示 1 つ分の作業。時刻は、1970 年からのミリ秒。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Run {
+    pub start: i64,
+    /// 終わった時刻。まだなら None
+    pub end: Option<i64>,
+    /// 完了かエラー。途中で止めたなら None
+    #[serde(default, deserialize_with = "known")]
+    pub result: Option<Status>,
+    /// プログラムが動き始めてから、何回目か
+    pub nth: u32,
+}
+
+fn now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_millis() as i64)
+}
+
 /// 出力の中から、状態を読む。出力はどこで切れて届いてもよい。
 #[derive(Default)]
 pub struct Reader {
@@ -75,6 +97,8 @@ pub struct Reader {
     changes: u32,
     /// 最後の結果。利用者が見ても、プログラムが終わっても残り、次の状態が届くと消える
     result: Option<Status>,
+    /// 最後の作業
+    run: Option<Run>,
     /// 前に `retitled` を呼んだ後に届いた題。取り消されたら、中身が None
     title: Option<Option<String>>,
 }
@@ -113,6 +137,11 @@ impl Reader {
         self.result
     }
 
+    /// 最後の作業。プログラムが終わったら、忘れる。
+    pub fn run(&self) -> Option<Run> {
+        self.run
+    }
+
     /// 前に呼んだ後に題が変わっていれば、それ。取り消されたら Some(None)。
     pub fn retitled(&mut self) -> Option<Option<String>> {
         self.title.take()
@@ -127,7 +156,27 @@ impl Reader {
     /// 同じ結果まで隠す）。
     pub fn end(&mut self) {
         self.parts.clear();
+        self.run = None;
         self.own.take_if(|(status, _)| self.seen || !status.is_result());
+    }
+
+    /// `at` に状態が届いた。利用者の答えを待つ間も、作業のうちに数える。
+    fn time(&mut self, at: i64) {
+        let own = self.own.as_ref().map(|(status, _)| *status);
+        match (own, &mut self.run) {
+            (Some(Status::Blocked), _) => {}
+            (Some(Status::Working), Some(Run { end: None, .. })) => {}
+            (Some(Status::Working), Some(run))
+                if run.result == Some(Status::Done) && run.end.is_some_and(|end| at - end < BLINK) =>
+            {
+                (run.end, run.result) = (None, None);
+            }
+            (Some(Status::Working), last) => {
+                *last = Some(Run { start: at, end: None, result: None, nth: last.map_or(0, |last| last.nth) + 1 });
+            }
+            (result, Some(run)) if run.end.is_none() => (run.end, run.result) = (Some(at), result),
+            _ => {}
+        }
     }
 
     fn change(&mut self, report: Report) {
@@ -147,6 +196,7 @@ impl Reader {
                 .parts
                 .retain(|part, _| !part.strip_prefix(&id).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))),
         }
+        self.time(now());
         let now = self.now();
         let same = match (&before, &now) {
             (Some((was, _)), Some((is, _))) if is.is_result() => was == is,
@@ -234,6 +284,13 @@ fn title(body: &[u8]) -> Option<String> {
     let spins = |c| matches!(c, ' ' | '\u{2800}'..='\u{28ff}' | '✳' | '◐'..='◓');
     let text: String = std::str::from_utf8(body).ok()?.trim_start_matches(spins).chars().take(TITLE).collect();
     plain(&text)
+}
+
+/// 題から、動いているプログラムの名前を除く。Codex などは、設定によって「codex | 会話の名前」のように並べて付ける。
+/// どれが動いているかは、アイコンで分かる。
+pub fn without_program(title: &str, command: &str) -> Option<String> {
+    let parts: Vec<_> = title.split(" | ").filter(|part| !part.trim().eq_ignore_ascii_case(command)).collect();
+    Some(parts.join(" | ")).filter(|title| !title.is_empty())
 }
 
 /// 外から付ける短い文字。空か、使えない文字があれば None。
@@ -344,6 +401,45 @@ mod tests {
             let mut reader = Reader::default();
             assert!(!reader.read(&output[..cut]) && !reader.read(&output[cut..]));
             assert_eq!((status(&reader), reader.held.len()), (Some(Status::Blocked), 0), "{cut}");
+        }
+    }
+
+    #[test]
+    fn a_run_goes_on_from_the_instruction_until_it_ends_or_is_stopped() {
+        let mut reader = Reader::default();
+        let mut tell = |state: Option<Status>, at| {
+            reader.own = state.map(|status| (status, None));
+            reader.time(at);
+            reader.run.map(|Run { start, end, result, nth }| (start, end, result, nth))
+        };
+        use Status::{Blocked, Done, Error, Working};
+        assert_eq!(tell(None, 0), None);
+        assert_eq!(tell(Some(Blocked), 5), None, "始める前の確認");
+        assert_eq!(tell(Some(Working), 10_000), Some((10_000, None, None, 1)));
+        assert_eq!(tell(Some(Blocked), 11_000), Some((10_000, None, None, 1)));
+        assert_eq!(tell(Some(Working), 12_000), Some((10_000, None, None, 1)));
+        assert_eq!(tell(Some(Done), 13_000), Some((10_000, Some(13_000), Some(Done), 1)));
+        assert_eq!(tell(Some(Working), 13_500), Some((10_000, None, None, 1)), "一瞬だけの完了");
+        assert_eq!(tell(Some(Done), 15_000), Some((10_000, Some(15_000), Some(Done), 1)));
+        assert_eq!(tell(Some(Done), 18_000), Some((10_000, Some(15_000), Some(Done), 1)), "要約が後から届く");
+        assert_eq!(tell(None, 19_000), Some((10_000, Some(15_000), Some(Done), 1)), "打ち始めた");
+        assert_eq!(tell(Some(Working), 20_000), Some((20_000, None, None, 2)));
+        assert_eq!(tell(None, 21_000), Some((20_000, Some(21_000), None, 2)), "途中で止めた");
+        assert_eq!(tell(Some(Working), 21_100), Some((21_100, None, None, 3)));
+        assert_eq!(tell(Some(Error), 22_000), Some((21_100, Some(22_000), Some(Error), 3)));
+        reader.end();
+        assert_eq!(reader.run(), None);
+    }
+
+    #[test]
+    fn the_name_of_the_program_is_taken_out_of_its_title() {
+        for (title, expected) in [
+            ("codex | PR の確認", Some("PR の確認")),
+            ("PR の確認 | Codex | web", Some("PR の確認 | web")),
+            ("codex", None),
+            ("codex の使い方", Some("codex の使い方")),
+        ] {
+            assert_eq!(without_program(title, "codex").as_deref(), expected);
         }
     }
 

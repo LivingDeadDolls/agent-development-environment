@@ -80,7 +80,6 @@ test('見出しに出す形にする。分からないものは出さず、名�
     version: '2.1',
     model: { display_name: 'Opus 5.6' },
     effort: { level: 'medium' },
-    cost: { total_duration_ms: 60000 },
     context_window: { total_input_tokens: 1234567, context_window_size: 2000000, used_percentage: 61.7 },
     rate_limits: { five_hour: { used_percentage: 41.6 }, seven_day: { used_percentage: 0 } },
     prompt_cache: { expires_at: 1798295800, hit_ratio: 0.9 },
@@ -90,9 +89,8 @@ test('見出しに出す形にする。分からないものは出さず、名�
     full.items.map(({ title, text, until }) => [title, text ?? until]),
     [['モデル', 'Opus 5.6 / medium'], ['コンテキスト', '62%'], ['5h', '42%'], ['7d', '0%'], ['キャッシュ', 1798295800]],
   );
-  const [tokens, hit, elapsed, ...rest] = full.more;
+  const [tokens, hit, ...rest] = full.more;
   assert.deepEqual([tokens.text, hit.text, ...rest.map(({ text }) => text)], ['1,234,567 / 2,000,000', '90%', 'abc', '2.1']);
-  assert.ok(Math.abs(Date.now() / 1000 - 60 - elapsed.since) < 30);
   assert.deepEqual(await heading({ context_window: { used_percentage: null }, rate_limits: null, prompt_cache: { expires_at: null } }), { items: [], more: [] });
   assert.equal((await heading({ transcript_path, session_name: 'コスト・レイテンシ削減' })).name, 'コスト・レイテンシ削減');
   assert.equal(await heading({ version: '1' }, { PLUGIN_SESSION_INFO: 'false' }), '', 'オフにしたら、外す');

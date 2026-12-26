@@ -74,6 +74,8 @@ const STEPS: &[&str] = &[
     "ALTER TABLE tasks ADD COLUMN plan TEXT",
     // プロジェクトのフォルダそのもの（`task::Task::home`）なら 1。前の版は、名前の無いタスクとして一覧に出すので、開かせない
     "ALTER TABLE tasks ADD COLUMN home INTEGER NOT NULL DEFAULT 0",
+    // 紐付けたもの（Issue など）の番号
+    "ALTER TABLE tasks ADD COLUMN label TEXT NOT NULL DEFAULT ''",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
@@ -297,6 +299,7 @@ mod tests {
         db.edit_tasks(&mut |all| {
             all.rotate_right(1);
             all[0].pinned = true;
+            all[0].label = "#7".into();
             all[2].archived = Some(7);
         })
         .unwrap();

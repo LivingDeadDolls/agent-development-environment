@@ -179,11 +179,13 @@ pub struct Changes {
     pub wrap: bool,
     /// 空白だけの違いも見せる
     pub spaces: bool,
+    /// 起点のブランチ。空か、そのプロジェクトに無ければ、既定のブランチ。プロジェクトで決めてあれば、そちら
+    pub base: String,
 }
 
 impl Default for Changes {
     fn default() -> Self {
-        Self { tree: false, split: false, wrap: true, spaces: true }
+        Self { tree: false, split: false, wrap: true, spaces: true, base: String::new() }
     }
 }
 
@@ -521,6 +523,7 @@ impl Config {
             font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
             *font = font.trim().into();
         }
+        self.changes.base = self.changes.base.trim().into();
         let Worktrees { folder, naming, branch_naming } = &mut self.worktree;
         [folder, naming, branch_naming].into_iter().for_each(|text| *text = text.trim().into());
         for Project { worktree, .. } in self.projects.values_mut() {

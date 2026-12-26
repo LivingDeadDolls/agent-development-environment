@@ -24,12 +24,15 @@ export interface Task {
   archived: number | null;
   /** プロジェクトのフォルダそのもの。プロジェクトを選んだときに開く。一覧には並ばず、名前も無い */
   home: boolean;
+  /** 紐付けたもの（Issue や PR など）の番号。プラグインが付ける。無ければ空 */
+  label: string;
 }
 
 /** タスクの整理の変更。書いた項目だけを変える。 */
 export interface TaskChange {
   pinned?: boolean;
   archived?: number | null;
+  label?: string;
 }
 
 /** 新しいタスクで作業する所。項目の説明は crates/task/src/making.rs の Place */

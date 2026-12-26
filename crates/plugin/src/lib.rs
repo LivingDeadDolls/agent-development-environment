@@ -200,6 +200,8 @@ pub enum On {
     TaskAdded,
     /// これからタスクを消す。worktree もターミナルも、まだある
     TaskRemoving,
+    /// タブの中のプログラムが、動き始めてから最初の作業を始めた
+    TabStarted,
     /// タブの中のプログラムが、利用者の答えを待っている
     TabBlocked,
     /// タブの中のプログラムの作業が終わった

@@ -398,6 +398,15 @@ pub fn folder(group: i32) -> Option<String> {
     first_known(group, folder_of)
 }
 
+/// プロセスグループが動き始めた時刻（1970 年からの秒）。
+pub fn started(group: i32) -> Option<i64> {
+    // SAFETY: 0 で埋めてよい型で、渡した大きさまでしか書かれない
+    let mut info: libc::proc_bsdinfo = unsafe { std::mem::zeroed() };
+    let size = size_of_val(&info) as i32;
+    let read = unsafe { libc::proc_pidinfo(group, libc::PROC_PIDTBSDINFO, 0, (&raw mut info).cast(), size) };
+    (read == size).then_some(info.pbi_start_tvsec as i64)
+}
+
 /// `folder` の中で動いているプログラムが、待ち受けているポート（開発サーバーなど）と、その名前。ポートの順。
 pub fn servers(folder: &str) -> Vec<(u16, String)> {
     let look = std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-iTCP", "-sTCP:LISTEN", "-Fpcn"]).output();

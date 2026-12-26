@@ -247,6 +247,7 @@ fn main() {
             commands::set_pane_data,
             commands::rename_pane,
             commands::pane_folder,
+            commands::pane_started,
             commands::changes,
             commands::changed_files,
             commands::patches,

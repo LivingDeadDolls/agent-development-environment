@@ -196,6 +196,9 @@ export class Workspace {
     return this.#port.branches(project).catch(() => []);
   }
 
+  /** タスクに紐付けたものの番号。無ければ空 */
+  labelOf = (task: number): string => this.board.tasks.find(({ id }) => id === task)?.label ?? '';
+
   /** 起点を決めていないときに使うブランチの名前。分からなければ空。 */
   async defaultBase(project: number): Promise<string> {
     return (await this.#port.defaultBase(project).catch(() => null)) ?? '';

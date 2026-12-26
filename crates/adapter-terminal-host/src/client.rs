@@ -103,6 +103,15 @@ pub struct Client {
     shown: Mutex<HashMap<ScreenId, (TerminalId, Size)>>,
 }
 
+/// 聞く前に、動いているコマンドに付けるもの（`Request::Busy`）。
+#[derive(Default)]
+struct Given {
+    label: Option<String>,
+    info: Option<String>,
+    name: Option<String>,
+    show: Option<String>,
+}
+
 impl Client {
     pub fn new(folder: PathBuf, launcher: Launcher) -> Self {
         let (link, connecting, opening, starting, refused, vanished, last_screen, shown) = Default::default();
@@ -289,7 +298,7 @@ impl Client {
         let Some(link) = self.connect(false)? else { return Ok(()) };
         link.send(&Request::Close { terminal }, &[]);
         // 同じ接続で頼んだことは、順に行われる。後から聞いたことに返事が来たら、もう止めている
-        Self::ask_front(&link, terminal, false, None).map(drop)
+        Self::ask_front(&link, terminal, false).map(drop)
     }
 
     /// タスクのシェルを全部止める。
@@ -304,25 +313,33 @@ impl Client {
 
     /// シェルの中で、何が動いているか。ホストがいなければ、何も動いていない。
     pub fn front<E>(&self, terminal: TerminalId) -> Result<Front, HostError<E>> {
-        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false, None))
+        self.connect(false)?.map_or(Ok(Front::default()), |link| Self::ask_front(&link, terminal, false))
     }
 
     /// 動いているコマンドに、短い文字を付ける。空なら外す。返すのは、付けた後の `front`（付けられない、前の版のホストなら、付いていない）。
     pub fn label<E>(&self, terminal: TerminalId, text: &str) -> Result<Front, HostError<E>> {
-        let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
-        Self::ask_front(&link, terminal, false, Some(text.into()))
+        self.give(terminal, Given { label: Some(text.into()), ..Given::default() })
     }
 
-    /// 動いているコマンドに、見出しに出すものを付ける。空なら外す。返すのは、`label` と同じ。
+    /// 動いているコマンドに、見出しに出すものを付ける。ほかは `label` と同じ。
     pub fn info<E>(&self, terminal: TerminalId, info: &str) -> Result<Front, HostError<E>> {
+        self.give(terminal, Given { info: Some(info.into()), ..Given::default() })
+    }
+
+    /// 動いているコマンドに、していることの短い名前を付ける。ほかは `label` と同じ。
+    pub fn name<E>(&self, terminal: TerminalId, text: &str) -> Result<Front, HostError<E>> {
+        self.give(terminal, Given { name: Some(text.into()), ..Given::default() })
+    }
+
+    fn give<E>(&self, terminal: TerminalId, given: Given) -> Result<Front, HostError<E>> {
         let Some(link) = self.connect(false)? else { return Ok(Front::default()) };
-        Self::ask(&link, terminal, false, None, Some(info.into()), None).map(|(front, _)| front)
+        Self::ask(&link, terminal, false, given).map(|(front, _)| front)
     }
 
     /// 中のプログラムの出力として足す。足せない、前の版のホストなら false。
     pub fn show<E>(&self, terminal: TerminalId, output: String) -> Result<bool, HostError<E>> {
         let Some(link) = self.connect(false)? else { return Ok(true) };
-        Self::ask(&link, terminal, false, None, None, Some(output)).map(|(_, shows)| shows)
+        Self::ask(&link, terminal, false, Given { show: Some(output), ..Given::default() }).map(|(_, shows)| shows)
     }
 
     /// このアプリの、今の画面にだけ、出力として足す。
@@ -372,28 +389,21 @@ impl Client {
     }
 
     fn ask_fronts(link: &Link, terminals: &[TerminalId], seen: &[TerminalId]) -> Option<Vec<Front>> {
-        let ask = |id: &TerminalId| Self::ask_front::<()>(link, *id, seen.contains(id), None).ok();
+        let ask = |id: &TerminalId| Self::ask_front::<()>(link, *id, seen.contains(id)).ok();
         let fronts = terminals.iter().map(ask).collect::<Option<_>>();
         // 途中で切れると、残りは、何も動いていないものとして返っている
         fronts.filter(|_| lock(&link.screens).is_some())
     }
 
-    fn ask_front<E>(
-        link: &Link,
-        terminal: TerminalId,
-        seen: bool,
-        label: Option<String>,
-    ) -> Result<Front, HostError<E>> {
-        Self::ask(link, terminal, seen, label, None, None).map(|(front, _)| front)
+    fn ask_front<E>(link: &Link, terminal: TerminalId, seen: bool) -> Result<Front, HostError<E>> {
+        Self::ask(link, terminal, seen, Given::default()).map(|(front, _)| front)
     }
 
     fn ask<E>(
         link: &Link,
         terminal: TerminalId,
         seen: bool,
-        label: Option<String>,
-        info: Option<String>,
-        show: Option<String>,
+        Given { label, info, name, show }: Given,
     ) -> Result<(Front, bool), HostError<E>> {
         // 切れたので、シェルも終わっている
         let ended = || (Front::default(), true);
@@ -402,7 +412,7 @@ impl Client {
             // 別のスレッドからも聞かれるので、登録と送信の順が入れ替わらないようにする
             let mut asked = lock(&link.asked);
             asked.entry(terminal).or_default().push_back(waiting);
-            link.send(&Request::Busy { terminal, seen, label, info, show }, &[]);
+            link.send(&Request::Busy { terminal, seen, label, info, name, show }, &[]);
         }
         // 聞く前に切れていたら、返事は来ない
         if lock(&link.screens).is_none() {

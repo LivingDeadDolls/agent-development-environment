@@ -217,6 +217,14 @@ impl Core {
                 }
                 DONE
             }
+            "name" => {
+                let Label { tab, text } = ask.read()?;
+                let front = self.terminals.name(self.tab(&tab)?, &text).map_err(host_error)?;
+                if front.name.is_none() && !text.is_empty() {
+                    return Err(phrases::error_tab_label(Arg::Text(tab)));
+                }
+                DONE
+            }
             "info" => {
                 let ForHeading { tab, info } = ask.read()?;
                 let terminal = self.tab(&tab)?;
@@ -403,7 +411,7 @@ impl Core {
         let fronts = self.pane_fronts(task, &panes, &[]);
         let one = |(pane, now): (&Pane, Front)| {
             let tab = name(TerminalId { task, number: pane.id });
-            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "label": now.label, "status": now.status, "message": now.message, "result": now.result, "kind": pane.kind, "data": pane.data })
+            json!({ "tab": tab, "front": Some(pane.id) == front, "command": now.command, "label": now.label, "title": now.title, "name": now.name, "status": now.status, "message": now.message, "result": now.result, "kind": pane.kind, "data": pane.data })
         };
         Ok(layout.panes().into_iter().zip(fronts).map(one).collect())
     }

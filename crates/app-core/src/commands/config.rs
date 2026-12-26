@@ -103,8 +103,8 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
-                    let base = config.projects.get(path).map(|project| project.base.as_str());
-                    all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
+                    let own = config.projects.get(path).map(|project| &project.base).filter(|base| !base.is_empty());
+                    all.push(json!({ "key": BASE, "value": own.unwrap_or(&config.changes.base) }));
                     let mut own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
                     if own.folder.is_empty() {
                         own.folder.clone_from(&config.worktree.folder);
@@ -141,7 +141,9 @@ impl Core {
                 }
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
-                    None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
+                    None if key == BASE && project.is_some() => {
+                        self.set_base(value.as_str().unwrap_or_default(), project)
+                    }
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -155,7 +157,7 @@ impl Core {
                 if let Some(project) = project.filter(|_| [PROFILE, AUTOMATION].contains(&key.as_str())) {
                     return self.set_browser(&key, None, project).and(DONE);
                 }
-                if key == BASE {
+                if key == BASE && project.is_some() {
                     return self.set_base("", project).and(DONE);
                 }
                 let mut config = self.config_now()?;

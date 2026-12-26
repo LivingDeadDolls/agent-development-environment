@@ -502,6 +502,12 @@ pub fn rename_pane(core: State<Core>, task: TaskId, pane: u32, title: String) ->
     core.rename_pane(task, pane, &title)
 }
 
+/// 中のプログラムが動き始めた時刻（1970 年からの秒）。
+#[command(async)]
+pub fn pane_started(core: State<Core>, task: TaskId, pane: u32) -> Option<i64> {
+    core.pane_started(TerminalId { task, number: pane })
+}
+
 /// 中のプログラムが今いるフォルダの名前。返事が来ないことがあるので、ほかのコマンドと分け合わないスレッドで動かす。
 #[command]
 pub async fn pane_folder(app: AppHandle, task: TaskId, pane: u32) -> Option<String> {

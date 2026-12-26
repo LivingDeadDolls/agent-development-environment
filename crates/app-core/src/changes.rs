@@ -108,12 +108,13 @@ impl Core {
         }
     }
 
-    /// 選んである、起点のブランチ。タスクのもの、プロジェクトの設定の順に見る。どちらも無ければ None で、リモートの既定のブランチを使う。
+    /// 選んである、起点のブランチ。タスクのもの、プロジェクトの設定、全体の設定の順に見る。どれも無ければ None で、リモートの既定のブランチを使う。
     fn base(&self, task: TaskId) -> Option<String> {
         self.review(task).ok()?.base.or_else(|| {
             let project = self.tasks().ok()?.project_folder(task).ok()?;
-            let base = self.load_config().config.projects.get(&project)?.base.clone();
-            (!base.is_empty()).then_some(base)
+            let config = self.load_config().config;
+            let own = config.projects.get(&project).map(|own| own.base.clone());
+            own.into_iter().chain([config.changes.base]).find(|base| !base.is_empty())
         })
     }
 

@@ -42,7 +42,6 @@ sub item { my ($title, $key, $value, %more) = @_; return defined $value ? { titl
 my $context = $now->{context_window} // {};
 my $cache = $now->{prompt_cache} // {};
 my $limits = $now->{rate_limits} // {};
-my $spent = $now->{cost}{total_duration_ms};
 my ($tokens, $size) = @$context{qw(total_input_tokens context_window_size)};
 my $used = sub { my $n = shift; defined $n ? percent($n) : undef };
 my $model = join ' / ', grep { defined } $now->{model}{display_name}, $now->{effort}{level};
@@ -58,7 +57,6 @@ my %heading = (
   more => [
     item($ja ? 'トークン数' : 'Tokens', text => $tokens && $size ? commas($tokens) . ' / ' . commas($size) : undef),
     item($ja ? 'キャッシュのヒット率' : 'Cache hit rate', text => defined $cache->{hit_ratio} ? percent(100 * $cache->{hit_ratio}) : undef),
-    item($ja ? '経過時間' : 'Elapsed', since => defined $spent ? int(time - $spent / 1000) : undef),
     item($ja ? 'セッション ID' : 'Session ID', text => $now->{session_id}),
     item($ja ? 'バージョン' : 'Version', text => $now->{version}),
   ],

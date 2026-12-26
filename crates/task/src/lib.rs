@@ -713,7 +713,7 @@ mod tests {
         let a = add(&t, web, "a").id;
         let home = t.home(web).unwrap();
         assert_eq!((home.home, t.home(web).unwrap().id, t.folder(home.id)), (true, home.id, Ok("/w/web".into())));
-        let change = TaskChange { pinned: Some(true), archived: Some(Some(1)) };
+        let change = TaskChange { pinned: Some(true), archived: Some(Some(1)), label: None };
         assert_eq!(t.change_tasks(&[home.id], &change).unwrap().tasks[1], home);
         assert_eq!(t.rename_task(home.id, "x"), Err(TaskError::UnknownTask));
         let b = add(&t, web, "b").id;

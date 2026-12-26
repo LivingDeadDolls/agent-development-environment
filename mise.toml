@@ -54,7 +54,7 @@ run = "node --test scripts/release-url.test.mjs"
 [tasks."check:plugins"]
 hide = true
 depends = ["check:account-rows"]
-run = "node --test scripts/account-rows.test.mjs scripts/names.test.mjs scripts/share.test.mjs scripts/status.test.mjs scripts/remember.test.mjs"
+run = "node --test scripts/account-rows.test.mjs scripts/names.test.mjs scripts/share.test.mjs scripts/status.test.mjs scripts/remember.test.mjs scripts/title.test.mjs"
 
 [tasks."check:account-rows"]
 hide = true

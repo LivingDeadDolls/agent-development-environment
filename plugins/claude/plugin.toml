@@ -52,6 +52,11 @@ id = "status"
 title = { ja = "タブの見出しに情報を出す（claude のステータスラインが呼ぶ）", en = "Show details in the tab header (called by the claude status line)" }
 run = "./status.pl"
 
+[[commands]]
+id = "title"
+title = { ja = "タブに短い名前を付ける（claude の hook が呼ぶ）", en = "Give the tab a short name (called by claude hooks)" }
+run = "./title.sh"
+
 # 選択肢は、claude の引数と同じ（https://code.claude.com/docs/ja/cli-reference）。空の文字なら、引数を付けない。
 # モデルと effort は、入っている claude に聞く。ここに書いてあるのは、聞けないときのもの
 [[settings]]
@@ -120,7 +125,7 @@ default = true
 [[settings]]
 key = "generate_names"
 title = { ja = "AI生成", en = "Generate names with AI" }
-detail = { ja = "ワークツリー名とブランチ名が未入力のときに、タスク名から生成します。", en = "Names the worktree and branch from the task when they’re left blank." }
+detail = { ja = "未入力のワークツリー名・ブランチ名と、タブの名前を生成します。", en = "Names tabs, and worktrees and branches left blank." }
 default = true
 project = true
 

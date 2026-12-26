@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, type Content, type Front, type Group, type Heading, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, tabName, type Content, type Front, type Group, type Heading, type Label, type Layout, type Pane, type Run, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -34,10 +34,12 @@ export class Tabs {
   readonly #unsaved: (panes: number[]) => Promise<string[]>;
   /** 保存せずに閉じたファイルを、忘れる */
   readonly #drop: (paths: string[]) => void;
+  /** タブの名前の元。コマンドがエージェントならその名前と、タスクに紐付けたものの番号 */
+  readonly #names: { agent: (command: string | null) => string | null; label: () => string };
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, used: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, used: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}, names: { agent: (command: string | null) => string | null; label: () => string } = { agent: () => null, label: () => '' }) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
@@ -45,6 +47,7 @@ export class Tabs {
     this.#used = used;
     this.#unsaved = unsaved;
     this.#drop = drop;
+    this.#names = names;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
@@ -124,9 +127,13 @@ export class Tabs {
     return this.layout?.groups.flatMap(panesOf) ?? [];
   }
 
-  /** ペインの名前の元。 */
+  /** タブの名前の元。 */
   label(pane: Pane): Label {
-    const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
+    const label = ({ id, number, title }: Pane) => {
+      const front = this.#fronts[id];
+      const command = front?.command ?? null;
+      return { number, command, title: tabName(title, front, this.#names.label(), this.#names.agent(command)) };
+    };
     return labelOf(label(pane), this.#all.map(label));
   }
 
@@ -137,6 +144,12 @@ export class Tabs {
   /** 名前の後ろに出す、外から付けた短い文字 */
   badge = (pane: Pane): string | null => this.#fronts[pane.id]?.label ?? null;
 
+  /** 中のプログラムが付けた題 */
+  title = (pane: Pane): string | null => this.#fronts[pane.id]?.title ?? null;
+  /** 最後の作業 */
+  run = (pane: Pane): Run | null => this.#fronts[pane.id]?.run ?? null;
+  /** 中のプログラムが動き始めた時刻（秒）。分からなければ null */
+  started = (pane: Pane): Promise<number | null> => this.#port.paneStarted(this.#task, pane.id).catch(() => null);
   /** 見出しに出す、外から付けた情報 */
   heading(pane: Pane): Heading | null {
     const info = this.#fronts[pane.id]?.info;

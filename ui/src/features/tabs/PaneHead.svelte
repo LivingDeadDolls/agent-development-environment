@@ -9,7 +9,7 @@
   import Menu from '../../components/Menu.svelte';
   import NameInput from '../../components/NameInput.svelte';
   import StatusMark from '../../components/StatusMark.svelte';
-  import { headingName, valueOf, type Pane } from '../../domain/layout.ts';
+  import { duration, headingName, valueOf, type Pane } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
   import { sides } from './sides.ts';
   import TabIcon from './TabIcon.svelte';
@@ -34,15 +34,23 @@
 
   /** 中のプログラムが今いるフォルダの名前 */
   let folder = $state<string | null>(null);
-  const asks = $derived(terminal && !covered && !pane.title && !heading?.name && (agent !== null || !label.title));
+  const asks = $derived(terminal && !covered && !pane.title && !heading?.name && (agent !== null || !tabs.title(pane)));
   $effect(() => (asks ? everySecond(async () => void (folder = await tabs.folder(pane))) : undefined));
-  const name = $derived((terminal && headingName(pane.title, heading, label.title, agent, folder)) || kind.title(label));
+  const name = $derived((terminal && headingName(pane.title, heading, tabs.title(pane), agent, folder)) || kind.title(label));
 
   let now = $state(Date.now() / 1000);
   const items = $derived([...(heading?.items ?? []), ...(heading?.more ?? [])]);
-  const ticks = $derived(!covered && items.some(({ until, since }) => until ?? since));
+  const run = $derived(tabs.run(pane));
+  const ran = $derived(run && { label: run.end === null ? t('tab-working') : run.result === 'done' ? t('tab-done') : run.result === 'error' ? t('tab-error') : t('run-stopped'), time: duration((run.end ?? now * 1000) / 1000 - run.start / 1000) });
+  /** 中のプログラムが動き始めた時刻 */
+  let started = $state<number | null>(null);
+  const start = $derived(covered ? undefined : run?.start);
+  $effect(() => {
+    if (start !== undefined) void tabs.started(pane).then((at) => (started = at));
+  });
+  const ticks = $derived(!covered && (!!run || items.some(({ until }) => until)));
   $effect(() => (ticks ? everySecond(async () => void (now = Date.now() / 1000)) : undefined));
-  const all = $derived(items.map((item) => `${item.title}: ${valueOf(item, now)}`).join('\n'));
+  const all = $derived([...(ran ? [`${ran.label}: ${ran.time}`] : []), ...items.map((item) => `${item.title}: ${valueOf(item, now)}`), ...(run && started !== null ? [`${t('run-session')}: ${duration(now - started)}`] : [])].join('\n'));
 
   let naming = $state(false);
   async function named(title: string | null) {
@@ -81,6 +89,7 @@
     {/if}
     <!-- 入りきらないものは、次の行に送られて隠れる -->
     <div class="items">
+      {#if ran}<span data-tooltip={all}>{ran.label}<time>{ran.time}</time></span>{/if}
       {#each heading?.items ?? [] as item (item.title)}
         <span data-tooltip={all}>{#if !item.alone}<i>{item.title}</i>{/if}{valueOf(item, now)}</span>
       {/each}
@@ -144,6 +153,13 @@
 
   .items > span {
     flex: none;
+  }
+
+  /* 桁が増えても、左の文字が動かない幅（59m 59s） */
+  time {
+    display: inline-block;
+    min-width: 7ch;
+    text-align: end;
   }
 
   i {

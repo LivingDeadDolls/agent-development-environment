@@ -111,6 +111,8 @@ pub struct Session {
     labels: BTreeMap<i32, String>,
     /// 同じく、見出しに出すもの
     infos: BTreeMap<i32, String>,
+    /// 同じく、していることの短い名前
+    names: BTreeMap<i32, String>,
     screens: Vec<Screen>,
     /// 打ち込むか、直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）
     glances: Vec<ListenerId>,
@@ -140,6 +142,7 @@ impl Session {
             self.title = None;
             self.labels.clear();
             self.infos.clear();
+            self.names.clear();
         }
         if seen {
             self.status.see();
@@ -148,7 +151,7 @@ impl Session {
         let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
         let group = process.group();
         let given = |all: &BTreeMap<i32, String>| group.and_then(|group| all.get(&group)).cloned();
-        let (label, info) = (given(&self.labels), given(&self.infos));
+        let (label, info, name) = (given(&self.labels), given(&self.infos), given(&self.names));
         let (status, message) = self.status.now().unzip();
         let front = Front {
             busy: busy || stopped,
@@ -156,6 +159,8 @@ impl Session {
             title,
             label,
             info,
+            name,
+            run: self.status.run(),
             foreground: process.foreground(),
             changes: self.status.changes(),
             result: self.status.result(),
@@ -231,6 +236,12 @@ impl Session {
         give(&mut self.infos, group, (!info.is_empty()).then(|| info.into()));
     }
 
+    /// 前面のコマンドに、していることの短い名前を付ける。空なら外す。
+    pub fn name(&mut self, text: &str) {
+        let group = self.group();
+        give(&mut self.names, group, status::label(text));
+    }
+
     fn group(&self) -> Option<i32> {
         self.process.as_ref().and_then(|process| process.group())
     }
@@ -284,7 +295,11 @@ impl Session {
             process.write(ANSWER);
         }
         if let Some(title) = self.status.retitled() {
-            self.title = self.command().zip(title);
+            let named = self.command().zip(title);
+            self.title = named.and_then(|(command, title)| {
+                let title = status::without_program(&title, &command)?;
+                Some((command, title))
+            });
         }
         if self.screens.is_empty() {
             self.forget_ended_asker();
@@ -536,8 +551,10 @@ mod tests {
         session.info("");
         assert_eq!(info(&mut session), None);
         session.info("{}");
+        session.name("確認");
+        assert_eq!(session.front(false).name.as_deref(), Some("確認"));
         *front.lock().unwrap() = (None, false);
-        assert_eq!(info(&mut session), None);
+        assert_eq!((info(&mut session), session.front(false).name), (None, None));
         *front.lock().unwrap() = (Some(1), false);
         assert_eq!(info(&mut session), None, "終わった後に、同じ番号が使い回された");
     }

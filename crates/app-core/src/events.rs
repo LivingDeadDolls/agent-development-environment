@@ -3,7 +3,7 @@
 //! 動くのは、アプリが動いている間に起きたことだけで、1 つの出来事につき 1 回。失敗しても、途中でアプリを終えても、やり直さない。
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::{
         Arc, Mutex, MutexGuard, PoisonError,
@@ -71,6 +71,9 @@ impl By {
 pub(crate) struct Events {
     /// 中のプログラムの状態のうち、もう出来事にしたもの
     watch: Mutex<Watch>,
+    /// 最初の作業を始めたことを、もう配ったもの（タブと、始めた時刻）
+    // shortcut: アプリを開き直すと忘れるので、最初の作業の途中なら、もう 1 回だけ動く。スクリプトの側で、済んでいるかを見る
+    begun: Mutex<BTreeSet<(TerminalId, i64)>>,
     /// 出来事のスクリプトが作ったタブ
     // shortcut: アプリを開き直すと忘れるので、その後に終わった作業では、もう 1 回だけ動く。困ったら、並びと一緒に保存する
     made: Mutex<BTreeMap<TerminalId, By>>,
@@ -99,6 +102,13 @@ impl Core {
     /// 中のプログラムの状態のうち、変わって落ち着いたものを配る。1 秒ごとに呼ぶ。知らせと違い、利用者が見ているタブのことも配る。
     pub(crate) fn settle(&self, fronts: &[(TerminalId, Front)]) {
         self.watch_setups(fronts);
+        let first = |(id, front): &(TerminalId, Front)| {
+            let run = front.run.filter(|run| run.nth == 1 && run.end.is_none())?;
+            Some((*id, run.start))
+        };
+        let first: BTreeSet<_> = fronts.iter().filter_map(first).collect();
+        let begun = std::mem::replace(&mut *lock(&self.events.begun), first.clone());
+        first.difference(&begun).for_each(|(tab, _)| self.route_started(*tab));
         let one = |(id, front): &(TerminalId, Front)| {
             // `status` だけを見ると、見ているタブの結果は、気づく前に消えている
             let status = front.result.or(front.status).filter(|status| *status != Status::Working)?;

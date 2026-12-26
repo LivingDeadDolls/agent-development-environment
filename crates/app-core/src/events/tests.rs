@@ -187,6 +187,22 @@ fn adding_a_task_can_wait_until_plugins_have_prepared_it() {
 }
 
 #[test]
+fn only_the_first_run_of_a_program_is_told_as_started() {
+    let app = App::new();
+    app.plugin("a", &["tab-started"], "echo \"$TASK_EVENT $TASK_TAB\" >> \"$LOG\"");
+    let (task, _) = app.task("x", json!({}));
+    let tab = TerminalId { task, number: 1 };
+    let see = |nth, start, end| {
+        let run = Some(terminal::Run { start, end, result: None, nth });
+        app.core.settle(&[(tab, Front { run, ..Front::default() })]);
+        app.log().join(" ")
+    };
+    let told = format!("tab-started {}.1", task.0);
+    assert_eq!([see(1, 5, None), see(1, 5, None), see(1, 5, Some(9)), see(2, 10, None)], [&told, "", "", ""]);
+    assert_eq!([see(1, 20, None), see(1, 20, None)], [&told, ""], "次に動かしたプログラム");
+}
+
+#[test]
 fn a_status_is_told_once_after_it_has_settled_even_in_the_tab_in_use() {
     let app = App::new();
     app.plugin("a", &["tab-blocked", "tab-done", "tab-error"], "echo \"$TASK_EVENT\" >> \"$LOG\"");

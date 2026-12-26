@@ -1,6 +1,6 @@
 <script lang="ts">
   import { agentsIn, recipients, type Agent } from '../../app/agents.ts';
-  import { getHost, getLayouts, getPages, getPlugins, getTranslate } from '../../app/context.ts';
+  import { getHost, getLayouts, getPages, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import MenuList from '../../components/MenuList.svelte';
@@ -22,6 +22,7 @@
   }
   let { tab, task, notes, picture, onRemove, onSketch, onDrop, onGive }: Props = $props();
   const t = getTranslate();
+  const workspace = getWorkspace();
   const id = $props.id();
   const [host, layouts, pages, plugins] = [getHost(), getLayouts(), getPages(), getPlugins()];
 
@@ -31,7 +32,7 @@
   let agents = $state.raw<Agent[]>([]);
 
   /** メニューを開くときに聞く */
-  const look = async () => void (agents = await agentsIn(task, layouts, plugins.isAgent, t).catch(() => []));
+  const look = async () => void (agents = await agentsIn(task, layouts, plugins.agentName, workspace.labelOf(task), t).catch(() => []));
   async function give(to: Recipient) {
     busy = true;
     if (await onGive(to, text)) text = '';

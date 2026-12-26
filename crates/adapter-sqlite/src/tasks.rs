@@ -23,7 +23,7 @@ const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
     tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived, plan, home FROM tasks ORDER BY position IS NULL, position, id",
+        "SELECT id, project, title, folder, pinned, archived, plan, home, label FROM tasks ORDER BY position IS NULL, position, id",
     )?
     .query_map([], read_task)?
     .collect()
@@ -37,7 +37,7 @@ fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
     let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
     let making = row.get::<_, Option<String>>(6)?.map(plan);
     let task = Task::new(TaskId(row.get(0)?), ProjectId(row.get(1)?), row.get(2)?, row.get(3)?);
-    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, making, home: row.get(7)?, ..task })
+    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, making, home: row.get(7)?, label: row.get(8)?, ..task })
 }
 
 /// プロジェクトと、中のタスクを消す。返すのは、消したタスク。
@@ -73,10 +73,10 @@ impl TaskRepository for Database {
     fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
         self.run(|tx| {
             tx.prepare_cached(
-                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, t.plan, t.home, p.path
+                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, t.plan, t.home, t.label, p.path
                  FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
             )?
-            .query_row([task.0], |row| Ok((read_task(row)?, row.get(8)?)))
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(9)?)))
             .optional()
         })
     }
@@ -136,7 +136,7 @@ impl TaskRepository for Database {
             let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
             // 並びが同じなら同じ位置を比べる。並べ替えたときだけ、主キーで元のタスクを引けるようにする。
             let by_id = moved.then(|| before.iter().map(|task| (task.id.0, task)).collect::<HashMap<_, _>>());
-            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3, label = ?4 WHERE id = ?1")?;
             let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
             for (task, i) in after.iter().zip(0i64..) {
                 let old = match &by_id {
@@ -144,7 +144,7 @@ impl TaskRepository for Database {
                     None => before.get(i as usize),
                 };
                 if old != Some(task) {
-                    save.execute((task.id.0, task.pinned, task.archived))?;
+                    save.execute((task.id.0, task.pinned, task.archived, &task.label))?;
                 }
                 if moved {
                     place.execute((task.id.0, i))?;

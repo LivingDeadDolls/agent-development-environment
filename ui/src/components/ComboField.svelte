@@ -17,6 +17,7 @@
    * 押して開くと、全部を選んだ状態にする（そのまま打つと、入っていたものと替わる）。
    * onopen は、候補を開いたときに呼ばれる。note は、候補の下に出す短い文。loading は、候補を調べている途中（note の前に、回る印を出す）。
    * inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。commit は、選んだときと、打って離れたときに呼ばれる。
+   * wide は、inline を幅いっぱいにしたもの（ValueField の wide と同じ）。
    */
   interface Props {
     label: string;
@@ -25,13 +26,14 @@
     placeholder?: string;
     icon?: IconName;
     inline?: boolean;
+    wide?: boolean;
     commit?: (value: string) => void;
     onopen?: () => void;
     note?: string;
     loading?: boolean;
     disabled?: boolean;
   }
-  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note, loading = false, disabled = false }: Props = $props();
+  let { label, value = $bindable(), options, placeholder, icon, inline = false, wide = false, commit, onopen, note, loading = false, disabled = false }: Props = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -94,7 +96,7 @@
 
 <!-- 位置は開いたときに決めるので、スクロールで欄が動いたら閉じる -->
 <svelte:window onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && hide()} />
-<div class={["field", { inline }]}>
+<div class={["field", { inline, wide }]}>
   <label for={id} hidden={inline}>{label}</label>
   <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
   <span class="box">
@@ -210,6 +212,11 @@
     padding: var(--space-1) var(--space-2);
     font-size: var(--text-m);
     line-height: normal;
+  }
+
+  .wide input {
+    width: 100%;
+    padding: var(--space-2) var(--space-3);
   }
 
   .list {

@@ -144,6 +144,17 @@ impl AddTask {
     }
 }
 
+/// タスクに付ける短い文字の、文字数の上限。
+const LABEL: usize = 30;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LabelTask {
+    task: TaskId,
+    /// 空なら外す
+    text: String,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Rename {
@@ -316,6 +327,17 @@ impl Core {
                 let MoveTask { task, place } = ask.read()?;
                 self.tasks()?.place_task(task, place.saturating_sub(1)).map_err(task_error)?;
                 self.tell(Change::Board);
+                DONE
+            }
+            "label" => {
+                let LabelTask { task, text } = ask.read()?;
+                self.tasks()?.project_folder(task).map_err(task_error)?;
+                let label = terminal::plain(&text.chars().take(LABEL).collect::<String>()).unwrap_or_default();
+                // 同じものを何度付けても、一覧を読み直させない
+                if self.board()?.tasks.iter().any(|one| one.id == task && one.label != label) {
+                    self.change_tasks(&[task], &TaskChange { label: Some(label), ..TaskChange::default() })?;
+                    self.tell(Change::Board);
+                }
                 DONE
             }
             "pin" | "unpin" => {

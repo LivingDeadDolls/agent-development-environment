@@ -136,8 +136,8 @@ const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' '
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
   const say = t as (key: Plain) => string;
-  // 作る場所と命名規則には、全体の値もある
-  const ofProject = (page: Page, label: Plain) => page === 'project' || (['worktree', 'branch'].includes(page) && (!['settings-worktree-folder', 'settings-naming'].includes(label) || scope !== null));
+  // 作る場所・ベースブランチ・命名規則には、全体の値もある
+  const ofProject = (page: Page, label: Plain) => page === 'project' || (['worktree', 'branch'].includes(page) && (!['settings-worktree-folder', 'settings-worktree-base', 'settings-naming'].includes(label) || scope !== null));
   const listed = ITEMS.filter(([page, label]) => !ofProject(page, label) || project !== null);
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);

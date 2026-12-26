@@ -41,6 +41,11 @@ impl Core {
         }
     }
 
+    /// 中のプログラムが、動き始めてから最初の作業を始めた。
+    pub(crate) fn route_started(&self, tab: TerminalId) {
+        drop(self.run_hooks(On::TabStarted, tab.task, Some(tab), &self.events.maker(tab), true));
+    }
+
     /// 中のプログラムの状態が変わって、落ち着いた。
     pub(crate) fn route_status(&self, tab: TerminalId, status: Status) {
         let on = match status {

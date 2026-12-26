@@ -22,6 +22,7 @@ const app = {
       tasks: [{ id: 1, project: 7, title: 'a', folder: null }, { id: 2, project: 7, title: 'b', folder: '/w/web.worktrees/fix-b' }, { id: 3, project: 8, title: 'c', folder: null }],
     },
     toTerminal: () => done.push('terminal'),
+    labelOf: (task: number) => (task === 3 ? '#7' : ''),
   },
   layouts: {
     active: async () => [{ task: 1, status: 'done' }, { task: 1, status: 'blocked' }, { task: 2, status: null }],
@@ -35,6 +36,7 @@ const app = {
     pages: [{ kind: 'x.page', title: 'ページ', icon: null, menu: 'tab-new' }, { kind: 'x.other', title: '', icon: null, menu: null }],
     actionsOf: (command: string | null) => (command === 'agent' ? [fork] : []),
     iconOf: (command: string | null) => (command === 'agent' ? 'icon' : null),
+    agentName: (command: string | null) => (command === 'agent' ? 'Agent' : null),
     port: { run: async (...args: unknown[]) => void done.push(args.join(' ')) },
   },
   host: { showTab: async (tab: string) => void done.push(tab), act: (id: string) => done.push(id) },
@@ -69,9 +71,9 @@ test('パレットでは開いているタスクのエラーも出す。状態�
 test('タブは、見分けの付くものだけ。打つ前は、利用者を待っているものから', async () => {
   const source = tabs(context, kindOf);
   const all = await load(source);
-  assert.deepEqual(labels(all), ['vim 1', 'terminal 1', '調査 1', 'agent 1', 'x.page 2']);
-  assert.deepEqual(labels(source.first!(all)), ['agent 1', '調査 1']);
-  assert.deepEqual([all[2].words, all[2].detail, all[2].icon], ['agent 仕事', 'running-place:web:b', { image: 'icon' }]);
+  assert.deepEqual(labels(all), ['vim 1', 'terminal 1', 'Agent 1', '#7 1', 'x.page 2']);
+  assert.deepEqual(labels(source.first!(all)), ['#7 1', 'Agent 1']);
+  assert.deepEqual([all[2].words, all[2].detail, all[2].icon], ['agent 仕事 調査', 'running-place:web:b', { image: 'icon' }]);
   await all[4].run!();
   assert.deepEqual(done.splice(0), ['terminal', '3.2']);
 });

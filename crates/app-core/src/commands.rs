@@ -60,6 +60,7 @@ pub const COMMANDS: &[Command] = &[
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
     act("task.move", &["task", "place"]),
+    act("task.label", &["task", "text"]),
     act("task.pin", &["task"]),
     act("task.unpin", &["task"]),
     act("task.archive", &["task"]),
@@ -74,6 +75,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.info", &["tab", "info"]),
+    act("tab.name", &["tab", "text"]),
     act("tab.clear", &["tab"]),
     act("tab.reset", &["tab"]),
     act("tab.move", &["tab", "place"]),
@@ -355,6 +357,8 @@ mod tests {
         assert_eq!(key("task.add", json!({ "title": "x", "project": 99 })), "error-project-unknown");
         assert_eq!(key("task.add", json!({ "title": " ", "project": a })), "error-task-title-blank");
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
+        run("task.label", json!({ "task": task, "text": "#7\u{202e}" })).unwrap();
+        assert!(core.board().unwrap().tasks.iter().any(|one| one.label == "#7"));
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
             json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "", "making": null })
@@ -553,7 +557,7 @@ mod tests {
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
         let tab = |number: u32| format!("{}.{number}", task.0);
-        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null }]);
+        let first = json!([{ "tab": tab(1), "front": true, "command": null, "label": null, "title": null, "name": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null }]);
         assert_eq!(core.run("tab.list", Value::Null).unwrap(), first);
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
@@ -565,6 +569,7 @@ mod tests {
         assert_eq!(key("tab.info", json!({ "tab": tab(1), "info": "{}" })), "error-tab-label", "何も動いていない");
         assert_eq!(key("tab.info", json!({ "tab": tab(1), "info": "x" })), "error-tab-info");
         assert_eq!(core.run("tab.info", json!({ "tab": tab(1), "info": "" })), Ok(Value::Null));
+        assert_eq!(key("tab.name", json!({ "tab": tab(1), "text": "a" })), "error-tab-label");
         for (tab, expected) in
             [("99.1", "error-task-unknown"), ("1.99", "error-tab-unknown"), ("x", "error-tab-unknown")]
         {
@@ -613,7 +618,7 @@ mod tests {
         assert_eq!((groups(), ids(&core)), (2, vec![b, a]));
         assert_eq!(
             run("tab.list", Value::Null)[1],
-            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
+            json!({ "tab": tab(a), "front": true, "command": null, "label": null, "title": null, "name": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
         );
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
@@ -1106,7 +1111,7 @@ mod tests {
         // ブラウザーのものは web.rs で試す
         let listed = run("config.list", json!({ "project": project })).unwrap();
         assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
-        // 起点のブランチは、プロジェクトごとにだけ決める
+        // 起点のブランチは、プロジェクトのもの、無ければ全体のもの
         let base = || {
             let all = run("config.list", json!({ "project": project })).unwrap();
             all.as_array().unwrap().iter().find(|one| one["key"] == "changes.base").unwrap()["value"].clone()
@@ -1116,8 +1121,10 @@ mod tests {
         assert_eq!(base(), json!("develop"));
         run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
         assert_eq!(base(), json!(""));
-        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
-        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
+        run("config.set", json!({ "key": "changes.base", "value": " all " })).unwrap();
+        assert_eq!(base(), json!("all"));
+        run("config.reset", json!({ "key": "changes.base" })).unwrap();
+        assert_eq!(base(), json!(""));
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));

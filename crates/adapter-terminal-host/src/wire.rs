@@ -104,6 +104,9 @@ pub enum Request {
         /// 聞く前に、動いているコマンドに付ける、見出しに出すもの。空なら外す。前の版のホストは読み飛ばす
         #[serde(default)]
         info: Option<String>,
+        /// 聞く前に、動いているコマンドに付ける、していることの短い名前。空なら外す。前の版のホストは読み飛ばす
+        #[serde(default)]
+        name: Option<String>,
         /// 聞く前に、中のプログラムの出力として足すもの。前の版のホストは読み飛ばす（足せるかは、返事の `shows` で分かる）
         #[serde(default)]
         show: Option<String>,
@@ -229,6 +232,7 @@ mod tests {
                 seen: true,
                 label: Some("l".into()),
                 info: Some("i".into()),
+                name: Some("n".into()),
                 show: Some("s".into()),
             },
         ];
@@ -240,6 +244,8 @@ mod tests {
             title: Some("t".into()),
             label: Some("l".into()),
             info: Some("i".into()),
+            name: Some("n".into()),
+            run: Some(terminal::Run { start: 1, end: Some(2), result: Some(terminal::Status::Done), nth: 3 }),
             status: Some(terminal::Status::Done),
             message: Some("m".into()),
             foreground: Some(8),
@@ -273,9 +279,9 @@ mod tests {
                 r#"[4,[{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","shell":"/s","env":{"A":"b"},"keep":true,"input_only":true,"size":{"cols":3,"rows":4},"restart":true}},"#,
                 r#"{"Detach":{"screen":1,"drawn":5}},{"Drawn":{"screen":1,"drawn":5}},{"Write":{"screen":1,"reply":true}},"#,
                 r#"{"Resize":{"screen":1,"size":{"cols":3,"rows":4}}},{"Close":{"terminal":{"task":2,"number":7}}},"#,
-                r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l","info":"i","show":"s"}}],"#,
+                r#"{"CloseTask":{"task":2}},{"Busy":{"terminal":{"task":2,"number":7},"seen":true,"label":"l","info":"i","name":"n","show":"s"}}],"#,
                 r#"[{"Opened":{"screen":1,"result":{"Ok":null},"size":{"cols":3,"rows":4},"has_output":true}},{"Opened":{"screen":1,"result":{"Err":"NoFolder"},"size":null}},"#,
-                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"shows":true,"busy":true,"command":"c","title":"t","label":"l","info":"i","status":"done","message":"m","foreground":8,"changes":2,"result":"error"}},"#,
+                r#"{"Redraw":{"screen":1,"seen":6}},{"Data":{"screen":1}},{"Exit":{"screen":1}},{"Busy":{"terminal":{"task":2,"number":7},"shows":true,"busy":true,"command":"c","title":"t","label":"l","info":"i","name":"n","run":{"start":1,"end":2,"result":"done","nth":3},"status":"done","message":"m","foreground":8,"changes":2,"result":"error"}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"FolderMissing":"/w"}}},"size":null}},"#,
                 r#"{"Opened":{"screen":1,"result":{"Err":{"Pty":{"Failed":"e"}}},"size":null}}],[{"task":2,"number":7}]]"#
             )
@@ -298,7 +304,7 @@ mod tests {
         let ask = r#"{"Busy":{"terminal":{"task":2,"number":7}}}"#;
         assert!(matches!(
             serde_json::from_str(ask).unwrap(),
-            Request::Busy { seen: false, label: None, info: None, show: None, .. }
+            Request::Busy { seen: false, label: None, info: None, name: None, show: None, .. }
         ));
         let open = r#"{"Open":{"screen":1,"terminal":{"task":2,"number":7},"folder":"/w","size":{"cols":3,"rows":4},"restart":true}}"#;
         let Request::Open { shell, env, keep, input_only, .. } = serde_json::from_str(open).unwrap() else { panic!() };

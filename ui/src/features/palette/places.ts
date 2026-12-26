@@ -2,7 +2,7 @@ import type { AppContext } from '../../app/context.ts';
 import type { Source } from '../../app/sources.ts';
 import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
-import { labelOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
+import { labelOf, statusByTask, statusesOf, tabName, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { projectLabel } from '../../domain/workspace.ts';
 
@@ -82,7 +82,7 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
     async load() {
       const { projects, tasks } = workspace.board;
       const all = await layouts.tabs();
-      const label = ({ pane: { number }, front: { command, title } }: (typeof all)[number]) => ({ number, command, title });
+      const label = ({ task, pane, front }: (typeof all)[number]) => ({ number: pane.number, command: front.command, title: tabName(pane.title, front, workspace.labelOf(task), plugins.agentName(front.command)) });
       // Map.groupBy は、macOS 14.3 までの WebKit に無い
       const own = new Map<number, typeof all>();
       for (const tab of all) own.set(tab.task, [...(own.get(tab.task) ?? []), tab]);
@@ -99,7 +99,7 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
             id: `${id}.${pane.id}`,
             label: title(labelOf(label(tab), own.get(id)!.map(label))),
             detail: t('running-place', { project: project?.name ?? '', task: task?.home ? t('task-home') : (task?.title ?? '') }),
-            words: [front.command, front.label].filter(Boolean).join(' '),
+            words: [front.command, front.label, front.title].filter(Boolean).join(' '),
             icon: image ? { image } : icon,
             status: front.status && { status: front.status, label: statusLabel(t, front.status) },
             run() {

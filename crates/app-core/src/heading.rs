@@ -34,9 +34,6 @@ pub struct HeadingItem {
     /// この時刻までの残りを出す
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<i64>,
-    /// この時刻からの経過を出す
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub since: Option<i64>,
 }
 
 fn shown(text: &str) -> Option<String> {
@@ -44,10 +41,10 @@ fn shown(text: &str) -> Option<String> {
 }
 
 fn kept(items: Vec<HeadingItem>) -> Vec<HeadingItem> {
-    let one = |HeadingItem { title, alone, text, until, since }: HeadingItem| {
-        Some(HeadingItem { title: shown(&title)?, alone, text: text.as_deref().and_then(shown), until, since })
+    let one = |HeadingItem { title, alone, text, until }: HeadingItem| {
+        Some(HeadingItem { title: shown(&title)?, alone, text: text.as_deref().and_then(shown), until })
     };
-    items.into_iter().filter_map(one).filter(|i| i.text.is_some() || i.until.is_some() || i.since.is_some()).collect()
+    items.into_iter().filter_map(one).filter(|i| i.text.is_some() || i.until.is_some()).collect()
 }
 
 /// 渡された JSON を確かめ、画面に渡す形にする。空なら空。読めなければ None。

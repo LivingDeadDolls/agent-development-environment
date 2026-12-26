@@ -133,6 +133,11 @@ settings-project-profile = Browser profile
 settings-project-profile-detail = Used for new tabs in this project.
 settings-project-automation = Browser control from the CLI
 settings-section-save = Saving
+settings-section-place = Location
+settings-section-source = Source
+settings-section-naming = Naming
+settings-section-setup = Setup
+settings-section-cleanup = Cleanup
 settings-section-start = Startup
 settings-section-files = File list
 settings-section-text = Text and display
@@ -189,7 +194,7 @@ settings-worktree-base = Base branch
 settings-worktree-base-detail = New worktrees start from it, and changes are compared with it.
 settings-worktree-base-words = start compare main develop
 settings-worktree-folder = Location
-settings-worktree-folder-detail = Kept in a folder for each project. If not set, they go next to the project.
+settings-worktree-folder-detail = If not set, worktrees go next to the project.
 settings-worktree-folder-example = e.g. ~/worktrees, ../worktrees
 settings-naming = Naming rules
 settings-naming-detail = Used when AI generates names.
@@ -499,6 +504,8 @@ tab-working = Working
 tab-blocked = Needs input
 tab-done = Done
 tab-error = Error
+run-stopped = Stopped
+run-session = Session
 tab-menu = { $tab } menu
 tab-split = Split Tab
 group-close = Close Tab Group
@@ -1039,6 +1046,8 @@ cli-usage =
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
     task move <number> <position>       Move a task to that position, counting from the top of the tasks shown with it
+    task label <id> <text>              Attach a short text, such as an issue or PR number. Agent tabs are named after it.
+                                        An empty text removes it
     task pin <number>                   Pin a task to the top of the list. task unpin undoes it
     task archive <number>               Archive a task (folds it away at the bottom; its terminals keep running)
     task restore <number>               Put an archived task back in the list
@@ -1066,6 +1075,7 @@ cli-usage =
                                         An empty text removes it. Refused when no command is running
     tab info <tab> <json>               Show details of the running command in the terminal header until it ends. An empty text removes them.
                                         See plugins/README.md for the format
+    tab name <tab> <text>               Give the tab a short name until its running command ends. An empty text removes it
     tab clear <tab>                     Clear the screen and what scrolled away, except the line with the cursor.
                                         Refused in a full-screen program
     tab reset <tab>                     Bring the keyboard, mouse, and display back to normal, such as after a crash.

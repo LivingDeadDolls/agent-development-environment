@@ -143,10 +143,15 @@ title = { ja = "会話をタブごとに記憶", en = "Remember conversations pe
 detail = { ja = "会話の分岐に使用します。初回は、Codex の確認が表示されます。", en = "For forking conversations. Codex asks you to review it first." }
 default = false
 
+# 最初の指示で、タブの短い名前を付ける
+[[events]]
+on = "tab-started"
+run = "./title.sh"
+
 [[settings]]
 key = "generate_names"
 title = { ja = "AI生成", en = "Generate names with AI" }
-detail = { ja = "ワークツリー名とブランチ名が未入力のときに、タスク名から生成します。", en = "Names the worktree and branch from the task when they’re left blank." }
+detail = { ja = "未入力のワークツリー名・ブランチ名と、タブの名前を生成します。", en = "Names tabs, and worktrees and branches left blank." }
 default = true
 project = true
 

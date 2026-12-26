@@ -79,7 +79,15 @@ impl Core {
 
     /// 起点を決めていないときに使うブランチの名前。プロジェクトの設定は見ない。
     pub fn default_base(&self, project: ProjectId) -> Result<Option<String>, Message> {
-        self.tasks()?.default_base(project).map_err(task_error)
+        self.everywhere(project)?
+            .map_or_else(|| self.tasks()?.default_base(project).map_err(task_error), |b| Ok(Some(b)))
+    }
+
+    /// 全体の設定で決めてある起点。このプロジェクトに無ければ None。
+    fn everywhere(&self, project: ProjectId) -> Result<Option<String>, Message> {
+        let base = self.config_now()?.changes.base;
+        let known = || self.tasks()?.branches(project).map_err(task_error);
+        Ok(Some(base).filter(|base| !base.is_empty() && known().is_ok_and(|all| all.iter().any(|b| b.name == *base))))
     }
 
     /// リモートのブランチの、最新のものを取る。取れたら true。
@@ -108,9 +116,12 @@ impl Core {
         // 決めていなければ、プロジェクトの設定のもの
         if let Place::New { base, .. } = &mut plan.place
             && base.trim().is_empty()
-            && let Some(own) = self.config_now()?.projects.get(&self.project_path(project)?)
         {
-            base.clone_from(&own.base);
+            let own = self.config_now()?.projects.get(&self.project_path(project)?).map(|own| own.base.clone());
+            *base = match own.filter(|base| !base.is_empty()) {
+                Some(own) => own,
+                None => self.everywhere(project)?.unwrap_or_default(),
+            };
         }
         if let Some(launch) = &plan.launch {
             self.starter(&launch.command)?;
@@ -469,6 +480,15 @@ mod tests {
         let chosen = room.add(json!({ "title": "d", "base": "main" })).unwrap();
         room.core.run("task.remove", json!({ "task": chosen })).unwrap();
         usual("");
+        // 全体の設定は、そのプロジェクトにあるブランチのときだけ使う
+        let everywhere = |branch: &str| {
+            room.core.run("config.set", json!({ "key": "changes.base", "value": branch })).unwrap();
+            room.core.default_base(room.project).unwrap()
+        };
+        assert_eq!([everywhere("dev"), everywhere("typo")].map(Option::unwrap), ["dev", "main"]);
+        let made = room.add(json!({ "title": "e", "worktree": true })).unwrap();
+        room.core.run("task.remove", json!({ "task": made })).unwrap();
+        everywhere("");
         room.script("exit 1");
         let failed = room.add(json!({ "title": "gone", "worktree": true, "agent": "x" }));
         assert_eq!(failed, Err("error-plugin-failed".into()));

@@ -1,5 +1,5 @@
 import type { MenuItem } from '../components/MenuList.svelte';
-import { labelOf, panesOf, type Label } from '../domain/layout.ts';
+import { labelOf, panesOf, tabName, type Label } from '../domain/layout.ts';
 import type { Recipient } from '../domain/review.ts';
 import type { Translate } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
@@ -16,18 +16,21 @@ export interface Agent {
   command: string | null;
 }
 
-/** 指示を渡せるもの。並びの順。isAgent は、そのコマンドがエージェントかを答えるもの。 */
-export async function agentsIn(task: number, layouts: LayoutPort, isAgent: (command: string | null) => boolean, t: Translate): Promise<Agent[]> {
+/** 指示を渡せるもの。並びの順。agentName は、そのコマンドがエージェントなら、その名前を返すもの。link は、タスクに紐付けたものの番号。 */
+export async function agentsIn(task: number, layouts: LayoutPort, agentName: Plugins['agentName'], link: string, t: Translate): Promise<Agent[]> {
   const panes = (await layouts.layout(task)).groups.flatMap(panesOf);
   const fronts = await layouts.paneFronts(
     task,
     panes.map(({ id }) => id),
     [],
   );
-  const labels = panes.map(({ number }, i): Label => ({ number, command: fronts[i]?.command ?? null, title: fronts[i]?.title ?? null }));
+  const labels = panes.map(({ number, title }, i): Label => {
+    const command = fronts[i]?.command ?? null;
+    return { number, command, title: tabName(title, fronts[i], link, agentName(command)) };
+  });
   return panes.flatMap(({ id }, i): Agent[] => {
     const label = labelOf(labels[i]!, labels);
-    return isAgent(label.command) ? [{ tab: `${task}.${id}`, name: terminalTitle(t, label), command: label.command }] : [];
+    return agentName(label.command) !== null ? [{ tab: `${task}.${id}`, name: terminalTitle(t, label), command: label.command }] : [];
   });
 }
 

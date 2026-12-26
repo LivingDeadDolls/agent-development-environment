@@ -3,6 +3,7 @@
   import { BranchList } from '../../app/branch-list.svelte.ts';
   import { getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
+  import ValueField from '../../components/ValueField.svelte';
   import type { Project } from '../../domain/workspace.ts';
   import NamingRow from './NamingRow.svelte';
   import Row from './Row.svelte';
@@ -36,11 +37,19 @@
   }
 </script>
 
-<Section>
-  {#if project}
-    <Row label={t('settings-worktree-base')} detail={t('settings-worktree-base-detail')}>
-      <ComboField inline label={t('settings-worktree-base')} bind:value={() => typed ?? (base || usual), (name) => (typed = name)} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
-    </Row>
-  {/if}
+<!-- 1 つ目の枠は、「ワークツリー」のページと同じ高さにする（切り替えても、命名規則の位置が変わらないように） -->
+<Section title={t('settings-section-source')}>
+  <Row label={t('settings-worktree-base')} detail={t('settings-worktree-base-detail')}>
+    {#snippet wide()}
+      {#if project}
+        <ComboField inline wide label={t('settings-worktree-base')} bind:value={() => typed ?? (base || usual), (name) => (typed = name)} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
+      {:else}
+        <!-- プロジェクトに無いブランチなら、そのプロジェクトのデフォルトのブランチになる -->
+        <ValueField wide label={t('settings-worktree-base')} placeholder={t('task-base-example')} value={settings.config.changes.base} commit={(base) => settings.set('changes', { base })} />
+      {/if}
+    {/snippet}
+  </Row>
+</Section>
+<Section title={t('settings-section-naming')}>
   <NamingRow {project} item="branch_naming" example={t('settings-naming-branch-example')} />
 </Section>

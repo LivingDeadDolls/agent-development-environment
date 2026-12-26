@@ -23,6 +23,8 @@ describe('スクリプト', { concurrency: 4 }, () => {
 test('今いるブランチの PR と、まだ送っていないコミットが分かる', async () => {
   const one = fresh();
   const { here, said, problem } = await one.load(0, 'side');
+  const [pull] = said.data.repository.pullRequests.nodes;
+  assert.deepEqual(one.told().filter(([, act]) => act === 'label'), [['task', 'label', '1', `#${pull.number}`]], 'タブの名前になる');
   assert.equal(problem, undefined);
   assert.deepEqual([here.host, here.repo, here.from, here.branch, here.head, here.to], ['github.com', REPO, REPO, 'fix/login', 'fix/login', 'origin']);
   assert.equal(said.data.repository.pullRequests.nodes[0].number, 12);
@@ -386,7 +388,11 @@ test('Issue を、題の言葉か番号で探して、タスクに紐付ける�
   assert.deepEqual(await links(), []);
   for (const task of ['1', '1', '2', '3']) assert.equal((await link('link', task, url, seven[1])).code, 0);
   assert.deepEqual(await links(), [{ view: 'issue', host: 'github.com', repo: REPO, number: 7, title: seven[1] }], '2 回頼んでも、1 つ');
+  // 番号は、タスクに付ける（タブの名前になる）
+  const labels = () => one.told().filter((words) => words.slice(0, 2).join(' ') === 'task label').map((words) => words.slice(2).join(' '));
+  assert.ok(labels().includes('1 #7'));
   await link('unlink', '1', url);
+  assert.equal(labels().at(-1), '1 ');
   assert.deepEqual(await links(), []);
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(one.folder, 'data/links.json'), 'utf8'))), ['1', '2'], 'もう無いタスクのものは、残さない');
   assert.equal((await link('link', '1', 'file:///etc/hosts', 'x')).code, 1);

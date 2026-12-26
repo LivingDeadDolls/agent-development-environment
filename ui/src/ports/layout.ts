@@ -35,6 +35,8 @@ export interface LayoutPort {
   renamePane(task: number, pane: number, title: string): Promise<Layout>;
   /** 中のプログラム（無ければシェル）が今いるフォルダの名前。分からなければ null */
   paneFolder(task: number, pane: number): Promise<string | null>;
+  /** 中のプログラム（無ければシェル）が動き始めた時刻（1970 年からの秒）。分からなければ null */
+  paneStarted(task: number, pane: number): Promise<number | null>;
   /** 動いているターミナルの全部。サイドバーの順 */
   running(): Promise<Running[]>;
   /** 全部のタスクの、開いているタブ。サイドバーと、タブ列の順 */

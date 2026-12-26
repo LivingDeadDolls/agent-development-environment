@@ -68,7 +68,7 @@ export const getHost = () => getApp().host;
 
 /** タスクのタブを開く口。失敗は、ほかの失敗と同じ所に出す。 */
 export function getOpenTabs(): (task: number) => Tabs {
-  const { layouts, workspace, settings, documents, pages } = getApp();
+  const { layouts, workspace, settings, documents, pages, plugins } = getApp();
   return (task) => new Tabs(
       task,
       layouts,
@@ -78,6 +78,7 @@ export function getOpenTabs(): (task: number) => Tabs {
       () => document.hasFocus() || pages.focused !== null,
       (panes) => documents.unsaved(task, panes),
       (paths) => documents.drop(task, paths),
+      { agent: plugins.agentName, label: () => workspace.labelOf(task) },
     );
 }
 

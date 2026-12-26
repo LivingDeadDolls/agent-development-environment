@@ -55,6 +55,12 @@ my %LOADING = (
         $$here{place} = draft_name($here);
         my ($default) = $said =~ /"defaultBranchRef":\{"name":("(?:[^"\\]|\\.)*")\}/;
         $$here{confirm} = confirms();
+        # Issue を紐付けていなければ、PR の番号を、タスクに付ける（タブの名前になる）。選び方は page/pull.js と同じ
+        if ($said && !@{ $$here{links} } && env('TASK_ID') ne '') {
+          my $repository = $JSON->decode($said)->{data}{repository} // {};
+          my ($pull) = grep { $_ } $$repository{pullRequest}, grep { lc($$_{headRepositoryOwner}{login} // '') eq lc((split /\//, $$here{from})[0]) } @{ $$repository{pullRequests}{nodes} // [] };
+          eval { app('task', 'label', env('TASK_ID'), "#$$pull{number}") } if $pull;
+        }
         $$here{work} = work($here, $default && $JSON->decode("[$default]")->[0]);
       },
     };

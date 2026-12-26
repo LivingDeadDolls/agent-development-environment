@@ -114,6 +114,8 @@ export interface ChangesConfig {
   split: boolean;
   wrap: boolean;
   spaces: boolean;
+  /** 起点のブランチ。空か、そのプロジェクトに無ければ、デフォルトのブランチ */
+  base: string;
 }
 
 export interface TerminalConfig {

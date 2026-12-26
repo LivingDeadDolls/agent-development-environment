@@ -132,6 +132,11 @@ settings-browser-site-forget = 権限をリセット
 settings-project-profile = ブラウザーのプロファイル
 settings-project-profile-detail = このプロジェクトで開く新しいタブに適用されます。
 settings-project-automation = CLI からのブラウザー操作
+settings-section-place = 場所
+settings-section-source = 作成元
+settings-section-naming = 命名
+settings-section-setup = セットアップ
+settings-section-cleanup = クリーンアップ
 settings-section-start = 起動
 settings-section-save = 保存
 settings-section-text = フォントと表示
@@ -189,7 +194,7 @@ settings-worktree-base = ベースブランチ
 settings-worktree-base-detail = 新しいワークツリーの作成元と、差分の比較に使用します。
 settings-worktree-base-words = 起点 ブランチ 作成元 比較 main develop
 settings-worktree-folder = 作成場所
-settings-worktree-folder-detail = プロジェクトごとに分けて作成します。未設定の場合は、プロジェクトの隣に作成します。
+settings-worktree-folder-detail = 未設定の場合は、プロジェクトの隣に作成します。
 settings-worktree-folder-example = 例: ~/worktrees、../worktrees
 settings-naming = 命名規則
 settings-naming-detail = AI生成で名前を付けるときに使用します。
@@ -495,6 +500,8 @@ tab-working = 作業中
 tab-blocked = 確認待ち
 tab-done = 完了
 tab-error = エラー
+run-stopped = 中断
+run-session = セッション
 tab-menu = { $tab } のメニュー
 tab-split = タブを分割
 group-close = タブグループを閉じる
@@ -1006,6 +1013,7 @@ cli-usage =
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
+    task label <番号> <文字>            Issue や PR の番号など、短い文字を付ける。エージェントのタブの名前になる。空の文字なら外す
     task pin <番号>                     一覧の一番上にピン留めする。task unpin で外す
     task archive <番号>                 アーカイブする（一覧の下にたたむ。中のターミナルは動き続ける）
     task restore <番号>                 アーカイブを解除し、一覧に戻す
@@ -1032,6 +1040,7 @@ cli-usage =
                                         空の文字なら外す。何も動いていないと断る
     tab info <タブ> <JSON>              動いているコマンドのことを、ターミナルの見出しに出す。コマンドが終わると消える。空の文字なら外す。
                                         形は plugins/README.md
+    tab name <タブ> <文字>              動いているコマンドのタブに、短い名前を付ける。コマンドが終わると消える。空の文字なら外す
     tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
     tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす

@@ -230,7 +230,7 @@ test('選んだブランチから、エージェントとモデルを選んで�
     assert.equal(execFileSync('git', ['-C', folder, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
     // 画面が切り替わるなら、すぐに切り替わる
     await wait(1500);
-    assert.ok(!screen().includes('claude を閉じる'), '見ている所が変わった');
+    assert.ok(!screen().includes('Claude Code を閉じる'), '見ている所が変わった');
     cli(['task', 'remove', id, '--force']);
     // 起点を設定で決めておくと、選ばなくても、そこから作られる
     cli(['config', 'set', 'changes.base', 'dev', '--project', 2]);
@@ -1015,7 +1015,7 @@ test('プラグインのコマンドにも、ショートカットを付けら�
   key('c', 'ctrl', 'option');
   await opened('引数: --model|haiku');
   // 右クリックのメニューのものは、使っているタブで動かす
-  await sees('claude を閉じる');
+  await sees('Claude Code を閉じる');
   key('f', 'ctrl', 'option');
   await opened('--fork-session');
   for (const [tab] of rows('tab', 'list', '--task', 1)) if (!before.includes(tab)) cli(['tab', 'close', tab, '--force']);
@@ -1043,8 +1043,8 @@ test('会話を分岐し、別のタスクの worktree で任せる', async () =
   cli(['tab', 'send', first, '--enter', 'mkdir -p sub && cd sub && ~/bin/claude']);
   await reads(first, '場所: sub');
   cli(['tab', 'focus', first]);
-  await sees('claude を閉じる');
-  menu('AXRadioButton', 'claude');
+  await sees('Claude Code を閉じる');
+  menu('AXRadioButton', 'Claude Code');
   click('menuitem', '会話を分岐');
   await until(() => assert.notEqual(front(1), first));
   const second = front(1);
@@ -1138,7 +1138,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   const work = await openFrom(3, 'Claude Code');
   await accounts(work, '.claude-work');
   await badge(work, '仕事');
-  await sees('"claude 仕事"');
+  await sees('"Claude Code 仕事"');
   shot('タブのアカウント');
   // このプロジェクトのものと違うアカウントを、メニューで選ぶ
   const usual = await openFrom(3, 'Claude Code のほかの項目', 'アカウント選択', 'me@example.com');
@@ -1149,8 +1149,8 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await badge(home2, '個人');
   cli(['tab', 'close', home2, '--force']);
   cli(['tab', 'focus', usual]);
-  await sees('claude 2 を閉じる');
-  menu('AXRadioButton', 'claude 2');
+  await sees('Claude Code 2 を閉じる');
+  menu('AXRadioButton', 'Claude Code 2');
   click('menuitem', '会話を分岐');
   await until(() => assert.notEqual(front(3), usual));
   const forked = front(3);
@@ -1202,9 +1202,9 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   cli(['tab', 'focus', second]);
   say(first, 'working');
   await has(first, 'working');
-  await sees('作業中 claude');
+  await sees('作業中 Claude Code');
   say(first, 'blocked', 'ok?');
-  await sees('確認待ち claude');
+  await sees('確認待ち Claude Code');
   cli(['task', 'open', 1]);
   await sees('確認待ちsecond');
   // 折りたたむと、プロジェクトの側に出る
@@ -1225,25 +1225,35 @@ test('作業の状態が、タブとサイドバーに出て、見ると消え�
   await reads(first, '引数:');
 });
 
-test('プログラムが付けた題が、タブの名前になる', async () => {
+test('見出しには会話の名前と実行時間、タブには短い名前が出る。同じ名前には番号が付く', async () => {
   const [, first, second] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
-  say(first, 'title', '⠙ fix login');
-  await sees('fix login を閉じる');
-  assert.ok(!screen().includes('⠙ fix login を閉じる'), '回る印が残った');
-  say(second, 'title', 'fix login');
-  await sees('fix login 2 を閉じる');
-  shot('題');
-  say(first, 'title', 'renamed');
-  await sees('renamed を閉じる');
-  await gone('fix login 2 を閉じる');
-  // 題を消さずに終わったものの名前は残らない
   cli(['tab', 'focus', first]);
+  // 題に並ぶプログラムの名前と、回る印は除く
+  say(first, 'title', '⠙ claude | fix login');
+  await sees('fix login の名前を変更');
+  assert.ok(!/⠙|claude \|/.test(screen()), '回る印か、プログラムの名前が残った');
+  await sees('Claude Code 2 を閉じる');
+  cli(['tab', 'name', first, 'ログインの修正']);
+  await sees('ログインの修正 を閉じる');
+  await gone('Claude Code 2 を閉じる');
+  // タスクに紐付けた番号があれば、それ
+  cli(['task', 'label', 2, '#7']);
+  await sees('#7 を閉じる');
+  await sees('#7 2 を閉じる');
+  shot('タブの名前');
+  cli(['task', 'label', 2, '']);
+  await gone('#7');
+  say(first, 'working');
+  await until(() => assert.match(screen(), /作業中[^\n]*\n?[^\n]*[1-9]s/));
+  say(first, 'idle');
+  await sees('中断');
+  shot('実行時間');
+  // 終わったものの名前と時間は残らない
   key('c', 'ctrl');
-  await gone('renamed を閉じる');
+  await gone('ログインの修正');
+  await gone('中断');
   cli(['tab', 'send', first, '--enter', '~/bin/claude']);
-  await sees('claude を閉じる');
-  say(second, 'title');
-  await sees('claude 2 を閉じる');
+  await sees('Claude Code 2 を閉じる');
 });
 
 test('別のタスクの確認待ちは、アプリの中で知らせ、押すとそこへ移る', async () => {
@@ -1338,23 +1348,23 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   const [other, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   cli(['tab', 'focus', other]);
   cli(['task', 'open', 1]);
-  await gone('claude を閉じる');
+  await gone('Claude Code を閉じる');
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
   await sees('ビルドが終わりました');
   await sees('警告が 3 件あります');
   await sees('web-app ・ second');
   shot('スクリプトからの通知');
   click('button', '開く');
-  await sees('claude を閉じる');
+  await sees('Claude Code を閉じる');
   await until(() => assert.equal(front(2), tab));
   await gone('ビルドが終わりました');
   cli(['task', 'open', 1]);
-  await gone('claude を閉じる');
+  await gone('Claude Code を閉じる');
   // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
   cli(['notice', 'show', 'タスクの通知'], { from: 2 });
   await sees('タスクの通知');
   click('button', '開く');
-  await sees('claude を閉じる');
+  await sees('Claude Code を閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
   cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
   await sees('タイトル');
@@ -1401,7 +1411,7 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   await sees('開いているタブ（15）');
   shot('記号');
   click('popupbutton', '開いているタブ');
-  await sees('確認待ち claude');
+  await sees('確認待ち Claude Code');
   key('escape');
   for (const [extra] of rows('tab', 'list', '--task', 2).slice(3)) cli(['tab', 'close', extra, '--force']);
   await gone('開いているタブ（');
@@ -1481,7 +1491,7 @@ test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り
     await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === agent)[2], 'claude'), 20000);
     say(agent, 'paste');
     click('popupbutton', 'エージェントに渡す');
-    click('menuitem', 'claude に送る');
+    click('menuitem', 'Claude Code に送る');
     await reads(agent, '大きくする');
     assert.match(read(agent), /selector: #go/);
     await gone('大きくする');
@@ -1591,8 +1601,8 @@ test('Codex の会話も、覚える設定にすると、元のアカウント�
   await accounts(second, '.codex-work');
   await badge(second, '仕事');
   cli(['tab', 'focus', second]);
-  await sees('"codex 2 仕事"');
-  menu('AXRadioButton', 'codex 2 仕事');
+  await sees('"Codex 2 仕事"');
+  menu('AXRadioButton', 'Codex 2 仕事');
   click('menuitem', '会話を分岐');
   await until(() => assert.notEqual(front(3), second));
   const forked = front(3);
@@ -2097,7 +2107,7 @@ test('差分の行にメモを付け、動いているエージェントにま�
     writeFileSync(join(folder, 'a.txt'), 'zero\none\n2\nthree\n');
     await sees('4 行目のメモ');
     click('popupbutton', '送信していないメモ 2 件');
-    click('menuitem', 'claude に送る');
+    click('menuitem', 'Claude Code に送る');
     await reads(agent, '残す');
     assert.ok(read(agent).includes('naosu'));
     await until(() => assert.ok(rows('note', 'list', '--task', from).every(([, , , sent]) => sent === 'true')));

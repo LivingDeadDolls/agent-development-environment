@@ -48,10 +48,14 @@ run_main(sub {
   }
   my $task = env('TASK_ID');
   my ($host, $repo, $number) = $word =~ m{^https://([^/]+)/([\w.-]+/[\w.-]+)/issues/(\d+)$} or problem('gone');
+  my $first;
   my %link = (view => 'issue', host => lc $host, repo => $repo, number => $number + 0, title => $title);
   change_links(sub {
     my ($links) = @_;
     my @rest = grep { !same_link($_, \%link) } @{ $$links{$task} // [] };
     $$links{$task} = $act eq 'link' ? [\%link, @rest] : \@rest;
+    $first = $$links{$task}[0];
   });
+  # タブの名前になる
+  app('task', 'label', $task, $first ? "#$$first{number}" : '');
 });

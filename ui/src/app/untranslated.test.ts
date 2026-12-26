@@ -39,8 +39,8 @@ function untranslated(html: string): string[] {
   const attributes = [...html.matchAll(ATTRIBUTES)].map((m) => m[1]);
   // <kbd> はキーの名前（⌘T など）で、訳さない
   const texts = html.replace(/<!--.*?-->|<kbd.*?<\/kbd>/gs, '').split(/<[^>]*>/);
-  // 描画すると記号は &lt; や &amp; になる
-  return [...texts, ...attributes].map((s) => s.replace(/⟦[^⟧]*⟧|&#?\w+;/g, '').trim()).filter((s) => /\p{L}/u.test(s));
+  // 描画すると記号は &lt; や &amp; になる。時間の単位（1m 05s）は、どの言語でも同じ
+  return [...texts, ...attributes].map((s) => s.replace(/⟦[^⟧]*⟧|&#?\w+;|\d+[hms]\b/g, '').trim()).filter((s) => /\p{L}/u.test(s));
 }
 
 test('画面の文字がすべて文言の表から来ている', async () => {
@@ -156,7 +156,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kindOf = () => ({ view: () => {}, icon: 'terminal', title: () => mark('tab-title') });
-  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), badge: () => '8', status: () => 'done', message: () => null, heading: () => ({ items: [{ title: '1', text: '2' }], more: [] }) };
+  const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), badge: () => '8', status: () => 'done', message: () => null, title: () => null, run: () => ({ start: 0, end: 65000, result: null, nth: 1 }), heading: () => ({ items: [{ title: '1', text: '2' }], more: [] }) };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kindOf, tabs }),
     /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦tab-new-other⟧.*>3<.*⟦tab-new-more⟧.*>5<(?!.*⟦tab-new-more⟧).*>8</s,
@@ -164,7 +164,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, divided: true, shown: true, kindOf, focused: true };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-done⟧.*⟦tab-title⟧.*⟦pane-zoom⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦tab-close⟧/s);
   const alone = { ...view, pane: { ...view.pane, kind: 'terminal', title: '9' }, divided: false };
-  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...alone, tabs }), /⟦pane-rename⟧.*>9<.*1: 2.*⟦tab-split⟧.*⟦tab-close⟧/s);
+  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...alone, tabs }), /⟦pane-rename⟧.*>9<.*⟦run-stopped⟧: 1m 05s.*1: 2.*⟦run-stopped⟧.*>1m 05s<.*⟦tab-split⟧.*⟦tab-close⟧/s);
   assert.doesNotMatch(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, divided: false, tabs }), /⟦tab-close⟧/);
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);

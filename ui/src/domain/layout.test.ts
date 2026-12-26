@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, half, headingName, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask, valueOf } from './layout.ts';
+import { arrange, duration, half, headingName, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask, tabName, valueOf } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -87,6 +87,7 @@ test('見出しの名前は、自分で付けたもの、していること、�
     [[undefined, { items: [], more: [] }, '題', 'Claude Code', 'web'], '題'],
     [[undefined, null, 'web', 'Codex', 'web'], 'Codex'],
     [[undefined, null, null, 'Codex', 'web'], 'Codex'],
+    [[undefined, null, 'PR の確認 | web', 'Codex', 'web'], 'PR の確認'],
     [[undefined, null, 'README.md - Nvim', null, 'web'], 'README.md - Nvim'],
     [[undefined, null, null, null, 'web'], 'web'],
     [[undefined, null, null, null, null], null],
@@ -94,7 +95,17 @@ test('見出しの名前は、自分で付けたもの、していること、�
   for (const [given, expected] of names) assert.equal(headingName(...given), expected);
 });
 
-test('見出しの値は、文か、残りの時間か、経過した時間', () => {
-  const values = [{ text: '42%' }, { until: 1299 }, { until: 900 }, { since: 1000 - 3904 }].map((value) => valueOf({ title: '', ...value }, 1000));
-  assert.deepEqual(values, ['42%', '4:59', '0:00', '1:05:04']);
+test('見出しの値は、文か、残りの時間', () => {
+  const values = [{ text: '42%' }, { until: 1299 }, { until: 900 }].map((value) => valueOf({ title: '', ...value }, 1000));
+  assert.deepEqual(values, ['42%', '4:59', '0:00']);
+});
+
+test('かかった時間は、長さで書き方を変える', () => {
+  assert.deepEqual([-1, 0, 45.9, 60, 65, 3599, 3600, 3900, 36000].map(duration), ['0s', '0s', '45s', '1m 00s', '1m 05s', '59m 59s', '1h 00m', '1h 05m', '10h 00m']);
+});
+
+test('タブの名前は、自分で付けたもの、紐付けた番号、短い名前、エージェントの順。ほかは題', () => {
+  const front = { title: 'PR #10555の内容を確認する', name: 'PRの内容確認' };
+  const names = [tabName('自分の', front, '#7', 'Codex'), tabName('', front, '#7', 'Codex'), tabName(undefined, front, '', 'Codex'), tabName(undefined, { ...front, name: null }, '', 'Codex'), tabName(undefined, front, '#7', null), tabName(undefined, undefined, '#7', null)];
+  assert.deepEqual(names, ['自分の', '#7', 'PRの内容確認', 'Codex', 'PR #10555の内容を確認する', null]);
 });
