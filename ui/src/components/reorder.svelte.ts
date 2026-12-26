@@ -51,8 +51,10 @@ export class Reorder {
     this.#drop = drop;
     this.#outside = outside;
     // どこの上でもカーソルを変えるため、画面全体に印を付ける（app.css）。途中で画面から消えても、印は外れる
+    // 入る場所が変わるたびに印を付け直すと、画面全体のスタイルが計算し直される
+    const active = $derived(this.dragging !== null);
     $effect(() => {
-      if (!this.dragging) return;
+      if (!active) return;
       document.documentElement.classList.add('dragging');
       return () => document.documentElement.classList.remove('dragging');
     });
