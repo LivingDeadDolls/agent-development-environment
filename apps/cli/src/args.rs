@@ -41,6 +41,7 @@ const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 const THIS_TASK: &[&str] = &[
     "tab.open",
     "tab.equalize",
+    "file.open",
     "diff.open",
     "note.list",
     "note.add",
@@ -204,6 +205,7 @@ mod tests {
         ok("tab split --side down", "tab.split", json!({ "tab": "3.7", "side": "down" }));
         let page = json!({ "task": 3, "kind": "x.main", "data": { "a": 1 } });
         ok("tab open --kind x.main --data {\"a\":1}", "tab.open", page);
+        ok("file open src/a.rs:12", "file.open", json!({ "task": 3, "path": "/w/web/src/a.rs:12" }));
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));

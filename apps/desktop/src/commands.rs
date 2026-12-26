@@ -4,16 +4,17 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Cleanup, Core, LinkPreview, LoadedConfig, Opened, Picture, Running, Shortcut, phrases};
+use app_core::{Active, Cleanup, Core, LinkPreview, LoadedConfig, Opened, Picture, Place, Running, Shortcut, phrases};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
 use config::{Config, Theme};
-use files::{Listing, Mark};
+use files::{Document, Draft, Format, FoundFiles, FoundSymbol, Hits, Listing, Mark, Query, Searched};
 use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
+use objc2_app_kit::NSWindow;
 use serde_json::Value;
 use task::{Added, Board, Project, ProjectId, TaskChange};
 use tauri::{
@@ -26,7 +27,7 @@ use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
-    clipboard, glass,
+    clipboard, drag, glass,
     keys::{self, Keyboard},
     menu, update,
 };
@@ -163,6 +164,29 @@ pub fn copy_text(text: &str) {
 #[command]
 pub fn paste_clipboard() {
     clipboard::paste();
+}
+
+/// クリップボードに、ファイルそのものを入れる。`files` は絶対パス。
+#[command]
+pub fn copy_file_items(files: Vec<String>) {
+    clipboard::copy_files(&files);
+}
+
+/// クリップボードに入っているファイルの、絶対パス。無ければ空。
+#[command]
+pub fn pasted_files() -> Vec<String> {
+    clipboard::files()
+}
+
+/// ファイルを、ほかのアプリへドラッグして渡し始める。`files` は絶対パス。マウスを押している間に呼ぶ。
+#[command]
+pub fn drag_files(app: AppHandle, files: Vec<String>) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    match window.ns_window() {
+        // SAFETY: Tauri が作った NSWindow で、窓がある間は生きている。メインスレッドで使っている
+        Ok(pointer) => unsafe { pointer.cast::<NSWindow>().as_ref() }.into_iter().for_each(|w| drag::start(w, &files)),
+        Err(e) => log::error!("no window to drag from: {e}"),
+    }
 }
 
 #[command(async)]
@@ -422,6 +446,156 @@ pub fn unwatch_files(core: State<Core>, id: u64) {
 #[command(async)]
 pub fn editors(core: State<Core>) -> Vec<(String, String)> {
     core.editors()
+}
+
+/// ファイルを、タスクのタブに開く。`preview` なら、次に開いたものと入れ替わる、仮のタブにする。
+#[command(async)]
+pub fn show_file(core: State<Core>, task: TaskId, path: &str, place: Place, preview: bool) -> Result<(), Message> {
+    core.show_file(task, path, place, preview, true).map(drop)
+}
+
+/// 仮のタブを、残すタブにする。
+#[command(async)]
+pub fn keep_file(core: State<Core>, task: TaskId, path: &str) -> Result<(), Message> {
+    core.keep_file(task, path)
+}
+
+/// 大きいファイルや、つながらないフォルダでは長く待つので、ほかのコマンドと分け合わないスレッドで動かす。下の 7 つも同じ。
+#[command]
+pub async fn read_file(handle: AppHandle, task: TaskId, path: String) -> Result<Document, Message> {
+    spawn_blocking(move || handle.state::<Core>().read_file(task, &path)).await.expect("read_file panicked")
+}
+
+/// 新しい版を返す。`base` は、直し始めたときの版で、外で書き換えられていれば断る。無ければ、新しいファイルを作る。
+#[command]
+pub async fn save_file(
+    handle: AppHandle,
+    task: TaskId,
+    path: String,
+    text: String,
+    format: Format,
+    base: Option<String>,
+) -> Result<String, Message> {
+    let save = move || handle.state::<Core>().save_file(task, &path, &text, &format, base.as_deref());
+    spawn_blocking(save).await.expect("save_file panicked")
+}
+
+#[command]
+pub async fn create_file(handle: AppHandle, task: TaskId, path: String, folder: bool) -> Result<(), Message> {
+    let create = move || handle.state::<Core>().create_file(task, &path, folder);
+    spawn_blocking(create).await.expect("create_file panicked")
+}
+
+#[command]
+pub async fn rename_file(handle: AppHandle, task: TaskId, from: String, to: String) -> Result<(), Message> {
+    let rename = move || handle.state::<Core>().rename_file(task, &from, &to);
+    spawn_blocking(rename).await.expect("rename_file panicked")
+}
+
+/// `folder` の中へ動かし、動かした後のパスを返す。
+#[command]
+pub async fn shift_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let shift = move || handle.state::<Core>().shift_files(task, &paths, &folder);
+    spawn_blocking(shift).await.expect("shift_files panicked")
+}
+
+/// `folder` の中へ写し、写した先のパスを返す。
+#[command]
+pub async fn copy_files(
+    handle: AppHandle,
+    task: TaskId,
+    paths: Vec<String>,
+    folder: String,
+) -> Result<Vec<String>, Message> {
+    let copy = move || handle.state::<Core>().copy_files(task, &paths, &folder);
+    spawn_blocking(copy).await.expect("copy_files panicked")
+}
+
+/// ごみ箱に入れる。
+#[command]
+pub async fn trash_files(handle: AppHandle, task: TaskId, paths: Vec<String>) -> Result<(), Message> {
+    spawn_blocking(move || handle.state::<Core>().trash_files(task, &paths)).await.expect("trash_files panicked")
+}
+
+/// 作る・動かす・写す・消すのうち、最後にしたことを、元に戻す。戻すものが無ければ false。
+#[command]
+pub async fn undo_files(handle: AppHandle, task: TaskId) -> Result<bool, Message> {
+    spawn_blocking(move || handle.state::<Core>().undo_files(task)).await.expect("undo_files panicked")
+}
+
+/// 名前でファイルを探す。空なら、最近開いたもの。`fresh` は、探す画面を開いた最初の 1 回だけ。
+#[command]
+pub async fn find_names(handle: AppHandle, task: TaskId, query: String, fresh: bool) -> Result<FoundFiles, Message> {
+    spawn_blocking(move || handle.state::<Core>().find_names(task, &query, fresh)).await.expect("find_names panicked")
+}
+
+/// 関数や型などを、名前で全体から探す。
+#[command]
+pub async fn find_symbols(
+    handle: AppHandle,
+    task: TaskId,
+    query: String,
+    fresh: bool,
+) -> Result<Vec<FoundSymbol>, Message> {
+    let find = move || handle.state::<Core>().find_symbols(task, &query, fresh);
+    spawn_blocking(find).await.expect("find_symbols panicked")
+}
+
+/// 名前で探す画面を閉じた。
+#[command(async)]
+pub fn close_names(core: State<Core>) {
+    core.close_names();
+}
+
+/// 中身を探し、見つかるたびに `found` に送る。動くのは 1 つだけで、次に呼ぶと、前のものは途中で終わる。`id` は、頼んだ順に増える番号。
+#[command]
+pub async fn search_files(
+    handle: AppHandle,
+    id: u64,
+    task: TaskId,
+    query: Query,
+    found: Channel<Vec<Hits>>,
+) -> Result<Searched, Message> {
+    // 送れないのは、画面がもう無いとき
+    let search = move || {
+        let core = handle.state::<Core>();
+        core.search_files(id, task, &query, |hits| drop(found.send(hits)))
+    };
+    spawn_blocking(search).await.expect("search_files panicked")
+}
+
+/// 動いている中身の検索をやめる。
+#[command(async)]
+pub fn stop_search(core: State<Core>) {
+    core.stop_search();
+}
+
+/// 保存していない直しのあるファイル。
+#[command(async)]
+pub fn draft_paths(core: State<Core>, task: TaskId) -> Result<Vec<String>, Message> {
+    core.draft_paths(task)
+}
+
+#[command(async)]
+pub fn draft(core: State<Core>, task: TaskId, path: &str) -> Result<Option<Draft>, Message> {
+    core.draft(task, path)
+}
+
+/// `draft` が無ければ、直しを捨てる。
+#[command(async)]
+pub fn keep_draft(core: State<Core>, task: TaskId, path: &str, draft: Option<Draft>) -> Result<(), Message> {
+    core.keep_draft(task, path, draft.as_ref())
+}
+
+/// ペインのうち、閉じると直しが失われるファイル。`dirty` は、画面で直しているもの。
+#[command(async)]
+pub fn unsaved(core: State<Core>, task: TaskId, panes: Vec<u32>, dirty: Vec<String>) -> Result<Vec<String>, Message> {
+    core.unsaved(task, &panes, dirty)
 }
 
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。

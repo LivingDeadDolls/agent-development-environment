@@ -77,6 +77,7 @@ role = "responsibility"
 
 [crates.files]
 role = "responsibility"
+uses = ["kernel"]
 
 [crates.adapter-plugin-folder]
 role = "adapter"
@@ -95,7 +96,7 @@ uses = ["browser"]
 
 [crates.adapter-sqlite]
 role = "adapter"
-uses = ["kernel", "task", "layout", "changes", "browser"]
+uses = ["kernel", "task", "layout", "changes", "files", "browser"]
 
 [crates.adapter-pty]
 role = "adapter"

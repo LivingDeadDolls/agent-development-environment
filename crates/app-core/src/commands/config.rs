@@ -14,13 +14,15 @@ use crate::{
     Core, Shortcut,
     core::background,
     errors::shortcut_error,
+    files::DEFAULT_APP,
     phrases,
     plugins::{own, put, shared},
     shortcuts::usual,
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "browser", "notifications", "changes", "themes"];
+const SECTIONS: &[&str] =
+    &["general", "appearance", "terminal", "editor", "files", "browser", "notifications", "changes", "themes"];
 /// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
 const BASE: &str = "changes.base";
 /// 全体の値も、プロジェクトだけの値もあるもの
@@ -219,7 +221,8 @@ impl Core {
             return Err(wrong(key, &value, false, &[]));
         }
         if let Some(editor) = value.as_str().filter(|id| key == "general.editor" && !id.is_empty()) {
-            let all: Vec<_> = self.editors().into_iter().map(|(id, _)| id).collect();
+            let editors = self.editors().into_iter().map(|(id, _)| id);
+            let all: Vec<_> = ["".into(), DEFAULT_APP.into()].into_iter().chain(editors).collect();
             if !all.iter().any(|id| id == editor) {
                 return Err(wrong(key, &value, false, &all));
             }

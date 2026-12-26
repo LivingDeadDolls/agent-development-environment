@@ -313,6 +313,9 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   key('e', 'cmd', 'shift');
   await sees('ファイルの一覧');
+  // 開き直した後も、外で変わると変わる
+  writeFileSync(join(web, 'src/main/a8.txt'), '');
+  await sees('a8.txt');
   key('l', 'cmd');
   type('abc');
   await reads(front(1), 'abc');
@@ -320,6 +323,102 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
   rmSync(join(web, 'src'), { recursive: true });
+});
+
+test('ファイルを、名前でも、関数名でも、中身でも探して開ける', async () => {
+  mkdirSync(join(home, 'work/web-app/src'), { recursive: true });
+  writeFileSync(join(home, 'work/web-app/src/view.ts'), 'const a = 1;\nexport function showView() {}\n');
+  writeFileSync(join(home, 'work/web-app/src/view.test.ts'), 'showView();\n');
+  cli(['task', 'open', 1]);
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  type('view:2');
+  await sees('view.test.ts');
+  key('return');
+  await sees('2 行 1 列');
+  key('w', 'cmd');
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  // # は、⇧ と一緒に打つキー
+  key('3', 'shift');
+  type('showv');
+  await sees('showView');
+  key('return');
+  await sees('2 行 17 列');
+  key('w', 'cmd');
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('showview');
+  await sees('2 件（2 ファイル）');
+  shot('中身の検索');
+  click('row', 'export function showView() {}');
+  await sees('2 行 17 列');
+  // 仮のタブで見ている間も、続きは、検索の欄に打てる
+  type('x');
+  await sees('見つかりません');
+  // 開き直した後も、探せる。前の語は、打てば置き換わる
+  cli(['panel', 'close']);
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('const');
+  await sees('1 件（1 ファイル）');
+  cli(['panel', 'close']);
+  key('w', 'cmd');
+  await gone('view.ts を閉じる');
+  rmSync(join(home, 'work/web-app/src'), { recursive: true });
+});
+
+test('ファイルを開いて直すと保存でき、外で書き換えられていたら上書きせず、保存していない直しは残る', async () => {
+  const at = join(home, 'work/web-app/note.txt');
+  const text = () => readFileSync(at, 'utf8');
+  writeFileSync(at, 'one\r\ntwo\r\n');
+  cli(['task', 'open', 1]);
+  const tab = cli(['file', 'open', 'work/web-app/note.txt:2', '--task', 1]);
+  cli(['tab', 'focus', tab]);
+  await sees('2 行 1 列');
+  type('ab');
+  await sees('● note.txt');
+  key('s', 'cmd');
+  await gone('● note.txt');
+  assert.equal(text(), 'one\r\nabtwo\r\n', '直していない所と、改行の形は変えない');
+  // 打つたびに、合う所へ移る。欄を離れても、もう一度押せば戻る
+  key('f', 'cmd');
+  await sees('このファイルを検索');
+  type('two');
+  await sees('1 / 1');
+  // 閉じると、見つけた所が選ばれている。その手前へ
+  key('escape');
+  key('left');
+  // 直していなければ、外での書き換えにそろう
+  writeFileSync(at, 'agent\r\nabtwo\r\n');
+  await sees('agent');
+  type('c');
+  await sees('● note.txt');
+  writeFileSync(at, 'agent 2\r\nabtwo\r\n');
+  await sees('ほかで書き換えられました');
+  shot('ファイルを直す');
+  key('s', 'cmd');
+  await wait(500);
+  assert.equal(text(), 'agent 2\r\nabtwo\r\n', '決めるまで、上書きしない');
+  key('w', 'cmd');
+  await sees('「note.txt」の変更を保存しますか？');
+  assert.throws(() => cli(['tab', 'close', tab]), /保存していない変更があります/);
+  click('button', 'キャンセル');
+  await gone('変更を保存しますか？');
+  restart();
+  await sees('● note.txt');
+  click('button', '上書き保存');
+  await gone('● note.txt');
+  assert.equal(text(), 'agent\r\nabctwo\r\n');
+  // Enter で選ばれるのは、直しが失われないほう
+  type('z');
+  await sees('● note.txt');
+  key('w', 'cmd');
+  await sees('変更を保存しますか？');
+  key('return');
+  await gone('note.txt を閉じる');
+  assert.match(text(), /z/);
+  rmSync(at);
 });
 
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
@@ -1339,7 +1438,7 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('一般');
+  await settings('エディター');
   click('popupbutton', 'ファイルを開くアプリ');
   await sees('Vim');
   shot('エディターの設定');

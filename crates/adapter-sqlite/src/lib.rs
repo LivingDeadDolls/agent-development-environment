@@ -1,7 +1,9 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod drafts;
 mod layouts;
 mod pages;
+mod recents;
 mod reviews;
 mod tasks;
 
@@ -55,6 +57,19 @@ const STEPS: &[&str] = &[
     CREATE INDEX visits_last ON visits (last);
     CREATE TABLE sites (origin TEXT PRIMARY KEY, data TEXT NOT NULL);
 ",
+    // 保存していない、ファイルの直し（data は JSON）と、最近開いたファイル（turn の大きいほうが新しい）
+    "CREATE TABLE drafts (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (task, path)
+    );
+    CREATE TABLE recent_files (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        turn INTEGER NOT NULL,
+        PRIMARY KEY (task, path)
+    )",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。
