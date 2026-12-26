@@ -7,6 +7,8 @@ use crate::{Board, Project, ProjectId, Task};
 /// 一覧の保存先。
 pub trait TaskRepository: Send + Sync {
     fn load(&self) -> Result<Board, StoreError>;
+    /// タスクを読まずに、一覧と同じ順でプロジェクトを返す。
+    fn projects(&self) -> Result<Vec<Project>, StoreError>;
     fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError>;
     /// タスクと、所属するプロジェクトのフォルダを一緒に読む。どちらかが無ければ None。
     fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError>;

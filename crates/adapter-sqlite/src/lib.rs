@@ -232,6 +232,7 @@ mod tests {
                 opened: Some(TaskId(2)),
             }
         );
+        assert_eq!(db.projects().unwrap(), board(&db).unwrap().projects);
         assert_eq!(db.project(ProjectId(2)), Ok(Some(project(2, "/w/api"))));
         assert_eq!(db.task_with_project_folder(TaskId(1)), Ok(Some((task(1, "a", None), "/w/web".into()))));
         assert_eq!(
@@ -472,6 +473,7 @@ mod tests {
         let task = db.add_task(web, "a", None).unwrap();
         Connection::open(&path).unwrap().pragma_update(None, "user_version", 99).unwrap();
         assert_eq!(board(&db), Err(StoreError::Newer));
+        assert_eq!(db.projects(), Err(StoreError::Newer));
         assert_eq!(db.project(web), Err(StoreError::Newer));
         assert_eq!(db.task_with_project_folder(task), Err(StoreError::Newer));
         assert_eq!(db.add_task(web, "a", None), Err(StoreError::Newer));
