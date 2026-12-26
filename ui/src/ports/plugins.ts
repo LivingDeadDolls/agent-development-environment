@@ -1,5 +1,5 @@
 import type { Names } from '../domain/workspace.ts';
-import type { PageRow, Plugin, PluginChoice, SettingGroup, SettingValue } from '../domain/plugin.ts';
+import type { Importable, PageRow, Plugin, PluginChoice, SettingGroup, SettingValue } from '../domain/plugin.ts';
 
 /** プラグイン。失敗したら Message で reject する。 */
 export interface PluginPort {
@@ -23,6 +23,10 @@ export interface PluginPort {
   namers(project: number): Promise<string[]>;
   /** タスクの名前から、ワークツリー名とブランチ名を付けてもらう。終わるまで待つ */
   generateNames(project: number, plugin: string, title: string): Promise<Names>;
+  /** 新しいタスクに取り込めるもの。words が空なら、新しいもの */
+  importables(project: number, plugin: string, words: string): Promise<Importable[]>;
+  /** 取り込んだものを、できたタスクに紐付ける */
+  linkImport(task: number, plugin: string, one: Importable): Promise<void>;
   /** プラグインのコマンドを、そのタスク（開いていなければ null）で動かす。終わるまで待ち、出力を返す（無ければ null） */
   run(plugin: string, command: string, task: number | null, args: string[]): Promise<string | null>;
   /** `run` と同じことを、そのプラグインのページから頼まれたものとしてする。ページからだけ動かせるコマンド（page_only）も動く */

@@ -10,6 +10,8 @@ export interface Config {
   notifications: NotificationsConfig;
   browser: BrowserConfig;
   changes: ChangesConfig;
+  /** どのプロジェクトでも同じもの。folder は、worktree を作る場所（空なら、リポジトリの隣） */
+  worktree: { folder: string };
   /** 利用者が作った配色。light_theme か dark_theme に書く名前 → 中身 */
   themes: Record<string, CustomTheme>;
   /** 標準から変えたショートカット。読むのも変えるのも ConfigPort.shortcuts で、ここでは使わない */
@@ -20,15 +22,16 @@ export interface Config {
   projects: Record<string, { worktree?: Partial<WorktreeConfig>; base?: string; browser?: { profile?: string; automation?: boolean } }>;
 }
 
-/** タスクの worktree を作ったときと消す前に動かすもの。 */
+/** タスクの worktree を作る場所（空なら、全体のもの）と、作ったときと消す前に動かすもの。 */
 export interface WorktreeConfig {
+  folder: string;
   setup: string;
   run: 'auto' | 'ask' | 'never';
   cleanup: string;
 }
 
 /** 標準の設定のうち、変える項目だけ。配色は、null にすると消える。 */
-export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'browser' | 'notifications' | 'changes']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
+export type ConfigChange = { [S in 'general' | 'appearance' | 'terminal' | 'editor' | 'files' | 'browser' | 'notifications' | 'changes' | 'worktree']?: Partial<Config[S]> } & { themes?: Record<string, CustomTheme | null> };
 
 export interface CustomTheme {
   title: string;

@@ -507,6 +507,19 @@ mod tests {
         assert_eq!(namer("sleep 60"), Err("error-names-late".into()));
         run("config.set", json!({ "key": "plugins.x.ai", "value": "false", "project": project })).unwrap();
         assert_eq!((core.namers(of).unwrap().len(), namer("echo a; echo b")), (0, Err("error-plugin-off".into())));
+        // 取り込む口は、プロジェクトのフォルダで探し、できたタスクの番号を付けて紐付ける。オフのプラグインは動かさない
+        let import = "[import]\ntitle = 'I'\nrun = 'go.sh'\n";
+        std::fs::write(plugin.join("plugin.toml"), format!("{manifest}{import}")).unwrap();
+        std::fs::write(plugin.join("go.sh"), "#!/bin/sh\n[ $1 = list ] || { echo \"$TASK_ID $*\" > linked; exit; }\n[ \"$2\" != no ] || { echo why >&2; exit 1; }\nprintf 'u\\t %s \\t#7\\n\\tx\\nv\\n' \"$PLUGIN_WORD$2 $(basename \"$PWD\")\"\n").unwrap();
+        let listed = core.importables(of, "x", " a ").unwrap();
+        assert_eq!(json!(listed), json!([{ "value": "u", "title": "owna web", "label": "#7" }]));
+        assert_eq!(core.importables(of, "x", "no").unwrap_err().key, "error-import-failed");
+        let id = TaskId(task.as_i64().unwrap());
+        core.link_import(id, "x", "u", "a b").unwrap();
+        assert_eq!(std::fs::read_to_string(plugin.join("linked")).unwrap(), format!("{} link u a b\n", id.0));
+        run("plugin.disable", json!({ "plugin": "x" })).unwrap();
+        assert_eq!(core.importables(of, "x", "").unwrap_err().key, "error-plugin-off");
+        assert_eq!(core.link_import(id, "x", "u", "a").unwrap_err().key, "error-plugin-off");
         // 失うものがあれば、タスクも残る
         std::fs::write(folder.join("new"), "").unwrap();
         let refused = run("task.remove", json!({ "task": task, "force": true }));

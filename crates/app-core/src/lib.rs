@@ -36,6 +36,7 @@ pub use documents::Place;
 pub use language::{language, table};
 pub use making::Branch;
 pub use notices::Notice;
+pub use plugin::Importable;
 pub use setup::Cleanup;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
 pub use web::{LinkPreview, Page, PageNews, Picture};

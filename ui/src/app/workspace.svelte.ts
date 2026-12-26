@@ -1,9 +1,16 @@
 import { message, type Message } from '../domain/translate.ts';
+import type { Importable } from '../domain/plugin.ts';
 import type { Board, Branch, Cleanup, Making, Plan, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
 import { SidebarView } from './sidebar-view.svelte.ts';
 import { Tidy } from './tidy.svelte.ts';
 import { toMessage } from './to-message.ts';
+
+/** 新しいタスクの、書きかけのもの。link は、紐付けるもの（そのプロジェクトのときだけ使える） */
+interface Draft {
+  title: string;
+  link: { project: number; plugin: string; one: Importable } | null;
+}
 
 /** 一覧と、選んでいるもの。 */
 export class Workspace {
@@ -29,7 +36,7 @@ export class Workspace {
   /** 新しいタスクの画面で、初めに選んでおくプロジェクト。開いていなければ null */
   creating = $state.raw<Project | null>(null);
   /** 新しいタスクの画面で、書きかけのもの。閉じても、次に開くまで残す */
-  draft = $state({ title: '' });
+  draft = $state<Draft>({ title: '', link: null });
   /** 足したばかりのタスクのプロジェクト。サイドバーが、折りたたみや検索で隠れていれば見せる */
   added = $state.raw<{ project: number } | null>(null);
   /** 一覧に出す画像の URL（プロジェクトの番号 → URL）。無いか、まだ読んでいなければ、頭文字を出す */
@@ -214,7 +221,7 @@ export class Workspace {
     if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
     // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
-    this.draft = { title: '' };
+    this.draft = { title: '', link: null };
     this.added = { project };
     return task.id;
   }

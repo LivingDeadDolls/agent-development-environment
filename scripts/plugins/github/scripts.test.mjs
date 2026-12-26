@@ -362,6 +362,32 @@ test('一覧は、いくつものリポジトリを、まとめて聞く', async
   assert.doesNotMatch(askedOf(one.gh).at(-1).query, /mergeStateStatus|mergeable|latestOpinionatedReviews/);
 });
 
+test('Issue を、題の言葉か番号で探して、タスクに紐付ける。GitHub には何も書かない', async () => {
+  const one = fresh({ answers: { 'task list': [{ id: 1 }, { id: 2 }] } });
+  const list = async (words) => (await one.run('issues.pl', ['list', words])).out.split('\n').filter(Boolean).map((line) => line.split('\t'));
+  const url = `https://github.com/${REPO}/issues/7`;
+  const seven = [url, 'ログインすると、いつもトップページに戻る', '#7'];
+  const all = await list('');
+  assert.ok(all.length > 1);
+  assert.deepEqual([all[0], await list('ログイン'), await list('#7'), await list(' 7 '), await list('999')], [seven, [seven], [seven], [seven], []]);
+  await list('repo:other/x "a');
+  assert.equal(askedOf(one.gh).at(-1).variables.words, `repo:${REPO} is:issue is:open sort:updated-desc "repo:other/x" a in:title`, '打った言葉を、検索の条件にしない');
+  const links = async () => (await one.load(0, 'side')).here.links;
+  const link = (act, task, ...words) => one.run('issues.pl', [act, ...words], { more: { TASK_ID: task } });
+  assert.deepEqual(await links(), []);
+  for (const task of ['1', '1', '2', '3']) assert.equal((await link('link', task, url, seven[1])).code, 0);
+  assert.deepEqual(await links(), [{ view: 'issue', host: 'github.com', repo: REPO, number: 7, title: seven[1] }], '2 回頼んでも、1 つ');
+  await link('unlink', '1', url);
+  assert.deepEqual(await links(), []);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(one.folder, 'data/links.json'), 'utf8'))), ['1', '2'], 'もう無いタスクのものは、残さない');
+  assert.equal((await link('link', '1', 'file:///etc/hosts', 'x')).code, 1);
+  assert.deepEqual(writtenTo(one.gh), []);
+  // 聞けない理由は、そのまま出す
+  one.change((state) => (state.offline = true));
+  const refused = await one.run('issues.pl', ['list', '']);
+  assert.ok(refused.code === 1 && refused.error, refused.error);
+});
+
 test('番号と URL から、PR か Issue のタブを開く。もう開いていれば、それを前に出す', async () => {
   const data = { view: 'pull', host: 'github.com', repo: REPO, number: 12, title: '#12 前の題' };
   const one = fresh({ answers: { 'tab list': [{ tab: '1.4', kind: 'github.main', data }, { tab: '1.5', kind: 'terminal', data: null }] } });

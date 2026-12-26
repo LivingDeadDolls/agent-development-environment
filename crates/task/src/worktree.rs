@@ -117,6 +117,8 @@ pub enum WorktreeError {
     Pinned(String),
     /// 置き場所ごと見えない（ディスクが外れているなど）
     Away(String),
+    /// 置く場所を用意できなかった。場所と、理由（英語の説明）
+    Place(String, String),
     /// 作れなかった、そのほかの理由（英語の説明）
     Failed(String),
     /// 消せなかった、そのほかの理由

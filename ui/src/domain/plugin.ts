@@ -15,6 +15,8 @@ export interface Plugin {
   problem: string | null;
   /** このコマンドが動いているタブに、アイコンを出す */
   programs: string[];
+  /** 新しいタスクに、ほかのサービスのもの（Issue など）を取り込むボタンの名前。無ければ null */
+  import: string | null;
   commands: PluginCommand[];
   /** 自動で動かす出来事の名前 */
   events: string[];
@@ -23,6 +25,15 @@ export interface Plugin {
   setting_pages: SettingPage[];
   themes: PluginTheme[];
   pages: PluginPage[];
+}
+
+/** 新しいタスクに取り込めるもの 1 つ */
+export interface Importable {
+  value: string;
+  /** タスクの名前になる */
+  title: string;
+  /** 見分けるための、短い文字（#7 など） */
+  label: string;
 }
 
 /** タブとして開く HTML のページ 1 つ */

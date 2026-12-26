@@ -31,8 +31,12 @@ const ROOT: &str = ".worktrees";
 /// 前の版で作ったものには、名前が無い（フォルダが、ブランチの名前のとおり）。
 const BRANCH: &str = "task-branch";
 
+/// プロジェクトのフォルダ → worktree を置くと決めてある場所。
+type Chosen = Box<dyn Fn(&Path) -> Option<PathBuf> + Send + Sync>;
+
 #[derive(Default)]
 pub struct GitWorktrees {
+    chosen: Option<Chosen>,
     /// 同時に作ると、同じ名前を選んでしまう
     turn: Mutex<()>,
     /// 同時に取りに行くと、片方が失敗する
@@ -92,14 +96,24 @@ struct Found {
     here: bool,
 }
 
-/// リポジトリの一番上のフォルダと、worktree を置くフォルダ。
-fn places(project: &Path) -> Result<[PathBuf; 2], WorktreeError> {
-    let top = PathBuf::from(git(project, &["rev-parse", "--show-toplevel"]).map_err(WorktreeError::Failed)?);
-    let root = top.with_file_name(format!("{}{ROOT}", top.file_name().unwrap_or_default().to_string_lossy()));
-    Ok([top, root])
-}
-
 impl GitWorktrees {
+    /// `chosen` は、プロジェクトのフォルダから、worktree を置く場所を引くもの。無ければ、リポジトリの隣に置く。
+    pub fn new(chosen: impl Fn(&Path) -> Option<PathBuf> + Send + Sync + 'static) -> Self {
+        Self { chosen: Some(Box::new(chosen)), ..Self::default() }
+    }
+
+    /// リポジトリの一番上のフォルダと、worktree を置くフォルダ。決めてある場所には、いくつものリポジトリのものが
+    /// 入るので、リポジトリの名前のフォルダで分ける。
+    fn places(&self, project: &Path) -> Result<[PathBuf; 2], WorktreeError> {
+        let top = PathBuf::from(git(project, &["rev-parse", "--show-toplevel"]).map_err(WorktreeError::Failed)?);
+        let name = top.file_name().unwrap_or_default().to_string_lossy();
+        let root = match self.chosen.as_ref().and_then(|chosen| chosen(project)) {
+            Some(place) => place.join(&*name),
+            None => top.with_file_name(format!("{name}{ROOT}")),
+        };
+        Ok([top, root])
+    }
+
     /// `folder` のある worktree を見つけ、消してよいかを確かめる。
     fn look(project: &Path, folder: &Path) -> Result<Found, WorktreeError> {
         let shown = || folder.display().to_string();
@@ -175,7 +189,7 @@ impl Worktrees for GitWorktrees {
             return Err(WorktreeError::Unavailable);
         }
         if !folder.is_empty() {
-            let [_, root] = places(project)?;
+            let [_, root] = self.places(project)?;
             branch::check_folder(folder, |name| root.join(name).exists())?;
         }
         if !branch.is_empty() {
@@ -215,7 +229,7 @@ impl Worktrees for GitWorktrees {
     }
 
     fn usable(&self, project: &Path, names: Names) -> Result<Names, WorktreeError> {
-        let [_, root] = places(project)?;
+        let [_, root] = self.places(project)?;
         Ok(branch::usable(project, &names, |name| root.join(name).exists()))
     }
 
@@ -228,17 +242,20 @@ impl Worktrees for GitWorktrees {
         stop: &AtomicBool,
     ) -> Result<Made, WorktreeError> {
         let ask = |args: &[&str]| git(project, args).map_err(WorktreeError::Failed);
-        let [top, root] = places(project)?;
+        let [top, root] = self.places(project)?;
         // プロジェクトがリポジトリの中のフォルダなら、worktree でも同じ所で作業する
         let inside = ask(&["rev-parse", "--show-prefix"])?;
         let used = |name: &str| root.join(name).exists();
         let turn = wait_for(&self.turn, stop).ok_or(WorktreeError::Stopped)?;
         let Target { branch, folder, make } = Target::choose(project, base, branch, name, &used)?;
+        let failed = |e: std::io::Error| WorktreeError::Place(root.display().to_string(), e.to_string());
+        // `..` を残すと、git の登録と違う書き方になる
+        let root = std::fs::create_dir_all(&root).and_then(|()| root.canonicalize()).map_err(failed)?;
         let folder = root.join(folder);
         let shown = folder.display().to_string();
         let failed = |e: std::io::Error| WorktreeError::Failed(e.to_string());
         // 場所を取っておく。もうあれば、ここで終える。下の後始末は、今作ったものだけを消す
-        std::fs::create_dir_all(&root).and_then(|()| std::fs::create_dir(&folder)).map_err(failed)?;
+        std::fs::create_dir(&folder).map_err(failed)?;
         let branched = make.as_ref().map(|make| ask(&make.iter().map(String::as_str).collect::<Vec<_>>()));
         let new = matches!(branched, Some(Ok(_)));
         // 名前と場所は決まったので、ファイルを取り出すのに時間がかかっても、ほかのものを待たせない

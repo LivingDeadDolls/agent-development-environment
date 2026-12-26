@@ -3,6 +3,11 @@ name = "GitHub"
 version = "1.0.0"
 detail = { ja = "PR・Issue・CI の確認と操作ができます。", en = "View and manage pull requests, issues and CI." }
 
+# 「新しいタスク」で、Issue から取り込むボタン
+[import]
+title = { ja = "GitHub の Issue から取り込む", en = "Import from a GitHub issue" }
+run = "./issues.pl"
+
 [[pages]]
 id = "side"
 title = "GitHub"
@@ -50,6 +55,12 @@ page_only = true
 id = "copy"
 title = { ja = "コピー", en = "Copy" }
 run = "./copy.pl"
+page_only = true
+
+[[commands]]
+id = "issues"
+title = { ja = "タスクに紐付けた Issue を外す", en = "Unlink an issue from the task" }
+run = "./issues.pl"
 page_only = true
 
 [[commands]]

@@ -52,6 +52,8 @@ pub struct Manifest {
     pub programs: Vec<String>,
     /// 新しいタスクの画面のボタンで、ワークツリー名とブランチ名を付けるもの
     pub names: Option<Names>,
+    /// 新しいタスクの画面のボタンで、ほかのサービスのもの（Issue など）を取り込むもの
+    pub import: Option<Import>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
     /// このエージェントがスキルを読むフォルダ（`~/` で始まる）。共通の場所（`~/.agents/skills`）を読まないものだけが書く
@@ -73,6 +75,36 @@ pub struct Manifest {
     pub themes: Vec<Theme>,
     #[serde(default)]
     pub pages: Vec<Page>,
+}
+
+/// 新しいタスクの元にするものを探し、できたタスクに紐付けるもの。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Import {
+    /// ボタンの名前
+    pub title: Text,
+    /// `list <言葉>` で探し、`link <値> <題>` で、`TASK_ID` のタスクに紐付けるファイル（プラグインのフォルダから見たパス）
+    pub run: String,
+}
+
+/// 取り込めるもの 1 つ。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Importable {
+    pub value: String,
+    /// タスクの名前になる
+    pub title: String,
+    /// 見分けるための、短い文字（`#7` など）
+    pub label: String,
+}
+
+/// 1 行に 1 つの「値<タブ>題<タブ>短い文字」。題の無い行は捨てる。
+pub fn importables(said: &str) -> Vec<Importable> {
+    let one = |line: &str| {
+        let mut parts = line.split('\t').map(|part| part.trim().to_owned());
+        let (value, title) = (parts.next()?, parts.next().filter(|title| !title.is_empty())?);
+        (!value.is_empty()).then(|| Importable { value, title, label: parts.next().unwrap_or_default() })
+    };
+    said.lines().filter_map(one).collect()
 }
 
 /// タスクの名前（引数）から、ワークツリー名とブランチ名を付けるもの。

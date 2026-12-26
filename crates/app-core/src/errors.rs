@@ -48,6 +48,10 @@ fn worktree_error(e: WorktreeError) -> Message {
         WorktreeError::Submodule(folder) => phrases::error_worktree_submodule(Arg::Text(folder)),
         WorktreeError::Pinned(folder) => phrases::error_worktree_pinned(Arg::Text(folder)),
         WorktreeError::Away(folder) => phrases::error_worktree_away(Arg::Text(folder)),
+        WorktreeError::Place(folder, detail) => {
+            log::error!("could not make the folder for worktrees: {detail}");
+            phrases::error_worktree_place(Arg::Text(folder))
+        }
         WorktreeError::Failed(detail) => {
             log::error!("could not make a worktree: {detail}");
             phrases::error_worktree_failed()

@@ -4,7 +4,7 @@ mod model;
 
 pub use model::{
     Active, Appearance, Browser, Config, Cursor, CustomTheme, General, Inactive, Language, LinkPlace, Notifications,
-    PluginSettings, Plugins, Project, ProjectBrowser, Run, Terminal, Theme, Worktree,
+    PluginSettings, Plugins, Project, ProjectBrowser, Run, Terminal, Theme, Worktree, Worktrees,
 };
 pub use toml::Value;
 
@@ -162,6 +162,23 @@ mod tests {
     #[derive(Clone, Default)]
     struct Memory(Arc<Mutex<String>>);
 
+    #[test]
+    fn worktrees_go_where_the_project_or_everyone_says() {
+        let mut config = Config::default();
+        let at = |config: &Config| config.worktree_folder("/w/web".as_ref(), "/me".as_ref());
+        assert_eq!(at(&config), None);
+        for (folder, place) in
+            [("~/trees", "/me/trees"), ("~", "/me"), ("/x", "/x"), ("../trees", "/w/web/../trees"), ("~x", "/w/web/~x")]
+        {
+            config.worktree.folder = folder.into();
+            assert_eq!(at(&config), Some(place.into()), "{folder}");
+        }
+        let worktree = Worktree { folder: "own".into(), ..Worktree::default() };
+        config.projects.insert("/w/web".into(), Project { worktree, ..Project::default() });
+        assert_eq!(at(&config), Some("/w/web/own".into()));
+        assert_eq!(config.worktree_folder("/w/api".as_ref(), "/me".as_ref()), Some("/w/api/~x".into()));
+    }
+
     impl ConfigFile for Memory {
         fn read(&self) -> Result<String, StoreError> {
             Ok(self.0.lock().unwrap().clone())
@@ -266,7 +283,7 @@ mod tests {
     fn only_the_decided_commands_of_a_project_are_written() {
         let (settings, file) = settings("");
         let mut config = settings.get().unwrap();
-        let worktree = Worktree { setup: " make deps ".into(), run: Run::Ask, cleanup: " ".into() };
+        let worktree = Worktree { folder: " ".into(), setup: " make deps ".into(), run: Run::Ask, cleanup: " ".into() };
         config.projects.insert("/w/web".into(), Project { worktree, ..Project::default() });
         let saved = settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), "[projects.\"/w/web\".worktree]\nsetup = \"make deps\"\nrun = \"ask\"\n");

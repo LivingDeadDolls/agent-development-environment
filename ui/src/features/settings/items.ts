@@ -34,7 +34,7 @@ export const PAGES = {
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
   project: { label: 'settings-page-project', icon: 'folder' },
-  worktree: { label: 'settings-page-worktree', icon: 'branch' },
+  worktree: { label: 'settings-page-worktree', icon: 'tree' },
 } as const satisfies Record<Page, { label: Plain; icon: IconName }>;
 
 /**
@@ -109,6 +109,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
   ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
   ['worktree', 'settings-worktree-base', 'changes.base', 'settings-worktree-base-words'],
+  ['worktree', 'settings-worktree-folder', 'worktree.folder', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-setup', 'worktree.setup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-cleanup', 'worktree.cleanup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-run', 'worktree.run', 'settings-worktree-words'],
@@ -132,8 +133,9 @@ const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' '
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
   const say = t as (key: Plain) => string;
-  const ofProject = (page: Page) => page === 'project' || page === 'worktree';
-  const listed = ITEMS.filter(([page]) => !ofProject(page) || project !== null);
+  // 作る場所だけは、全体の値もある
+  const ofProject = (page: Page, label: Plain) => page === 'project' || (page === 'worktree' && (label !== 'settings-worktree-folder' || scope !== null));
+  const listed = ITEMS.filter(([page, label]) => !ofProject(page, label) || project !== null);
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
@@ -145,7 +147,7 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),
       icon: PAGES[page].icon,
-      place: { page, items, ...(ofProject(page) && { project: project! }) },
+      place: { page, items, ...(ofProject(page, label) && { project: project! }) },
     };
   });
   const own = plugins.flatMap(({ id, name, icon: image, enabled, settings, setting_groups }): Item[] => {

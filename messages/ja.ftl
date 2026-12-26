@@ -187,6 +187,9 @@ settings-image-remove = 画像を外す
 settings-worktree-base = ベースブランチ
 settings-worktree-base-detail = 新しいワークツリーの作成元と、差分の比較に使います。
 settings-worktree-base-words = 起点 ブランチ 作成元 比較 main develop
+settings-worktree-folder = 作成場所
+settings-worktree-folder-detail = プロジェクトごとに分けて作成します。未設定の場合は、プロジェクトの隣に作成します。
+settings-worktree-folder-example = 例: ~/worktrees、../worktrees
 settings-worktree-setup = セットアップコマンド
 settings-worktree-setup-detail = ワークツリーの作成後に実行します。未設定の場合は .worktreesetup を使用します。
 settings-worktree-setup-example = 例: pnpm install
@@ -347,7 +350,14 @@ task-title-example = 例: ログイン後のリダイレクトを直す
 task-home = 元のフォルダ
 task-place = ワークツリー
 task-place-worktree = 新しく作成
-task-place-project = 作成しない（元のフォルダで作業）
+task-place-project = 作成しない
+task-target = 実行先
+task-target-here = この Mac
+task-import-search = 番号またはタイトルで検索
+task-import-loading = 読み込み中…
+task-import-none = 見つかりませんでした
+task-import-linked = 紐付け: { $title }
+task-import-unlink = 紐付けを解除
 task-branch-use = ブランチ
 task-branch-existing = { $branch } を使用
 task-branch = ブランチ名（任意）
@@ -1132,8 +1142,8 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
     （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.setup・
-    worktree.run・worktree.cleanup・browser.profile・browser.automation で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.folder・
+    worktree.setup・worktree.run・worktree.cleanup・browser.profile・browser.automation で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -1266,6 +1276,9 @@ error-worktree-branch-name = ブランチ名に使えない文字が入ってい
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
 error-names-failed = 名前を生成できませんでした: { $detail }
 error-names-late = 時間内に返事がなかったため、名前を生成できませんでした
+error-import-failed = 取り込めませんでした: { $detail }
+error-import-late = 時間内に返事がなかったため、取り込めませんでした
+error-worktree-place = ワークツリーの作成場所を使用できません: { $folder }
 error-worktree-folder-name = ワークツリー名に使えません: { $name }
 error-worktree-folder-taken = このワークツリー名は、すでに使われています: { $name }
 error-worktree-branch-in-use = このブランチは、別の作業フォルダで使用中です: { $folder }

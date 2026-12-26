@@ -90,8 +90,8 @@
   --space-5: 20px;
 }
 
-/* アニメーションは、設定でオンにしたときだけ動かす（App.svelte）。端末の部品のものも止める */
-html:not(.animated) *,
+/* アニメーションは、設定でオンにしたときだけ動かす（App.svelte）。端末の部品のものも止める。読み込み中の印（Spinner）は、止まると固まって見えるので除く */
+html:not(.animated) *:not(.spinner),
 html:not(.animated) *::before,
 html:not(.animated) *::after {
   transition: none !important;

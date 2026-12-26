@@ -4,7 +4,9 @@
 
 use std::{collections::BTreeMap, path::PathBuf, sync::mpsc::channel};
 
-use app_core::{Active, Cleanup, Core, LinkPreview, LoadedConfig, Opened, Picture, Place, Running, Shortcut, phrases};
+use app_core::{
+    Active, Cleanup, Core, Importable, LinkPreview, LoadedConfig, Opened, Picture, Place, Running, Shortcut, phrases,
+};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
@@ -370,6 +372,31 @@ pub async fn generate_names(
 ) -> Result<Names, Message> {
     let ask = move || handle.state::<Core>().generate_names(project, &plugin, &title);
     spawn_blocking(ask).await.expect("generate_names panicked")
+}
+
+/// 新しいタスクの元にできるもの（Issue など）を、プラグインに探してもらう。終わるまで待つ。
+#[command]
+pub async fn importables(
+    handle: AppHandle,
+    project: ProjectId,
+    plugin: String,
+    words: String,
+) -> Result<Vec<Importable>, Message> {
+    let ask = move || handle.state::<Core>().importables(project, &plugin, &words);
+    spawn_blocking(ask).await.expect("importables panicked")
+}
+
+/// 取り込んだものを、タスクに紐付ける。
+#[command]
+pub async fn link_import(
+    handle: AppHandle,
+    task: TaskId,
+    plugin: String,
+    value: String,
+    title: String,
+) -> Result<(), Message> {
+    let link = move || handle.state::<Core>().link_import(task, &plugin, &value, &title);
+    spawn_blocking(link).await.expect("link_import panicked")
 }
 
 /// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。

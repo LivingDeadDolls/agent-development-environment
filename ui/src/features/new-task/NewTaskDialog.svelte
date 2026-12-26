@@ -1,14 +1,19 @@
 <script lang="ts">
   import { untrack } from 'svelte';
+  import { toMessage } from '../../app/to-message.ts';
   import { getAttempt, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
   import { BranchList } from '../../app/branch-list.svelte.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
+  import IconButton from '../../components/IconButton.svelte';
+  import ItemIcon from '../../components/ItemIcon.svelte';
+  import SegmentField from '../../components/SegmentField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import TextField from '../../components/TextField.svelte';
   import type { PluginChoice, PluginSetting } from '../../domain/plugin.ts';
   import { projectLabel, type Place, type Project } from '../../domain/workspace.ts';
+  import ImportDialog from './ImportDialog.svelte';
 
   /** project は、最初に選んでおくもの。 */
   let { project, onClose }: { project: Project; onClose: () => void } = $props();
@@ -29,6 +34,15 @@
   const starter = $derived(starters.find(({ command }) => command === workspace.view.now.starter)?.command ?? '');
   const { draft } = $derived(workspace);
   const named = $derived(draft.title.trim() !== '');
+
+  /** 取り込むものを選んでいるプラグイン */
+  let importing = $state.raw<(typeof plugins.importers)[number] | null>(null);
+  /** できたタスクに紐付けるもの。取り込んだ後で、プラグインをオフにしたら使えない */
+  const link = $derived(draft.link?.project === chosen && plugins.importers.some(({ plugin }) => plugin === draft.link?.plugin) ? draft.link : null);
+
+  /** タスクを動かす所。まだ、この Mac だけ */
+  // shortcut: SSH の接続先を登録できるようになったら、ここに並べて、addTask に渡す
+  let target = $state('');
 
   /** 起点。初めに、いつもの起点（usual）を入れておく */
   let base = $state('');
@@ -126,7 +140,10 @@
       if (already !== undefined && from) return void (opening = from.task);
       // 調べ終わる前に押しても、作れるなら作る
       const place: Place = !worktree || !(await possible) ? { kind: 'project' } : goingOn ? { kind: 'existing', branch: base, folder } : { kind: 'new', branch, base, folder };
+      const linking = link;
       opening = await workspace.addTask(chosen, draft.title, { place, launch: agent ? { command: starter, prompt: '', settings: Object.fromEntries(agent.options.map((option) => [option.key, valueOf(option)])) } : null });
+      // タスクはできているので、紐付けだけの失敗では、作り直させない
+      if (linking) await plugins.port.linkImport(opening, linking.plugin, linking.one).catch((e) => (workspace.error = toMessage(e)));
     });
 
   function close() {
@@ -144,19 +161,32 @@
       {/if}
     {/await}
   </div>
-  <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={t('task-title-example')} />
+  <div>
+    <div class="title">
+      <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={t('task-title-example')} />
+      {#each plugins.importers as one (one.plugin)}
+        <button type="button" tabindex="0" aria-label={one.title} data-tooltip={one.title} onclick={() => (importing = one)}><ItemIcon icon={one.icon ? { image: one.icon } : 'plug'} /></button>
+      {/each}
+    </div>
+    {#if link}
+      <div class="link"><span>{t('task-import-linked', { title: `${link.one.label} ${link.one.title}`.trim() })}</span><IconButton icon="close" size={12} label={t('task-import-unlink')} onclick={() => (workspace.draft.link = null)} /></div>
+    {/if}
+  </div>
+  <div class="row">
+    {#await possible then can}
+      {#if can}<SegmentField label={t('task-place')} bind:value={worktree} options={[{ value: true, label: t('task-place-worktree'), icon: 'tree' }, { value: false, label: t('task-place-project') }]} />{/if}
+    {/await}
+    <SelectField label={t('task-target')} bind:value={target} options={[{ value: '', label: t('task-target-here'), icon: 'monitor' }]} />
+  </div>
   {#await possible then can}
     {#if can}
-      <div class="row">
-        <SelectField label={t('task-place')} bind:value={worktree} options={[{ value: true, label: t('task-place-worktree'), icon: 'folder-plus' }, { value: false, label: t('task-place-project'), icon: 'folder' }]} />
-        {#if worktree && from}
+      {#if worktree}
+        {#if from}
           <SelectField label={t('task-branch-use')} bind:value={fresh} options={[{ value: true, label: t('task-branch-new'), icon: 'plus' }, { value: false, label: t('task-branch-existing', { branch: from.name }), icon: 'branch' }]} />
         {/if}
-      </div>
-      {#if worktree}
         <div class="names">
           <div class="row">
-            <TextField label={t('task-folder')} icon="folder" bind:value={folder} placeholder={t('task-folder-example')} disabled={generating} />
+            <TextField label={t('task-folder')} icon="tree" bind:value={folder} placeholder={t('task-folder-example')} disabled={generating} />
             {#if !goingOn}<TextField label={t('task-branch')} icon="branch" bind:value={branch} placeholder={t('task-branch-example')} disabled={generating} />{/if}
           </div>
           {#if namer}
@@ -189,6 +219,18 @@
     </div>
   {/if}
 </Dialog>
+{#if importing}
+  <ImportDialog
+    project={chosen}
+    plugin={importing.plugin}
+    icon={importing.icon ? { image: importing.icon } : 'plug'}
+    onPick={(one) => {
+      workspace.draft = { title: one.title, link: { project: chosen, plugin: importing!.plugin, one } };
+      importing = null;
+    }}
+    onClose={() => (importing = null)}
+  />
+{/if}
 
 <style>
   .row {
@@ -196,6 +238,62 @@
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: var(--space-3);
+  }
+
+  .title {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-end;
+  }
+
+  .title > :global(div) {
+    flex: 1;
+  }
+
+  /* 左の欄と、高さをそろえる */
+  .title > button {
+    display: grid;
+    flex: none;
+    place-items: center;
+    padding: 6px var(--space-3);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--bg);
+    font-size: var(--text-xl);
+    line-height: 1.5;
+  }
+
+  .title > button::before {
+    grid-area: 1 / 1;
+    content: '\200b';
+  }
+
+  .title > button > :global(*) {
+    grid-area: 1 / 1;
+  }
+
+  .title > button:hover {
+    background: var(--raised);
+  }
+
+  .title > button:focus-visible {
+    border-color: var(--focus);
+    outline: none;
+  }
+
+  .link {
+    display: flex;
+    gap: var(--space-1);
+    align-items: center;
+    margin-block-start: var(--space-1);
+    color: var(--muted);
+    font-size: var(--text-s);
+  }
+
+  .link span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .names {

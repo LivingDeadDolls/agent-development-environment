@@ -1,4 +1,7 @@
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+};
 
 use kernel::{Base, Colors};
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,7 @@ pub struct Config {
     pub notifications: Notifications,
     pub browser: Browser,
     pub changes: Changes,
+    pub worktree: Worktrees,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
     /// 標準から変えたショートカット（操作 → `cmd+shift+t` のような文字。プラグインのコマンドは、プラグイン → コマンド → 文字）。
@@ -51,10 +55,21 @@ pub struct Project {
     pub browser: ProjectBrowser,
 }
 
-/// タスクの worktree を作ったときと消す前に動かすもの。
+/// タスクの worktree の、どのプロジェクトでも同じもの。
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Worktrees {
+    /// 作る場所。絶対パスか、`~/` で始まるか、プロジェクトのフォルダから見たパス。空なら、リポジトリの隣
+    pub folder: String,
+}
+
+/// タスクの worktree を作る場所と、作ったときと消す前に動かすもの。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Worktree {
+    /// 作る場所（`Worktrees::folder` と同じ書き方）。空なら、全体のもの
+    #[serde(skip_serializing_if = "usual")]
+    pub folder: String,
     /// 作ったときのコマンド。空なら、リポジトリの `.worktreesetup` と `.worktreecleanup` を使う
     #[serde(skip_serializing_if = "usual")]
     pub setup: String,
@@ -447,6 +462,15 @@ impl Config {
         self.shortcuts.extend(value.map(|value| (name.to_owned(), value)));
     }
 
+    /// `project` の worktree を作る場所。決めていなければ None。
+    pub fn worktree_folder(&self, project: &Path, home: &Path) -> Option<PathBuf> {
+        let own = project.to_str().and_then(|path| self.projects.get(path)).map(|own| &own.worktree.folder);
+        let folder = own.filter(|folder| !folder.is_empty()).unwrap_or(&self.worktree.folder);
+        let in_home = folder.strip_prefix('~').filter(|rest| rest.is_empty() || rest.starts_with('/'));
+        let at = in_home.map_or_else(|| project.join(folder), |rest| home.join(rest.trim_start_matches('/')));
+        (!folder.is_empty()).then_some(at)
+    }
+
     /// 使える値に直す。
     pub fn checked(mut self) -> Self {
         let appearance = &mut self.appearance;
@@ -479,7 +503,9 @@ impl Config {
             font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
             *font = font.trim().into();
         }
+        self.worktree.folder = self.worktree.folder.trim().into();
         for Project { worktree, .. } in self.projects.values_mut() {
+            worktree.folder = worktree.folder.trim().into();
             worktree.setup = worktree.setup.trim().into();
             worktree.cleanup = worktree.cleanup.trim().into();
         }

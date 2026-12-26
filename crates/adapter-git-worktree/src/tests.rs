@@ -161,6 +161,34 @@ fn a_suggested_name_is_made_usable() {
 }
 
 #[test]
+fn worktrees_are_kept_apart_by_repository_in_the_chosen_place_and_older_ones_stay_where_they_are() {
+    let root = tempfile::tempdir().unwrap();
+    let place = root.path().canonicalize().unwrap();
+    let project = repository(&place);
+    let before = near(&project, "a");
+    let chosen = project.join("../trees");
+    let trees = GitWorktrees::new(move |_| Some(chosen.clone()));
+    let make = |trees: &GitWorktrees| {
+        let base = trees.base(&project, "", &GO)?;
+        trees.create(&project, &base, Branch::Near("b"), "", &GO).map(|made| PathBuf::from(made.folder))
+    };
+    let made = make(&trees).unwrap();
+    assert_eq!(made, place.join("trees").join(project.file_name().unwrap()).join("b"));
+    // 使っている名前は、新しい場所で見る
+    let names = Names { worktree: "b".into(), branch: "c".into() };
+    assert_eq!(trees.usable(&project, names).unwrap().worktree, "b-2");
+    // 場所を変える前のものも、後のものも消せる
+    for folder in [&before, &made] {
+        trees.remove(&project, folder).unwrap();
+        assert!(!folder.exists());
+    }
+    let file = place.join("file");
+    std::fs::write(&file, "").unwrap();
+    let refused = make(&GitWorktrees::new(move |_| Some(file.clone())));
+    assert!(matches!(refused, Err(WorktreeError::Place(..))), "{refused:?}");
+}
+
+#[test]
 fn work_starts_from_the_newest_default_branch_of_origin() {
     let root = tempfile::tempdir().unwrap();
     let (project, origin) = with_origin(root.path());

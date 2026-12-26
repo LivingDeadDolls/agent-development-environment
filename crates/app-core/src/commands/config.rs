@@ -21,8 +21,18 @@ use crate::{
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] =
-    &["general", "appearance", "terminal", "editor", "files", "browser", "notifications", "changes", "themes"];
+const SECTIONS: &[&str] = &[
+    "general",
+    "appearance",
+    "terminal",
+    "editor",
+    "files",
+    "browser",
+    "notifications",
+    "changes",
+    "worktree",
+    "themes",
+];
 /// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
 const BASE: &str = "changes.base";
 /// 全体の値も、プロジェクトだけの値もあるもの
@@ -95,7 +105,10 @@ impl Core {
                 if let Some(path) = &project {
                     let base = config.projects.get(path).map(|project| project.base.as_str());
                     all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
-                    let own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
+                    let mut own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
+                    if own.folder.is_empty() {
+                        own.folder.clone_from(&config.worktree.folder);
+                    }
                     let items = worktree_items(&own);
                     let items = items.as_object().into_iter().flatten();
                     all.extend(items.map(|(item, v)| json!({ "key": format!("worktree.{item}"), "value": v })));
@@ -119,7 +132,7 @@ impl Core {
             "set" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Set { key, value, project } = ask.read()?;
-                if let Some(item) = key.strip_prefix("worktree.") {
+                if let Some(item) = own_worktree(&key, project) {
                     return self.set_worktree(&key, item, Some(value), project);
                 }
                 if let Some(project) = project.filter(|_| [PROFILE, AUTOMATION].contains(&key.as_str())) {
@@ -135,7 +148,7 @@ impl Core {
             "reset" => {
                 let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
                 let Reset { key, project } = ask.read()?;
-                if let Some(item) = key.strip_prefix("worktree.") {
+                if let Some(item) = own_worktree(&key, project) {
                     return self.set_worktree(&key, item, None, project).and(DONE);
                 }
                 if let Some(project) = project.filter(|_| [PROFILE, AUTOMATION].contains(&key.as_str())) {
@@ -373,8 +386,13 @@ impl Core {
 }
 
 /// 決めていない項目も入れたもの（保存する形には、決めたものしか無い）。
-fn worktree_items(Worktree { setup, run, cleanup }: &Worktree) -> Value {
-    json!({ "setup": setup, "run": run, "cleanup": cleanup })
+fn worktree_items(Worktree { folder, setup, run, cleanup }: &Worktree) -> Value {
+    json!({ "folder": folder, "setup": setup, "run": run, "cleanup": cleanup })
+}
+
+/// プロジェクトごとに決める、worktree の項目の名前。全体の値もあるのは、作る場所だけ。
+fn own_worktree(key: &str, project: Option<ProjectId>) -> Option<&str> {
+    key.strip_prefix("worktree.").filter(|item| project.is_some() || *item != "folder")
 }
 
 fn pointer(key: &str) -> String {

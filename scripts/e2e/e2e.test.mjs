@@ -1903,6 +1903,22 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     await sees('#12 ログインの後に、開いていたページへ戻す');
     assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
     shot('GitHub の PR');
+    // 新しいタスクに Issue を取り込むと、題がタスクの名前になり、サイドパネルに出る
+    click('button', '新しいタスク');
+    await sees('GitHub の Issue から取り込む');
+    click('button', 'GitHub の Issue から取り込む');
+    await sees('ログインすると、いつもトップページに戻る');
+    shot('Issue の取り込み');
+    key('return');
+    await sees('紐付け: #7 ログインすると、いつもトップページに戻る');
+    click('radiobutton', '作成しない');
+    act({ click: { role: 'button', name: '作成' } });
+    const taken = await until(() => rows('task', 'list').find(([, , title]) => title === 'ログインすると、いつもトップページに戻る')?.[0] ?? assert.fail('まだ無い'));
+    await sees('紐付けた Issue');
+    shot('紐付けた Issue');
+    cli(['task', 'open', task]);
+    await gone('紐付けた Issue');
+    cli(['task', 'remove', taken]);
     // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
     const state = gitHub(gh);
     setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });

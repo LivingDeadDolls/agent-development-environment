@@ -43,6 +43,7 @@ my %LOADING = (
     my $here = here();
     my ($owner, $name) = split /\//, $$here{repo};
     my $known = $$here{pull};
+    $$here{links} = links()->{ env('TASK_ID') } // [];
     return {
       host => $$here{host},
       key => [@$here{qw(repo branch head)}, $known // ''],

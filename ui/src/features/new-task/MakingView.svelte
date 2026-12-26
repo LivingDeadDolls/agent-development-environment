@@ -3,7 +3,7 @@
   import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
-  import StatusMark from '../../components/StatusMark.svelte';
+  import Spinner from '../../components/Spinner.svelte';
   import type { Making } from '../../domain/workspace.ts';
 
   /** まだ使えないタスクの、タブの代わり。進み具合か、止まった理由を出す。 */
@@ -48,7 +48,7 @@
       <ol>
         {#each steps as [name, label], i (name)}
           <li class={{ waiting: i > now }} aria-current={i === now ? 'step' : undefined}>
-            <span>{#if i < now}<Icon name="check" size={13} />{:else if i === now}<StatusMark status="working" label={t('tab-working')} />{/if}</span>{label}
+            <span>{#if i < now}<Icon name="check" size={13} />{:else if i === now}<Spinner label={t('tab-working')} size={13} />{/if}</span>{label}
           </li>
         {/each}
       </ol>

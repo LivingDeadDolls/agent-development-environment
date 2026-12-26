@@ -187,6 +187,9 @@ settings-image-remove = Remove the image
 settings-worktree-base = Base branch
 settings-worktree-base-detail = New worktrees start from it, and changes are compared with it.
 settings-worktree-base-words = start compare main develop
+settings-worktree-folder = Location
+settings-worktree-folder-detail = Kept in a folder for each project. If not set, they go next to the project.
+settings-worktree-folder-example = e.g. ~/worktrees, ../worktrees
 settings-worktree-setup = Setup command
 settings-worktree-setup-detail = Runs after a worktree is created. If not set, .worktreesetup is used.
 settings-worktree-run = Run setup
@@ -347,7 +350,14 @@ task-title-example = e.g. Fix the redirect after login
 task-home = Original folder
 task-place = Worktree
 task-place-worktree = Create new
-task-place-project = None (work in the original folder)
+task-place-project = Don’t create
+task-target = Run on
+task-target-here = This Mac
+task-import-search = Search by number or title
+task-import-loading = Loading…
+task-import-none = Nothing found
+task-import-linked = Linked: { $title }
+task-import-unlink = Unlink
 task-branch-use = Branch
 task-branch-existing = Use { $branch }
 task-branch = Branch name (optional)
@@ -1176,7 +1186,7 @@ cli-usage =
     browser open means the current task (tab list and browser list show the tabs of every task), [folder] means the
     current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.setup,
+    --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.folder, worktree.setup,
     worktree.run, worktree.cleanup, browser.profile and browser.automation).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
@@ -1318,6 +1328,9 @@ error-worktree-branch-name = The branch name has characters that can’t be used
 error-worktree-branch-taken = This branch name is already in use: { $branch }
 error-names-failed = Couldn’t generate names: { $detail }
 error-names-late = Couldn’t generate names because there was no reply in time
+error-import-failed = Couldn’t import: { $detail }
+error-import-late = Couldn’t import because there was no reply in time
+error-worktree-place = Can’t use the location for worktrees: { $folder }
 error-worktree-folder-name = This can’t be used as a worktree name: { $name }
 error-worktree-folder-taken = This worktree name is already taken: { $name }
 error-worktree-branch-in-use = This branch is used by another working folder: { $folder }

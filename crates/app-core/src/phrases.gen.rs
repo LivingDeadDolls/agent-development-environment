@@ -753,6 +753,18 @@ pub fn settings_worktree_base_words() -> Message {
     Message { key: "settings-worktree-base-words".into(), args: [].into() }
 }
 
+pub fn settings_worktree_folder() -> Message {
+    Message { key: "settings-worktree-folder".into(), args: [].into() }
+}
+
+pub fn settings_worktree_folder_detail() -> Message {
+    Message { key: "settings-worktree-folder-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_folder_example() -> Message {
+    Message { key: "settings-worktree-folder-example".into(), args: [].into() }
+}
+
 pub fn settings_worktree_setup() -> Message {
     Message { key: "settings-worktree-setup".into(), args: [].into() }
 }
@@ -1391,6 +1403,34 @@ pub fn task_place_worktree() -> Message {
 
 pub fn task_place_project() -> Message {
     Message { key: "task-place-project".into(), args: [].into() }
+}
+
+pub fn task_target() -> Message {
+    Message { key: "task-target".into(), args: [].into() }
+}
+
+pub fn task_target_here() -> Message {
+    Message { key: "task-target-here".into(), args: [].into() }
+}
+
+pub fn task_import_search() -> Message {
+    Message { key: "task-import-search".into(), args: [].into() }
+}
+
+pub fn task_import_loading() -> Message {
+    Message { key: "task-import-loading".into(), args: [].into() }
+}
+
+pub fn task_import_none() -> Message {
+    Message { key: "task-import-none".into(), args: [].into() }
+}
+
+pub fn task_import_linked(arg_title: Arg) -> Message {
+    Message { key: "task-import-linked".into(), args: [("title".into(), arg_title)].into() }
+}
+
+pub fn task_import_unlink() -> Message {
+    Message { key: "task-import-unlink".into(), args: [].into() }
 }
 
 pub fn task_branch_use() -> Message {
@@ -4059,6 +4099,18 @@ pub fn error_names_failed(arg_detail: Arg) -> Message {
 
 pub fn error_names_late() -> Message {
     Message { key: "error-names-late".into(), args: [].into() }
+}
+
+pub fn error_import_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-import-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_import_late() -> Message {
+    Message { key: "error-import-late".into(), args: [].into() }
+}
+
+pub fn error_worktree_place(arg_folder: Arg) -> Message {
+    Message { key: "error-worktree-place".into(), args: [("folder".into(), arg_folder)].into() }
 }
 
 pub fn error_worktree_folder_name(arg_name: Arg) -> Message {

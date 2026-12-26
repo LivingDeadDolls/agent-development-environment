@@ -5,6 +5,7 @@ use warnings;
 use utf8;
 use Digest::MD5 'md5_hex';
 use Encode qw(decode_utf8 encode_utf8);
+use Fcntl 'LOCK_EX';
 use File::Basename 'dirname';
 use JSON::PP ();
 use POSIX ();
@@ -229,6 +230,36 @@ sub tree {
     seen => md5_hex(encode_utf8(git('diff', '--cached', '--raw', '--no-abbrev') // '')),
   };
 }
+
+# 覚えてある JSON（{ 名前 → 中身 }）。変えるときは change_json で、$act に渡して書き換える。ほかの呼び出しと同時でも、失われない
+sub read_json { my ($name) = @_; return eval { $JSON->decode(slurp("$DATA/$name.json") // '{}') } // {} }
+sub change_json {
+  my ($name, $act) = @_;
+  open my $turn, '>', "$DATA/.$name" or die "$DATA: $!\n";
+  flock $turn, LOCK_EX;
+  my $all = read_json($name);
+  $act->($all);
+  put("$DATA/$name.json", $JSON->encode($all));
+}
+
+# タスクに紐付けた Issue。{ タスクの番号 → [{ view, host, repo, number, title }] }
+sub links { return read_json('links') }
+sub change_links {
+  my ($act) = @_;
+  # もう無いタスクのものは、残さない
+  my %there = map { $$_{id} => 1 } @{ app_json('task', 'list') };
+  change_json(links => sub {
+    my ($links) = @_;
+    delete $$links{$_} for grep { !$there{$_} } keys %$links;
+    $act->($links);
+  });
+}
+
+# 端末やエージェントに見せる 1 行の、1 つの欄。ほかの人が書いた題などから、制御文字と見えない文字を除く
+sub plain { return ($_[0] // '') =~ s/[\x{ad}\x{61c}\x{200b}\x{200c}\x{200e}\x{200f}\x{202a}-\x{202e}\x{2060}-\x{206f}\x{feff}\x{e0000}-\x{e007f}]//gr =~ s/[\x00-\x1f\x7f-\x9f\x{2028}\x{2029}]+/ /gr }
+
+# 同じ Issue か
+sub same_link { my ($one, $other) = @_; return $$one{host} eq $$other{host} && lc $$one{repo} eq lc $$other{repo} && $$one{number} == $$other{number} }
 
 # 今いるブランチの、PR の下書きの名前。kept の中の draft-<これ>（利用者が書いているもの）と handed-<これ>（エージェントが渡したもの）
 sub draft_name { my ($here) = @_; return md5_hex(encode_utf8("$$here{host}/$$here{from} $$here{head}")) }

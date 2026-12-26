@@ -52,14 +52,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' }, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' }, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, worktree: { folder: '' }, projects: {} }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
-    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null, options: [{ key: '1', title: '1', choices: [''], value: '', own: null }] }] },
+    plugins: { importers: [{ plugin: '1', title: '1', icon: null }], all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null, options: [{ key: '1', title: '1', choices: [''], value: '', own: null }] }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
@@ -90,8 +90,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
   const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, defaultBase: async () => '', ...state });
-  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-place⟧.*⟦task-place-worktree⟧.*⟦task-place-project⟧.*⟦task-folder⟧.*⟦task-folder-example⟧.*⟦task-branch⟧.*⟦task-branch-example⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
+  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-place⟧.*⟦task-place-worktree⟧.*⟦task-place-project⟧.*⟦task-target⟧.*⟦task-target-here⟧.*⟦task-folder⟧.*⟦task-folder-example⟧.*⟦task-branch⟧.*⟦task-branch-example⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
   assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-example⟧.*⟦task-agent⟧.*⟦settings-none⟧/s);
+  assert.match(await newTask({ draft: { title: '1', link: { project: 1, plugin: '1', one: { value: '1', title: '1', label: '#1' } } } }), /⟦task-import-linked⟧.*⟦task-import-unlink⟧/s);
+  assert.match(await drawPart('/src/features/new-task/ImportDialog.svelte', { project: 1, plugin: '1', icon: 'plug' }), /⟦task-import-search⟧.*⟦task-import-loading⟧/s);
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
   assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);

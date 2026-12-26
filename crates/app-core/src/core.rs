@@ -194,10 +194,13 @@ impl Core {
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let (pages, page_news) = channel();
         let webkit = WebKit::new(pages);
+        let home = std::env::home_dir().unwrap_or_default();
+        let config = Settings::new(Box::new(TomlFile(settings_path.clone())));
+        let worktrees = GitWorktrees::new(move |project| config.get().ok()?.worktree_folder(project, &home));
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
-                tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
+                tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::new(worktrees)),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
                 records: Box::new(r.clone()),
                 drafts: Box::new(r.clone()),

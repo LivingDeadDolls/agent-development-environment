@@ -1,0 +1,8 @@
+# 新しいタスクに取り込む Issue の一覧。選ぶのに要るものだけを聞く
+query ($words: String!) {
+  search(type: ISSUE_ADVANCED, query: $words, first: 50) {
+    nodes {
+      ... on Issue { number title url }
+    }
+  }
+}

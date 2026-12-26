@@ -221,7 +221,9 @@
     "draft-other": "エージェントの下書きがあります。",
     "draft-use": "使う",
     "draft-ignore": "使わない",
-    "threads-cut": "会話が {count} 件あるため、新しい 100 件を表示しています"
+    "threads-cut": "会話が {count} 件あるため、新しい 100 件を表示しています",
+    "links": "紐付けた Issue",
+    "unlink": "紐付けを解除"
   },
   "en": {
     "problem-missing": "GitHub CLI (gh) not found",
@@ -445,6 +447,8 @@
     "draft-other": "An agent left another draft.",
     "draft-use": "Use It",
     "draft-ignore": "Ignore",
-    "threads-cut": "Showing the latest 100 of {count} conversations"
+    "threads-cut": "Showing the latest 100 of {count} conversations",
+    "links": "Linked issues",
+    "unlink": "Unlink"
   }
 }

@@ -218,7 +218,7 @@ fn the_commands_are_set_for_one_project() {
         all.as_array().unwrap().iter().filter(ours).map(one).collect::<BTreeMap<_, _>>()
     };
     let all = |run: &str| {
-        [("changes.base", ""), ("worktree.setup", ""), (key, run), ("worktree.cleanup", "")]
+        [("changes.base", ""), ("worktree.folder", ""), ("worktree.setup", ""), (key, run), ("worktree.cleanup", "")]
             .map(|(k, v)| (k.into(), v.into()))
             .into()
     };

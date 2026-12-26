@@ -87,7 +87,7 @@ impl Setups {
     fn plan(
         &self,
         folder: &Path,
-        Worktree { setup, run, cleanup }: Worktree,
+        Worktree { setup, run, cleanup, .. }: Worktree,
         say: impl Fn(Message) -> String,
     ) -> Option<Setup> {
         let asks = match run {

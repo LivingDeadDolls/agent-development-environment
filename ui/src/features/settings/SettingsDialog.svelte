@@ -54,7 +54,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'notifications', 'shortcuts');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'worktree', 'notifications', 'shortcuts');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -252,8 +252,8 @@
     {#if page === 'plugins'}
       {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
-    {:else if chosen && page === 'worktree'}
-      {#key chosen.id}<WorktreePage project={chosen} />{/key}
+    {:else if page === 'worktree'}
+      {#key chosen?.id}<WorktreePage project={chosen ?? null} />{/key}
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}

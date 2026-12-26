@@ -12,6 +12,7 @@
 - 聞くのは、見えている間だけ（`page/base.js` の `useLoad`）。上限に当たったら、戻る時刻まで聞かない（`common.pl` の `api`）。
 - `load.pl` は、GitHub の返事を読まずに、そのままページへ渡す（Perl の JSON は遅い）。何を出すかは、ページの `pull.js` などの、画面の部品を使わない関数で決める。
 - 検索は `ISSUE_ADVANCED`。いくつものリポジトリは `(repo:a OR repo:b)` と囲む。空白で並べると、0 件になる。
+- タスクに紐付けた Issue は、データのフォルダの `links.json`（`common.pl` の `links`）に、タスクの番号ごとに覚える。GitHub には何も書かない。
 - 文は `texts.json`（日本語と英語）。
 - `page/vendor/` は、[Preact](https://preactjs.com) 11.3.0（MIT）と [htm](https://github.com/developit/htm) 3.1.1（Apache-2.0）の配布物。直したのは、`hooks.js` の読み込み先と、ソースマップの行だけ。
 

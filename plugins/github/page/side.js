@@ -20,6 +20,34 @@ function Reviewers({ pull }) {
   `;
 }
 
+/** 今のタスクに紐付けた Issue。押すとタブで開く */
+function Links({ links, reload }) {
+  if (!links.length) return null;
+  const unlink = async ({ host, repo, number }) => {
+    await run('issues', 'unlink', `https://${host}/${repo}/issues/${number}`);
+    await reload();
+  };
+  return html`
+    <section>
+      <header><h2>${t('links')}</h2></header>
+      <ul class="checks">
+        ${links.map(
+          (one) => html`
+            <li key=${`${one.host}/${one.repo}#${one.number}`}>
+              <div class="row">
+                <button type="button" tabindex="0" class="plain grow" onClick=${() => open({ view: 'issue', host: one.host, repo: one.repo, number: one.number })}>
+                  <${Icon} name="issue" size=${14} /><span class="name">${one.title}</span><span class="muted">#${one.number}</span>
+                </button>
+                <${IconButton} icon="close" size=${12} label=${t('unlink')} onClick=${() => void unlink(one)} />
+              </div>
+            </li>
+          `,
+        )}
+      </ul>
+    </section>
+  `;
+}
+
 const Branches = ({ base, head }) => html`<p class="muted branches">${base && html`<code>${base}</code> ← `}<code>${head}</code></p>`;
 
 function Pull({ host, pull }) {
@@ -177,6 +205,7 @@ function Side() {
       ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
       ${!said && !problem && html`<p class="note">${t('loading')}</p>`}
       ${here?.work && html`<${Acts} key=${here.place} here=${here} place=${place} pull=${pull} reload=${reload} />`}
+      ${here?.links && html`<${Links} links=${here.links} reload=${reload} />`}
       ${pull && html`<${Pull} key=${pull.id} host=${here.host} pull=${pull} />`}
     </main>
   `;

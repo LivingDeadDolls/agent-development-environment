@@ -132,6 +132,11 @@ export class Plugins {
     );
   }
 
+  /** 新しいタスクに、ほかのサービスのものを取り込めるもの。 */
+  get importers(): { plugin: string; title: string; icon: string | null }[] {
+    return this.#usable.flatMap(({ id: plugin, icon, import: title }) => (title ? [{ plugin, title, icon }] : []));
+  }
+
   /** 指示を打ち込める、エージェントのコマンドか。 */
   isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
 

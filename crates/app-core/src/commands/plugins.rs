@@ -9,7 +9,7 @@ use std::{
 
 use config::Config;
 use kernel::{Arg, Message, TaskId};
-use plugin::{Manifest, Setting, Text};
+use plugin::{Importable, Manifest, Setting, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use task::{Names, ProjectId};
@@ -28,6 +28,8 @@ const PLUGIN_DATA: &str = "TASK_PLUGIN_DATA";
 /// 画面の言語（`ja` など）。スクリプトが、エラーの文を合わせる。
 const LANGUAGE: &str = "TASK_LANGUAGE";
 
+/// 取り込めるものの一覧と、紐付けを待つ時間。
+const IMPORTING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 30 });
 /// 名前が付くのを待つ時間。
 const NAMING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
 
@@ -139,6 +141,7 @@ impl Core {
                         author,
                         detail,
                         programs,
+                        import,
                         commands,
                         events,
                         settings,
@@ -170,7 +173,7 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "import": text(import.map(|import| import.title)), "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -321,6 +324,48 @@ impl Core {
             return Err(failed(said));
         };
         self.tasks()?.usable_names(project, Names { worktree, branch }).map_err(task_error)
+    }
+
+    /// `[import]` のファイルを、決まった引数で動かし、出力を返す。
+    fn import(
+        &self,
+        project: &str,
+        task: Option<TaskId>,
+        plugin: &str,
+        folder: Option<&str>,
+        args: &[&str],
+    ) -> Result<String, Message> {
+        let run = |manifest: &Manifest| manifest.import.as_ref().map(|import| import.run.clone());
+        let found =
+            self.scripts(project, task, |id, manifest| run(manifest).filter(|_| id == plugin)).into_iter().next();
+        let (script, own, env) = found.ok_or_else(|| phrases::error_plugin_off(Arg::Text(plugin.into())))?;
+        let folder = folder.map_or(own.as_path(), Path::new);
+        if !folder.is_dir() {
+            return Err(phrases::error_project_folder_missing(Arg::Text(folder.display().to_string())));
+        }
+        let start = Instant::now();
+        adapter_plugin_folder::read_within(IMPORTING, &script, args, folder, &env).map_err(|detail| {
+            log::warn!("{plugin} could not {} what to import", args[0]);
+            // 時間切れの理由は、プラグインの言葉ではない
+            if start.elapsed() < IMPORTING {
+                phrases::error_import_failed(Arg::Text(detail))
+            } else {
+                phrases::error_import_late()
+            }
+        })
+    }
+
+    /// プラグインが見つけた、新しいタスクの元にできるもの。`words` が空なら、新しいもの。
+    pub fn importables(&self, project: ProjectId, plugin: &str, words: &str) -> Result<Vec<Importable>, Message> {
+        let path = self.project_path(project)?;
+        self.import(&path, None, plugin, Some(&path), &["list", words.trim()]).map(|said| plugin::importables(&said))
+    }
+
+    /// 取り込んだものを、タスクに紐付ける。覚えるのは、プラグイン。
+    pub fn link_import(&self, task: TaskId, plugin: &str, value: &str, title: &str) -> Result<(), Message> {
+        // 作業する所ができる前に呼ばれるので、タスクのフォルダは使わない
+        let project = self.tasks()?.project_folder(task).map_err(task_error)?;
+        self.import(&project, Some(task), plugin, None, &["link", value, title]).map(drop)
     }
 
     /// 有効なプラグインの、`which` が選ぶファイル。先に有効にしたものから。`project` は、設定を引くプロジェクトのフォルダ。
