@@ -1,7 +1,7 @@
 id = "github"
 name = "GitHub"
 version = "1.0.0"
-detail = { ja = "PR・Issue・CI を見て、操作します。", en = "View and manage pull requests, issues and CI." }
+detail = { ja = "PR・Issue・CI の確認と操作ができます。", en = "View and manage pull requests, issues and CI." }
 
 [[pages]]
 id = "side"
@@ -95,7 +95,7 @@ project = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "空欄なら、ターミナルの gh を使います。", en = "Leave blank to use gh from the terminal." }
+detail = { ja = "空欄の場合は、ターミナルの gh を使います。", en = "Leave blank to use gh from the terminal." }
 default = ""
 
 # 設定の子ページ。行と操作は account.pl が受け持つ

@@ -55,7 +55,7 @@ open target/release/bundle/macos
 
 ## エージェントに、このアプリを操作させる
 
-設定の「一般」にある「CLI 操作用のスキル」でインストールすると、Claude Code や Codex が、タスクやタブの操作のしかたを読めるようになります（CLI では `skills install`）。
+設定の「一般」にある「CLI 操作スキル」でインストールすると、Claude Code や Codex が、タスクやタブの操作のしかたを読めるようになります（CLI では `skills install`）。
 
 ## 直すとき
 

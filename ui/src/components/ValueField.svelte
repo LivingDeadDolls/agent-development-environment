@@ -10,7 +10,7 @@
     commit: (text: string) => Promise<void>;
   }
   let { label, value, unit, code = false, commit, type = 'text', placeholder, ...rest }: Props = $props();
-  /** 数だけの欄は狭くする。placeholder が文（「全体と同じ（…）」など）なら、狭いと読めない */
+  /** 数だけの欄は狭くする。placeholder が文（「全体の設定に従う（…）」など）なら、狭いと読めない */
   const narrow = $derived(type === 'number' && !/\D/.test(placeholder ?? ''));
   /** 保存を待っている数。待つ間に変えた続きを、前の値に戻さない */
   let waiting = $state(0);

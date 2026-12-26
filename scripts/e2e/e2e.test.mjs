@@ -395,7 +395,7 @@ test('ファイルを開いて直すと保存でき、外で書き換えられ�
   type('c');
   await sees('● note.txt');
   writeFileSync(at, 'agent 2\r\nabtwo\r\n');
-  await sees('ほかで書き換えられました');
+  await sees('ファイルが外部で変更されました');
   shot('ファイルを直す');
   key('s', 'cmd');
   await wait(500);
@@ -569,7 +569,7 @@ test('ターミナルの中を検索する', async () => {
 });
 
 test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
-  for (const [page, item] of [['一般', 'コマンドで操作'], ['表示', '画面の拡大率'], ['ターミナル', 'さかのぼれる行数'], ['通知', 'ほかのアプリを使っているとき'], ['ショートカット', '新しいタブ'], ['プラグイン', 'プラグインを追加']]) {
+  for (const [page, item] of [['一般', 'コマンドで操作'], ['表示', '画面の拡大率'], ['ターミナル', 'スクロールバックの行数'], ['通知', 'ほかのアプリの使用中'], ['ショートカット', '新しいタブ'], ['プラグイン', 'プラグインを追加']]) {
     await settings(page);
     await sees(item);
     close();
@@ -579,7 +579,7 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   click('checkbox', 'タブに名前を表示');
   await until(() => assert.match(config(), /tab_names = false/));
   // 上の操作で、ここまで送られている。隠れている欄を押すと、送る動きで、開いた一覧が閉じる
-  click('popupbutton', '作業の印');
+  click('popupbutton', '作業状態の表示');
   click('statictext', '記号');
   await until(() => assert.match(config(), /status_marks = "symbol"/));
   shot('設定');
@@ -749,7 +749,7 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /zshrc/);
   await settings('表示');
   await sees('背景.gif');
-  click('textfield', 'ウィンドウの透過');
+  click('textfield', 'ウィンドウの透明度');
   key('a', 'cmd');
   type('20');
   key('return');
@@ -757,7 +757,7 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   shot('背景の設定');
   cli(['config', 'reset', 'appearance.transparency']);
   click('button', '画像を外す');
-  await gone('画像の濃さ');
+  await gone('画像の不透明度');
   assert.doesNotMatch(config(), /background_image/);
   close();
   await gone('設定の分類');
@@ -1727,7 +1727,7 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   cli(['config', 'set', 'terminal.font_size', 15]);
   assert.match(config(), /font_size = 15/);
   await settings('ターミナル');
-  await sees('"文字の大きさ" = "15"');
+  await sees('"フォントサイズ" = "15"');
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);

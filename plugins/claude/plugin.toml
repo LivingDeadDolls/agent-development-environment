@@ -94,13 +94,13 @@ page = "accounts"
 [[settings]]
 key = "usage"
 title = { ja = "使用量を確認", en = "Check usage" }
-detail = { ja = "アカウントのページとメニューに、利用枠の使用率を出します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
+detail = { ja = "アカウントのページとメニューに、利用枠の使用率を表示します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
 default = true
 
 [[settings]]
 key = "name_branches"
-title = { ja = "ブランチ名を付ける", en = "Name branches" }
-detail = { ja = "ワークツリーを作るとき、タスク名を Claude に送って付けます。", en = "Sends the task name to Claude to name the branch of a new worktree." }
+title = { ja = "ブランチ名を自動生成", en = "Name branches" }
+detail = { ja = "ワークツリーの作成時に、タスク名を Claude に送って生成します。", en = "Sends the task name to Claude to name the branch of a new worktree." }
 default = true
 project = true
 
@@ -115,7 +115,7 @@ code = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "空欄なら、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }
+detail = { ja = "空欄の場合は、ターミナルの claude を使います。", en = "Leave blank to use claude from the terminal." }
 default = ""
 
 # 設定の子ページ。行と操作は account.sh が受け持つ

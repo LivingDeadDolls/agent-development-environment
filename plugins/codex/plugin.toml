@@ -76,7 +76,7 @@ project = true
 # 承認の確認に、誰が答えるか（approvals_reviewer）。auto_review なら、codex が審査する
 [[settings]]
 key = "reviewer"
-title = { ja = "承認する人", en = "Who approves" }
+title = { ja = "承認者", en = "Who approves" }
 default = ""
 choices = ["", "user", "auto_review"]
 choices_run = "./choices.sh"
@@ -95,12 +95,12 @@ values = { sandbox = "", approval = "", reviewer = "" }
 
 [[setting_groups.sets]]
 title = "Read Only"
-detail = { ja = "読むだけ。変更は確認", en = "Reads only. Asks before changes" }
+detail = { ja = "読み取りのみ。変更時は確認", en = "Reads only. Asks before changes" }
 values = { sandbox = "read-only", approval = "on-request", reviewer = "user" }
 
 [[setting_groups.sets]]
 title = "Default"
-detail = { ja = "作業フォルダの中は自由", en = "Free inside the working folder" }
+detail = { ja = "作業フォルダ内は自由に変更", en = "Free inside the working folder" }
 values = { sandbox = "workspace-write", approval = "on-request", reviewer = "user" }
 
 [[setting_groups.sets]]
@@ -134,13 +134,13 @@ page = "accounts"
 [[settings]]
 key = "usage"
 title = { ja = "使用量を確認", en = "Check usage" }
-detail = { ja = "アカウントのページとメニューに、利用枠の使用率を出します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
+detail = { ja = "アカウントのページとメニューに、利用枠の使用率を表示します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
 default = true
 
 [[settings]]
 key = "remember"
-title = { ja = "会話をタブごとに覚える", en = "Remember conversations per tab" }
-detail = { ja = "分岐と、中断した会話の再開に使います。初めに、Codex の確認が出ます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
+title = { ja = "会話をタブごとに記憶", en = "Remember conversations per tab" }
+detail = { ja = "会話の分岐と再開に使います。初回は、Codex の確認が表示されます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
 default = false
 
 [[settings]]
@@ -154,7 +154,7 @@ code = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "空欄なら、ターミナルの codex を使います。", en = "Leave blank to use codex from the terminal." }
+detail = { ja = "空欄の場合は、ターミナルの codex を使います。", en = "Leave blank to use codex from the terminal." }
 default = ""
 
 # 設定の子ページ。行と操作は account.sh が受け持つ
