@@ -4,6 +4,7 @@ mod git;
 mod include;
 mod safe;
 mod scripts;
+mod shelf;
 
 use std::{
     path::{Path, PathBuf},
@@ -214,7 +215,8 @@ impl Worktrees for GitWorktrees {
             std::fs::rename(path, &aside).map_err(|e| stuck(e.to_string()))?;
         }
         // 登録は、この 1 件だけを外す（prune は、今見えていないほかの worktree の登録まで消す）
-        if let Err(detail) = git(project, &["worktree", "remove", "--", &tree.path]) {
+        let unregister = || git(project, &["worktree", "remove", "--", &tree.path]).map(drop);
+        if let Err(detail) = shelf::pass_on(project, &tree, unregister) {
             if here && let Err(e) = std::fs::rename(&aside, path) {
                 log::error!("could not put a worktree back from {}: {e}", aside.display());
             }
