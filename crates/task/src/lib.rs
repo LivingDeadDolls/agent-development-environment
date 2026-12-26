@@ -17,6 +17,7 @@ pub enum TaskError {
     BlankTitle,
     UnknownTask,
     UnknownProject(ProjectId),
+    ProjectNotEmpty(i64),
     /// 一覧に出せない画像
     UnusableImage(String),
     Worktree(WorktreeError),
@@ -115,12 +116,14 @@ impl Tasks {
     ) -> Result<Added, TaskError> {
         let title = named(title)?;
         let add = |folder: Option<String>| -> Result<Task, TaskError> {
-            Ok(Task {
-                id: self.repository.add_task(project, title, folder.as_deref())?,
-                project,
-                title: title.into(),
-                folder,
-            })
+            let id = self.repository.add_task(project, title, folder.as_deref()).map_err(|error| {
+                // 追加するまでに、空のプロジェクトが消されたことがある
+                match self.repository.project(project) {
+                    Ok(None) => TaskError::UnknownProject(project),
+                    _ => TaskError::Store(error),
+                }
+            })?;
+            Ok(Task { id, project, title: title.into(), folder })
         };
         let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
         let path = self.project_path(project)?;
@@ -181,6 +184,13 @@ impl Tasks {
     /// 中のタスクと一緒に、一覧から消す。フォルダには触らない。
     pub fn remove_project(&self, project: ProjectId) -> Result<Vec<Event>, TaskError> {
         Ok(self.repository.remove_project(project)?.into_iter().map(Event::TaskRemoved).collect())
+    }
+
+    pub fn remove_empty_project(&self, project: ProjectId) -> Result<(), TaskError> {
+        match self.repository.remove_empty_project(project)? {
+            0 => Ok(()),
+            count => Err(TaskError::ProjectNotEmpty(count)),
+        }
     }
 
     /// タスクの作業フォルダ。
@@ -287,6 +297,15 @@ mod tests {
             let place = |p: &Project| order.iter().position(|id| *id == p.id).unwrap_or(order.len());
             self.0.lock().unwrap().projects.sort_by_key(place);
             Ok(())
+        }
+
+        fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+            let mut board = self.0.lock().unwrap();
+            let count = board.tasks.iter().filter(|t| t.project == project).count() as i64;
+            if count == 0 {
+                board.projects.retain(|p| p.id != project);
+            }
+            Ok(count)
         }
 
         fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
