@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, sameFronts, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, nameOf, panesOf, resized, sameFronts, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -123,9 +123,38 @@ export class Tabs {
 
   /** ペインの名前の元。 */
   label(pane: Pane): Label {
-    const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
-    return labelOf(label(pane), this.#all.map(label));
+    // 閉じる確認などで、前の並びのペインが残っていることがある
+    return this.#labels.get(pane) ?? labelOf(this.#baseLabel(pane), this.#all.map(this.#baseLabel));
   }
+
+  #baseLabel = ({ id, number }: Pane): Label => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
+
+  /** 並びか前面のものが変わったら、同じ名前の中での番号をまとめて決める。 */
+  #labels = $derived.by(() => {
+    const labels = new Map<Pane, Label>();
+    const byName = new Map<string, Label[]>();
+    for (const pane of this.#all) {
+      const label = this.#baseLabel(pane);
+      labels.set(pane, label);
+      const name = nameOf(label);
+      if (!name) continue;
+      const group = byName.get(name);
+      if (group) group.push(label);
+      else byName.set(name, [label]);
+    }
+    for (const group of byName.values()) {
+      group.sort((a, b) => a.number - b.number);
+      // labelOf と同じく、小さい番号だけを数える。同じ番号なら同じ順位
+      let previous: number | undefined;
+      let rank = 0;
+      group.forEach((label, i) => {
+        if (label.number !== previous) rank = i + 1;
+        previous = label.number;
+        label.number = rank;
+      });
+    }
+    return labels;
+  });
 
   /** ペインの中のプログラムが知らせた状態。 */
   status = (pane: Pane): Status | null => this.#fronts[pane.id]?.status ?? null;
