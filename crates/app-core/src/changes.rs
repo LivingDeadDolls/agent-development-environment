@@ -247,6 +247,45 @@ mod tests {
     }
 
     #[test]
+    fn removing_a_task_passes_its_discarded_changes_only_to_its_project() {
+        for linked in [false, true] {
+            let (_data, web, core, main) = place();
+            let git = |args: &[&str]| {
+                let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+                assert!(Command::new("git").arg("-C").arg(&web).args(who).args(args).status().unwrap().success());
+            };
+            git(&["init", "-q", "-b", "main"]);
+            git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+            let home = if linked {
+                let worktree = web.with_file_name("parent");
+                git(&["worktree", "add", "-q", "-b", "parent", worktree.to_str().unwrap()]);
+                worktree
+            } else {
+                web.clone()
+            };
+            let project = core.add_project(home.to_str().unwrap()).unwrap().id;
+            let owner = core.add_task(project, "owner", None).unwrap().task.id;
+            let task = core.add_task(project, "topic", Some("topic")).unwrap().task;
+            let folder = PathBuf::from(task.folder.unwrap());
+            fs::write(folder.join("a"), "saved").unwrap();
+            let id = core.change(task.id, &Act::Discard { paths: None }).unwrap().unwrap();
+            assert_eq!(core.discarded(task.id).unwrap()[0].id, id);
+            assert!(core.discarded(owner).unwrap().is_empty());
+            core.remove_task(task.id, false, &crate::Cleanup::Skip).unwrap();
+            assert!(!folder.exists());
+            assert_eq!(core.discarded(owner).unwrap()[0].id, id);
+            let restore = Act::Restore { id };
+            if linked {
+                assert!(core.discarded(main).unwrap().is_empty());
+                assert!(core.change(main, &restore).is_err());
+                assert!(!web.join("a").exists());
+            }
+            core.change(owner, &restore).unwrap();
+            assert_eq!(fs::read_to_string(home.join("a")).unwrap(), "saved");
+        }
+    }
+
+    #[test]
     fn one_tab_is_used_for_each_kind_of_difference() {
         let (_data, _web, core, task) = place();
         let show = |scope: Scope, path: Option<&str>, front| core.show_changes(task, scope, path, front).unwrap();
