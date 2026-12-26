@@ -82,6 +82,23 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
   assert.deepEqual(slow.images, { 1: 'new' });
 });
 
+test('前後のタブは、使っているペインを一度だけ調べ、分割も含めて端から端へ移る', async (t) => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
+  const split = { split: { id: 9, direction: 'right', ratio: 0.5, children: [pane(3), pane(1)] } };
+  const groups = [{ id: 10, root: split, focused: 3 }, { id: 11, root: pane(2), focused: 2 }];
+  const tabs = new Tabs(1, {}, assert.fail, () => false);
+  const front = t.mock.getter(tabs, 'front');
+  const focus = t.mock.method(tabs, 'focus', async () => {});
+  tabs.layout = { groups, active: 11 };
+  await tabs.step(1);
+  assert.equal(front.mock.callCount(), 1);
+  tabs.layout = { groups, active: 10 };
+  await tabs.step(-1);
+  await tabs.step(1);
+  assert.deepEqual(focus.mock.calls.map((call) => call.arguments[0]), [3, 2, 1]);
+});
+
 test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
   const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const layout = { groups: [], active: null };
@@ -108,7 +125,7 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   const closed: number[] = [];
   let [busy, confirm] = [true, true];
   const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
-  const tabs = new Tabs(1, port, assert.fail, () => confirm);
+  const tabs = new Tabs(1, port, assert.fail, () => confirm, () => true);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   layout.groups.push({ id: 12, root: pane(4), focused: 4 });

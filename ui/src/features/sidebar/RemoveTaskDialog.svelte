@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getAttempt, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { untrack } from 'svelte';
+  import { getAttempt, getFiles, getHost, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import CodeBlock from '../../components/CodeBlock.svelte';
   import Dialog from '../../components/Dialog.svelte';
@@ -11,6 +12,8 @@
   const attempt = getAttempt();
   const workspace = getWorkspace();
   const host = getHost();
+  /** 保存していないファイルの数。分からなければ、出さない */
+  const unsaved = untrack(() => getFiles().port.draftPaths(task.id)).then((paths) => paths.length, () => 0);
   /** worktree も消す */
   let both = $state(true);
   /** 消す前のコマンドがうまくいかず、止まった理由。content は、まだ許可していないファイルの中身 */
@@ -58,6 +61,7 @@
     <CodeBlock {text} label={t('code-copy')} copied={t('code-copied')} oncopy={() => host.copy(text)} />
   {:else}
     {t(task.folder !== null && both ? 'task-remove-worktree-detail' : 'task-remove-detail')}
+    {#await unsaved then count}{#if count}<b>{t('task-remove-unsaved', { count })}</b>{/if}{/await}
     {#if task.folder !== null}<SwitchField label={t('task-remove-worktree')} bind:checked={both} />{/if}
   {/if}
 </Dialog>

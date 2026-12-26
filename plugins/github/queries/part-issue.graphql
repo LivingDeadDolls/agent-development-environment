@@ -1,0 +1,18 @@
+fragment Issue on Issue {
+  __typename
+  id
+  number
+  title
+  url
+  state
+  stateReason
+  author { __typename login }
+  repository { nameWithOwner }
+  createdAt
+  updatedAt
+  closedAt
+  comments { totalCount }
+  labels(first: 20) { nodes { name color } }
+  assignees(first: 10) { nodes { login } }
+  issueDependenciesSummary { blockedBy }
+}

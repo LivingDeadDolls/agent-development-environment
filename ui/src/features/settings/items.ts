@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'browser' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -28,6 +28,8 @@ export const PAGES = {
   general: { label: 'settings-page-general', icon: 'sliders' },
   appearance: { label: 'settings-page-appearance', icon: 'eye' },
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
+  editor: { label: 'settings-page-editor', icon: 'file' },
+  browser: { label: 'settings-page-browser', icon: 'globe' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
@@ -48,8 +50,6 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-version', 'version update', 'settings-version-words'],
   ['general', 'settings-update-auto', 'general.check_updates', 'settings-version-words'],
   ['appearance', 'settings-theme', 'appearance.theme', 'settings-theme-words'],
-  ['appearance', 'settings-theme-for-light', 'appearance.light_theme', 'settings-theme-words'],
-  ['appearance', 'settings-theme-for-dark', 'appearance.dark_theme', 'settings-theme-words'],
   ['appearance', 'settings-theme-create', 'themes', 'settings-theme-words'],
   ['appearance', 'settings-background', 'appearance.background_image', 'settings-background-words'],
   ['appearance', 'settings-background-strength', 'appearance.background_strength', 'settings-background-words'],
@@ -75,6 +75,25 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-paste-middle', 'terminal.paste_on_middle_click', 'settings-paste-words'],
   ['terminal', 'settings-trim', 'terminal.trim_indent_on_copy', 'settings-trim-words'],
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
+  ['editor', 'settings-editor', 'general.editor', 'settings-editor-words'],
+  ['editor', 'settings-autosave', 'editor.autosave', 'settings-autosave-words'],
+  ['editor', 'settings-autosave-delay', 'editor.autosave_delay', 'settings-autosave-words'],
+  ['editor', 'settings-font', 'editor.font', 'settings-font-words'],
+  ['editor', 'settings-font-size', 'editor.font_size', 'settings-font-size-words'],
+  ['editor', 'settings-wrap', 'editor.wrap', 'settings-wrap-words'],
+  ['editor', 'settings-whitespace', 'editor.whitespace', 'settings-whitespace-words'],
+  ['editor', 'file-show-hidden', 'files.hidden', 'file-show-words'],
+  ['editor', 'file-show-ignored', 'files.ignored', 'file-show-words'],
+  ['browser', 'settings-browser-search', 'browser.search', 'settings-browser-search-words'],
+  ['browser', 'settings-browser-home', 'browser.home', 'settings-browser-home-words'],
+  ['browser', 'settings-browser-zoom', 'browser.zoom', 'settings-zoom-words'],
+  ['browser', 'settings-browser-links', 'browser.links', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-menu', 'browser.link_menu', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-preview', 'browser.link_preview', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-profile', 'browser.profile', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-profile-add', 'browser profile add', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-clear', 'cookie cache', 'settings-browser-clear-words'],
+  ['browser', 'settings-browser-automation', 'browser.automation', 'settings-browser-automation-words'],
   ['notifications', 'tab-blocked', 'notifications.blocked', 'settings-notice-words'],
   ['notifications', 'tab-done', 'notifications.done', 'settings-notice-words'],
   ['notifications', 'tab-error', 'notifications.error', 'settings-notice-words'],
@@ -87,6 +106,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
+  ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
+  ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
   ['worktree', 'settings-worktree-setup', 'worktree.setup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-cleanup', 'worktree.cleanup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-run', 'worktree.run', 'settings-worktree-words'],
@@ -117,7 +138,8 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
     // 出ていなければ、同じ分類の、すぐ上の項目（背景画像の濃さなら、背景画像）
     const items = listed.slice(0, i + 1).filter(([other]) => other === page).toReversed().map(([, label]) => say(label));
     return {
-      id: label,
+      // エディターにも、ターミナルと同じ名前の項目がある
+      id: `${page}.${label}`,
       label: name,
       detail: t(PAGES[page].label),
       words: wordsOf(key, words && say(words)),
