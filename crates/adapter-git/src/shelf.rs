@@ -5,9 +5,12 @@
 use std::{
     collections::HashSet,
     ffi::CString,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::unix::{ffi::OsStrExt, fs::symlink},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, symlink},
+    },
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
     time::{SystemTime, UNIX_EPOCH},
@@ -35,11 +38,21 @@ pub(crate) struct Item {
 }
 
 /// git のロックを持っている間。ファイルを動かしている途中の様子を、エージェントの `git add -A` などが、コミットに入れてしまわないように。
-pub(crate) struct Held(PathBuf);
+pub(crate) struct Held(PathBuf, File);
+
+impl Held {
+    /// まだ自分のものか。ほかの人が外して、別の git が取り直していることがある
+    pub(crate) fn owns(&self) -> bool {
+        let id = |info: fs::Metadata| (info.dev(), info.ino());
+        self.1.metadata().is_ok_and(|mine| self.0.symlink_metadata().is_ok_and(|at| id(mine) == id(at)))
+    }
+}
 
 impl Drop for Held {
     fn drop(&mut self) {
-        if let Err(e) = fs::remove_file(&self.0) {
+        if self.owns()
+            && let Err(e) = fs::remove_file(&self.0)
+        {
             ::log::error!("could not remove a lock: {e}");
         }
     }
@@ -50,9 +63,9 @@ impl Repository {
     pub(crate) fn hold(&self) -> Result<Held, ChangeError> {
         let lock = self.lock();
         match OpenOptions::new().write(true).create_new(true).open(&lock) {
-            Ok(mut file) => {
-                let held = Held(lock);
-                write!(file, "{MINE}{}", std::process::id()).map_err(said)?;
+            Ok(file) => {
+                let mut held = Held(lock, file);
+                write!(held.1, "{MINE}{}", std::process::id()).map_err(said)?;
                 Ok(held)
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ChangeError::Locked(lock.display().to_string())),

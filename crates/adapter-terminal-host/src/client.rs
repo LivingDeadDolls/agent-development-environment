@@ -219,6 +219,11 @@ impl Client {
         self.send(&Request::Drawn { screen, drawn }, &[]);
     }
 
+    /// 画面に出しているターミナル。
+    pub fn shown(&self, screen: ListenerId) -> Option<TerminalId> {
+        lock(&self.shown).get(&screen).map(|(terminal, _)| *terminal)
+    }
+
     /// `reply` は、端末が自動で答えたもの。
     pub fn write(&self, screen: ListenerId, data: &[u8], reply: bool) {
         self.send(&Request::Write { screen, reply }, data);

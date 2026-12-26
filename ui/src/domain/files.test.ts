@@ -32,6 +32,38 @@ test('まるごと新しいフォルダの中のものにも、新しい印が�
   assert.equal(rowsOf(joined, new Set(), { '/': 'added' })[0].mark, 'added');
 });
 
+test('つながった途中から新しいときも、各行の印を優先し、印のない子にだけ引き継ぐ', () => {
+  const parent = 'ガイド'.normalize('NFD');
+  const joined = `${parent}/図/例/画像`;
+  const lists = {
+    '': list(folder(parent)),
+    [parent]: list(folder(joined, { name: '図/例/画像' }), entry(`${parent}/a`)),
+    [joined]: { entries: [entry(`${joined}/a`), entry(`${joined}/b`)], more: 1 },
+  };
+  const open = new Set([parent, joined]);
+  const marks = { 'ガイド/図/': 'added', 'ガイド/図/例/画像': 'changed', 'ガイド/図/例/画像/a': 'conflicted' } as const;
+  assert.deepEqual(rowsOf(lists, open, marks).map((row) => row.mark), [null, 'changed', 'conflicted', 'added', null, null]);
+  assert.deepEqual(rowsOf(lists, open, { '/': 'added' }).map((row) => row.mark), ['added', 'added', 'added', 'added', null, 'added']);
+  assert.deepEqual(rowsOf(lists, open, { 'ガイド': 'added' }).map((row) => row.mark), ['added', null, null, null, null, null]);
+});
+
+test('祖先の印は一度だけ調べ、閉じた行に印があれば途中は調べない', () => {
+  const lists = {
+    '': list(folder('src/main', { name: 'src/main' }), folder('test/data', { name: 'test/data' })),
+    'src/main': list(entry('src/main/a'), entry('src/main/b')),
+  };
+  const checked: string[] = [];
+  const marks = new Proxy({ 'test/data': 'changed' } as const, {
+    has(target, key) {
+      if (String(key).endsWith('/')) checked.push(String(key));
+      return key in target;
+    },
+    ownKeys: () => assert.fail('印の一覧を読み直している'),
+  });
+  rowsOf(lists, new Set(['src/main']), marks);
+  assert.deepEqual(checked.sort(), ['/', 'src/', 'src/main/']);
+});
+
 test('濁点の分かれた名前にも、git の印が付く', () => {
   const apart = 'ガイド.md'.normalize('NFD');
   assert.equal(rowsOf({ '': list(entry(apart)) }, new Set(), sameNames({ 'ガイド.md': 'changed' }))[0].mark, 'changed');

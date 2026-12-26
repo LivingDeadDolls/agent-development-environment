@@ -1,6 +1,8 @@
 import { message, type Message } from '../domain/translate.ts';
 import type { Board, Cleanup, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
+import { SidebarView } from './sidebar-view.svelte.ts';
+import { Tidy } from './tidy.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** 一覧と、選んでいるもの。 */
@@ -23,9 +25,14 @@ export class Workspace {
   /** 最後に頼んだ画像 */
   readonly #asked = new Map<number, Promise<string | null>>();
   readonly #port: WorkspacePort;
+  /** ピン留めや片付けと、それを元に戻すこと */
+  readonly tidy: Tidy;
+  readonly view: SidebarView;
 
   constructor(port: WorkspacePort) {
     this.#port = port;
+    this.tidy = new Tidy(port, this);
+    this.view = new SidebarView(port);
   }
 
   /** 開いているタスク。開くと、次に起動したときのために覚える。 */
@@ -58,7 +65,7 @@ export class Workspace {
   /** 一覧を読み、最後に開いていたタスクを開く。 */
   async load(): Promise<void> {
     try {
-      this.board = await this.#port.board();
+      [this.board] = await Promise.all([this.#port.board(), this.view.load()]);
       this.#task = this.board.opened;
       this.recent = this.#task === null ? [] : [this.#task];
     } catch (e) {
