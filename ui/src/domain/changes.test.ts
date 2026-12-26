@@ -31,6 +31,27 @@ test('打った文字で絞ると、前の名前でも見つかる', () => {
   assert.deepEqual(changeRows(all, false, new Set(), 'zzz'), []);
 });
 
+test('閉じた置き場所は並べ替えずに件数を出し、開くと名前順に並ぶ', () => {
+  let reads = 0;
+  const renamed = file('unstaged', 'b10', { old: 'OLD', kind: 'renamed' });
+  const watched = {
+    ...renamed,
+    get path() {
+      reads++;
+      return renamed.path;
+    },
+  };
+  const all = [watched, file('unstaged', 'b9')];
+  const closed = new Set(['unstaged']);
+  for (const tree of [false, true]) {
+    reads = 0;
+    assert.deepEqual(shown(changeRows(all, tree, closed)), ['[unstaged 2 閉]']);
+    assert.equal(reads, 0, '絞り込みがなければ名前を読まない');
+    assert.deepEqual(shown(changeRows(all, tree, closed, 'old')), ['[unstaged 1 閉]']);
+    assert.deepEqual(shown(changeRows(all, tree, new Set())), ['[unstaged 2]', ' b9', ' b10']);
+  }
+});
+
 test('押した行の相手は、同じ置き場所の、見えているファイルだけ', () => {
   const all = [...files, file('untracked', 'src/memo'), file('conflicted', 'src/x')];
   const targets = (tree: boolean, pressed: string, chosen: string[] = [], typed = '') => {
