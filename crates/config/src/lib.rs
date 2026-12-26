@@ -3,8 +3,8 @@
 mod model;
 
 pub use model::{
-    Active, Appearance, Config, Cursor, CustomTheme, General, Inactive, Language, Notifications, PluginSettings,
-    Plugins, Project, Run, Terminal, Theme, Worktree,
+    Active, Appearance, Browser, Config, Cursor, CustomTheme, General, Inactive, Language, LinkPlace, Notifications,
+    PluginSettings, Plugins, Project, ProjectBrowser, Run, Terminal, Theme, Worktree,
 };
 pub use toml::Value;
 

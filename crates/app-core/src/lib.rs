@@ -32,7 +32,7 @@ pub use language::{language, table};
 pub use notices::Notice;
 pub use setup::Cleanup;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
-pub use web::{Page, PageNews};
+pub use web::{LinkPreview, Page, PageNews, Picture};
 
 use std::path::Path;
 

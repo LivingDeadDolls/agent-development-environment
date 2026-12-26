@@ -1166,6 +1166,63 @@ test('アプリの中のブラウザーで、ページを開き、進み、戻�
   assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
 });
 
+test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り、要素に付けたメモを、動いているエージェントに渡す', async () => {
+  const go = `onclick="this.textContent = '送った: ' + document.querySelector('#name').value"`;
+  const shop = await serve({ '/': `<title>注文</title><label>品名 <input id=name></label> <button id=go ${go}>送信</button> <a id=save href="data:text/plain,a" download="伝票.txt">伝票</a>` });
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], { from: 1 });
+  const page = cli(['browser', 'open', shop.url('/'), '--task', 1]);
+  const run = (act, ...words) => cli(['browser', act, page, ...words]);
+  try {
+    const [, button] = /"送信" \[(e\d+)\]/.exec(run('read'));
+    run('type', '#name', 'りんご 2 個');
+    run('click', button);
+    run('wait', '--text', '送った: りんご 2 個', '--seconds', 5);
+    run('size', '390x844', '--mobile');
+    assert.match(run('eval', 'innerWidth'), /^390$/m);
+    assert.equal(readFileSync(run('shot')).readUInt32BE(16) % 390, 0, '画像の幅');
+    run('size', 'full');
+    run('eval', "document.body.style.width = '3000px'");
+    run('fit');
+    assert.match(run('eval', 'document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth'), /^true$/m);
+    run('zoom', 100);
+    run('click', '#save');
+    await until(() => assert.equal(readFileSync(join(home, 'Downloads/伝票.txt'), 'utf8'), 'a'));
+    assert.equal(rows('browser', 'downloads')[0][3], 'done');
+    cli(['config', 'set', 'browser.automation', 'false']);
+    assert.throws(() => run('read'), /設定で、CLI からのページの操作がオフ/);
+    cli(['config', 'reset', 'browser.automation']);
+
+    run('note', '#go', '大きくする');
+    cli(['tab', 'focus', page]);
+    await sees('大きくする');
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    say(agent, 'paste');
+    click('popupbutton', 'エージェントに渡す');
+    click('menuitem', 'claude に送る');
+    await reads(agent, '大きくする');
+    assert.match(read(agent), /selector: #go/);
+    await gone('大きくする');
+
+    // ターミナルに出た URL も、設定すれば、アプリの中で開く
+    cli(['config', 'set', 'browser.links', 'tab']);
+    const shell = cli(['tab', 'open', '--task', 1]);
+    cli(['tab', 'focus', shell]);
+    cli(['tab', 'send', shell, '--enter', `clear; printf '${shop.url('/')}'; cat`]);
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+    await sees('cat を閉じる');
+    await openLinkAtCursor(() => sees(`クリックで開く: ${shop.url('/')}`));
+    await sees('注文 を閉じる');
+    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+    assert.equal(rows('browser', 'list').find(([tab]) => tab === opened)[1], shop.url('/'));
+    for (const tab of [opened, shell]) cli(['tab', 'close', tab, '--force']);
+  } finally {
+    cli(['config', 'reset', 'browser.links']);
+    for (const tab of [agent, page]) cli(['tab', 'close', tab, '--force']);
+    await shop.close();
+  }
+});
+
 test('アプリを開き直しても、動いているものと並びが残る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
@@ -1192,7 +1249,8 @@ test('アプリを開き直しても、動いているものと並びが残る',
 });
 
 test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
-  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
   cli(['tab', 'focus', web]);
   await sees('最初のページ');
   cli(['tab', 'close', web]);

@@ -15,6 +15,7 @@
   const { view: View, icon, title, bare } = $derived(kindOf(pane));
   /** 分割して並べている */
   const beside = $derived(divided && tabs.zoomed === null);
+  const covered = $derived(!shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id));
   const used = $derived(tabs.front?.focused === pane.id);
   const badge = $derived(tabs.badge(pane));
   const percent = (part: number) => `${part * 100}%`;
@@ -54,7 +55,7 @@
 <section
   bind:this={section}
   tabindex="-1"
-  class={{ right: at.x > 0, below: at.y > 0, covered: !shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id), bare, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
+  class={{ right: at.x > 0, below: at.y > 0, covered, bare, used: beside && used, idle: beside && !used && settings.config.appearance.dim_unused }}
   data-pane={pane.id}
   style:left={percent(at.x)}
   style:top={percent(at.y)}
@@ -68,7 +69,7 @@
       <IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />
     </div>
   {/if}
-  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
+  <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} shown={!covered} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
 <style>

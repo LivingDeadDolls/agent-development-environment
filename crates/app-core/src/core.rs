@@ -17,7 +17,7 @@ use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
 use adapter_webkit::WebKit;
-use browser::{Browser, News, PageId};
+use browser::{Browser, News, PageId, Records, Saving};
 use changes::Reviews;
 use config::{Config, Language, Settings};
 use files::Files;
@@ -90,6 +90,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    records: Box<dyn Records>,
     reviews: Reviews,
 }
 
@@ -109,6 +110,10 @@ pub struct Core {
     pub(crate) webkit: WebKit,
     /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
     pub(crate) page_news: Mutex<Option<Receiver<News>>>,
+    /// ブラウザーのダウンロード。アプリを終えるまで覚える
+    pub(crate) savings: Mutex<Vec<Saving>>,
+    /// ブラウザーのページを撮ったものを置く所
+    pub(crate) shots: PathBuf,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -183,6 +188,7 @@ impl Core {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                records: Box::new(r.clone()),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,
@@ -193,6 +199,8 @@ impl Core {
             browser: Browser::new(Box::new(webkit.clone())),
             webkit,
             page_news: Mutex::new(Some(page_news)),
+            savings: Mutex::default(),
+            shots: data.join("shots"),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -257,6 +265,10 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn records(&self) -> Result<&dyn Records, Message> {
+        self.saved.as_ref().map(|saved| &*saved.records).map_err(Clone::clone)
     }
 
     pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {

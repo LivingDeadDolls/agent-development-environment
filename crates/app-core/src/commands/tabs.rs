@@ -374,7 +374,7 @@ impl Core {
         by: &By,
         open: impl FnOnce(&mut Layout, Content),
     ) -> Result<Value, Message> {
-        let content = self.content(content)?;
+        let content = self.content(task, content)?;
         let shell = content.kind == TERMINAL;
         let terminal = self.add_behind(task, from, content, by, open)?;
         if shell {

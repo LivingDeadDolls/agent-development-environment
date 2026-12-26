@@ -1,8 +1,11 @@
 //! macOS に頼むこと。
 
 mod editors;
+mod link;
 pub mod notice;
 mod reading;
+
+pub use link::{Preview, link_preview};
 
 use std::{ffi::OsStr, fs::File, io::Read, os::unix::fs::PermissionsExt, path::Path, process::Command};
 

@@ -12,6 +12,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub terminal: Terminal,
     pub notifications: Notifications,
+    pub browser: Browser,
     pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -44,6 +45,8 @@ pub struct Project {
     /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
     #[serde(skip_serializing_if = "usual")]
     pub base: String,
+    #[serde(skip_serializing_if = "usual")]
+    pub browser: ProjectBrowser,
 }
 
 /// タスクの worktree を作ったときと消す前に動かすもの。
@@ -74,6 +77,68 @@ pub enum Run {
 /// 決めていない項目。プロジェクトごとの設定には、比べる既定の値の表が無いので、ここで除く。
 fn usual<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectBrowser {
+    /// どちらも、無ければ全体と同じ
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<bool>,
+}
+
+/// アプリの中のブラウザー。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Browser {
+    /// アドレスの欄に打った言葉を探すサービスの URL。`%s` に、言葉が入る
+    pub search: String,
+    /// 新しいタブで開くページ。空なら、よく見るページの一覧
+    pub home: String,
+    /// ターミナルの、Web のリンクを開く所
+    pub links: LinkPlace,
+    /// ターミナルのリンクをクリックしたら、開き方を選ぶメニューを出す（⌘ を押しながらなら、すぐに開く）
+    pub link_menu: bool,
+    /// リンクにマウスを乗せたら、先のページの題と画像を出す。相手のサイトに、アクセスが届く
+    pub link_preview: bool,
+    /// CLI から、ページを読み・操作するのを許す
+    pub automation: bool,
+    /// 拡大率を変えていないサイトの、拡大率（%）
+    pub zoom: i64,
+    /// 新しいタブで使うプロファイル（`profiles` の ID）。空なら、標準のもの
+    pub profile: String,
+    /// プロファイル（ID → 名前）。Cookie などの置き場所が、分かれる
+    pub profiles: BTreeMap<String, String>,
+}
+
+/// リンクを開く所。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkPlace {
+    /// 既定のブラウザー
+    Outside,
+    /// アプリの中の、新しいタブ
+    Tab,
+    /// アプリの中の、横に分けた所
+    Split,
+}
+
+impl Default for Browser {
+    fn default() -> Self {
+        Self {
+            search: "https://www.google.com/search?q=%s".into(),
+            home: String::new(),
+            links: LinkPlace::Outside,
+            link_menu: true,
+            link_preview: false,
+            automation: true,
+            zoom: 100,
+            profile: String::new(),
+            profiles: BTreeMap::new(),
+        }
+    }
 }
 
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。
@@ -347,6 +412,16 @@ impl Config {
         appearance.background_strength = appearance.background_strength.clamp(0, 100);
         // 全部は透かさない。窓がどこにあるか、分からなくなる
         appearance.transparency = appearance.transparency.clamp(0, 90);
+        let browser = &mut self.browser;
+        browser.zoom = browser.zoom.clamp(25, 500);
+        browser.home = browser.home.trim().into();
+        browser.search = browser.search.trim().into();
+        // 言葉の入る所が無いと、何を打っても、同じページが開く
+        if !browser.search.starts_with("https://") && !browser.search.starts_with("http://")
+            || !browser.search.contains("%s")
+        {
+            browser.search = Browser::default().search;
+        }
         let terminal = &mut self.terminal;
         terminal.shell = terminal.shell.trim().into();
         terminal.font_size = terminal.font_size.clamp(8, 32);

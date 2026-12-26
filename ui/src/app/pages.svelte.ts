@@ -1,5 +1,5 @@
 import { untrack } from 'svelte';
-import { savedPage, type Box, type Hole, type Page } from '../domain/page.ts';
+import { savedPage, type Box, type Hole, type Page, type Saving } from '../domain/page.ts';
 import type { PagePort } from '../ports/pages.ts';
 
 /** 上に出ている間、ページを押せなくするもの */
@@ -14,6 +14,13 @@ export class Pages {
   #now = $state.raw<Record<string, Page>>({});
   /** キーボードを受け取っているページのタブ。画面にあれば null */
   focused = $state<string | null>(null);
+  /** CLI が操作しているタブと、最後に操作した場所（ページの px。キーなどなら null）。しばらくすると消える */
+  acted = $state.raw<{ tab: string; at: [number, number] | null } | null>(null);
+  #forget = 0;
+  /** マウスを乗せているリンクの行き先 */
+  hovered = $state.raw<{ tab: string; link: string } | null>(null);
+  /** ダウンロード。始めた順 */
+  savings = $state.raw<Saving[]>([]);
   /** 穴の場所 */
   holes = $state.raw<Box[]>([]);
   /** ダイアログやメニューが、上に出ている */
@@ -38,6 +45,22 @@ export class Pages {
   start(): () => void {
     const stop = this.port.onNews((news) => {
       if (news.kind === 'focus') this.focused = news.tab;
+      else if (news.kind === 'gone') {
+        const { [news.tab]: _, ...rest } = this.#now;
+        this.#now = rest;
+      }
+      else if (news.kind === 'hover') this.hovered = news.link === null ? null : { tab: news.tab, link: news.link };
+      else if (news.kind === 'saving') {
+        const { kind: _, ...saving } = news;
+        const known = this.savings.some(({ id }) => id === saving.id);
+        this.savings = known ? this.savings.map((one) => (one.id === saving.id ? saving : one)) : [...this.savings, saving];
+      }
+      else if (news.kind === 'acted') {
+        const at = news.at ?? (this.acted?.tab === news.tab ? this.acted.at : null);
+        this.acted = { tab: news.tab, at };
+        clearTimeout(this.#forget);
+        this.#forget = window.setTimeout(() => (this.acted = null), 2500);
+      }
       else this.#now = { ...this.#now, [news.tab]: news };
     });
     // 画面だけが読み込み直されたときは、ページは動き続けている。失敗しても、次に変わったときに届く
@@ -45,7 +68,19 @@ export class Pages {
       (pages) => (this.#now = { ...Object.fromEntries(pages.map((page) => [page.tab, page])), ...this.#now }),
       () => {},
     );
+    void this.port.downloads().then(
+      (all) => (this.savings = [...all.filter(({ id }) => !this.savings.some((one) => one.id === id)), ...this.savings]),
+      () => {},
+    );
     return stop;
+  }
+
+  /** ほかの、開いているページ。どこにも残さないものは、ほかのタブには見せない。 */
+  opened = (tab: string): Page[] => Object.values(this.#now).filter((page) => page.tab !== tab && !page.private);
+
+  async forgetSaving(id: number): Promise<void> {
+    await this.port.download('forget', id);
+    this.savings = this.savings.filter((one) => one.id !== id);
   }
 
   /** el の所に穴を開け、ページを見せる。hole は、見せるページ。返した口でふさぐ。 */
@@ -97,11 +132,13 @@ export class Pages {
       return { x, y, width, height };
     };
     const seen = ({ width, height }: Box) => width > 0 && height > 0;
-    const open = [...this.#open].filter(([el]) => el.checkVisibility({ visibilityProperty: true }));
+    // 隠れたタブの中身も、作り直さずに残っている
+    const visible = (el: HTMLElement) => el.checkVisibility({ visibilityProperty: true });
+    const open = [...this.#open].filter(([el]) => visible(el));
     const holes = open.map(([el, hole]) => ({ ...hole(), at: box(el) })).filter(({ at }) => seen(at));
     // ブラウザーを使っていなければ、何もしない
     if (!holes.length && !this.holes.length) return;
-    const over = [...this.#over].map(box).filter(seen);
+    const over = [...this.#over].filter(visible).map(box).filter(seen);
     const covered = !!document.querySelector(COVERS);
     // 閉じずに消えたダイアログは、出来事が届かないので、出ている間は見続ける
     clearTimeout(this.#again);

@@ -91,6 +91,10 @@ const layout = {
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
   browser: { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン' }), focused: 2 }], active: 100 },
   'browser-new': { groups: [{ id: 100, root: web(), focused: 2 }], active: 100 },
+  'browser-notes': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン', notes: [{ id: 1, text: 'ボタンを大きくして、下に余白を付ける', kind: 'change', selector: '#go', label: 'button#go.primary' }, { id: 2, text: 'この色は、どの変数で決まる？', kind: 'ask', selector: 'h1', label: 'h1.title' }] }), focused: 2 }], active: 100 },
+  'browser-ask': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/items', title: '一覧', asking: { question: 'confirm', site: 'localhost:3000', origin: 'http://localhost:3000', text: '3 件の項目を削除しますか？', usual: '' } }), focused: 2 }], active: 100 },
+  'browser-menu': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ' }), focused: 2 }], active: 100 },
+  'browser-size': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ', look: { size: [390, 844], mobile: true, scheme: 'dark' } }), focused: 2 }], active: 100 },
   'browser-problem': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/' }), focused: 2 }], active: 100 },
   changes: { groups: [single(1), diff()], active: 109 },
   'changes-split': { groups: [single(1), diff()], active: 109 },
@@ -119,7 +123,7 @@ const opened = [
 const statuses = ['status', 'symbols', 'theme'].includes(scene) || scene.startsWith('palette') ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : [];
 const active = [...statuses.map(([task, status]) => ({ task, pane: 1, command: 'claude', title: null, status, message: null })), ...(['arranged', 'archived'].includes(scene) ? [{ task: 1, pane: 1, command: 'claude', title: null, status: null, message: null }, { task: 7, pane: 1, command: 'claude', title: null, status: 'blocked', message: null }, { task: 4, pane: 1, command: 'npm', title: null, status: null, message: null }, { task: 4, pane: 2, command: 'claude', title: null, status: 'blocked', message: null }] : [])];
 const layouts = { tabs: async () => opened, active: async () => active, statuses: async () => statuses, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
-const settings = { config: { general: { language: 'ja', confirm_close: true, check_updates: true, editor: '' }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {}, projects: { '/work/web-app': { worktree: { setup: 'pnpm install', cleanup: 'docker compose down' } } } }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
+const settings = { config: { browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { A1: '仕事' } }, general: { language: 'ja', confirm_close: true, check_updates: true, editor: '' }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {}, projects: { '/work/web-app': { worktree: { setup: 'pnpm install', cleanup: 'docker compose down' } } } }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const phrase = (key, args) => ({ key, args });
 const shortcut = (id, group, title, keys, more) => ({ id, group, title, keys, changed: false, problem: null, ...more });
 settings.shortcuts = async () => [
@@ -217,7 +221,14 @@ const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const problem = scene === 'browser-problem' ? { key: 'browser-problem-refused', args: {} } : null;
-const pages = { holes: [], over: () => {}, open: () => () => {}, start: () => () => {}, port: { focus() {} }, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, ...data }) };
+const visits = [
+  { url: 'http://localhost:3000/', title: 'はじめ', count: 40, last: 1766600000 },
+  { url: 'https://developer.example/docs/css', title: 'CSS の一覧', count: 12, last: 1766500000 },
+  { url: 'https://issues.example/web-app/12', title: '', count: 3, last: 1766400000 },
+];
+const pagePort = { focus() {}, history: async () => visits, servers: async () => [{ port: 3000, command: 'node' }, { port: 8000, command: 'python3' }], sites: async () => [{ site: 'https://meet.example', allows: { camera: true, microphone: false } }], tool: async () => null };
+const savings = scene === 'browser-size' ? [{ id: 1, file: '/work/report.csv', percent: 40, now: 'going' }] : [];
+const pages = { holes: [], savings, acted: null, hovered: null, focused: null, covered: false, over: () => {}, open: () => () => {}, opened: () => [], start: () => () => {}, port: pagePort, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, asking: null, sound: false, muted: false, zoom: 100, apart: false, ...data }) };
 const readings = { all: new Map(), learn: async () => {} };
 mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, changes, diffs, reviews, panel, updates, readings, layouts, terminals, host } } });
 const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
@@ -226,6 +237,10 @@ if (called) {
   [...chosen].forEach((act) => act(called));
 }
 
+if (scene === 'browser-menu') {
+  await wait(200);
+  document.querySelector(`[aria-label="${t('page-menu')}"]`).click();
+}
 // フォルダを開いて、中の 1 つを選ぶ
 if (scene === 'files') {
   await wait(200);

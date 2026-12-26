@@ -88,16 +88,21 @@ impl Core {
             return Err(phrases::error_note_none());
         }
         let text = self.told(task, &chosen);
-        match to {
-            Recipient::Tab(tab) => self.prompt(tab, &text)?,
-            Recipient::New(plugin) => self.start_agent(plugin, task, &text, caller)?,
-        }
+        self.ask(task, to, &text, caller)?;
         let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs();
         let sent = |note: &Note| chosen.iter().any(|one| one.id == note.id && one.text == note.text);
         let mark = |review: &mut Review| {
             review.notes.iter_mut().filter(|note| sent(note)).for_each(|note| note.sent = Some(now));
         };
         self.reviews()?.change(task, mark).map_err(store_error)
+    }
+
+    /// エージェントに指示を渡す。
+    pub(crate) fn ask(&self, task: TaskId, to: Recipient, text: &str, caller: Caller) -> Result<(), Message> {
+        match to {
+            Recipient::Tab(tab) => self.prompt(tab, text),
+            Recipient::New(plugin) => self.start_agent(plugin, task, text, caller),
+        }
     }
 
     /// エージェントに渡す文。行は、今の場所で書く。

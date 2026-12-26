@@ -5,10 +5,15 @@
 mod board;
 mod browser;
 mod config;
+mod downloads;
+mod look;
 mod notes;
 mod notices;
+mod page;
+mod page_notes;
 mod panel;
 mod plugins;
+mod profiles;
 mod skills;
 mod tabs;
 
@@ -78,6 +83,53 @@ pub const COMMANDS: &[Command] = &[
     act("browser.reload", &["tab"]),
     act("browser.stop", &["tab"]),
     act("browser.answer", &["tab", "answer"]),
+    act("browser.size", &["tab", "size"]),
+    act("browser.zoom", &["tab", "percent"]),
+    act("browser.fit", &["tab"]),
+    act("browser.scheme", &["tab", "scheme"]),
+    act("browser.mute", &["tab"]),
+    act("browser.unmute", &["tab"]),
+    act("browser.devtools", &["tab"]),
+    act("browser.print", &["tab"]),
+    act("browser.apart", &["tab"]),
+    act("browser.together", &["tab"]),
+    act("browser.trust", &["tab"]),
+    list("browser.downloads", &["id", "file", "percent", "now"]),
+    act("browser.download-stop", &["download"]),
+    act("browser.download-open", &["download"]),
+    act("browser.download-reveal", &["download"]),
+    act("browser.download-forget", &[]),
+    list("browser.servers", &["port", "command"]),
+    act("browser.outside", &["tab"]),
+    Command { id: "browser.history", words: &[], columns: &["url", "title", "count", "last"] },
+    act("browser.forget", &[]),
+    list("browser.profiles", &["profile", "name"]),
+    act("browser.profile-add", &["name"]),
+    act("browser.profile-rename", &["profile", "name"]),
+    act("browser.profile-remove", &["profile"]),
+    act("browser.clear", &["profile"]),
+    list("browser.sites", &["site", "allows"]),
+    act("browser.site-forget", &["site"]),
+    act("browser.read", &["tab"]),
+    act("browser.wait", &["tab"]),
+    act("browser.click", &["tab", "target"]),
+    act("browser.type", &["tab", "target", "text"]),
+    act("browser.press", &["tab", "key"]),
+    act("browser.choose", &["tab", "target", "value"]),
+    act("browser.hover", &["tab", "target"]),
+    act("browser.scroll", &["tab", "down"]),
+    act("browser.drag", &["tab", "target", "to"]),
+    act("browser.upload", &["tab", "target", "file"]),
+    act("browser.shot", &["tab"]),
+    act("browser.pdf", &["tab"]),
+    act("browser.eval", &["tab", "script"]),
+    act("browser.log", &["tab"]),
+    act("browser.requests", &["tab"]),
+    act("browser.inspect", &["tab", "target"]),
+    act("browser.note", &["tab", "target", "text"]),
+    act("browser.notes", &["tab"]),
+    act("browser.unnote", &["tab", "note"]),
+    act("browser.give", &["tab"]),
     act("diff.open", &[]),
     list("note.list", &["note", "path", "range", "sent", "text"]),
     act("note.add", &["path", "range", "text"]),
@@ -166,6 +218,9 @@ struct OfTask {
     task: TaskId,
 }
 
+/// ページを開く・移るだけで、中を読まないもの。
+const PLAIN: &[&str] = &["list", "open", "go", "back", "forward", "reload", "stop"];
+
 const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
@@ -189,6 +244,18 @@ impl Core {
             Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
+    }
+
+    /// CLI から頼まれたことをする。ブラウザーのページを読む・操作するものは、設定で断れる。
+    pub fn run_outside(&self, id: &str, args: Value) -> Result<Value, Message> {
+        let page = id.strip_prefix("browser.").is_some_and(|action| !PLAIN.contains(&action));
+        if page && !self.may_automate(&args) {
+            return Err(phrases::error_page_automation());
+        }
+        if id == "browser.answer" && self.grants(&args) {
+            return Err(phrases::error_page_permission());
+        }
+        self.run(id, args).map_err(page::told_outside)
     }
 
     /// 変わったことを、画面に知らせる。
@@ -885,6 +952,7 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
+        // ブラウザーのものは web.rs で試す
         let listed = run("config.list", json!({ "project": project })).unwrap();
         assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
         // 起点のブランチは、プロジェクトごとにだけ決める

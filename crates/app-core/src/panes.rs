@@ -19,7 +19,7 @@ pub const BROWSER: &str = KINDS[2];
 /// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
 const DATA: usize = 64 * 1024;
 
-fn check_size(data: &Value) -> Result<(), Message> {
+pub(crate) fn check_size(data: &Value) -> Result<(), Message> {
     if data.to_string().len() > DATA { Err(phrases::error_tab_data()) } else { Ok(()) }
 }
 
@@ -31,11 +31,11 @@ impl Core {
     }
 
     /// 開ける種類か確かめる。無ければ、ターミナル。
-    pub fn content(&self, content: Option<Content>) -> Result<Content, Message> {
+    pub fn content(&self, task: TaskId, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());
         check_size(&content.data)?;
         if content.kind == BROWSER {
-            return self.web_content(content.data);
+            return self.web_content(task, content.data);
         }
         if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
             return Ok(content);

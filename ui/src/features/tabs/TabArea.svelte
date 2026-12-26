@@ -57,7 +57,7 @@
   });
   const percent = (part: number) => `${part * 100}%`;
   /** 画面の下に敷いたものを見せるペインがある */
-  const holed = $derived(drawn.some(({ pane }) => kindOf(pane).bare));
+  const holed = $derived(drawn.some(({ pane, shown }) => shown && kindOf(pane).bare));
 
   let area = $state<HTMLDivElement>();
 
@@ -91,6 +91,7 @@
       const side = /^focus-(left|right|up|down)$/.exec(command)?.[1];
       if (command === 'tab-new') void tabs.add();
       else if (command === 'browser-new') void tabs.add({ kind: 'browser' });
+      else if (command === 'browser-split') tabs.splitFocused('right', { kind: 'browser' });
       else if (command === 'tab-next') void tabs.step(1);
       else if (command === 'tab-previous') void tabs.step(-1);
       else if (command === 'pane-close') void tabs.closeFocused();

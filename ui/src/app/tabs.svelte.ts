@@ -45,10 +45,10 @@ export class Tabs {
   /** content が無ければ、ターミナル。 */
   add = (content?: Content) => this.#change((port, task) => port.addGroup(task, content));
   /** 使っているペインを分ける。 */
-  splitFocused(side: Side): void {
-    if (this.front) void this.split(this.front.focused, side);
+  splitFocused(side: Side, content?: Content): void {
+    if (this.front) void this.split(this.front.focused, side, content);
   }
-  split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
+  split = (pane: number, side: Side, content?: Content) => this.#change((port, task) => port.splitPane(task, pane, side, content));
   merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
   place = (pane: number, side: Side) => this.#change((port, task) => port.placePane(task, pane, side));
   placeBeside = (pane: number, to: number, side: Side) => this.#change((port, task) => port.placePaneBeside(task, pane, to, side));

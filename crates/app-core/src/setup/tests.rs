@@ -213,7 +213,9 @@ fn the_commands_are_set_for_one_project() {
     let listed = || {
         let all = run("config.list", json!({ "project": app.project })).unwrap();
         let one = |item: &Value| (item["key"].as_str().unwrap().to_owned(), item["value"].as_str().unwrap().to_owned());
-        all.as_array().unwrap().iter().map(one).collect::<BTreeMap<_, _>>()
+        // ブラウザーのものは web.rs で試す
+        let ours = |item: &&Value| !item["key"].as_str().unwrap().starts_with("browser.");
+        all.as_array().unwrap().iter().filter(ours).map(one).collect::<BTreeMap<_, _>>()
     };
     let all = |run: &str| {
         [("changes.base", ""), ("worktree.setup", ""), (key, run), ("worktree.cleanup", "")]

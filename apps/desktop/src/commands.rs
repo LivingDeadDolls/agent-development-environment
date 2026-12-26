@@ -4,14 +4,14 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Active, Cleanup, Core, LoadedConfig, Opened, Running, Shortcut};
+use app_core::{Active, Cleanup, Core, LinkPreview, LoadedConfig, Opened, Picture, Running, Shortcut, phrases};
 use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
 use config::{Config, Theme};
 use files::{Listing, Mark};
-use kernel::{Message, TaskId};
+use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
@@ -20,7 +20,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeBody, InvokeResponseBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -287,7 +287,7 @@ pub fn layout(core: State<Core>, task: TaskId) -> Result<Layout, Message> {
 /// `content` が無ければ、ターミナルを開く。`split_pane` も同じ。
 #[command(async)]
 pub fn add_group(core: State<Core>, task: TaskId, content: Option<Content>) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.add(content))
 }
 
@@ -299,7 +299,7 @@ pub fn split_pane(
     side: Side,
     content: Option<Content>,
 ) -> Result<Layout, Message> {
-    let content = core.content(content)?;
+    let content = core.content(task, content)?;
     core.arrange(task, |l| l.split(pane, side, content))
 }
 
@@ -670,6 +670,55 @@ pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered
 #[command]
 pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
     core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
+}
+
+/// ページの中の道具を呼ぶ。返事を待つので、ほかのコマンドと分け合わないスレッドで動かす。
+#[command]
+pub async fn page_tool(
+    handle: AppHandle,
+    task: TaskId,
+    pane: u32,
+    name: String,
+    args: Value,
+) -> Result<Value, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_tool(page, &name, args)).await.expect("page_tool panicked")
+}
+
+/// ページの見えている所か、その中の `area` を撮る。
+#[command]
+pub async fn shoot_page(handle: AppHandle, task: TaskId, pane: u32, area: Option<Rect>) -> Result<Picture, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().shoot_page(page, area)).await.expect("shoot_page panicked")
+}
+
+/// リンクの先のページの、題と説明と画像。分からなければ None。
+#[command]
+pub async fn link_preview(handle: AppHandle, url: String) -> Option<LinkPreview> {
+    spawn_blocking(move || handle.state::<Core>().link_preview(&url)).await.expect("link_preview panicked")
+}
+
+/// 動画の 1 コマ（画面に出せる URL）。
+#[command]
+pub async fn page_frame(handle: AppHandle, task: TaskId, pane: u32) -> Result<String, Message> {
+    let page = PageId { task, pane };
+    spawn_blocking(move || handle.state::<Core>().page_frame(page)).await.expect("page_frame panicked")
+}
+
+/// 録ったもの（MP4）を、ファイルにする。返すのは、置いた所。
+#[command(async)]
+pub fn keep_recording(core: State<Core>, request: Request) -> Result<String, Message> {
+    let InvokeBody::Raw(movie) = request.body() else {
+        return Err(phrases::error_page_file(Arg::Text(String::new())));
+    };
+    core.keep_recording(movie)
+}
+
+/// 書き込んだ画像（PNG）を、ファイルにする。
+#[command(async)]
+pub fn keep_picture(core: State<Core>, request: Request) -> Result<Picture, Message> {
+    let InvokeBody::Raw(png) = request.body() else { return Err(phrases::error_page_file(Arg::Text(String::new()))) };
+    core.keep_picture(png)
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

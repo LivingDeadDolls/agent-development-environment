@@ -158,6 +158,8 @@ mod tests {
                 "page" => "accounts",
                 "percent" => "50",
                 "answer" if command.id == "browser.answer" => "yes",
+                "size" => "390x844",
+                "scheme" => "dark",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
@@ -179,7 +181,10 @@ mod tests {
                 "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
                 command.id
             );
-            for column in command.columns.iter().filter(|_| !outside) {
+            // 動いていないページでは、空か、断られる。列は app-core の試験（web.rs）が見る
+            let empty =
+                ["browser.history", "browser.profiles", "browser.sites", "browser.downloads", "browser.servers"];
+            for column in command.columns.iter().filter(|_| !outside && !empty.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }

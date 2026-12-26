@@ -95,7 +95,7 @@ uses = ["browser"]
 
 [crates.adapter-sqlite]
 role = "adapter"
-uses = ["kernel", "task", "layout", "changes"]
+uses = ["kernel", "task", "layout", "changes", "browser"]
 
 [crates.adapter-pty]
 role = "adapter"

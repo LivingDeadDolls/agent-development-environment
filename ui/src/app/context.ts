@@ -1,4 +1,5 @@
 import { createContext } from 'svelte';
+import { isWeb } from '../domain/links.ts';
 import type { Format, Translate } from '../domain/translate.ts';
 import type { HostPort } from '../ports/host.ts';
 import type { LayoutPort } from '../ports/layout.ts';
@@ -70,6 +71,23 @@ export function getOpenTabs(): (task: number) => Tabs {
       // ページは画面の外にあるので、そこで打っている間、画面の document は使われていないことになる
       () => document.hasFocus() || pages.focused !== null,
     );
+}
+
+/**
+ * ターミナルのリンクを開く口。Web のものは、設定した所で開き、other なら、もう一方（アプリの中と、既定のブラウザー）で開く。
+ * ほかは、ファイルのパスなど。pane は、リンクのあるペイン。at は、パスに付いていた行と桁。失敗は、画面に出す。
+ */
+export function getOpenLink() {
+  const { terminals, pages, settings, workspace, host } = getApp();
+  return async (task: number, pane: number, target: string, at: number[], other = false): Promise<void> => {
+    const { links } = settings.config.browser;
+    try {
+      if (!isWeb(target) || (links === 'outside') !== other) return await terminals.openLink(task, pane, target, at);
+      await host.showTab(await pages.port.open(task, target, links === 'split' ? `${task}.${pane}` : null));
+    } catch (e) {
+      workspace.error = toMessage(e);
+    }
+  };
 }
 
 /** 実行して、失敗したら画面に出す文を返す口（Dialog の run に渡す）。 */

@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree';
+export type Page = 'general' | 'appearance' | 'terminal' | 'browser' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -28,6 +28,7 @@ export const PAGES = {
   general: { label: 'settings-page-general', icon: 'sliders' },
   appearance: { label: 'settings-page-appearance', icon: 'eye' },
   terminal: { label: 'settings-page-terminal', icon: 'terminal' },
+  browser: { label: 'settings-page-browser', icon: 'globe' },
   notifications: { label: 'settings-page-notifications', icon: 'bell' },
   shortcuts: { label: 'settings-page-shortcuts', icon: 'keyboard' },
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
@@ -76,6 +77,16 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['terminal', 'settings-paste-middle', 'terminal.paste_on_middle_click', 'settings-paste-words'],
   ['terminal', 'settings-trim', 'terminal.trim_indent_on_copy', 'settings-trim-words'],
   ['terminal', 'settings-program-copy', 'terminal.program_can_copy', 'settings-copy-words'],
+  ['browser', 'settings-browser-search', 'browser.search', 'settings-browser-search-words'],
+  ['browser', 'settings-browser-home', 'browser.home', 'settings-browser-home-words'],
+  ['browser', 'settings-browser-zoom', 'browser.zoom', 'settings-zoom-words'],
+  ['browser', 'settings-browser-links', 'browser.links', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-menu', 'browser.link_menu', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-link-preview', 'browser.link_preview', 'settings-browser-links-words'],
+  ['browser', 'settings-browser-profile', 'browser.profile', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-profile-add', 'browser profile add', 'settings-browser-profile-words'],
+  ['browser', 'settings-browser-clear', 'cookie cache', 'settings-browser-clear-words'],
+  ['browser', 'settings-browser-automation', 'browser.automation', 'settings-browser-automation-words'],
   ['notifications', 'tab-blocked', 'notifications.blocked', 'settings-notice-words'],
   ['notifications', 'tab-done', 'notifications.done', 'settings-notice-words'],
   ['notifications', 'tab-error', 'notifications.error', 'settings-notice-words'],
@@ -88,6 +99,8 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['plugins', 'settings-plugin-add', 'plugin add install'],
   ['project', 'settings-project-name', 'project rename', 'settings-project-name-words'],
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
+  ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
+  ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
   ['worktree', 'settings-worktree-setup', 'worktree.setup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-cleanup', 'worktree.cleanup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-run', 'worktree.run', 'settings-worktree-words'],

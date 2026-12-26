@@ -51,7 +51,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' }, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
@@ -61,7 +61,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', title: '2', icon: null }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
-    pages: { holes: [], of: (_: string, page: object) => page },
+    pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },
     layouts: {},
@@ -113,6 +113,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-path⟧.*⟦settings-page-appearance⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
+  assert.match(await settingsPage('browser'), new RegExp(`${pages}⟦settings-browser-search⟧.*⟦settings-browser-search-url⟧.*⟦settings-browser-links⟧.*⟦settings-browser-profile⟧.*⟦settings-browser-profile-remove⟧.*⟦settings-browser-automation⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
@@ -126,7 +127,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'plugins', 'project', 'worktree']) {
+  for (const page of ['general', 'appearance', 'terminal', 'browser', 'notifications', 'plugins', 'project', 'worktree']) {
     const html = await (['project', 'worktree'].includes(page) ? projectPage(null, page) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
@@ -145,9 +146,28 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
-  const browser = (page: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, ...page } });
+  const browser = (page: object, more?: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, zoom: 100, ...page } }, undefined, undefined, more);
   assert.match(await browser({}), /⟦browser-back⟧.*⟦browser-forward⟧.*⟦browser-reload⟧.*⟦browser-address(-example)?⟧/s);
   assert.match(await browser({ url: 'http://1', loading: true }), /⟦browser-stop⟧/);
+  assert.match(await browser({ url: 'http://1' }), /⟦page-pick⟧.*⟦page-shot⟧.*⟦page-find-open⟧.*⟦page-size-phone⟧.*⟦page-scheme-dark⟧.*⟦page-private⟧.*⟦history-forget-all⟧.*⟦page-record⟧.*⟦page-devtools⟧/s);
+  assert.match(await browser({ url: 'http://1', look: { size: [390, 844] }, muted: true, profile: '1' }), /⟦page-profile⟧.*⟦page-unmute⟧.*⟦page-size-turn⟧/s);
+  assert.match(await browser({ url: 'http://1', apart: true }), /⟦page-apart-now⟧.*⟦page-together⟧/s);
+  assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-certificate' } }), /⟦page-trust⟧/);
+  assert.match(await browser({ url: 'http://1', notes: [{ id: 1, text: '1', kind: 'ask', selector: '1', label: '1' }] }), /⟦page-give-title⟧.*⟦page-note-ask⟧.*⟦page-note-remove⟧.*⟦page-give-copy⟧.*⟦page-give⟧.*⟦note-send-new⟧/s);
+  const asks = (question: string, more: object = {}) => browser({ url: 'http://1', asking: { question, site: '1', origin: '1', text: '2', usual: '', ...more } });
+  assert.match(await asks('confirm'), /⟦browser-asking⟧.*⟦dialog-cancel⟧.*⟦browser-asking-ok⟧/s);
+  assert.match(await asks('login'), /⟦page-asks-login⟧.*⟦page-login-user⟧.*⟦page-login-password⟧/s);
+  for (const question of ['app', 'camera', 'microphone', 'both']) assert.match(await asks(question), new RegExp(`⟦page-asks-${question}⟧.*⟦page-asks-always⟧.*⟦page-asks-refuse⟧.*⟦page-asks-allow⟧`, 's'));
+  const part = (name: string, props: object, more?: object) => drawPart(`/src/features/browser/${name}.svelte`, props, undefined, undefined, more);
+  const spot = { ref: 'e1', label: '1', box: { x: 0, y: 0, width: 1, height: 1 } };
+  assert.match(await part('NoteCard', { spot }), /⟦page-note-text⟧.*⟦page-note-change⟧.*⟦page-note-add⟧/s);
+  assert.match(await part('Picker', { notes: [], tab: '1.1', scale: 1 }), /⟦page-pick⟧.*⟦page-pick-hint⟧/s);
+  assert.match(await part('Sketch', { url: '1' }), /⟦page-sketch-pen⟧.*⟦page-sketch-eraser⟧.*⟦menu-undo⟧.*⟦page-sketch-done⟧/s);
+  assert.match(await part('Find', { tab: '1.1' }), /⟦page-find⟧.*⟦page-find-previous⟧.*⟦page-find-next⟧/s);
+  assert.match(await part('SizeDialog', { look: { size: null } }), /⟦page-size-width⟧.*⟦page-size-mobile⟧.*⟦page-size-submit⟧/s);
+  assert.match(await part('History', {}), /⟦history-search⟧.*⟦history-none⟧/s);
+  const savings = ['going', 'done', 'failed', 'stopped'].map((now, id) => ({ id, file: '/1', percent: null, now }));
+  assert.match(await part('Downloads', {}, { pages: { savings } }), /⟦download-count⟧.*⟦download-stopped⟧.*⟦download-failed⟧.*⟦download-done⟧.*⟦file-reveal⟧.*⟦download-going⟧.*⟦download-stop⟧/s);
   assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-refused' } }), /⟦browser-problem-refused⟧.*⟦browser-reload⟧/s);
   // ソース管理
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });

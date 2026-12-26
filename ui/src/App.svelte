@@ -44,7 +44,7 @@
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane, task: number | null) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
-    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
+    browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, keep: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
   };
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */

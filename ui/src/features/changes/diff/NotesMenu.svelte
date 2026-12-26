@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { agentsIn, type Agent } from '../../../app/agents.ts';
+  import { agentsIn, recipients, type Agent } from '../../../app/agents.ts';
   import { getLayouts, getPlugins, getTranslate } from '../../../app/context.ts';
   import type { TaskReview } from '../../../app/reviews.svelte.ts';
   import Icon from '../../../components/Icon.svelte';
@@ -30,12 +30,7 @@
   }
 
   const items = $derived.by((): MenuItem[] => {
-    const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
-    const items: MenuItem[] = [];
-    if (left) {
-      items.push(...agents.map(({ tab, name, command }) => ({ label: t('note-send', { name }), icon: face(plugins.iconOf(command)), onclick: () => void send({ tab }) })));
-      items.push(...plugins.starters.map(({ plugin, title, icon }) => ({ label: t('note-send-new', { name: title }), icon: face(icon), onclick: () => void send({ agent: plugin }) })));
-    }
+    const items = left ? recipients(agents, plugins, t, (to) => void send(to)) : [];
     const line = (note: Note) => `${split(note.path).name}:${placeOf(note, places)?.[0] ?? note.from} ${note.text.split('\n', 1)[0]!.slice(0, SHOWN)}`;
     items.push({ label: t('note-list'), lined: !!items.length, submenu: notes.map((note) => ({ label: line(note), badge: note.sent ? t('note-sent') : null, onclick: () => onShow(note) })) });
     const sent = notes.filter(({ sent }) => sent).map((note) => note.id);
