@@ -83,6 +83,33 @@ test('タブは、見分けの付くものだけ。打つ前は、利用者を�
   assert.deepEqual(done.splice(0), ['terminal', '3.2']);
 });
 
+test('タブは元の順のまま、同じタスクで同名の、番号が小さいペインだけを数える', async () => {
+  const page = tab(1, 7, { title: 'tool' }, 'x.page');
+  page.pane.number = 3;
+  const opened = [
+    tab(1, 9, { command: 'tool' }),
+    tab(3, 5, { command: 'tool' }),
+    page,
+    tab(1, 3, { command: 'other', title: 'tool' }),
+    tab(1, 2, { title: 'tool' }), // 候補に出なくても、番号には数える
+    tab(1, 8, { command: 'tool', title: '' }),
+    tab(1, 6, { command: '' }),
+  ];
+  const source = tabs({ ...context, layouts: { ...context.layouts, tabs: async () => opened } }, kindOf);
+  assert.deepEqual((await load(source)).map(({ id, label }) => [id, label]), [
+    ['1.9', 'tool 4'], ['3.5', 'tool 1'], ['1.7', 'tool 2'], ['1.3', 'tool 2'], ['1.8', ' 8'], ['1.6', ' 6'],
+  ]);
+});
+
+test('タブのタスクが消えていれば場所は空。中の状態が分からないときと、一覧が読めないときは区別する', async () => {
+  const layouts = { ...context.layouts, tabs: async () => [tab(9, 3, { command: 'vim' }), tab(1, 4), tab(2, 5)] };
+  const source = tabs({ ...context, layouts }, kindOf);
+  assert.deepEqual((await load(source)).map(({ label, detail }) => [label, detail]), [['vim 1', 'running-place::'], ['terminal 5', 'running-place:web:b']]);
+  const error = new Error();
+  layouts.tabs = async () => Promise.reject(error);
+  await assert.rejects(load(source), (e) => e === error);
+});
+
 test('操作は、メニューの表と、今のタブで使えるプラグインのコマンド', async () => {
   const source = operations(context);
   const all = await load(source);

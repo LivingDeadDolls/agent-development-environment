@@ -2,7 +2,7 @@ import type { AppContext } from '../../app/context.ts';
 import type { Source } from '../../app/sources.ts';
 import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
-import { labelOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
+import { nameOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
 import { projectLabel, projectLabels } from '../../domain/workspace.ts';
 
@@ -79,22 +79,40 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
     async load() {
       const { projects, tasks } = workspace.board;
       const all = await layouts.tabs();
-      const label = ({ pane: { number }, front: { command, title } }: (typeof all)[number]) => ({ number, command, title });
-      // Map.groupBy は、macOS 14.3 までの WebKit に無い
-      const own = new Map<number, typeof all>();
-      for (const tab of all) own.set(tab.task, [...(own.get(tab.task) ?? []), tab]);
-      return all
+      const byTask = new Map<number, (typeof tasks)[number]>();
+      for (const task of tasks) byTask.set(task.id, task);
+      const byProject = new Map(projects.map((project) => [project.id, project]));
+
+      // labelOf と同じく、候補に出さないペインも含めて、同じタスクの同名のものに番号を付ける。
+      const labeled = all.map(({ task, pane, front }) => ({ task, pane, front, label: { number: pane.number, command: front.command, title: front.title } }));
+      const byName = new Map<string, typeof labeled>();
+      for (const tab of labeled) {
+        const name = nameOf(tab.label);
+        if (!name) continue;
+        const key = `${tab.task}:${name}`;
+        const group = byName.get(key);
+        if (group) group.push(tab);
+        else byName.set(key, [tab]);
+      }
+      for (const group of byName.values()) {
+        group.sort((a, b) => a.pane.number - b.pane.number);
+        group.forEach(({ pane, label }, i) => {
+          // 種類が違うと元の番号が同じことがある。数えるのは、番号が小さいものだけ。
+          const previous = group[i - 1];
+          label.number = previous?.pane.number === pane.number ? previous.label.number : i + 1;
+        });
+      }
+      return labeled
         // 何も動いていないターミナルは、どのタスクにもあり、見分けが付かない
         .filter(({ task, pane, front }) => task === workspace.task || pane.kind !== 'terminal' || front.command !== null)
-        .map((tab) => {
-          const { task: id, pane, front } = tab;
-          const task = tasks.find((task) => task.id === id);
-          const project = projects.find(({ id }) => id === task?.project);
+        .map(({ task: id, pane, front, label }) => {
+          const task = byTask.get(id);
+          const project = task && byProject.get(task.project);
           const image = plugins.iconOf(front.command);
           const { icon, title } = kindOf(pane, id);
           return {
             id: `${id}.${pane.id}`,
-            label: title(labelOf(label(tab), own.get(id)!.map(label))),
+            label: title(label),
             detail: t('running-place', { project: project?.name ?? '', task: task?.title ?? '' }),
             words: [front.command, front.label].filter(Boolean).join(' '),
             icon: image ? { image } : icon,
