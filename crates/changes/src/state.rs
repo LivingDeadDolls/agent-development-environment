@@ -73,6 +73,8 @@ pub struct Upstream {
     pub behind: u32,
     /// 手元で書き換えた（amend・リベースなど）ので、取り込んでいないものは、どれも前に自分が持っていたもの
     pub rewritten: bool,
+    /// 強制プッシュを確認できるときだけ、手元のブランチと送信先、両方の先端の印
+    pub lease: Option<String>,
 }
 
 /// 起点のブランチとの差。
@@ -264,7 +266,8 @@ mod tests {
         assert_eq!(Changes { head: None, ..clean() }.decide(), None);
 
         let upstream = |ahead, behind, rewritten, tip: Option<&str>| {
-            let upstream = Upstream { name: "origin/fix".into(), tip: tip.map(Into::into), ahead, behind, rewritten };
+            let upstream =
+                Upstream { name: "origin/fix".into(), tip: tip.map(Into::into), ahead, behind, rewritten, lease: None };
             Changes { upstream: Some(upstream), ..clean() }.decide()
         };
         let tip = Some("2");

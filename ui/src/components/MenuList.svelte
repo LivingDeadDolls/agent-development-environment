@@ -1,6 +1,15 @@
 <script lang="ts" module>
+  import { on } from 'svelte/events';
+  import { createSubscriber } from 'svelte/reactivity';
   import type { Status } from '../domain/layout.ts';
   import type { IconName } from './icons.ts';
+
+  // キーで開く前から、最後にマウスが動いた場所を覚える。窓で 1 回だけ受け取り、一覧がすべて消えたら外す。
+  let spot = '';
+  const trackPointer = createSubscriber(() => {
+    spot = '';
+    return on(window, 'pointermove', ({ clientX, clientY }) => (spot = `${clientX},${clientY}`));
+  });
 
   export interface MenuItem {
     label: string;
@@ -27,6 +36,7 @@
 </script>
 
 <script lang="ts">
+  import { getAbortSignal } from 'svelte';
   import { findTyped } from '../domain/find-typed.ts';
   import Badge from './Badge.svelte';
   import Donut from './Donut.svelte';
@@ -59,8 +69,7 @@
   let typed = '';
   let timer = 0;
   let hover = 0;
-  /** 最後にマウスが動いた場所。窓全体で覚える（一覧をキーで開いたとき、止まっているマウスの下に行が現れる） */
-  let spot = '';
+  let opened = $state(false);
   /** 開く前にフォーカスのあった所。開いている間にそこが消えて（一覧からタブを閉じたとき）、ほかの所から戻って来たら、そこに替える */
   let before: Element | null = null;
 
@@ -85,6 +94,15 @@
     back = !!parent && list.parentElement!.matches('.beside') && parent.left < list.parentElement!.parentElement!.getBoundingClientRect().left;
     at = parent ? { x: parent.right, y: from.top, width: parent.width, height: 0 } : { x: from.left, y: from.bottom, width: from.width, height: from.height };
   }
+
+  $effect(trackPointer);
+  $effect(() => {
+    if (!opened) return;
+    const signal = getAbortSignal();
+    window.addEventListener('resize', place, { signal });
+    // 一覧の中はスクロールできる。外側が動いてボタンの位置が変わったら閉じる。
+    window.addEventListener('scroll', ({ target }) => target !== list && target instanceof Node && target.contains(list) && list.hidePopover(), { capture: true, signal });
+  });
 
   /** 乗せた行だけを明るくし（フォーカスも移す）、その横の一覧を開き、ほかの行のものは閉じる。少し待つのは、開いた一覧へ斜めに動かす間に、通った行のものに変わらないように */
   function onpointerover({ target, clientX, clientY }: PointerEvent) {
@@ -112,7 +130,8 @@
   }
 
   function onbeforetoggle({ newState }: ToggleEvent) {
-    if (newState === 'open') {
+    opened = newState === 'open';
+    if (opened) {
       onopen?.();
       before = document.activeElement;
       return place();
@@ -158,9 +177,6 @@
     buttons[next]?.focus();
   }
 </script>
-
-<!-- 位置は開いたときに決めるので、スクロールでボタンが動いたら閉じる -->
-<svelte:window onpointermove={({ clientX, clientY }) => (spot = `${clientX},${clientY}`)} onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && list.hidePopover()} />
 
 <div
   bind:this={list}

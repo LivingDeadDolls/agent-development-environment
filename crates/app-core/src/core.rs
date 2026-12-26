@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
@@ -12,6 +13,7 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use changes::Reviews;
 use config::{Config, Language, Settings};
 use files::Files;
 use kernel::{Arg, Message, StoreError, TaskId};
@@ -33,6 +35,7 @@ use crate::{
     panes::TERMINAL,
     phrases,
     setup::{Cleanup, Setups},
+    tidy::Typed,
 };
 
 /// 動いているターミナル。
@@ -48,6 +51,17 @@ pub struct Running {
     pub command: Option<String>,
     /// そのコマンドが付けた題
     pub title: Option<String>,
+}
+
+/// 中で何かが動いているか、状態を知らせているペイン。
+#[derive(Debug, Serialize)]
+pub struct Active {
+    pub task: TaskId,
+    pub pane: u32,
+    pub command: Option<String>,
+    pub title: Option<String>,
+    pub status: Option<Status>,
+    pub message: Option<String>,
 }
 
 /// 開いているタブ 1 つと、その中で前面にあるもの。
@@ -71,6 +85,7 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    reviews: Reviews,
 }
 
 /// アプリにできることの全部。失敗は、人に見せる文にして返す。
@@ -90,12 +105,13 @@ pub struct Core {
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
     pub(crate) language: Mutex<Language>,
-    /// 設定を読んで、変えて、書き終えるまで持つ
+    /// 設定やパネルを読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
+    pub(crate) typed: Typed,
     pub(crate) events: Events,
     pub(crate) setups: Setups,
     /// このアプリの実行ファイル
@@ -113,6 +129,12 @@ pub(crate) struct Joined {
     pub size: Size,
     /// 直前までの出力
     pub output: Vec<u8>,
+}
+
+/// 打ち込むために付いたターミナル。
+pub(crate) struct Input {
+    pub listener: ListenerId,
+    pub has_output: bool,
     /// シェルは、もう終わっている
     pub ended: bool,
 }
@@ -155,7 +177,8 @@ impl Core {
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
-                layouts: Layouts::new(Box::new(r), TERMINAL),
+                layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
@@ -169,6 +192,7 @@ impl Core {
             changing: Mutex::default(),
             typing: Mutex::default(),
             notices: Notices::default(),
+            typed: Typed::default(),
             events: Events::default(),
             setups: Setups::new(data),
             program,
@@ -225,6 +249,10 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
+        self.saved.as_ref().map(|saved| &saved.reviews).map_err(Clone::clone)
     }
 
     pub fn board(&self) -> Result<Board, Message> {
@@ -359,7 +387,13 @@ impl Core {
     }
 
     pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
-        self.layouts()?.set_panel(panel).map_err(store_error)
+        self.write_panel(|layouts| layouts.set_panel(panel))
+    }
+
+    /// CLI が開閉だけを変える間に、画面から保存した中身を古い値で上書きさせない。
+    pub(crate) fn write_panel(&self, write: impl FnOnce(&Layouts) -> Result<(), StoreError>) -> Result<(), Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        write(self.layouts()?).map_err(store_error)
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
@@ -421,29 +455,55 @@ impl Core {
         self.notices.looked(panes.iter().map(|&number| TerminalId { task, number }).collect());
     }
 
-    /// 状態を知らせているペインの、タスクと状態。
-    pub fn statuses(&self) -> Result<Vec<(TaskId, Status)>, Message> {
-        let fronts = self.fronts()?.unwrap_or_default();
-        Ok(fronts.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
+    /// 中で何かが動いているか、状態を知らせているペインの全部。
+    pub fn active(&self) -> Result<Vec<Active>, Message> {
+        let one = |(TerminalId { task, number: pane }, front): (TerminalId, Front)| {
+            let Front { busy, command, title, status, message, .. } = front;
+            (busy || status.is_some()).then_some(Active { task, pane, command, title, status, message })
+        };
+        let all = self.fronts()?.unwrap_or_default().into_iter();
+        Ok(all.filter_map(one).collect())
     }
 
-    /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
+    /// 印と知らせを調べるターミナルと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
     pub(crate) fn fronts(&self) -> Result<Option<Vec<(TerminalId, Front)>>, Message> {
-        let ids = self.panes()?;
-        Ok(self.terminals.fronts(&ids, &[]).map(|fronts| ids.into_iter().zip(fronts).collect()))
+        let board = self.board()?;
+        // もう 1 本つなぐ費用がある。小さな一覧では直接聞き、100 件ほどまでは開いた数が少ないときだけ絞る。
+        let tasks = board.tasks.len();
+        let narrow = |opened| tasks > 128 || (tasks > 16 && opened < tasks / 2);
+        Ok(self.terminals.watch_fronts(narrow, |running| self.panes_to_watch(board, running)))
     }
 
-    /// 全部のペイン。
-    fn panes(&self) -> Result<Vec<TerminalId>, Message> {
-        let ids = |(task, _, pane): (TaskId, bool, Pane)| TerminalId { task, number: pane.id };
-        Ok(self.all_panes()?.into_iter().map(ids).collect())
+    /// 一覧とタブの順で、まだ並びにあるターミナルだけ。動いているものが分かれば、そのタスクの並びだけを読む。
+    pub(crate) fn panes_to_watch(&self, board: Board, running: &[TerminalId]) -> Vec<TerminalId> {
+        let mut by_task = BTreeMap::<_, BTreeSet<_>>::new();
+        if !running.is_empty() {
+            // 一覧を調べた後に始まったセットアップも、結果を待っていれば直接聞く。
+            for id in running.iter().copied().chain(self.setups.watching()) {
+                by_task.entry(id.task).or_default().insert(id.number);
+            }
+        }
+        let mut ids = vec![];
+        for task in board.tasks {
+            let here = by_task.get(&task.id);
+            if !running.is_empty() && here.is_none() {
+                continue;
+            }
+            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
+            let Ok(layout) = self.layout(task.id) else { continue };
+            for pane in layout.panes() {
+                if pane.kind == TERMINAL && here.is_none_or(|numbers| numbers.contains(&pane.id)) {
+                    ids.push(TerminalId { task: task.id, number: pane.id });
+                }
+            }
+        }
+        ids
     }
 
     /// 全部のタスクのペインと、そのタスクで使っているものか。
     fn all_panes(&self) -> Result<Vec<(TaskId, bool, Pane)>, Message> {
         let mut all = vec![];
         for task in self.board()?.tasks {
-            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
             let used = commands::focused(&layout);
             all.extend(layout.panes().into_iter().map(|pane| (task.id, Some(pane.id) == used, pane.clone())));
@@ -514,22 +574,38 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
-        let heard = Arc::new(Mutex::new((vec![], false)));
-        let hear = heard.clone();
+    pub(crate) fn join_behind(&self, terminal: TerminalId, listener: Listener) -> Result<(ListenerId, Size), Message> {
+        self.terminals.join(terminal, || self.start(terminal), listener).map_err(host_error)
+    }
+
+    /// 打ち込むときだけ、直前までの出力を省いてもらう。
+    pub(crate) fn join_input(&self, terminal: TerminalId) -> Result<Input, Message> {
+        let ended = Arc::new(Mutex::new(false));
+        let end = ended.clone();
         let listener = move |output: Output| {
-            let (all, ended) = &mut *hear.lock().unwrap_or_else(PoisonError::into_inner);
-            match output {
-                Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
-                Output::Data(_) => {}
-                Output::Exit | Output::Lost => *ended = true,
+            if matches!(output, Output::Exit | Output::Lost) {
+                *end.lock().unwrap_or_else(PoisonError::into_inner) = true;
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
-        let (listener, size) = joined.map_err(host_error)?;
+        let joined = self.terminals.join_input(terminal, || self.start(terminal), Box::new(listener));
+        let (listener, has_output) = joined.map_err(host_error)?;
+        let ended = *ended.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(Input { listener, has_output, ended })
+    }
+
+    /// 今の表示を読むか、貼り付けを受け取れるか確かめるために、直前までの出力も受け取る。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let heard = Arc::new(Mutex::new(vec![]));
+        let hear = heard.clone();
+        let listener = move |output: Output| {
+            if let Output::Redraw { seen, unseen } = output {
+                *hear.lock().unwrap_or_else(PoisonError::into_inner) = [seen, unseen].concat();
+            }
+        };
+        let (listener, size) = self.join_behind(terminal, Box::new(listener))?;
         // 直前までの出力は、開けたという返事より先に届いている
-        let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
-        Ok(Joined { listener, size, output, ended })
+        let output = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok(Joined { listener, size, output })
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
@@ -545,6 +621,10 @@ impl Core {
     }
 
     pub fn write_terminal(&self, listener: ListenerId, data: &[u8], reply: bool) {
+        // 全画面のプログラムでは、ホイールで読んだだけでも、矢印のキーが送られる
+        if let Some(terminal) = self.terminals.shown(listener).filter(|_| !reply && data.contains(&b'\r')) {
+            self.typed.add(terminal.task);
+        }
         self.terminals.write(listener, data, reply);
     }
 
@@ -688,8 +768,43 @@ mod tests {
         let edited = std::process::Command::new("/usr/bin/sqlite3").arg(data.path().join("state.db")).arg(cut).status();
         assert!(edited.unwrap().success());
         assert!(core.layout(broken).is_err());
-        let seen = core.panes().unwrap();
-        assert!(!seen.is_empty() && seen.iter().all(|id| id.task == fine));
+        let [a, b] = [broken, fine].map(|task| TerminalId { task, number: 1 });
+        assert_eq!(core.panes_to_watch(core.board().unwrap(), &[a, b]), [b]);
+        let tabs = core.tabs().unwrap();
+        assert!(!tabs.is_empty() && tabs.iter().all(|tab| tab.task == fine));
+    }
+
+    #[test]
+    fn only_shells_still_in_the_board_and_layout_are_watched_in_tab_order() {
+        use layout::LayoutRepository;
+
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [first, idle, last] = ["a", "b", "c"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let layout = core
+            .arrange(first, |l| {
+                l.add("example.page");
+                l.add(TERMINAL);
+                l.add(TERMINAL);
+                l.move_group(l.groups[3].id, 0);
+            })
+            .unwrap();
+        let ids = layout.panes().into_iter().map(|p| TerminalId { task: first, number: p.id }).collect::<Vec<_>>();
+        let [moved, original, page, closed] = ids[..] else { panic!() };
+        core.arrange(first, |l| l.close(closed.number)).unwrap();
+        let [other, orphan] = [last, TaskId(99)].map(|task| TerminalId { task, number: 1 });
+        let watch = |running: &[TerminalId]| core.panes_to_watch(core.board().unwrap(), running);
+        assert_eq!(core.fronts().unwrap(), None);
+        assert_eq!(watch(&[other, closed, page, original, orphan, moved]), [moved, original, other]);
+        assert_eq!(watch(&[original]), [original]);
+        assert!(watch(&[orphan, closed]).is_empty());
+        // 並びは初めて読むと保存される。シェルの無いタスクには触らない
+        let db = Database::open(&data.path().join("state.db")).unwrap();
+        assert_eq!(db.load(idle).unwrap(), None);
+        // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
+        assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
+        assert_eq!(core.tabs().unwrap().len(), 5);
     }
 
     #[test]

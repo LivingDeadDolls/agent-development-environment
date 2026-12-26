@@ -1,4 +1,4 @@
-import { plain } from './project-filter.ts';
+import { plain } from './plain.ts';
 
 /** 探されるもの。 */
 export interface Sought {
@@ -103,10 +103,19 @@ function placeInReading({ text, starts }: Reading, word: string): Place {
   return at < 0 ? 0 : at === 0 ? 3 : 2;
 }
 
-/** 打ち間違い（1 文字の違い・抜け・余り・隣どうしの入れ替わり）を、長さに応じて許して、text のどこかにあるか。 */
-function nearly(text: string, word: string): boolean {
+/** 打ち間違いを許しても、そのまま残る部分があるか、先に調べられるようにする。 */
+function forGuess(word: string) {
   const allowed = Math.min(2, Math.floor(word.length / (/^[\x20-\x7e]+$/.test(word) ? 4 : 3)));
-  if (!allowed) return false;
+  // 許す数より 1 つ多くに分ける。間を 1 文字ずつ空けると、隣どうしの入れ替わりでも、1 回の間違いで崩れるのは 1 か所だけ。
+  const count = allowed + 1;
+  const start = (i: number) => Math.floor(((word.length + 1) * i) / count);
+  const parts = Array.from({ length: count }, (_, i) => word.slice(start(i), start(i + 1) - 1));
+  return { word, allowed, parts };
+}
+
+/** 打ち間違い（1 文字の違い・抜け・余り・隣どうしの入れ替わり）を、長さに応じて許して、text のどこかにあるか。 */
+function nearly(text: string, { word, allowed, parts }: ReturnType<typeof forGuess>): boolean {
+  if (text.length < word.length - allowed || !parts.some((part) => text.includes(part))) return false;
   // 行は word の文字、列は text の文字まで見たときの、違いの数。text のどこから始めてもよいので、初めの行は全部 0
   let [before, last]: number[][] = [[], Array(text.length + 1).fill(0)];
   for (let i = 1; i <= word.length; i++) {
@@ -155,6 +164,7 @@ export function find<T extends Sought>(items: readonly T[], query: string, readi
 
 /** 打ち間違いとみなして、似た名前のものを探す。search で 1 つも見つからなかったときに使う。 */
 export function guess<T extends Sought>(items: readonly T[], query: string): T[] {
-  const words = wordsOf(query);
-  return words.length ? items.filter(({ label, words: more = '' }) => words.every((word) => [label, more].some((text) => nearly(folded(text).all, word)))) : [];
+  const words = wordsOf(query).map(forGuess);
+  if (!words.length || words.some(({ allowed }) => !allowed)) return [];
+  return items.filter(({ label, words: more = '' }) => words.every((word) => nearly(folded(label).all, word) || nearly(folded(more).all, word)));
 }

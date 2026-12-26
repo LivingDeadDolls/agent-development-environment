@@ -45,11 +45,31 @@ run = "node ui/scripts/shots.mjs"
 [tasks.check]
 description = "すべての検証（push の前に通す）"
 # depends だと、1 つ落ちたときに、ほかの検査が途中で止められて、落ちたように見える
-run = "mise run --continue-on-error check:rust ::: check:ui"
+run = "mise run --continue-on-error check:rust ::: check:ui ::: check:plugins ::: check:dist"
+
+[tasks."check:dist"]
+hide = true
+run = "node --test scripts/release-url.test.mjs"
+
+[tasks."check:plugins"]
+hide = true
+depends = ["check:account-rows"]
+run = "node --test scripts/account-rows.test.mjs"
+
+[tasks."check:account-rows"]
+hide = true
+run = """
+a=plugins/claude/rows.pl
+b=plugins/codex/rows.pl
+if [ -L "$a" ] || [ -L "$b" ] || ! cmp "$a" "$b"; then
+  echo "$a と $b は別々に配るので、リンクにせず、両方に同じ変更を入れる" >&2
+  exit 1
+fi
+"""
 
 [tasks."check:rules"]
 description = "規約の検査だけ（CI が動かすもの。依存の向き、文言の置き場所、製品名など）"
-depends = ["check:ui:deps", "check:ui:commands", "check:ui:style", "check:ui:messages", "check:ui:text"]
+depends = ["check:account-rows", "check:ui:deps", "check:ui:commands", "check:ui:style", "check:ui:messages", "check:ui:text"]
 run = ["cargo fmt --all --check", "cargo test -p checks --locked"]
 
 [tasks."build:ui"]

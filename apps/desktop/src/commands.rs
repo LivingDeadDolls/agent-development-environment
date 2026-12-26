@@ -4,29 +4,33 @@
 
 use std::{collections::BTreeMap, path::PathBuf};
 
-use app_core::{Cleanup, Core, LoadedConfig, Opened, Running, Shortcut};
-use changes::{Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Scope, Wanted};
+use app_core::{Active, Cleanup, Core, LoadedConfig, Opened, Running, Shortcut};
+use changes::{
+    Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
+};
 use config::{Config, Theme};
 use files::{Listing, Mark};
 use kernel::{Message, TaskId};
 use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use serde_json::Value;
-use task::{Added, Board, Project, ProjectId};
+use task::{Added, Board, Project, ProjectId, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
-use terminal::{Front, ListenerId, Output, Size, Status, TerminalId};
+use terminal::{Front, ListenerId, Output, Size, TerminalId};
 
 use crate::{
     clipboard, glass,
     keys::{self, Keyboard},
     menu, update,
 };
+
+mod input;
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -75,6 +79,17 @@ pub fn load_config(app: AppHandle, core: State<Core>) -> LoadedConfig {
 #[command(async)]
 pub fn change_config(app: AppHandle, core: State<Core>, change: Value) -> Result<Config, Message> {
     core.change_config(change).inspect(|config| apply(&app, config))
+}
+
+#[command(async)]
+pub fn set_plugin_group(
+    core: State<Core>,
+    plugin: &str,
+    group: &str,
+    values: Value,
+    project: Option<ProjectId>,
+) -> Result<(), Message> {
+    core.set_plugin_group(plugin, group, values, project)
 }
 
 /// 窓の背景にする画像を選んでもらい、設定に書く。変えた後の設定と、画像の URL を返す。選ばずに閉じたら None。
@@ -218,6 +233,29 @@ pub async fn add_task(
 #[command(async)]
 pub fn rename_task(core: State<Core>, task: TaskId, title: &str) -> Result<String, Message> {
     core.rename_task(task, title)
+}
+
+/// ピン留めなどを変え、変えた後の一覧を返す。`change` は、変える項目だけを書いたもの。
+#[command(async)]
+pub fn change_tasks(core: State<Core>, tasks: Vec<TaskId>, change: TaskChange) -> Result<Board, Message> {
+    core.change_tasks(&tasks, &change)
+}
+
+/// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
+#[command(async)]
+pub fn move_tasks(core: State<Core>, tasks: Vec<TaskId>, before: Option<TaskId>) -> Result<Board, Message> {
+    core.move_tasks(&tasks, before)
+}
+
+/// サイドバーの見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ null。
+#[command(async)]
+pub fn view(core: State<Core>) -> Result<Value, Message> {
+    core.view()
+}
+
+#[command(async)]
+pub fn save_view(core: State<Core>, view: Value) -> Result<(), Message> {
+    core.save_view(&view)
 }
 
 /// 次に起動したときに開くタスクとして覚える。
@@ -469,6 +507,29 @@ pub fn show_changes(core: State<Core>, task: TaskId, scope: Scope, path: Option<
     core.show_changes(task, scope, path.as_deref(), true).map(drop)
 }
 
+/// レビューの記録（メモ、確認した印、起点のブランチ、打ちかけのメッセージ）。
+#[command(async)]
+pub fn review(core: State<Core>, task: TaskId) -> Result<Review, Message> {
+    core.review(task)
+}
+
+#[command(async)]
+pub fn change_review(core: State<Core>, task: TaskId, act: ReviewAct) -> Result<(), Message> {
+    core.change_review(task, act).map(drop)
+}
+
+/// メモの番号 → 今の行。引数の意味は `patches` と同じ。
+#[command]
+pub async fn note_places(
+    handle: AppHandle,
+    task: TaskId,
+    from: Point,
+    to: Point,
+) -> Result<BTreeMap<u32, (u32, u32)>, Message> {
+    let find = move || handle.state::<Core>().note_places(task, &from, &to);
+    spawn_blocking(find).await.expect("note_places panicked")
+}
+
 /// 作業フォルダを、git で管理し始める。
 #[command]
 pub async fn start_managing(handle: AppHandle, task: TaskId) -> Result<(), Message> {
@@ -506,10 +567,10 @@ pub async fn readings(texts: Vec<String>) -> Vec<String> {
     spawn_blocking(move || app_core::readings(&texts)).await.expect("readings panicked")
 }
 
-/// 状態を知らせているペインの、タスクと状態（サイドバーに出す）。
+/// 中で何かが動いているか、状態を知らせているペインの全部（サイドバーに出す）。
 #[command(async)]
-pub fn statuses(core: State<Core>) -> Result<Vec<(TaskId, Status)>, Message> {
-    core.statuses()
+pub fn active(core: State<Core>) -> Result<Vec<Active>, Message> {
+    core.active()
 }
 
 /// アプリの中の知らせが押された。そのタブかタスクを画面に出す。
@@ -583,8 +644,10 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, reply: bool) {
+pub fn write_terminal(core: State<Core>, request: Request<'_>) -> Result<(), &'static str> {
+    let (listener, data, reply) = input::decode(request.headers(), request.body()).ok_or("invalid terminal input")?;
     core.write_terminal(listener, &data, reply);
+    Ok(())
 }
 
 #[command]

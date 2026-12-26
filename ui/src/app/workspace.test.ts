@@ -10,7 +10,7 @@ after(() => vite.close());
 test('選んでいるプロジェクトは、開いているタスクに付いていき、タスクを消しても残る', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const opened: number[] = [];
-  const board = {
+  let board = {
     opened: 3,
     projects: [1, 2].map((id) => ({ id, name: `${id}`, path: `/${id}` })),
     tasks: [
@@ -18,11 +18,12 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
       { id: 4, project: 2, title: 'b' },
     ],
   };
-  const workspace = new Workspace({ board: async () => board, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
   assert.equal(workspace.project, null);
   await workspace.load();
   assert.deepEqual([workspace.task, workspace.project], [3, 1], '最後に開いていたタスク');
   workspace.project = 1;
+  assert.deepEqual([workspace.task, workspace.project], [null, 1]);
   workspace.task = 4;
   assert.equal(workspace.project, 2);
   assert.deepEqual(opened, [4], '開いたタスクだけを覚える');
@@ -30,9 +31,12 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
   assert.equal(workspace.task, 4, 'もう無いタスク');
   workspace.show(3);
   assert.deepEqual([workspace.task, opened], [3, [4, 3]]);
-  board.tasks = board.tasks.filter(({ id }) => id !== 3);
+  board = { ...board, tasks: board.tasks.map((t) => (t.id === 3 ? { ...t, project: 2 } : t)) };
   await workspace.reload();
-  assert.deepEqual([workspace.task, workspace.project], [null, 1], 'ほかで消された');
+  assert.deepEqual([workspace.task, workspace.project], [3, 2], '同じタスクの所属先が変わった');
+  board = { ...board, tasks: board.tasks.filter(({ id }) => id !== 3) };
+  await workspace.reload();
+  assert.deepEqual([workspace.task, workspace.project], [null, 2], 'ほかで消された');
   workspace.task = 4;
   await workspace.removeTask(4, false, 'run');
   assert.deepEqual([workspace.task, workspace.project], [null, 2]);

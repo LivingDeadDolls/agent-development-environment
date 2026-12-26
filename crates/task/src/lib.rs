@@ -4,7 +4,7 @@ mod model;
 mod repository;
 mod worktree;
 
-pub use model::{Added, Board, Project, ProjectId, Task};
+pub use model::{Added, Board, Project, ProjectId, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
 pub use worktree::{Base, Branch, Made, WorktreeError, Worktrees};
 
@@ -17,6 +17,7 @@ pub enum TaskError {
     BlankTitle,
     UnknownTask,
     UnknownProject(ProjectId),
+    ProjectNotEmpty(i64),
     /// 一覧に出せない画像
     UnusableImage(String),
     Worktree(WorktreeError),
@@ -60,7 +61,7 @@ impl Tasks {
         let trimmed = path.trim_end_matches('/');
         let path = if trimmed.is_empty() { path } else { trimmed };
         let project = self.repository.add_project(path)?;
-        self.project(project)?.ok_or(TaskError::UnknownProject(project))
+        self.repository.project(project)?.ok_or(TaskError::UnknownProject(project))
     }
 
     /// 表示名を変え、変えた後の一覧を返す。空なら、フォルダの名前に戻す。
@@ -93,7 +94,7 @@ impl Tasks {
 
     /// 一覧に出す画像の URL。選んだものが使えなければ、フォルダの中から探す。ファイルを読むので、時間がかかることがある。
     pub fn project_image(&self, project: ProjectId) -> Result<Option<String>, TaskError> {
-        Ok(self.project(project)?.and_then(|Project { path, icon, .. }| {
+        Ok(self.repository.project(project)?.and_then(|Project { path, icon, .. }| {
             let chosen = icon.and_then(|icon| self.images.read(Path::new(&icon)));
             chosen.or_else(|| self.images.find(Path::new(&path)))
         }))
@@ -101,7 +102,7 @@ impl Tasks {
 
     /// タスクだけの作業フォルダ（worktree）を作れるプロジェクトか。
     pub fn can_have_worktrees(&self, project: ProjectId) -> Result<bool, TaskError> {
-        Ok(self.worktrees.available(Path::new(&self.path(project)?)))
+        Ok(self.worktrees.available(Path::new(&self.project_path(project)?)))
     }
 
     /// `worktree` は、作る worktree のブランチの名前。None なら作らない。空なら、`suggest` の返したものを元に付ける
@@ -115,15 +116,17 @@ impl Tasks {
     ) -> Result<Added, TaskError> {
         let title = named(title)?;
         let add = |folder: Option<String>| -> Result<Task, TaskError> {
-            Ok(Task {
-                id: self.repository.add_task(project, title, folder.as_deref())?,
-                project,
-                title: title.into(),
-                folder,
-            })
+            let id = self.repository.add_task(project, title, folder.as_deref()).map_err(|error| {
+                // 追加するまでに、空のプロジェクトが消されたことがある
+                match self.repository.project(project) {
+                    Ok(None) => TaskError::UnknownProject(project),
+                    _ => TaskError::Store(error),
+                }
+            })?;
+            Ok(Task::new(id, project, title.into(), folder))
         };
         let Some(branch) = worktree else { return Ok(Added { task: add(None)?, stale: false, incomplete: false }) };
-        let path = self.path(project)?;
+        let path = self.project_path(project)?;
         let path = Path::new(&path);
         let base = self.worktrees.base(path)?;
         let branch = branch.trim();
@@ -140,6 +143,46 @@ impl Tasks {
     pub fn rename_task(&self, task: TaskId, title: &str) -> Result<String, TaskError> {
         let title = named(title)?;
         self.repository.rename_task(task, title)?.then(|| title.into()).ok_or(TaskError::UnknownTask)
+    }
+
+    /// ピン留めなどを変え、変えた後の一覧を返す。もう無いタスクは飛ばす。
+    pub fn change_tasks(&self, tasks: &[TaskId], change: &TaskChange) -> Result<Board, TaskError> {
+        self.repository.edit_tasks(&mut |all| {
+            all.iter_mut().filter(|task| tasks.contains(&task.id)).for_each(|task| change.apply(task));
+        })?;
+        self.board()
+    }
+
+    /// 並んでいる順のまま、`before` の前（無ければ、最後）に動かし、変えた後の一覧を返す。
+    pub fn move_tasks(&self, tasks: &[TaskId], before: Option<TaskId>) -> Result<Board, TaskError> {
+        self.repository.edit_tasks(&mut |all| {
+            let moving: Vec<_> = all.extract_if(.., |task| tasks.contains(&task.id)).collect();
+            let at = all.iter().position(|task| Some(task.id) == before).unwrap_or(all.len());
+            all.splice(at..at, moving);
+        })?;
+        self.board()
+    }
+
+    /// 同じ段の中の `index` 番目（自分を除いて数える）に動かし、変えた後の一覧を返す。
+    pub fn place_task(&self, task: TaskId, index: usize) -> Result<Board, TaskError> {
+        let board = self.board()?;
+        let own = board.tasks.iter().find(|one| one.id == task).ok_or(TaskError::UnknownTask)?;
+        let rest: Vec<_> = board.tasks.iter().filter(|one| one.id != task).collect();
+        let peers: Vec<_> = (0..rest.len()).filter(|&at| rest[at].beside(own)).collect();
+        // 数が多すぎれば、段の最後のもののすぐ次
+        match peers.get(index).copied().or(peers.last().map(|last| last + 1)) {
+            Some(at) => self.move_tasks(&[task], rest.get(at).map(|next| next.id)),
+            None => Ok(board),
+        }
+    }
+
+    /// 一覧の見せ方（幅、たたんだ段など）。まだ覚えていなければ None。
+    pub fn view(&self) -> Result<Option<String>, TaskError> {
+        Ok(self.repository.load_view()?)
+    }
+
+    pub fn save_view(&self, view: &str) -> Result<(), TaskError> {
+        Ok(self.repository.save_view(view)?)
     }
 
     /// 最後に開いたタスクとして覚える（`Board::opened`）。
@@ -164,7 +207,7 @@ impl Tasks {
         let Some(folder) = task.folder else { return Ok(()) };
         self.worktrees.remove(Path::new(&project), Path::new(&folder))?;
         // 中の画像を一覧に出していたら、プロジェクトのフォルダの、同じ所のものにする
-        let icon = self.project(task.project)?.and_then(|project| project.icon);
+        let icon = self.repository.project(task.project)?.and_then(|project| project.icon);
         if let Some(inside) = icon.as_ref().and_then(|icon| Path::new(icon).strip_prefix(folder).ok()) {
             let image = Path::new(&project).join(inside);
             self.repository.set_project_icon(task.project, Some(&image.to_string_lossy()))?;
@@ -183,6 +226,13 @@ impl Tasks {
         Ok(self.repository.remove_project(project)?.into_iter().map(Event::TaskRemoved).collect())
     }
 
+    pub fn remove_empty_project(&self, project: ProjectId) -> Result<(), TaskError> {
+        match self.repository.remove_empty_project(project)? {
+            0 => Ok(()),
+            count => Err(TaskError::ProjectNotEmpty(count)),
+        }
+    }
+
     /// タスクの作業フォルダ。
     pub fn folder(&self, task: TaskId) -> Result<String, TaskError> {
         self.find(task).map(|(task, project)| task.folder.unwrap_or(project))
@@ -193,20 +243,14 @@ impl Tasks {
         self.find(task).map(|(_, project)| project)
     }
 
+    /// プロジェクトの番号から、設定を引くためのフォルダを返す。
+    pub fn project_path(&self, project: ProjectId) -> Result<String, TaskError> {
+        self.repository.project(project)?.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
+    }
+
     /// タスクと、プロジェクトのフォルダ。
     fn find(&self, task: TaskId) -> Result<(Task, String), TaskError> {
-        let Board { projects, tasks, .. } = self.repository.load()?;
-        let task = tasks.into_iter().find(|t| t.id == task).ok_or(TaskError::UnknownTask)?;
-        let project = projects.into_iter().find(|p| p.id == task.project).ok_or(TaskError::UnknownTask)?;
-        Ok((task, project.path))
-    }
-
-    fn project(&self, project: ProjectId) -> Result<Option<Project>, TaskError> {
-        Ok(self.repository.load()?.projects.into_iter().find(|p| p.id == project))
-    }
-
-    fn path(&self, project: ProjectId) -> Result<String, TaskError> {
-        self.project(project)?.map(|p| p.path).ok_or(TaskError::UnknownProject(project))
+        self.repository.task_with_project_folder(task)?.ok_or(TaskError::UnknownTask)
     }
 }
 
@@ -222,11 +266,22 @@ mod tests {
     use super::*;
 
     #[derive(Default)]
-    struct InMemory(Mutex<Board>);
+    struct InMemory(Mutex<Board>, Mutex<Option<String>>);
 
     impl TaskRepository for InMemory {
         fn load(&self) -> Result<Board, StoreError> {
             Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
+            Ok(self.0.lock().unwrap().projects.iter().find(|p| p.id == project).cloned())
+        }
+
+        fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
+            let board = self.0.lock().unwrap();
+            let Some(task) = board.tasks.iter().find(|t| t.id == task) else { return Ok(None) };
+            let project = board.projects.iter().find(|p| p.id == task.project);
+            Ok(project.map(|p| (task.clone(), p.path.clone())))
         }
 
         fn add_project(&self, path: &str) -> Result<ProjectId, StoreError> {
@@ -257,7 +312,7 @@ mod tests {
             }
             let tasks = &mut self.0.lock().unwrap().tasks;
             let id = TaskId(tasks.len() as i64 + 1);
-            tasks.push(Task { id, project, title: title.into(), folder: folder.map(Into::into) });
+            tasks.push(Task::new(id, project, title.into(), folder.map(Into::into)));
             Ok(id)
         }
 
@@ -273,6 +328,11 @@ mod tests {
             Ok(())
         }
 
+        fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
+            act(&mut self.0.lock().unwrap().tasks);
+            Ok(())
+        }
+
         fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
             self.0.lock().unwrap().tasks.retain(|t| t.id != task);
             Ok(())
@@ -284,10 +344,28 @@ mod tests {
             Ok(())
         }
 
+        fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+            let mut board = self.0.lock().unwrap();
+            let count = board.tasks.iter().filter(|t| t.project == project).count() as i64;
+            if count == 0 {
+                board.projects.retain(|p| p.id != project);
+            }
+            Ok(count)
+        }
+
         fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
             let board = &mut *self.0.lock().unwrap();
             board.projects.retain(|p| p.id != project);
             Ok(board.tasks.extract_if(.., |t| t.project == project).map(|t| t.id).collect())
+        }
+
+        fn load_view(&self) -> Result<Option<String>, StoreError> {
+            Ok(self.1.lock().unwrap().clone())
+        }
+
+        fn save_view(&self, view: &str) -> Result<(), StoreError> {
+            *self.1.lock().unwrap() = Some(view.into());
+            Ok(())
         }
     }
 
@@ -463,7 +541,12 @@ mod tests {
         assert_eq!(task.title, "fix login");
         assert_eq!(t.board().unwrap().tasks, std::slice::from_ref(&task));
         assert_eq!(t.folder(task.id).unwrap(), "/w/api");
-        assert_eq!(t.folder(TaskId(99)), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_folder(task.id), t.project_path(api));
+        t.remove_project(api).unwrap();
+        assert_eq!(t.folder(task.id), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_folder(task.id), Err(TaskError::UnknownTask));
+        assert_eq!(t.project_path(api), Err(TaskError::UnknownProject(api)));
+        assert_eq!(t.project_image(api), Ok(None));
     }
 
     #[test]
@@ -488,6 +571,42 @@ mod tests {
         let titles: Vec<_> = t.board().unwrap().tasks.into_iter().map(|t| t.title).collect();
         assert_eq!(titles, ["c", "b"]);
         assert_eq!(t.rename_task(TaskId(99), "x"), Err(TaskError::UnknownTask));
+    }
+
+    #[test]
+    fn a_change_touches_only_what_is_written_and_the_tasks_named() {
+        let t = tasks();
+        let p = t.add_project("/w/web").unwrap().id;
+        let [a, b, c] = ["a", "b", "c"].map(|title| add(&t, p, title));
+        let change = |json: &str| serde_json::from_str::<TaskChange>(json).unwrap();
+        t.change_tasks(&[a.id, c.id, TaskId(99)], &change(r#"{ "archived": 7 }"#)).unwrap();
+        let after = t.change_tasks(&[c.id], &change(r#"{ "pinned": true }"#)).unwrap().tasks;
+        let away = |task: &Task| Task { archived: Some(7), ..task.clone() };
+        assert_eq!(after, [away(&a), b.clone(), Task { pinned: true, ..away(&c) }]);
+        let after = t.change_tasks(&[a.id, c.id], &change(r#"{ "archived": null }"#)).unwrap().tasks;
+        assert_eq!(after, [a, b, Task { pinned: true, ..c }]);
+        assert!(serde_json::from_str::<TaskChange>(r#"{ "title": "x" }"#).is_err());
+    }
+
+    #[test]
+    fn tasks_move_together_in_their_order_or_to_a_place_among_those_shown_together() {
+        let t = tasks();
+        let [web, api] = ["/w/web", "/w/api"].map(|path| t.add_project(path).unwrap().id);
+        let [a, x, b, y, c] =
+            [(web, "a"), (api, "x"), (web, "b"), (api, "y"), (web, "c")].map(|(p, title)| add(&t, p, title).id);
+        let ids = |board: Result<Board, _>| board.unwrap().tasks.into_iter().map(|t| t.id).collect::<Vec<_>>();
+        assert_eq!(ids(t.move_tasks(&[c, a], Some(b))), [x, a, c, b, y], "選んだ順ではなく、並んでいた順");
+        assert_eq!(ids(t.move_tasks(&[x, TaskId(99)], None)), [a, c, b, y, x]);
+        // 数えるのは、同じプロジェクトのものだけ
+        assert_eq!(ids(t.place_task(a, 1)), [c, a, b, y, x]);
+        assert_eq!(ids(t.place_task(c, 99)), [a, b, c, y, x]);
+        assert_eq!(ids(t.place_task(y, 99)), [a, b, c, x, y]);
+        // ピン留めの段は、プロジェクトをまたぐ。片付けたものは数えない
+        t.change_tasks(&[b, y], &TaskChange { pinned: Some(true), ..TaskChange::default() }).unwrap();
+        assert_eq!(ids(t.place_task(y, 0)), [a, y, b, c, x]);
+        t.change_tasks(&[a], &TaskChange { archived: Some(Some(1)), ..TaskChange::default() }).unwrap();
+        assert_eq!(ids(t.place_task(c, 0)), [a, y, b, c, x], "段に 1 つだけなら、動かない");
+        assert_eq!(t.place_task(TaskId(99), 0), Err(TaskError::UnknownTask));
     }
 
     #[test]

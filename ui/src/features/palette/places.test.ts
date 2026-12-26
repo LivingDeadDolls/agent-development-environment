@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AppContext } from '../../app/context.ts';
 import type { Found, Source } from '../../app/sources.ts';
-import type { Opened, Status } from '../../domain/layout.ts';
+import type { Opened } from '../../domain/layout.ts';
 import { operations } from './operations.ts';
 import { projects, tabs, tasks } from './places.ts';
 
@@ -24,7 +24,7 @@ const app = {
     toTerminal: () => done.push('terminal'),
   },
   layouts: {
-    statuses: async () => [[1, 'done'], [1, 'blocked']] as [number, Status][],
+    active: async () => [{ task: 1, status: 'done' }, { task: 1, status: 'blocked' }, { task: 2, status: null }],
     tabs: async () => [tab(1, 1), tab(1, 2, { command: 'vim' }), tab(2, 1, {}, 'terminal', true), tab(2, 2, { command: 'agent', title: '調査', label: '仕事', status: 'done' }), tab(3, 1, { command: 'agent', status: 'blocked' }), tab(3, 2, {}, 'x.page')],
     addGroup: async () => ({ groups: [{ id: 1, focused: 1 }, { id: 9, focused: 5 }], active: 9 }),
   },
@@ -54,6 +54,16 @@ test('タスクは、最近開いた順。打つ前は、開いているもの�
   assert.deepEqual([app.workspace.task, done.splice(0)], [3, ['terminal']]);
   app.workspace.task = 2;
   assert.deepEqual((await load(projects(context))).map(({ label, detail }) => [label, detail]), [['web', '/w/web'], ['cli', '/w/cli']]);
+});
+
+test('パレットでは開いているタスクのエラーも出す。状態を読めなくても、同名のプロジェクトを見分けて選べる', async () => {
+  const projects = [{ id: 7, name: 'web', path: '/one/web' }, { id: 8, name: 'web', path: '/two/web' }];
+  const workspace = { ...app.workspace, board: { ...app.workspace.board, projects } };
+  const layouts = { ...app.layouts, active: async () => [{ task: 2, status: 'error' }, { task: 2, status: 'working' }, { task: 3, status: 'done' }] };
+  const source = tasks({ ...app, workspace, layouts } as unknown as AppContext);
+  assert.deepEqual((await load(source)).map(({ status }) => status?.status), ['error', 'done', undefined]);
+  layouts.active = async () => Promise.reject(new Error());
+  assert.deepEqual((await load(source)).map(({ detail, status }) => [detail, status]), [['web (one/web)', null], ['web (two/web)', null], ['web (one/web)', null]]);
 });
 
 test('タブは、見分けの付くものだけ。打つ前は、利用者を待っているものから', async () => {

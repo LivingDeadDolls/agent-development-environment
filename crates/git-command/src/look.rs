@@ -75,6 +75,13 @@ impl Look {
         read(self.command(args), input, usize::MAX).map(|(bytes, _)| bytes)
     }
 
+    /// 利用者のステージの代わりに `index` を使い、`input` を標準入力に渡す。
+    pub fn given_index(&self, index: &Path, args: &[&str], input: &[u8]) -> Result<Vec<u8>, String> {
+        let mut git = self.command(args);
+        git.env("GIT_INDEX_FILE", index);
+        read(git, input, usize::MAX).map(|(bytes, _)| bytes)
+    }
+
     fn command(&self, args: &[&str]) -> Command {
         let mut git = command(&self.folder, None);
         git.args(FIXED).args(args);
