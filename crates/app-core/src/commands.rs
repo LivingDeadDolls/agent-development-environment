@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod notes;
 mod notices;
 mod panel;
 mod plugins;
@@ -58,6 +59,7 @@ pub const COMMANDS: &[Command] = &[
     act("tab.split", &["tab"]),
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
+    act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
@@ -67,6 +69,12 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("diff.open", &[]),
+    list("note.list", &["note", "path", "range", "sent", "text"]),
+    act("note.add", &["path", "range", "text"]),
+    act("note.edit", &["note", "text"]),
+    act("note.remove", &["note"]),
+    act("note.send", &[]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -110,6 +118,10 @@ pub enum Change {
     },
     /// 右のサイドパネル
     Panel,
+    /// 行に付けたメモ
+    Review {
+        task: TaskId,
+    },
 }
 
 /// 頼まれたこと 1 つ。
@@ -156,6 +168,8 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("diff", action)) => self.diff_command(action, ask),
+            Some(("note", action)) => self.note_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
@@ -830,6 +844,18 @@ mod tests {
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
         let listed = run("config.list", json!({ "project": project })).unwrap();
         assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
+        // 起点のブランチは、プロジェクトごとにだけ決める
+        let base = || {
+            let all = run("config.list", json!({ "project": project })).unwrap();
+            all.as_array().unwrap().iter().find(|one| one["key"] == "changes.base").unwrap()["value"].clone()
+        };
+        assert_eq!(base(), json!(""));
+        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
+        assert_eq!(base(), json!("develop"));
+        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
+        assert_eq!(base(), json!(""));
+        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
+        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));

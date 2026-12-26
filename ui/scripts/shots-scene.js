@@ -7,6 +7,7 @@ import { ChangeStore } from '/src/app/changes.svelte.ts';
 import { DiffStore } from '/src/app/diffs.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
+import { ReviewStore } from '/src/app/reviews.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
@@ -92,6 +93,7 @@ const layout = {
   'changes-branch': { groups: [single(1)], active: 101 },
   'changes-discard': { groups: [single(1)], active: 101 },
   'changes-menu': { groups: [single(1)], active: 101 },
+  'changes-notes': { groups: [single(1), diff()], active: 109 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
   hidden: { groups: [split, single(2)], active: 100 },
@@ -152,7 +154,7 @@ const dot = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="htt
 const accounts = signedIn.map(({ value, title, label, meters }) => ({ value, title, label: label || null, meter: meters.filter((one) => one.title !== 'Fable').sort((a, b) => b.ratio - a.ratio)[0] ?? null, selected: value === 'a' }));
 const agent = (plugin, name, color) => [{ command: 'start', title: name, picks: null }, { command: 'pick', title: own('アカウント選択', 'Choose an Account'), picks: accounts }, { command: 'resume', title: own('会話を再開', 'Resume a Conversation'), picks: null }, { command: 'reopen', title: own('中断した会話をすべて再開', 'Resume All Interrupted Conversations'), picks: null }].map((one) => ({ ...one, plugin, icon: dot(color) }));
 const openers = [...agent('claude', 'Claude Code', 'orange'), ...agent('codex', 'Codex', 'cornflowerblue'), { plugin: 'memo', command: 'open', title: own('項目が 1 つのもの', 'With a single item'), icon: null, picks: null }];
-const plugins = { all: [colors, claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, colors, memo, broken]) } };
+const plugins = { all: [colors, claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, starters: [{ plugin: 'claude', title: 'Claude Code', icon: dot('orange') }, { plugin: 'codex', title: 'Codex', icon: dot('cornflowerblue') }], isAgent: (command) => command === 'claude', actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, colors, memo, broken]) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
@@ -203,11 +205,15 @@ const difference = {
 };
 const changes = new ChangeStore(difference, files);
 const diffs = new DiffStore(difference, () => true);
+// 差分に付けたメモ。3 つ目は、付けた行が書き換えられたもの
+const note = (id, line, text, more) => ({ id, path: 'src/lib.rs', old: false, from: line, to: line, quote: '', text, sent: null, ...more });
+const notes = [note(1, 13, '外から来る値なので、同じサイトの中だけに限ってください。'), note(2, 41, 'ここは残してください。', { old: true, to: 42, sent: 1 }), note(3, 60, '名前を next_path にしてください。', { quote: 'fn next()', sent: 1 })];
+const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, reviews, panel, updates, readings, layouts, terminals, host } } });
 const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
@@ -230,6 +236,11 @@ if (scene.startsWith('changes')) {
   box?.dispatchEvent(new Event('input', { bubbles: true }));
   if (scene === 'changes-branch') document.querySelector('aside .branch')?.click();
   if (scene === 'changes-discard') document.querySelector(`aside [aria-label="${t('change-discard-all')}"]`)?.click();
+  // 行の番号を押して、メモを書く欄を出す
+  if (scene === 'changes-notes') {
+    document.querySelector('[data-path="src/new.rs"] .number')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup'));
+  }
   if (scene === 'changes-menu') {
     const button = document.querySelector(`aside [aria-label="${t('change-menu')}"]`);
     button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));

@@ -11,6 +11,7 @@ mod language;
 mod notices;
 mod panes;
 mod plugins;
+mod reviews;
 mod routes;
 mod setup;
 mod shortcuts;
