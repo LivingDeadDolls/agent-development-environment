@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { onDestroy, type Snippet } from 'svelte';
   import MenuList, { type MenuItem } from './MenuList.svelte';
 
   /** 中身を右クリックすると、その場所に開くメニュー。items が空なら、何も起きない。 */
@@ -7,28 +7,48 @@
   const id = $props.id();
   let list: MenuList;
   let pressed = false;
-  /** 押してから、離してメニューを開くまでの間 */
-  let opening = false;
+  /** 離したら開くメニュー。続けて届く click を止めるため、開くまで残す */
+  let opening: (() => void) | undefined;
+  let timer = 0;
+
+  function press() {
+    cancel();
+    pressed = true;
+    // 外で離すこともあるので、押している間だけ窓で受ける
+    addEventListener('pointerup', release, true);
+    addEventListener('pointercancel', cancel, true);
+  }
+
+  function release() {
+    pressed = false;
+    removeEventListener('pointerup', release, true);
+    removeEventListener('pointercancel', cancel, true);
+    if (opening) timer = window.setTimeout(opening);
+  }
+
+  function cancel() {
+    if (opening) clearTimeout(timer);
+    opening = undefined;
+    if (pressed) release();
+  }
+  onDestroy(cancel);
 
   function open({ clientX, clientY }: MouseEvent) {
     const show = () => {
-      opening = false;
+      cancel();
       if (items.length) list.openAt(clientX, clientY);
     };
     // 押している間に開くと、離したときに「外を押した」とみなされて閉じる。キーボードや読み上げからは、押さずに届く
-    opening = pressed;
-    if (pressed) addEventListener('pointerup', () => setTimeout(show), { once: true });
+    if (pressed) opening = show;
     else show();
   }
 </script>
-
-<svelte:window onpointerupcapture={() => (pressed = false)} onpointercancelcapture={() => (pressed = false)} />
 
 <!--
   pointerdown は capture で受ける（中の要素が伝わりを止めても、押していることが分かるように）。
   click は、メニューを開く途中のものを中身に渡さない（Ctrl+クリックでは、WebKit が contextmenu の後に click も出す）
 -->
-<div role="presentation" onmousedown={(event) => (event.button === 2 || event.ctrlKey) && event.preventDefault()} onpointerdowncapture={() => (pressed = true)} oncontextmenu={open} onclickcapture={(event) => opening && event.stopPropagation()}>
+<div role="presentation" onmousedown={(event) => (event.button === 2 || event.ctrlKey) && event.preventDefault()} onpointerdowncapture={press} oncontextmenu={open} onclickcapture={(event) => opening && event.stopPropagation()}>
   {@render children()}
 </div>
 <MenuList bind:this={list} {id} {label} {items} />

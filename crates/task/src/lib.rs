@@ -55,6 +55,10 @@ impl Tasks {
         Ok(self.repository.load()?)
     }
 
+    pub fn projects(&self) -> Result<Vec<Project>, TaskError> {
+        Ok(self.repository.projects()?)
+    }
+
     /// フォルダを一覧に足す。もうあるフォルダなら、そのプロジェクトを返す。
     pub fn add_project(&self, path: &str) -> Result<Project, TaskError> {
         // 末尾の / の有無だけが違うものは、同じフォルダ
@@ -271,6 +275,10 @@ mod tests {
     impl TaskRepository for InMemory {
         fn load(&self) -> Result<Board, StoreError> {
             Ok(self.0.lock().unwrap().clone())
+        }
+
+        fn projects(&self) -> Result<Vec<Project>, StoreError> {
+            Ok(self.0.lock().unwrap().projects.clone())
         }
 
         fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
