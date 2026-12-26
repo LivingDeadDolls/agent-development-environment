@@ -1,4 +1,4 @@
-import type { Recipient, Review, ReviewAct } from '../domain/review.ts';
+import { notesByPath, type Recipient, type Review, type ReviewAct } from '../domain/review.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ReviewPort } from '../ports/review.ts';
 import { toMessage } from './to-message.ts';
@@ -10,6 +10,8 @@ const SETTLE = 500;
 export class TaskReview {
   /** 読み終えるまでは空 */
   now = $state.raw<Review>({ base: null, branch: null, draft: '', viewed: [], notes: [] });
+  /** 最初に開いたパネルを閉じても使うので、その部品の $derived にせず、記録と一緒に替える。 */
+  notesFor = $state.raw(notesByPath([]));
   readonly task: number;
   readonly port: ReviewPort;
   /** 初めに読み終えた */
@@ -26,7 +28,9 @@ export class TaskReview {
 
   async load(): Promise<void> {
     try {
-      this.now = await this.port.read(this.task);
+      const now = await this.port.read(this.task);
+      this.notesFor = notesByPath(now.notes);
+      this.now = now;
     } catch (e) {
       this.#fail(toMessage(e));
     }

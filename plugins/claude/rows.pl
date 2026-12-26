@@ -1,4 +1,5 @@
 # accounts の行をまとめて読み、調べ直す設定ディレクトリ（stale）、メニューの選択肢（choices）か、設定の行（page）を出す。
+# メールアドレスで探すとき（folder）は、一致したフォルダか、まだ調べていない行を出す。
 # アカウントごとに cksum・find・cat などを何度も起動すると、保存してあっても一覧を開くのに何秒もかかる。
 use strict;
 use warnings;
@@ -32,8 +33,21 @@ sub fresh {
 sub saved {
   my ($file, $minutes) = @_;
   return undef unless fresh($file, $minutes);
+  return undef if $mode eq 'folder' && !-f $file;
   open my $fh, '<', $file or return undef;
   my $line = <$fh> // '';
+  if ($mode eq 'folder') {
+    # 複数行、NUL、不正な文字列は、先頭の欄だけでは cut と同じ結果にならない。
+    return undef if $line =~ /\0/ || length($line) != -s $fh;
+    if ($line =~ /[\x80-\xff]/) {
+      my $locale = $ENV{LC_ALL} || $ENV{LC_CTYPE} || $ENV{LANG} || 'C';
+      return undef unless $locale =~ /^(C|POSIX)$|UTF-?8$/i;
+      require Encode;
+      my $bytes = $line;
+      Encode::decode('UTF-8', $bytes, Encode::FB_QUIET());
+      return undef if length $bytes;  # 読めなかった所から後ろが残る
+    }
+  }
   chomp $line;
   return $line;
 }
@@ -62,6 +76,17 @@ while (<STDIN>) {
   my $key = cksum($dir);
   my $who = saved("$ENV{TASK_PLUGIN_DATA}/who-$key", $who_minutes);
   my ($email, $org, $plan, $status) = split /\t/, $who // '';
+  if ($mode eq 'folder') {
+    # 調べ直しが要る所からは先読みせず、今の行と残りをそのまま who に渡す。
+    if (!defined $who) {
+      print "$_\n";
+      print while <STDIN>;
+      last;
+    }
+    next unless ($email // '') eq $ENV{EMAIL};
+    print "$folder\n";
+    last;
+  }
   my $signed_out = ($status // '') eq 'out';
   my $show_usage = !$signed_out && $ENV{PLUGIN_USAGE} ne 'false';
   my $usage_file = "$ENV{TASK_PLUGIN_DATA}/used-$key";
