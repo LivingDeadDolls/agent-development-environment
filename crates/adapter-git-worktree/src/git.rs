@@ -29,6 +29,11 @@ fn command(folder: &Path, args: &[&str]) -> Command {
 
 /// 失敗したら、標準エラーの中身を返す。
 pub fn git(folder: &Path, args: &[&str]) -> Result<String, String> {
+    git_bytes(folder, args).map(text)
+}
+
+/// リンクの中身などは、末尾の改行も含めて読む。
+pub fn git_bytes(folder: &Path, args: &[&str]) -> Result<Vec<u8>, String> {
     read(command(folder, args))
 }
 
@@ -38,13 +43,16 @@ pub fn git_offline(folder: &Path, args: &[&str]) -> Result<String, String> {
     let mut git = command(folder, args);
     // 2 つ目は、1 つ目を知らない古い git（2.39.3 など）のため。どこからも取らせない
     git.env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "");
-    read(git)
+    read(git).map(text)
 }
 
-fn read(mut git: Command) -> Result<String, String> {
+fn text(bytes: Vec<u8>) -> String {
+    String::from_utf8_lossy(&bytes).trim_end().to_owned()
+}
+
+fn read(mut git: Command) -> Result<Vec<u8>, String> {
     let out = git.output().map_err(|e| e.to_string())?;
-    let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).trim_end().to_string();
-    if out.status.success() { Ok(text(out.stdout)) } else { Err(text(out.stderr)) }
+    if out.status.success() { Ok(out.stdout) } else { Err(text(out.stderr)) }
 }
 
 pub fn exists(folder: &Path, reference: &str) -> bool {
