@@ -972,11 +972,16 @@ test('プログラムが付けた題が、タブの名前になる', async () =>
   await sees('claude 2 を閉じる');
 });
 
+/** アプリの中に出す通知は、試験用の窓にキーを送り、使用中かどうかの判定を待ってから出す。 */
+async function focusForNotice() {
+  key('shift');
+  await wait(1500);
+}
+
 test('別のタスクの確認待ちは、アプリの中で知らせ、押すとそこへ移る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   cli(['task', 'open', 1]);
-  key('shift');
-  await wait(1500);
+  await focusForNotice();
   cli(['project', 'rename', 1, 'site']);
   say(tab, 'blocked', 'run ls');
   await sees('run ls');
@@ -1029,8 +1034,7 @@ test('通知の種類と内容は、設定で変わる', async () => {
   const notice = async (state, message) => {
     say(tab, 'idle');
     cli(['task', 'open', 1]);
-    key('shift');
-    await wait(1500);
+    await focusForNotice();
     say(tab, state, message);
     await wait(3500);
     return screen();
@@ -1065,6 +1069,7 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['tab', 'focus', other]);
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
+  await focusForNotice();
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
   await sees('ビルドが終わりました');
   await sees('警告が 3 件あります');
@@ -1077,16 +1082,21 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('claude を閉じる');
   // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
+  await focusForNotice();
   cli(['notice', 'show', 'タスクの通知'], { from: 2 });
   await sees('タスクの通知');
   click('button', '開く');
   await sees('claude を閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
-  cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
-  await sees('タイトル');
-  assert.ok(!screen().includes('本文'));
-  click('button', '閉じる');
-  cli(['config', 'reset', 'notifications.content']);
+  try {
+    await focusForNotice();
+    cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
+    await sees('タイトル');
+    assert.ok(!screen().includes('本文'));
+    click('button', '閉じる');
+  } finally {
+    cli(['config', 'reset', 'notifications.content']);
+  }
 });
 
 test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
@@ -1566,7 +1576,7 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('button', 'ブランチ: main');
     await sees('refs/heads/origin/fix');
     await sees('refs/remotes/origin/fix');
-    close();
+    click('button', 'キャンセル');
     await gone('ブランチを切り替え');
 
     // 外で変わると、すぐに出る
