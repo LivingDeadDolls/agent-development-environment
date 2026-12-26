@@ -400,7 +400,7 @@ impl Core {
     }
 
     /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(
+    pub(super) fn open_behind(
         &self,
         task: TaskId,
         from: &str,
@@ -408,7 +408,7 @@ impl Core {
         by: &By,
         open: impl FnOnce(&mut Layout, Content),
     ) -> Result<Value, Message> {
-        let content = self.content(content)?;
+        let content = self.content(task, content)?;
         let shell = content.kind == TERMINAL;
         let terminal = self.add_behind(task, from, content, by, open)?;
         if shell {

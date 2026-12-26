@@ -50,8 +50,9 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const { default: Scene } = await vite.ssrLoadModule(SCENE);
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
+  const file = { path: '1', document: { text: null, format: { encoding: '1', bom: true, crlf: true }, locked: 'binary' }, conflict: null, against: null, error: { key: 'error-file-failed' } };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, browser: { profiles: { 1: '1' }, profile: '', search: '1', links: 'tab' }, changes: { tree: false, split: false, wrap: true, spaces: true }, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
   // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
   const app = (state: object, updates: object = {}, more: object = {}) => ({
     ...more,
@@ -61,19 +62,26 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', title: '2', icon: null }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
+    pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
     updates: { possible: true, port: {}, ...updates },
     readings: { all: new Map() },
     layouts: {},
     terminals: {},
     host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
   });
+  // ファイルを直す・探す画面
+  const hit = { line: 1, column: 1, text: '1', marks: [[0, 1]] };
+  const search = { query: { text: '1', folder: '1', include: '1', exclude: '', ignored: false }, rows: [{ kind: 'names', path: '', count: 1, open: true }, { kind: 'name', path: '1' }, { kind: 'file', path: '1/2', count: 1, open: true }, { kind: 'hit', path: '1/2', hit }], count: { lines: 1, files: 1 }, current: 0, more: true, error: { key: 'error-search-regex' } };
+  Object.assign(tree, { selected: new Set(), chosen: [] });
+  Object.assign(settings.config, { editor: { autosave: true, autosave_delay: 1, font: '', font_size: 0 }, files: { hidden: true, ignored: false } });
+  const withFiles = (one: ReturnType<typeof app>) => ({ ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
     return body;
   };
-  const draw = (state: object) => drawn(App, { app: app(state) });
-  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: app(state, updates, more), Part: (await vite.ssrLoadModule(path)).default, props });
+  const draw = (state: object) => drawn(App, { app: withFiles(app(state)) });
+  const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: withFiles(app(state, updates, more)), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
   const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null, pinned: false, archived: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
@@ -82,6 +90,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
   assert.match(await draw({ error: { key: 'task-worktree-stale', also: { key: 'task-worktree-incomplete' } } }), /⟦task-worktree-stale⟧.*⟦task-worktree-incomplete⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }] };
@@ -110,24 +119,26 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }), /⟦update-title⟧.*⟦update-detail⟧.*⟦update-submit⟧/s);
   assert.match(await drawPart('/src/features/update/UpdateDialog.svelte', { version: '1' }, undefined, { checking: true }), /disabled.*⟦update-checking⟧/s);
   assert.match(await drawPart('/src/features/notices/Notices.svelte', {}, undefined, { found: '1' }), /⟦update-found⟧.*⟦update-open⟧.*⟦dialog-close⟧/s);
-  assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-for-light⟧.*⟦settings-theme-for-dark⟧.*⟦settings-section-themes⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
+  assert.match(await settingsPage('appearance'), new RegExp(`${pages}⟦settings-theme⟧.*⟦settings-theme-edit⟧.*⟦settings-theme-create⟧.*⟦settings-zoom⟧.*⟦settings-animation⟧.*⟦settings-dim⟧`, 's'));
   assert.match(await drawPart('/src/features/settings/ThemeEditor.svelte', { id: '1' }), /⟦settings-path⟧.*⟦settings-page-appearance⟧.*⟦settings-theme-name⟧.*⟦settings-color-panel⟧.*⟦settings-color-bright-white⟧.*⟦settings-theme-remove-submit⟧/s);
   assert.match(await settingsPage('terminal'), new RegExp(`${pages}⟦settings-shell⟧.*⟦settings-font⟧.*⟦settings-font-size⟧.*⟦settings-shift-enter⟧.*⟦settings-program-copy⟧`, 's'));
+  assert.match(await settingsPage('editor'), new RegExp(`${pages}⟦settings-autosave⟧.*⟦settings-autosave-delay⟧.*⟦settings-editor-font-detail⟧.*⟦settings-wrap⟧.*⟦settings-whitespace⟧.*⟦file-show-ignored⟧`, 's'));
   assert.match(await settingsPage('notifications'), new RegExp(`${pages}⟦tab-blocked⟧.*⟦settings-notice-active⟧.*⟦settings-notice-inactive⟧.*⟦settings-notice-badge⟧.*⟦settings-notice-allow-open⟧`, 's'));
+  assert.match(await settingsPage('browser'), new RegExp(`${pages}⟦settings-browser-search⟧.*⟦settings-browser-search-url⟧.*⟦settings-browser-links⟧.*⟦settings-browser-profile⟧.*⟦settings-browser-profile-remove⟧.*⟦settings-browser-automation⟧`, 's'));
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
   const projectPage = (icon: string | null, page = 'project') => drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page, project: 1 } }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
-  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
-  assert.doesNotMatch(await projectPage(null), /⟦settings-project-icon-remove⟧/);
-  assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
+  assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-image-none⟧.*⟦settings-image-choose⟧/s);
+  assert.doesNotMatch(await projectPage(null), /⟦settings-image-remove⟧/);
+  assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-image-remove⟧.*⟦settings-image-choose⟧/s);
   const shortcut = (more: object) => drawPart('/src/features/settings/ShortcutRow.svelte', { title: '1', keys: '1', changed: true, waiting: false, error: null, ...more });
   assert.match(await shortcut({}), /⟦settings-shortcut-clear⟧.*⟦settings-shortcut-reset⟧/s);
   assert.match(await shortcut({ keys: null }), /⟦settings-shortcut-none⟧/);
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'plugins', 'project', 'worktree']) {
+  for (const page of ['general', 'appearance', 'terminal', 'browser', 'notifications', 'plugins', 'project', 'worktree']) {
     const html = await (['project', 'worktree'].includes(page) ? projectPage(null, page) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
@@ -146,6 +157,29 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs: { ...tabs, zoomed: 3 } }), /⟦pane-unzoom⟧/);
   assert.match(await drawPart('/src/features/tabs/TabList.svelte', { kindOf, tabs }), /⟦tab-list⟧.*⟦tab-title⟧.*⟦tab-close⟧/s);
   assert.match(await drawPart('/src/features/plugin-page/PluginPage.svelte', { kind: '1.2' }), /⟦page-missing⟧/);
+  const browser = (page: object, more?: object) => drawPart('/src/features/browser/Browser.svelte', { data: { url: '', problem: null, zoom: 100, ...page } }, undefined, undefined, more);
+  assert.match(await browser({}), /⟦browser-back⟧.*⟦browser-forward⟧.*⟦browser-reload⟧.*⟦browser-address(-example)?⟧/s);
+  assert.match(await browser({ url: 'http://1', loading: true }), /⟦browser-stop⟧/);
+  assert.match(await browser({ url: 'http://1' }), /⟦page-pick⟧.*⟦page-shot⟧.*⟦page-find-open⟧.*⟦page-size-phone⟧.*⟦page-scheme-dark⟧.*⟦page-private⟧.*⟦history-forget-all⟧.*⟦page-record⟧.*⟦page-devtools⟧/s);
+  assert.match(await browser({ url: 'http://1', look: { size: [390, 844] }, muted: true, profile: '1' }), /⟦page-profile⟧.*⟦page-unmute⟧.*⟦page-size-turn⟧/s);
+  assert.match(await browser({ url: 'http://1', apart: true }), /⟦page-apart-now⟧.*⟦page-together⟧/s);
+  assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-certificate' } }), /⟦page-trust⟧/);
+  assert.match(await browser({ url: 'http://1', notes: [{ id: 1, text: '1', kind: 'ask', selector: '1', label: '1' }] }), /⟦page-give-title⟧.*⟦page-note-ask⟧.*⟦page-note-remove⟧.*⟦page-give-copy⟧.*⟦page-give⟧.*⟦note-send-new⟧/s);
+  const asks = (question: string, more: object = {}) => browser({ url: 'http://1', asking: { question, site: '1', origin: '1', text: '2', usual: '', ...more } });
+  assert.match(await asks('confirm'), /⟦browser-asking⟧.*⟦dialog-cancel⟧.*⟦browser-asking-ok⟧/s);
+  assert.match(await asks('login'), /⟦page-asks-login⟧.*⟦page-login-user⟧.*⟦page-login-password⟧/s);
+  for (const question of ['app', 'camera', 'microphone', 'both']) assert.match(await asks(question), new RegExp(`⟦page-asks-${question}⟧.*⟦page-asks-always⟧.*⟦page-asks-refuse⟧.*⟦page-asks-allow⟧`, 's'));
+  const part = (name: string, props: object, more?: object) => drawPart(`/src/features/browser/${name}.svelte`, props, undefined, undefined, more);
+  const spot = { ref: 'e1', label: '1', box: { x: 0, y: 0, width: 1, height: 1 } };
+  assert.match(await part('NoteCard', { spot }), /⟦page-note-text⟧.*⟦page-note-change⟧.*⟦page-note-add⟧/s);
+  assert.match(await part('Picker', { notes: [], tab: '1.1', scale: 1 }), /⟦page-pick⟧.*⟦page-pick-hint⟧/s);
+  assert.match(await part('Sketch', { url: '1' }), /⟦page-sketch-pen⟧.*⟦page-sketch-eraser⟧.*⟦menu-undo⟧.*⟦page-sketch-done⟧/s);
+  assert.match(await part('Find', { tab: '1.1' }), /⟦page-find⟧.*⟦page-find-previous⟧.*⟦page-find-next⟧/s);
+  assert.match(await part('SizeDialog', { look: { size: null } }), /⟦page-size-width⟧.*⟦page-size-mobile⟧.*⟦page-size-submit⟧/s);
+  assert.match(await part('History', {}), /⟦history-search⟧.*⟦history-none⟧/s);
+  const savings = ['going', 'done', 'failed', 'stopped'].map((now, id) => ({ id, file: '/1', percent: null, now }));
+  assert.match(await part('Downloads', {}, { pages: { savings } }), /⟦download-count⟧.*⟦download-stopped⟧.*⟦download-failed⟧.*⟦download-done⟧.*⟦file-reveal⟧.*⟦download-going⟧.*⟦download-stop⟧/s);
+  assert.match(await browser({ url: 'http://1', problem: { key: 'browser-problem-refused' } }), /⟦browser-problem-refused⟧.*⟦browser-reload⟧/s);
   // ソース管理
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
@@ -199,6 +233,33 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [lines, { type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }, { type: 'gap', gap: { old: 9, new: 9, count: null, title: '' } }], from: 0, height: 1, current: 0 }), /⟦diff-no-newline⟧.*⟦diff-gap-below⟧.*⟦diff-gap-above⟧.*⟦diff-gap⟧.*⟦diff-gap-rest⟧/s);
   assert.match(await drawPart('/src/features/changes/diff/Rows.svelte', { rows: [{ type: 'gap', gap: { old: 9, new: 9, count: 30, title: '' } }], from: 0, height: 1, current: 0, sealed: true }), /⟦diff-gap-sealed⟧/);
   assert.match(await drawPart('/src/features/tabs/RunningDialog.svelte', {}), /⟦running-title⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/features/tabs/SaveDialog.svelte', { task: 1, files: ['1'] }), /⟦save-title⟧.*⟦save-detail⟧.*⟦save-discard⟧.*⟦dialog-cancel⟧.*⟦file-save⟧/s);
+  assert.match(await drawPart('/src/features/tabs/SaveDialog.svelte', { task: 1, files: ['1', '2'] }), /⟦save-title-many⟧/);
+  assert.match(await drawPart('/src/features/search/SearchPanel.svelte', { task: 1 }), /⟦search-contents⟧.*⟦find-regex⟧.*⟦search-narrow⟧.*⟦search-folder⟧.*⟦search-folder-clear⟧.*⟦search-include⟧.*⟦search-exclude⟧.*⟦search-ignored⟧.*⟦error-search-regex⟧.*⟦search-more⟧.*⟦search-results⟧.*⟦search-names⟧/s);
+  search.error = null as never;
+  assert.match(await drawPart('/src/features/search/SearchPanel.svelte', { task: 1 }), /⟦search-count⟧/);
+  assert.match(await drawPart('/src/features/quick-open/QuickOpen.svelte', { task: 1 }), /⟦quick-open⟧.*⟦quick-open-hint⟧/s);
+  for (const [naming, words] of [
+    [{ folder: false, into: '' }, /⟦file-new-title⟧.*⟦file-name⟧.*⟦file-new-submit⟧/s],
+    [{ folder: true, into: '1' }, /⟦folder-new-title⟧.*⟦file-name-in⟧.*⟦file-new-submit⟧/s],
+    [{ row }, /⟦file-rename-title⟧.*⟦file-rename-submit⟧/s],
+  ] as const) {
+    assert.match(await drawPart('/src/features/files/NameDialog.svelte', { naming, operations: {} }), words);
+  }
+  assert.match(await drawPart('/src/features/file/FilePane.svelte', { task: 1, data: {} }), /⟦file-none⟧/);
+  assert.match(await drawPart('/src/features/file/FilePane.svelte', { task: 1, data: { path: '1' } }), /⟦error-file-failed⟧.*⟦file-binary⟧.*⟦file-open-outside⟧.*⟦file-reveal⟧.*⟦file-bom⟧.*⟦file-crlf⟧/s);
+  for (const [change, words] of [
+    [{ conflict: 'changed' }, /⟦file-conflict-changed⟧.*⟦file-compare⟧.*⟦file-reload⟧.*⟦file-overwrite⟧.*⟦file-later⟧/s],
+    [{ conflict: 'gone' }, /⟦file-conflict-gone⟧.*⟦file-recreate⟧/s],
+    [{ against: '' }, /⟦file-comparing⟧.*⟦file-save⟧.*⟦file-compare-close⟧/s],
+  ] as const) {
+    assert.match(await drawPart('/src/features/file/FileNotice.svelte', { file: { ...file, ...change } }), words);
+  }
+  const cursor = { line: 1, column: 1, selected: 0 };
+  for (const [locked, word] of Object.entries({ outside: 'file-locked-outside', denied: 'file-locked-denied', encoding: 'file-locked-encoding' })) {
+    assert.match(await drawPart('/src/features/file/FileBar.svelte', { file: { ...file, document: { ...file.document, locked } }, cursor }), new RegExp(`⟦${word}⟧.*⟦file-cursor⟧`, 's'));
+  }
+  assert.match(await drawPart('/src/features/file/FileBar.svelte', { file, cursor: { ...cursor, selected: 2 } }), /⟦file-selected⟧/);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2, others: true }), /⟦pane-close-others-title⟧/);

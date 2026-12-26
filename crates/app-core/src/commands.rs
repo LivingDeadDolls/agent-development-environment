@@ -3,11 +3,18 @@
 //! 画面でできることのうち、データと並びを変えるものは、ここからもできるようにする。
 
 mod board;
+mod browser;
 mod config;
+mod downloads;
+mod file;
+mod look;
 mod notes;
 mod notices;
+mod page;
+mod page_notes;
 mod panel;
 mod plugins;
+mod profiles;
 mod skills;
 mod tabs;
 
@@ -69,6 +76,62 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("file.open", &["path"]),
+    list("browser.list", &["tab", "url", "title", "loading"]),
+    act("browser.open", &["url"]),
+    act("browser.go", &["tab", "url"]),
+    act("browser.back", &["tab"]),
+    act("browser.forward", &["tab"]),
+    act("browser.reload", &["tab"]),
+    act("browser.stop", &["tab"]),
+    act("browser.answer", &["tab", "answer"]),
+    act("browser.size", &["tab", "size"]),
+    act("browser.zoom", &["tab", "percent"]),
+    act("browser.fit", &["tab"]),
+    act("browser.scheme", &["tab", "scheme"]),
+    act("browser.mute", &["tab"]),
+    act("browser.unmute", &["tab"]),
+    act("browser.devtools", &["tab"]),
+    act("browser.print", &["tab"]),
+    act("browser.apart", &["tab"]),
+    act("browser.together", &["tab"]),
+    act("browser.trust", &["tab"]),
+    list("browser.downloads", &["id", "file", "percent", "now"]),
+    act("browser.download-stop", &["download"]),
+    act("browser.download-open", &["download"]),
+    act("browser.download-reveal", &["download"]),
+    act("browser.download-forget", &[]),
+    list("browser.servers", &["port", "command"]),
+    act("browser.outside", &["tab"]),
+    Command { id: "browser.history", words: &[], columns: &["url", "title", "count", "last"] },
+    act("browser.forget", &[]),
+    list("browser.profiles", &["profile", "name"]),
+    act("browser.profile-add", &["name"]),
+    act("browser.profile-rename", &["profile", "name"]),
+    act("browser.profile-remove", &["profile"]),
+    act("browser.clear", &["profile"]),
+    list("browser.sites", &["site", "allows"]),
+    act("browser.site-forget", &["site"]),
+    act("browser.read", &["tab"]),
+    act("browser.wait", &["tab"]),
+    act("browser.click", &["tab", "target"]),
+    act("browser.type", &["tab", "target", "text"]),
+    act("browser.press", &["tab", "key"]),
+    act("browser.choose", &["tab", "target", "value"]),
+    act("browser.hover", &["tab", "target"]),
+    act("browser.scroll", &["tab", "down"]),
+    act("browser.drag", &["tab", "target", "to"]),
+    act("browser.upload", &["tab", "target", "file"]),
+    act("browser.shot", &["tab"]),
+    act("browser.pdf", &["tab"]),
+    act("browser.eval", &["tab", "script"]),
+    act("browser.log", &["tab"]),
+    act("browser.requests", &["tab"]),
+    act("browser.inspect", &["tab", "target"]),
+    act("browser.note", &["tab", "target", "text"]),
+    act("browser.notes", &["tab"]),
+    act("browser.unnote", &["tab", "note"]),
+    act("browser.give", &["tab"]),
     act("diff.open", &[]),
     list("note.list", &["note", "path", "range", "sent", "text"]),
     act("note.add", &["path", "range", "text"]),
@@ -157,6 +220,9 @@ struct OfTask {
     task: TaskId,
 }
 
+/// ページを開く・移るだけで、中を読まないもの。
+const PLAIN: &[&str] = &["list", "open", "go", "back", "forward", "reload", "stop"];
+
 const DONE: Result<Value, Message> = Ok(Value::Null);
 
 impl Core {
@@ -168,6 +234,8 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("file", action)) => self.file_command(action, ask),
+            Some(("browser", action)) => self.browser_command(action, ask),
             Some(("diff", action)) => self.diff_command(action, ask),
             Some(("note", action)) => self.note_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
@@ -176,9 +244,21 @@ impl Core {
             Some(("plugin", action)) => self.plugin_command(action, ask),
             Some(("command", action)) => self.command_list(action, ask),
             Some(("skills", action)) => self.skills_command(action, ask),
-            Some((plugin, action)) => self.call_plugin(plugin, action, ask),
+            Some((plugin, action)) => self.call_plugin(plugin, action, ask, false),
             _ => ask.unknown(),
         }
+    }
+
+    /// CLI から頼まれたことをする。ブラウザーのページを読む・操作するものは、設定で断れる。
+    pub fn run_outside(&self, id: &str, args: Value) -> Result<Value, Message> {
+        let page = id.strip_prefix("browser.").is_some_and(|action| !PLAIN.contains(&action));
+        if page && !self.may_automate(&args) {
+            return Err(phrases::error_page_automation());
+        }
+        if id == "browser.answer" && self.grants(&args) {
+            return Err(phrases::error_page_permission());
+        }
+        self.run(id, args).map_err(page::told_outside)
     }
 
     /// 変わったことを、画面に知らせる。
@@ -188,9 +268,16 @@ impl Core {
         }
     }
 
-    /// 止めてよいか。コマンドが動いていたら断る（画面では、利用者に確かめる）。`force` なら、確かめない。
+    /// 閉じてよいか。コマンドが動いているか、保存していない直しがあれば断る（画面では、利用者に確かめる）。`force` なら、確かめない。
     fn check_idle(&self, task: TaskId, panes: &[u32], force: bool) -> Result<(), Message> {
-        if !force && self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
+        if force {
+            return Ok(());
+        }
+        match self.unsaved(task, panes, vec![])? {
+            files if files.is_empty() => {}
+            files => return Err(phrases::error_unsaved(Arg::Text(files.join(", ")))),
+        }
+        if self.panes_busy(task, panes)? { Err(phrases::error_busy()) } else { Ok(()) }
     }
 
     fn panes_of(&self, task: TaskId) -> Result<Vec<u32>, Message> {
@@ -891,6 +978,39 @@ mod tests {
     }
 
     #[test]
+    fn what_only_a_page_may_run_is_refused_from_everywhere_else() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r##"
+            id = "hi"
+            commands = [
+                { id = "send", title = "Send", run = "send.sh", page_only = true },
+                { id = "say", title = "Say", run = "send.sh" },
+            ]
+            pages = [{ id = "main", title = "Main", file = "a.html" }]
+        "##;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        std::fs::write(folder.join("send.sh"), "#!/bin/sh\necho \"$TASK_ID $*\"\n").unwrap();
+        std::fs::set_permissions(folder.join("send.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let task = TaskId(run("task.add", json!({ "title": "a", "project": project })).unwrap().as_i64().unwrap());
+        let page = |command: &str| core.run_from_page("hi", command, task, vec!["a b".into(), "c".into()]);
+        assert_eq!(page("send").unwrap_err().key, "error-plugin-off");
+        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        assert_eq!([page("send"), page("say")], [(); 2].map(|()| Ok(json!(format!("{} a b c", task.0)))));
+        for args in [json!({ "args": ["a"] }), json!({ "page": true }), Value::Null] {
+            assert_eq!(run("hi.send", args).unwrap_err().key, "error-command-page-only");
+        }
+        assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
+        for command in ["fly", "../tab.list", "tab.list", ""] {
+            assert_eq!(page(command).unwrap_err().key, "error-command-unknown", "{command}");
+        }
+    }
+
+    #[test]
     fn a_plugin_is_called_like_a_standard_command_once_it_is_enabled() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
@@ -961,6 +1081,7 @@ mod tests {
         let [builtin, version, author] = ["builtin", "version", "author"].map(|key| &listed[0][key]);
         assert_eq!((builtin, version, author), (&json!(false), &json!("1.2"), &json!("example")));
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
+        // ブラウザーのものは web.rs で試す
         let listed = run("config.list", json!({ "project": project })).unwrap();
         assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
         // 起点のブランチは、プロジェクトごとにだけ決める

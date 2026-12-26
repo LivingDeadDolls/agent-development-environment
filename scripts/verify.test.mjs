@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -11,10 +11,7 @@ import { pathToFileURL } from 'node:url';
 function place(t) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'repo +(sample) [1] ')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, 'scripts/e2e'), { recursive: true });
-  for (const file of ['verify.sh', 'e2e/app.mjs', 'e2e/e2e.test.mjs', 'e2e/update.mjs']) {
-    copyFileSync(join(import.meta.dirname, file), join(root, 'scripts', file));
-  }
+  cpSync(import.meta.dirname, join(root, 'scripts'), { recursive: true });
   return root;
 }
 
