@@ -5,18 +5,29 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/accounts.sh"
 mkdir -p "$TASK_PLUGIN_DATA/tabs"
 cd "$TASK_PLUGIN_DATA/tabs"
+tabs=$("$TASK_CLI" tab list)
+# "" を付けないと、数として比べられて、3.1 と 3.10 が同じになる
+state() { printf '%s\n' "$tabs" | TAB=$1 awk -F '\t' 'NF >= 3 && $1 "" == ENVIRON["TAB"] "" { print "open:" $3 }'; }
 if [ $# != 0 ]; then
+  # まとめて再開するときも、一覧を取った後に別のコマンドが動き始めていないか、ここでもう一度確かめる
+  [ "$(state "$1")" = "open:" ] || {
+    case $TASK_LANGUAGE in
+      ja) echo "タブが閉じているか、コマンドが動いているため、会話を再開できません" ;;
+      *) echo "Can't resume the conversation because the tab is closed or a command is running" ;;
+    esac >&2
+    exit 1
+  }
+  # 番号を指定して呼んだときも、再開するタブのプロジェクトの設定を使う
+  [ "${TASK_ID-}" = "${1%.*}" ] || exec env TASK_ID="${1%.*}" "$TASK_CLI" claude reopen "$1"
   recall "$1"
   INTO=$1
   export FOLDER INTO
   exec "$here/open.sh" --resume "$session"
 fi
-# 一覧の途中で失敗したら、まだ出ていないタブを閉じたとみなさずに止める
-tabs=$("$TASK_CLI" tab list)
 actions=$(printf '%s\n' "$tabs" | awk -F '\t' '
   # 引数は保存したファイルの名前。中身は読まず、一覧だけを標準入力から読む
   BEGIN { n = ARGC; ARGC = 1 }
-  {
+  NF >= 3 {
     # ./ を付けて文字列で引く（3.1 と 3.10 は別）。同じ番号が複数行あれば再開しない
     file = "./" $1
     idle[file] = !(file in idle) && $3 == ""

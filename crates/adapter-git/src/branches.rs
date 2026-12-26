@@ -98,7 +98,7 @@ impl Hand<'_> {
         }
         let from = format!("refs/remotes/{name}");
         let to = self.at.commit(&from)?;
-        let theirs = self.at.remote_of(name).ok_or_else(|| ChangeError::Unknown(name.into()))?;
+        let theirs = self.at.remote_of(&from).ok_or_else(|| ChangeError::Unknown(name.into()))?;
         let own = &name[theirs.len() + 1..];
         match self.at.check_name(own) {
             Ok(()) => {

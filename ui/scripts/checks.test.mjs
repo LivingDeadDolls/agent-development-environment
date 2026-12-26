@@ -116,6 +116,9 @@ test('標準のコードにある、エージェントの名前を見つける',
   const at = (path, text) => ({ path, line: 1, text });
   const strings = [at('a.rs', 'claude'), at('b.ts', '/bin/Codex --x'), at('c.rs', 'claudette'), at('plugins/claude/choices.js', 'claude')];
   assert.deepEqual(places(agentNames(strings, ['claude', 'codex'])), ['a.rs:1:', 'b.ts:1:']);
+  assert.deepEqual(agentNames(strings, []), []);
+  const more = [at('a.rs', 'xay'), at('b.ts', '/bin/x.y'), at('c.rs', 'C++ --help'), at('d.rs', 'c++other')];
+  assert.deepEqual(places(agentNames(more, ['x.y', 'c++'])), ['b.ts:1:', 'c.rs:1:']);
 });
 
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {

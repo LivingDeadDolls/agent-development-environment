@@ -55,10 +55,22 @@ export class Settings {
     });
   }
 
+  /** ブラウザーの、このプロジェクトだけの値にする。null なら、全体の設定に戻す。 */
+  setOwn(project: number, key: 'browser.profile' | 'browser.automation', value: string | boolean | null): Promise<void> {
+    return this.#queue(async () => {
+      await this.#port.setOwn(project, key, value);
+      this.#use((await this.#port.load()).config);
+      this.error = null;
+    });
+  }
+
   /** ショートカットを付けられる操作と、今のキー。 */
   shortcuts = (): Promise<Shortcut[]> => this.#port.shortcuts();
   /** 空なら外し、null なら標準に戻す。付けられなければ Message で reject する。変わったことは、外からの変更と同じく届く */
   setShortcut = (id: string, keys: string | null): Promise<void> => this.#port.setShortcut(id, keys);
+
+  /** 選べるエディター。[設定に書く値, 名前] */
+  editors = (): Promise<[value: string, name: string][]> => this.#port.editors();
 
   /** 窓の背景にする画像を選んでもらう。 */
   chooseBackground(): Promise<void> {

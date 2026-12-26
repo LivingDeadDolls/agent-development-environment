@@ -1,8 +1,12 @@
 //! マージやリベースのように、途中で止まることのある操作。
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    io::{self, BufRead, BufReader, Read},
+    path::Path,
+};
 
-use changes::{Area, ChangeError, Operation, Point, Step, Take};
+use changes::{Area, ChangeError, Operation, Step, Take};
 
 use crate::{Repository, act::Hand, shelf::said, status::binary};
 
@@ -16,6 +20,38 @@ struct Blob {
     /// `100644` など。リンクは `120000`、サブモジュールは `160000`
     kind: String,
     id: String,
+}
+
+/// 表示用の大きさの上限を超えても、両側の印を探す。長い行も先頭の 8 バイトだけを持つ。
+fn has_markers(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        // 手で消したものや、リンクの指す先は読まない
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e),
+        Ok(info) if info.is_symlink() => return Ok(false),
+        Ok(info) if !info.is_file() => return Err(io::ErrorKind::InvalidInput.into()),
+        Ok(_) => {}
+    }
+    let mut file = BufReader::new(fs::File::open(path)?);
+    if binary(file.fill_buf()?) {
+        return Ok(false);
+    }
+    let (mut ours, mut theirs) = (false, false);
+    let mut prefix = Vec::with_capacity(8);
+    loop {
+        prefix.clear();
+        if file.by_ref().take(8).read_until(b'\n', &mut prefix)? == 0 {
+            return Ok(false);
+        }
+        ours |= prefix == b"<<<<<<< ";
+        theirs |= prefix == b">>>>>>> ";
+        if ours && theirs {
+            return Ok(true);
+        }
+        if !prefix.ends_with(b"\n") {
+            file.skip_until(b'\n')?;
+        }
+    }
 }
 
 impl Repository {
@@ -114,14 +150,26 @@ impl Hand<'_> {
     /// ぶつかったファイルを、1 つに決める。`Now` で、ぶつかった印が残っていれば断る。
     pub(crate) fn resolve(&self, path: &str, take: Take) -> Result<(), ChangeError> {
         let wanted = [path.to_owned()];
-        self.pick(Some(&wanted), &[Area::Conflicted])?;
+        let conflict = || {
+            self.pick(Some(&wanted), &[Area::Conflicted])?
+                .into_iter()
+                .find(|file| file.path == path)
+                .ok_or(ChangeError::Moved)
+        };
         if take == Take::Now {
-            let text = self.at.text(&Point::Work, path).unwrap_or_default().unwrap_or_default();
-            if ["<<<<<<< ", ">>>>>>> "].iter().all(|mark| text.lines().any(|line| line.starts_with(mark))) {
-                return Err(ChangeError::Conflicted);
-            }
-            return self.with(&["add", "-A"], &[path]);
+            return self.patiently(|| {
+                let file = conflict()?;
+                // 親ごと消したときも解決できる。途中がリンクやファイルなら、たどらない
+                if self.at.blocked(path).is_some() {
+                    return Err(ChangeError::Moved);
+                }
+                if !file.submodule && has_markers(&self.at.top.join(&file.path)).map_err(said)? {
+                    return Err(ChangeError::Conflicted);
+                }
+                self.with_once(&["add", "-A"], &[path])
+            });
         }
+        conflict()?;
         let sides = self.at.sides(path)?;
         let side = |number: &str| sides.iter().find(|side| side.number == number);
         // リンクに書くと、指す先のファイルが書き換わる。サブモジュールは、中身の無い番号

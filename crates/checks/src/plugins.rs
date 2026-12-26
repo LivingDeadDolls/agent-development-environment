@@ -40,24 +40,46 @@ pub fn entangled(files: &[File]) -> Vec<String> {
     out
 }
 
-/// 日本語だけの文。1 行に両方を書く決まりにして、行ごとに見る。
+/// シェルの ja) の後ろに、同じ case の英語の分岐があるか。
+fn translated_case(line: &str, next: Option<&str>) -> bool {
+    let Some(ja) = line.strip_prefix("ja)").or_else(|| line.split_once(" ja)").map(|(_, rest)| rest)) else {
+        return false;
+    };
+    let Some((_, rest)) = ja.split_once(";;") else { return false };
+    let branch = if rest.trim().is_empty() { next.unwrap_or_default() } else { rest.trim() };
+    branch.strip_prefix("*)").or_else(|| branch.strip_prefix("en)")).is_some_and(|body| {
+        let command = body.split(";;").next().unwrap_or_default().trim();
+        !command.is_empty() && command != ":"
+    })
+}
+
+/// 日本語だけの文。宣言は同じ行、シェルでは次の分岐も見る。
 pub fn untranslated(files: &[File]) -> Vec<String> {
     let japanese = |c: char| matches!(c, '\u{3000}'..='\u{30ff}' | '\u{3400}'..='\u{9fff}' | '\u{ff01}'..='\u{ff60}');
     let mut out = vec![];
     for f in files.iter().filter(|f| f.path.starts_with("plugins/")) {
-        let (both, how): (fn(&str) -> bool, _) = match f.path.rsplit_once('.') {
-            Some((_, "toml")) => {
-                (|line| line.contains("ja = ") && line.contains("en = "), "{ ja = \"…\", en = \"…\" }")
-            }
-            Some((_, "sh")) => (
-                |line| line.starts_with("ja)") || (line.contains(" ja)") && line.contains(" *)")),
-                "case $TASK_LANGUAGE in ja) … ;; *) … ;; esac",
-            ),
+        let how = match f.path.rsplit_once('.') {
+            Some((_, "toml")) => "{ ja = \"…\", en = \"…\" }",
+            Some((_, "sh")) => "case $TASK_LANGUAGE in ja) … ;; *) … ;; esac",
             _ => continue,
         };
-        for (i, line) in f.text.lines().enumerate() {
-            let line = without_comment(line).trim();
-            if line.contains(japanese) && !both(line) {
+        let mut lines = f
+            .text
+            .lines()
+            .map(|line| without_comment(line).trim())
+            .enumerate()
+            .filter(|(_, line)| !line.is_empty())
+            .peekable();
+        while let Some((i, line)) = lines.next() {
+            if !line.contains(japanese) {
+                continue;
+            }
+            let both = if f.path.ends_with(".sh") {
+                translated_case(line, lines.peek().map(|(_, line)| *line))
+            } else {
+                line.contains("ja = ") && line.contains("en = ")
+            };
+            if !both {
                 out.push(format!("{}:{}: 日本語だけの文がある。英語と並べて書く: {how}", f.path, i + 1));
             }
         }
@@ -92,6 +114,8 @@ mod tests {
             ("plugins/x/plugin.toml", "title = { ja = \"モデル\" }"),
             ("plugins/x/a.sh", "echo \"ありません #1\" >&2"),
             ("plugins/x/a.sh", "  *) echo '（none）' ;;"),
+            ("plugins/x/a.sh", "case $TASK_LANGUAGE in\n  ja) echo 'ありません' ;;\nesac\n*) echo other ;;"),
+            ("plugins/x/a.sh", "case $TASK_LANGUAGE in\n  ja) echo 'ありません' ;;\n  *) ;;\nesac"),
         ] {
             assert_eq!(found(path, text), 1, "{path}: {text}");
         }
@@ -102,6 +126,10 @@ mod tests {
             ("plugins/x/a.sh", "case $TASK_LANGUAGE in ja) echo \"ありません\" ;; *) echo \"None\" ;; esac >&2"),
             ("plugins/x/a.sh", "awk '\n  # 日本語の説明\n  { print }\n'"),
             ("plugins/x/a.sh", "case $TASK_LANGUAGE in\n  ja) echo \"ありません\" ;;\n  *) echo \"None\" ;;\nesac"),
+            (
+                "plugins/x/a.sh",
+                "case $TASK_LANGUAGE in\n  ja) echo 'ありません' ;;\n  # 英語\n  en) echo 'None' ;;\nesac",
+            ),
             ("plugins/README.md", "日本語"),
         ] {
             assert_eq!(found(path, text), 0, "{path}: {text}");

@@ -21,6 +21,17 @@ test('開いているフォルダの中だけが、段を下げて並ぶ', () =>
   assert.deepEqual(rowsOf({}, new Set(), {}), []);
 });
 
+test('辞書が継いだ名前は、実際の一覧や印が届くまで未読のまま', () => {
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    const open = new Set([name]);
+    const lists = { '': list(folder(name)) };
+    const [unread] = rowsOf(lists, open, {});
+    assert.deepEqual([unread.open, unread.mark], [false, null], name);
+    const [read] = rowsOf({ ...lists, [name]: list() }, open, sameNames({ [name]: 'changed' }));
+    assert.deepEqual([read.open, read.mark], [true, 'changed'], name);
+  }
+});
+
 test('まるごと新しいフォルダの中のものにも、新しい印が付く', () => {
   const lists = { '': list(folder('new'), folder('old')), new: list(folder('new/deep')), 'new/deep': list(entry('new/deep/a')), old: list(entry('old/a'), entry('old/b')) };
   const marks = { new: 'added', 'new/': 'added', old: 'changed', 'old/a': 'changed' } as const;

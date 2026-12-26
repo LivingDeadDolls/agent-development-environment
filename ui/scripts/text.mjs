@@ -12,10 +12,14 @@ const prose = (path, line, text) =>
 export const japanese = (strings) => strings.filter((s) => JAPANESE.test(s.text)).map((s) => prose(s.path, s.line, s.text));
 
 /** 標準のコードの文字列にある、エージェントのコマンドの名前（names）。大文字と小文字は区別しない。 */
-export const agentNames = (strings, names) =>
-  strings
-    .filter((s) => !s.path.startsWith('plugins/') && new RegExp(`\\b(${names.join('|')})\\b`, 'i').test(s.text))
+export function agentNames(strings, names) {
+  const programs = names.filter(Boolean);
+  if (!programs.length) return [];
+  const match = new RegExp(`(?<!\\w)(?:${programs.map(RegExp.escape).join('|')})(?!\\w)`, 'i');
+  return strings
+    .filter((s) => !s.path.startsWith('plugins/') && match.test(s.text))
     .map((s) => `${s.path}:${s.line}: 「${s.text.trim()}」にエージェントの名前がある。標準は、どのエージェントかで動きを変えない。plugins/ に置くか、どのプログラムでも使える口にする（ARCHITECTURE.md「標準かプラグインか」）`);
+}
 
 /**
  * 言語を変えても、前の言語のまま残る文。部品を作るときに 1 回だけ動く所（<script> の一番上）で引いていて、$derived でも関数の中でもないもの。

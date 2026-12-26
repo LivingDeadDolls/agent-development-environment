@@ -22,6 +22,8 @@ const FLOWED_LINES: usize = 5000;
 const SETTINGS: usize = 320;
 /// 覚える制御シーケンスの長さの上限。これより長い文字列（タイトルなど）は、途中であることだけを覚える。
 const TEXT: usize = 64;
+/// OSC 4・104 なら、256 色をまとめて変更する指定も受け取る（番号と rgb:ffff/ffff/ffff など）。
+const PALETTE: usize = 8 * 1024;
 
 /// `text` で遡れる行数の上限。vt100 は、短い行も画面の幅いっぱいの量のメモリで持つ
 const FARTHEST: usize = 10_000;
@@ -415,6 +417,36 @@ impl Screen {
 /// 最後のその行数（`FARTHEST` まで）。無ければ、画面に出ている分だけ。
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let lines = lines.map(|lines| lines.min(FARTHEST));
+    plain_text(output, size, lines).unwrap_or_else(|| screen_text(output, size, lines))
+}
+
+/// 印字できる ASCII と改行だけで、どの行も右端に届かないなら、1 行が画面のちょうど 1 行になる。
+/// 大きさの印や改行以外の制御文字があれば、先頭から vt100 に任せる。
+fn plain_text(output: &[u8], size: Size, lines: Option<usize>) -> Option<String> {
+    let output = std::str::from_utf8(output).ok()?;
+    // PTY が CRLF の CR を重ねても、同じ行頭に戻るだけ。末尾が CR のままなら vt100 に任せる。
+    let fits = |line: &str| {
+        let line = line.trim_end_matches('\r');
+        line.len() < usize::from(size.cols) && line.bytes().all(|b| (b' '..=b'~').contains(&b))
+    };
+    if size.rows == 0 || output.ends_with('\r') || !output.split("\r\n").all(fits) {
+        return None;
+    }
+
+    // 最後の改行の後も 1 行を使う。画面と遡れる分に絞ってから、末尾の空行を除いて数える。
+    let kept = usize::from(size.rows) + lines.unwrap_or_default();
+    let mut shown: Vec<_> = output
+        .rsplit("\r\n")
+        .take(kept)
+        .map(str::trim_end)
+        .skip_while(|line| line.is_empty())
+        .take(lines.unwrap_or(kept))
+        .collect();
+    shown.reverse();
+    Some(shown.join("\n"))
+}
+
+fn screen_text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     // 最初の印が、本物の合言葉を持つ（`replay`）
     let mark = |bytes: &[u8]| {
         // 印でないものを、末尾まで探さない（改行の無い描画が続くと、制御シーケンスの数だけ繰り返す）
@@ -496,7 +528,7 @@ fn cells(size: Size) -> (NonZeroU16, NonZeroU16) {
 struct Settings {
     /// 何の設定かと、それを変えた制御シーケンス。最後に変わった順
     changed: Vec<(Vec<u8>, Vec<u8>)>,
-    /// 読みかけの制御シーケンス（`TEXT` まで）
+    /// 読みかけの制御シーケンス
     sequence: Vec<u8>,
     /// 英字を罫線として描いている（`ESC ( 0` から `ESC ( B` まで）
     lines: bool,
@@ -536,13 +568,17 @@ impl Settings {
                     self.sequence.clear();
                 }
                 0x18 | 0x1a => self.sequence.clear(),
-                _ if self.sequence.len() < TEXT => self.sequence.push(byte),
+                _ if self.sequence.len() < self.limit() => self.sequence.push(byte),
                 _ => {}
             },
             (1, b'[' | b']' | b'P' | b'_' | b'^' | b'X') | (1..TEXT, 0x20..=0x2f) => self.sequence.push(byte),
             (2..TEXT, 0x30..=0x3f) if self.sequence[1] == b'[' => self.sequence.push(byte),
             (_, last) => self.finish(last),
         }
+    }
+
+    fn limit(&self) -> usize {
+        if self.sequence.starts_with(b"\x1b]4;") || self.sequence.starts_with(b"\x1b]104;") { PALETTE } else { TEXT }
     }
 
     /// 文字列を持たない制御シーケンスの終わり。
@@ -554,6 +590,10 @@ impl Settings {
             (b"\x1b(", _) => self.lines = last == b'0',
             ([0x1b, b'[', b'?', numbers @ ..], b'h' | b'l') => {
                 for number in numbers.split(|b| *b == b';') {
+                    // 画面と同様に、ほかのモードと一緒に頼まれた明暗の通知は受けない
+                    if number == b"2031" && number != numbers {
+                        continue;
+                    }
                     let mode = [b"\x1b[?", number].concat();
                     self.remember(mode.clone(), [&*mode, &[last]].concat());
                 }
@@ -566,13 +606,40 @@ impl Settings {
 
     /// 読み終えた文字列が、配色の変更（`ESC ] 4 ; 番号 ; 色` など）か、それを戻すものなら覚える。
     fn color(&mut self) {
-        let Some(body) = self.sequence.strip_prefix(b"\x1b]").filter(|_| self.sequence.len() < TEXT) else { return };
-        let kind = body.split(|b| *b == b';').next().unwrap_or_default();
-        let colors: [&[u8]; 8] = [b"4", b"10", b"11", b"12", b"104", b"110", b"111", b"112"];
+        let limit = self.limit();
+        let sequence = std::mem::take(&mut self.sequence);
+        let Some(body) = sequence.strip_prefix(b"\x1b]").filter(|_| sequence.len() < limit) else { return };
+        let mut fields = body.split(|b| *b == b';');
+        let kind = fields.next().unwrap_or_default();
+        // 番号を省いた 104 だけは全色を戻す。それ以外は、変更もリセットも色の番号ごとに覚える
+        if matches!(body, b"104" | b"104;") {
+            self.changed.retain(|(target, _)| !target.starts_with(b"4;"));
+            self.remember(b"104".to_vec(), b"\x1b]104\x07".to_vec());
+            return;
+        }
+        if matches!(kind, b"4" | b"104") {
+            while let Some(index) = fields.next() {
+                let color = if kind == b"4" { fields.next() } else { None };
+                // 空の番号を単独の 104 にすると、全色を戻してしまう
+                if !index.iter().all(u8::is_ascii_digit) {
+                    continue;
+                }
+                let Some(number) = std::str::from_utf8(index).ok().and_then(|n| n.parse::<u8>().ok()) else { continue };
+                let change = match color {
+                    Some(b"?") => continue,
+                    Some(color) => [&b"\x1b]4;"[..], index, b";", color, b"\x07"].concat(),
+                    None if kind == b"104" => [&b"\x1b]104;"[..], index, b"\x07"].concat(),
+                    None => break,
+                };
+                self.remember(format!("4;{number}").into_bytes(), change);
+            }
+            return;
+        }
+        let colors: [&[u8]; 6] = [b"10", b"11", b"12", b"110", b"111", b"112"];
         // ? で終わるのは、今の色の問い合わせ
         if colors.contains(&kind) && !body.ends_with(b"?") {
             let target = body.iter().rposition(|b| *b == b';').map_or(body, |i| &body[..i]).to_vec();
-            self.remember(target, [&*self.sequence, b"\x07"].concat());
+            self.remember(target, [&*sequence, b"\x07"].concat());
         }
     }
 
@@ -677,6 +744,33 @@ mod tests {
             &log,
         ];
         assert!(has(&replay(&chunks), b"\x1b[5 q\x1b]11;#101010\x07\x1b]4;1;#0f0\x07\x1b["));
+    }
+
+    #[test]
+    fn resetting_one_palette_entry_does_not_undo_the_reset_of_another() {
+        let log = vec![b'x'; TAIL];
+        let replayed = replay(&[b"\x1b]4;1;#00ff00\x07\x1b]104;1\x07", b"\x1b]104;2\x07", &log]);
+        assert!(has(&replayed, b"\x1b]104;1\x07\x1b]104;2\x07"));
+        let replayed = replay(&[b"\x1b]104;1;2\x07\x1b]4;2;#0f0\x07\x1b]104;1;3\x1b\\", &log]);
+        assert!(has(&replayed, b"\x1b]4;2;#0f0\x07\x1b]104;1\x07\x1b]104;3\x07"));
+        let replayed = replay(&[b"\x1b]4;1;#0f0;2;#fed\x07\x1b]104;1;\x07", &log]);
+        assert!(has(&replayed, b"\x1b]4;2;#fed\x07\x1b]104;1\x07"));
+        assert!(!has(&replayed, b"\x1b]104;\x07"));
+        let replayed = replay(&[b"\x1b]4;1;#0f0\x07\x1b]104\x07\x1b]104;2\x07", &log]);
+        assert!(has(&replayed, b"\x1b]104\x07\x1b]104;2\x07"));
+        assert!(!has(&replayed, b"\x1b]4;1;"));
+        let all = (0..=255).map(|n| n.to_string()).collect::<Vec<_>>().join(";");
+        let reset = format!("\x1b]104;{all}\x07");
+        let replayed = replay(&[b"\x1b]4;240;#0f0\x07", reset.as_bytes(), &log]);
+        assert!(!has(&replayed, b"#0f0"));
+        assert!(has(&replayed, b"\x1b]104;240\x07"));
+    }
+
+    #[test]
+    fn a_combined_mode_does_not_enable_scheme_notifications_when_replayed() {
+        let replayed = replay(&[b"\x1b[?2004;2031h", &vec![b'x'; TAIL]]);
+        assert!(has(&replayed, b"\x1b[?2004h"));
+        assert!(!has(&replayed, b"\x1b[?2031h"));
     }
 
     #[test]
@@ -939,6 +1033,65 @@ mod tests {
             terminal.process(rest.as_bytes());
         }
         terminal.screen().contents().lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn short_plain_lines_match_the_screen_including_blank_rows() {
+        let size = Size { cols: 6, rows: 2 };
+        for output in [
+            "",
+            "  ",
+            " !~  ",
+            "\r\na\r\n\r\n b  ",
+            "a\r\nb\r\n",
+            "a\r\nb\r\n \r\n\r\n\r\n",
+            "abcde\r\r\nb",
+            " a  \r\r\r\n\r\r\nb\r\n",
+        ] {
+            for lines in [None, Some(0), Some(1), Some(2), Some(9)] {
+                let bytes = output.as_bytes();
+                assert_eq!(
+                    plain_text(bytes, size, lines),
+                    Some(screen_text(bytes, size, lines)),
+                    "{output:?} {lines:?}"
+                );
+            }
+        }
+        let long = numbered(1..=FARTHEST + 5);
+        assert_eq!(text(long.as_bytes(), size, Some(usize::MAX)), screen_text(long.as_bytes(), size, Some(FARTHEST)));
+    }
+
+    #[test]
+    fn anything_that_may_change_the_layout_needs_the_terminal() {
+        let size = Size { cols: 4, rows: 2 };
+        for output in [
+            &b"abcd"[..],
+            b"abcde",
+            b"x   \r\n",
+            b"a\nb",
+            b"a\rb",
+            b"b\r",
+            b"a\r\r\nb\r\r",
+            b"a\rb\r\r\n",
+            b"a\r \r\r\n",
+            b"abcd\r\r\n",
+            b"\x1b[H\r\na\r\nb\r\nc\r\nd",
+            b"\t",
+            b"\x7f",
+            b"\xff",
+            b"\x1b[31mx",
+            "語".as_bytes(),
+            "e\u{301}".as_bytes(),
+            b"\x1b[?2004h% ",
+        ] {
+            assert_eq!(plain_text(output, size, Some(1)), None, "{}", output.escape_ascii());
+        }
+        assert_eq!(plain_text(b"x", Size { rows: 0, ..size }, None), None);
+        assert_eq!(plain_text(b"x", Size { cols: 0, ..size }, None), None);
+        let mut log = history(&[b"a\r\n"]);
+        log.resize(size);
+        log.push(b"b", true);
+        assert_eq!(plain_text(&log.replay().0, size, None), None);
     }
 
     #[test]

@@ -29,8 +29,11 @@ shells() {
   pgrep -P "$pid" | sort -n || true
 }
 
+# pgrep に渡す正規表現のうち、作業場所の名前は文字どおりに探す
+literal() { printf %s "$1" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g'; }
+launched() { pgrep -nf "^$(literal "$1")/Contents/MacOS/"; }
 # シェルを持つ裏のプロセス。アプリを終えても残る
-host_pid() { pgrep -f "^$home/Library/Application Support/.*/terminals/terminal-host "; }
+host_pid() { pgrep -f "^$(literal "$home")/Library/Application Support/[^/]+/terminals/terminal-host "; }
 
 stop() {
   quit
@@ -90,13 +93,14 @@ launch() {
   # open は、呼んだシェルの環境変数をアプリに渡す。PATH が渡ると、本物の claude などが動いてしまう
   env PATH=/usr/bin:/bin:/usr/sbin:/sbin open -g -n --env "HOME=$home" "$app" "$@"
   sleep 2
-  pgrep -nf "^$app/Contents/MacOS/" > "$pid_file" || true
+  launched "$app" > "$pid_file" || true
   app_pid > /dev/null
   echo "起動した: pid $(cat "$pid_file")、データ $home"
 }
 
 case ${1:-} in
   start) shift; start "$@" ;;
+  launched) launched "$(echo "$build"/release/bundle/macos/*.app)" ;;
   stop) stop ;;
   restart)
     app_pid > /dev/null
