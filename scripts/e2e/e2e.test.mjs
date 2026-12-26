@@ -1164,6 +1164,9 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   cli(['tab', 'send', work, '\x03']);
   await idle(work);
   await badge(work, null);
+  // 自分で打って起動しても、出る
+  cli(['tab', 'send', work, '--enter', 'CLAUDE_CONFIG_DIR=~/.claude-work ~/bin/claude']);
+  await badge(work, '仕事');
   // 名前でも、会話の ID だけでも、そのアカウントで開く
   const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
   await reads(named, '|--|直して');
