@@ -84,20 +84,28 @@ impl Hand<'_> {
     pub(crate) fn switch(&self, name: &str, remote: bool) -> Result<(), ChangeError> {
         self.settled()?;
         self.rooted()?;
-        let to = self.at.commit(&format!("refs/{}/{name}", if remote { "remotes" } else { "heads" }))?;
-        self.keeps_ignored(&to, false)?;
         // 細工した名前（- で始まるもの）を、git の指定として読ませない
         if name.starts_with('-') {
             return Err(ChangeError::BranchName(name.into()));
         }
+        // 一覧を開いてから、同じ名前のブランチが手元にできていることがある。実際に切り替える先を見る
+        let local = |branch: &str| {
+            self.keeps_ignored(&self.at.commit(&format!("refs/heads/{branch}"))?, false)?;
+            self.switching(&["--no-guess", branch])
+        };
         if !remote {
-            return self.moving(&["switch", "--quiet", "--no-guess", name]);
+            return local(name);
         }
+        let from = format!("refs/remotes/{name}");
+        let to = self.at.commit(&from)?;
         let theirs = self.at.remote_of(name).ok_or_else(|| ChangeError::Unknown(name.into()))?;
         let own = &name[theirs.len() + 1..];
         match self.at.check_name(own) {
-            Ok(()) => self.moving(&["switch", "--quiet", "--create", own, "--track", &format!("refs/remotes/{name}")]),
-            Err(ChangeError::BranchTaken(_)) => self.moving(&["switch", "--quiet", "--no-guess", own]),
+            Ok(()) => {
+                self.keeps_ignored(&to, false)?;
+                self.switching(&["--create", own, "--track", &from])
+            }
+            Err(ChangeError::BranchTaken(_)) => local(own),
             Err(e) => Err(e),
         }
     }
@@ -115,7 +123,7 @@ impl Hand<'_> {
             self.rooted()?;
             self.keeps_ignored(from, false)?;
         }
-        self.moving(&[&["switch", "--quiet", "--no-track", "--create", name], &from[..]].concat())
+        self.switching(&[&["--no-track", "--create", name], &from[..]].concat())
     }
 
     /// コミットを取り出す。どのブランチにもいない状態になる。
@@ -124,7 +132,12 @@ impl Hand<'_> {
         self.rooted()?;
         let to = self.at.commit(commit)?;
         self.keeps_ignored(&to, false)?;
-        self.moving(&["switch", "--quiet", "--detach", &to])
+        self.switching(&["--detach", &to])
+    }
+
+    /// 確かめた後（ロックを待つ間など）に相手やファイルが変わっても、git に上書きさせない。
+    fn switching(&self, args: &[&str]) -> Result<(), ChangeError> {
+        self.moving(&[&["switch", "--quiet", "--no-overwrite-ignore"], args].concat())
     }
 
     /// 作業フォルダのファイルを書き換えるもの。重なる変更があれば、git が何もせずに断る。

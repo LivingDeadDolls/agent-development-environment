@@ -4,6 +4,7 @@ use std::{path::PathBuf, time::Duration};
 
 mod clipboard;
 mod commands;
+mod drag;
 mod glass;
 mod keys;
 mod menu;
@@ -88,7 +89,7 @@ fn main() {
             keys::set(app.handle(), &app.state::<Core>().load_config().config);
             let (outside, screen) = (app.handle().clone(), app.handle().clone());
             app.state::<Core>().serve(
-                move |id, args| outside.state::<Core>().run(id, args),
+                move |id, args| outside.state::<Core>().run_outside(id, args),
                 // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
                 move |change| drop(screen.emit("changed", change)),
             );
@@ -99,6 +100,14 @@ fn main() {
                 // もう閉じたタブなら、アプリが前に出るだけ
                 let _ = opening.state::<Core>().open_notice(&id);
             });
+            if let Some(window) = app.get_webview_window("main") {
+                let pages = app.handle().clone();
+                // SAFETY: 窓に入っている、画面の WKWebView
+                window.with_webview(move |screen| unsafe { pages.state::<Core>().attach_browser(screen.inner()) })?;
+            }
+            let pages = app.handle().clone();
+            // 送れないのは、画面がまだ無いとき。画面は、開いたときに読む
+            std::thread::spawn(move || pages.state::<Core>().serve_pages(|news| drop(pages.emit("page", news))));
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 handle.state::<Core>().renew_terminals();
@@ -120,13 +129,16 @@ fn main() {
                 let keyboard = webview.state::<Keyboard>();
                 keyboard.stop();
                 keyboard.compose(false);
+                core.place_pages(&[], &[], false);
             }
         })
         .invoke_handler(tauri::generate_handler![
             commands::messages,
             commands::log_error,
             commands::load_config,
+            commands::editors,
             commands::change_config,
+            commands::set_plugin_group,
             commands::choose_background,
             commands::background,
             commands::open_config,
@@ -137,8 +149,12 @@ fn main() {
             commands::stop_keys,
             commands::composing,
             commands::run_command,
+            commands::run_page_command,
             commands::copy_text,
             commands::paste_clipboard,
+            commands::copy_file_items,
+            commands::pasted_files,
+            commands::drag_files,
             commands::board,
             commands::add_project,
             commands::move_project,
@@ -178,6 +194,25 @@ fn main() {
             commands::unwatch_files,
             commands::open_file,
             commands::reveal_file,
+            commands::show_file,
+            commands::keep_file,
+            commands::read_file,
+            commands::save_file,
+            commands::create_file,
+            commands::rename_file,
+            commands::shift_files,
+            commands::copy_files,
+            commands::trash_files,
+            commands::undo_files,
+            commands::find_names,
+            commands::find_symbols,
+            commands::close_names,
+            commands::search_files,
+            commands::stop_search,
+            commands::draft_paths,
+            commands::draft,
+            commands::keep_draft,
+            commands::unsaved,
             commands::set_pane_data,
             commands::changes,
             commands::changed_files,
@@ -209,6 +244,14 @@ fn main() {
             commands::terminal_drawn,
             commands::write_terminal,
             commands::resize_terminal,
+            commands::place_pages,
+            commands::focus_page,
+            commands::page_tool,
+            commands::shoot_page,
+            commands::keep_picture,
+            commands::page_frame,
+            commands::link_preview,
+            commands::keep_recording,
             commands::replace_terminals,
             commands::can_update,
             commands::check_update,

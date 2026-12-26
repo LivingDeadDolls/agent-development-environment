@@ -2,20 +2,25 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_config_fs::TomlFile;
-use adapter_files::{LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk, Watch};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId, Records, Saving};
 use changes::Reviews;
 use config::{Config, Language, Settings};
-use files::Files;
+use files::{Drafts, Files, Recents};
 use kernel::{Arg, Message, StoreError, TaskId};
 use layout::{Layout, Layouts, Pane, Panel};
 use open::Links;
@@ -85,6 +90,9 @@ pub struct LoadedConfig {
 struct Saved {
     tasks: Tasks,
     layouts: Layouts,
+    records: Box<dyn Records>,
+    drafts: Box<dyn Drafts>,
+    recents: Box<dyn Recents>,
     reviews: Reviews,
 }
 
@@ -98,14 +106,23 @@ pub struct Core {
     pub(crate) terminals: Client,
     pub(crate) links: Links,
     pub(crate) files: Files,
+    pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
+    /// ブラウザーのダウンロード。アプリを終えるまで覚える
+    pub(crate) savings: Mutex<Vec<Saving>>,
+    /// ブラウザーのページを撮ったものを置く所
+    pub(crate) shots: PathBuf,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
     pub(crate) language: Mutex<Language>,
-    /// 設定を読んで、変えて、書き終えるまで持つ
+    /// 設定やパネルを読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
@@ -129,6 +146,12 @@ pub(crate) struct Joined {
     pub size: Size,
     /// 直前までの出力
     pub output: Vec<u8>,
+}
+
+/// 打ち込むために付いたターミナル。
+pub(crate) struct Input {
+    pub listener: ListenerId,
+    pub has_output: bool,
     /// シェルは、もう終わっている
     pub ended: bool,
 }
@@ -167,18 +190,29 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
                 tasks: Tasks::new(Box::new(r.clone()), Box::new(FolderImages), Box::<GitWorktrees>::default()),
                 layouts: Layouts::new(Box::new(r.clone()), TERMINAL),
+                records: Box::new(r.clone()),
+                drafts: Box::new(r.clone()),
+                recents: Box::new(r.clone()),
                 reviews: Reviews::new(Box::new(r)),
             }),
             turn,
             terminals: Client::new(data.join("terminals"), launcher),
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
+            finder: Finder::default(),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
+            savings: Mutex::default(),
+            shots: data.join("shots"),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -243,6 +277,20 @@ impl Core {
 
     fn layouts(&self) -> Result<&Layouts, Message> {
         self.saved.as_ref().map(|saved| &saved.layouts).map_err(Clone::clone)
+    }
+
+    pub(crate) fn records(&self) -> Result<&dyn Records, Message> {
+        self.saved.as_ref().map(|saved| &*saved.records).map_err(Clone::clone)
+    }
+
+    /// 保存していない、ファイルの直し。
+    pub(crate) fn drafts(&self) -> Result<&dyn Drafts, Message> {
+        self.saved.as_ref().map(|saved| &*saved.drafts).map_err(Clone::clone)
+    }
+
+    /// 最近開いたファイル。
+    pub(crate) fn recents(&self) -> Result<&dyn Recents, Message> {
+        self.saved.as_ref().map(|saved| &*saved.recents).map_err(Clone::clone)
     }
 
     pub(crate) fn reviews(&self) -> Result<&Reviews, Message> {
@@ -381,7 +429,13 @@ impl Core {
     }
 
     pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
-        self.layouts()?.set_panel(panel).map_err(store_error)
+        self.write_panel(|layouts| layouts.set_panel(panel))
+    }
+
+    /// CLI が開閉だけを変える間に、画面から保存した中身を古い値で上書きさせない。
+    pub(crate) fn write_panel(&self, write: impl FnOnce(&Layouts) -> Result<(), StoreError>) -> Result<(), Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        write(self.layouts()?).map_err(store_error)
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
@@ -391,7 +445,12 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
+        let left = self.arrange(task, |l| l.close(pane))?;
+        // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
+        lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
+        self.browser.close(PageId { task, pane });
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -516,7 +575,8 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let task = terminal.task;
+        let chosen = |path: &Path| self.open_with_plugin(task, path, at) || self.open_chosen(task, path, at);
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 
@@ -562,22 +622,38 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
-        let heard = Arc::new(Mutex::new((vec![], false)));
-        let hear = heard.clone();
+    pub(crate) fn join_behind(&self, terminal: TerminalId, listener: Listener) -> Result<(ListenerId, Size), Message> {
+        self.terminals.join(terminal, || self.start(terminal), listener).map_err(host_error)
+    }
+
+    /// 打ち込むときだけ、直前までの出力を省いてもらう。
+    pub(crate) fn join_input(&self, terminal: TerminalId) -> Result<Input, Message> {
+        let ended = Arc::new(Mutex::new(false));
+        let end = ended.clone();
         let listener = move |output: Output| {
-            let (all, ended) = &mut *hear.lock().unwrap_or_else(PoisonError::into_inner);
-            match output {
-                Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
-                Output::Data(_) => {}
-                Output::Exit | Output::Lost => *ended = true,
+            if matches!(output, Output::Exit | Output::Lost) {
+                *end.lock().unwrap_or_else(PoisonError::into_inner) = true;
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
-        let (listener, size) = joined.map_err(host_error)?;
+        let joined = self.terminals.join_input(terminal, || self.start(terminal), Box::new(listener));
+        let (listener, has_output) = joined.map_err(host_error)?;
+        let ended = *ended.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(Input { listener, has_output, ended })
+    }
+
+    /// 今の表示を読むか、貼り付けを受け取れるか確かめるために、直前までの出力も受け取る。
+    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+        let heard = Arc::new(Mutex::new(vec![]));
+        let hear = heard.clone();
+        let listener = move |output: Output| {
+            if let Output::Redraw { seen, unseen } = output {
+                *hear.lock().unwrap_or_else(PoisonError::into_inner) = [seen, unseen].concat();
+            }
+        };
+        let (listener, size) = self.join_behind(terminal, Box::new(listener))?;
         // 直前までの出力は、開けたという返事より先に届いている
-        let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
-        Ok(Joined { listener, size, output, ended })
+        let output = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok(Joined { listener, size, output })
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {
@@ -616,7 +692,11 @@ impl Core {
             return true;
         }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
-        let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
+        let Ok(left) = self.terminals.left_running() else { return false };
+        if left.is_empty() {
+            return true;
+        }
+        let Ok(board) = self.board() else { return false };
         let left = left.into_iter().map(|terminal| terminal.task);
         let orphans: Vec<_> = left.filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
         self.terminals.close_tasks(&orphans);
@@ -773,10 +853,25 @@ mod tests {
         assert!(watch(&[orphan, closed]).is_empty());
         // 並びは初めて読むと保存される。シェルの無いタスクには触らない
         let db = Database::open(&data.path().join("state.db")).unwrap();
-        assert_eq!(db.load(idle).unwrap(), None);
+        assert_eq!(LayoutRepository::load(&db, idle).unwrap(), None);
         // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
         assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
         assert_eq!(core.tabs().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn no_board_is_needed_when_no_shells_were_left_running() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        assert!(core.board().is_ok());
+        // 開いた後で一覧を読めなくする。照合する相手がいなければ、やり直す必要はない
+        let edited = std::process::Command::new("/usr/bin/sqlite3")
+            .arg(data.path().join("state.db"))
+            .arg("PRAGMA user_version = 2147483647")
+            .status();
+        assert!(edited.unwrap().success());
+        assert_eq!(core.board().unwrap_err().key, "error-store-newer");
+        assert!(core.close_orphans());
     }
 
     #[test]

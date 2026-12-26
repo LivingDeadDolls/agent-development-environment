@@ -92,6 +92,42 @@ fn a_commit_takes_what_was_seen_and_tells_what_a_hook_said() {
 }
 
 #[test]
+fn retrying_a_commit_rechecks_the_index_and_the_commit_to_amend() {
+    let place = Place::new();
+    place.write("a", "base\n");
+    place.commit("first");
+    place.commit("second");
+    let head = place.git(&["rev-parse", "HEAD"]);
+    place.write("a", "seen\n");
+    place.git(&["add", "a"]);
+    let seen = place.changes().staged;
+    place.write("a", "unseen\n");
+
+    // 別の git が新しいステージを書き終え、ロックを外すまでは、前のステージが見える
+    let (index, lock) = (place.at(".git/index"), place.at(".git/index.lock"));
+    let old = fs::read(&index).unwrap();
+    place.git(&["add", "a"]);
+    fs::rename(&index, &lock).unwrap();
+    fs::write(&index, old).unwrap();
+    let other = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(250));
+        fs::rename(lock, index).unwrap();
+    });
+    assert_eq!(place.does(|hand| hand.commit("x", Some(&seen), None)), Err(ChangeError::Moved));
+    other.join().unwrap();
+    assert_eq!(place.git(&["rev-parse", "HEAD"]), head);
+    assert_eq!(place.git(&["show", ":a"]), "unseen");
+    place.write("a", "seen\n");
+    place.git(&["add", "a"]);
+    // 最初の検査を終えてからロックに当たり、ステージが同じまま先端だけが変わる
+    let hook = place.at(".git/hooks/pre-commit");
+    fs::write(&hook, "#!/bin/sh\nrm \"$0\"\ngit update-ref HEAD HEAD~1\necho index.lock >&2\nexit 1\n").unwrap();
+    fs::set_permissions(hook, PermissionsExt::from_mode(0o755)).unwrap();
+    assert_eq!(place.does(|hand| hand.commit("x", Some(&seen), Some(&head))), Err(ChangeError::Moved));
+    assert_eq!(place.git(&["log", "-1", "--format=%s"]), "first");
+}
+
+#[test]
 fn a_lock_held_by_another_git_is_waited_for() {
     let place = Place::new();
     place.write("a", "1\n");

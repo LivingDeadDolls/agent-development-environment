@@ -91,7 +91,8 @@ refresh_account() {
 account_rows() {
   adopt
   lines=$(accounts)
-  printf '%s\n' "$lines" | perl "$here/rows.pl" stale "$who_minutes" "$used_minutes" | {
+  # PERL_UNICODE が設定されていても、cksum と同じくパスをバイト列のまま扱う
+  printf '%s\n' "$lines" | perl -C0 "$here/rows.pl" stale "$who_minutes" "$used_minutes" | {
     while IFS= read -r folder; do
       expand_home "$folder"
       refresh_account "$expanded" &
@@ -103,7 +104,7 @@ account_rows() {
     ja) usual="普段のログイン"; out="ログインしていません"; spent="使用済み" ;;
     *) usual="Usual sign-in"; out="Not signed in"; spent="used" ;;
   esac
-  printf '%s\n' "$lines" | perl "$here/rows.pl" "$1" 100000 60 "$usual" "$out" "$spent" "$(home "$PLUGIN_CONFIG_DIR")"
+  printf '%s\n' "$lines" | perl -C0 "$here/rows.pl" "$1" 100000 60 "$usual" "$out" "$spent" "$(home "$PLUGIN_CONFIG_DIR")"
 }
 
 # 設定ディレクトリ（引数）の、タブに出す短い名前。付けていなければ、メールアドレスの @ より前。それも分からなければ、フォルダの名前。
@@ -121,12 +122,14 @@ name_of() {
 # 名前か、メールアドレス（引数）の、設定ディレクトリ。見つからなければ失敗する
 folder_of() {
   accounts | NAME=$1 awk -F '\t' '$2 "" == ENVIRON["NAME"] "" { print $1; found = 1; exit } END { exit !found }' ||
-    accounts | cut -f 1 | {
-      while IFS= read -r folder; do
-        [ "$(who "$(home "$folder")" | cut -f 1)" != "$1" ] || {
+    accounts | EMAIL=$1 perl -C0 "$(dirname "$0")/rows.pl" folder "$who_minutes" | {
+      # 一致済みならフォルダだけ。タブのある行は、従来どおり順に調べ、見つかった所で止める
+      while IFS= read -r line; do
+        folder=${line%%	*}
+        if [ "$folder" = "$line" ] || [ "$(who "$(home "$folder")" | cut -f 1)" = "$1" ]; then
           printf '%s\n' "$folder"
           exit
-        }
+        fi
       done
       exit 1
     }
