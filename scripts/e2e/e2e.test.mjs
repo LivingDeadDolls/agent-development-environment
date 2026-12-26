@@ -320,6 +320,52 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   rmSync(join(web, 'src'), { recursive: true });
 });
 
+test('その他を閉じると、差分だけならまとめて閉じ、実行中のタブがあれば確認中に増えたものを残す', async () => {
+  const task = cli(['task', 'add', 'tabs', '--project', 1]);
+  const tabs = () => rows('tab', 'list', '--task', task).map(([tab]) => tab);
+  const diff = () => cli(['tab', 'open', '--task', task, '--kind', 'diff']);
+  const closeOthers = () => {
+    menu('AXRadioButton', 'Terminal');
+    click('menuitem', 'その他を閉じる');
+  };
+  cli(['task', 'open', task]);
+  const shell = await until(() => front(task) ?? assert.fail('タブが無い'));
+  await reads(shell, '%');
+  cli(['tab', 'send', shell, 'draft']);
+  await reads(shell, '% draft');
+  cli(['tab', 'split', diff(), '--kind', 'diff']);
+  await sees('コミットしていない変更 を閉じる');
+  {
+    using db = new DatabaseSync(join(data(), 'state.db'), { timeout: 5000 });
+    db.exec('CREATE TABLE saves(task); CREATE TRIGGER count_saves AFTER INSERT ON layouts BEGIN INSERT INTO saves VALUES(NEW.task); END');
+    try {
+      closeOthers();
+      await gone('コミットしていない変更 を閉じる');
+      assert.deepEqual(tabs(), [shell]);
+      assert.equal(db.prepare('SELECT count(*) AS n FROM saves WHERE task = ?').get(Number(task)).n, 1);
+    } finally {
+      db.exec('DROP TRIGGER count_saves; DROP TABLE saves');
+    }
+  }
+  await reads(shell, '% draft');
+
+  const old = diff();
+  const busy = cli(['tab', 'open', '--task', task]);
+  cli(['tab', 'send', busy, '--enter', 'sleep 60']);
+  await sees('sleep を閉じる');
+  closeOthers();
+  await sees('その他のタブを閉じますか？');
+  await sees('タブ 2 件を閉じ');
+  cli(['tab', 'close', old]);
+  const added = diff();
+  assert.ok(tabs().includes(busy));
+  click('button', '閉じる');
+  await until(() => assert.deepEqual(tabs(), [shell, added]));
+  await reads(shell, '% draft');
+  cli(['task', 'open', 1]);
+  cli(['task', 'remove', task]);
+});
+
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
   cli(['task', 'open', 1]);
   await sees('Terminal');
@@ -1352,6 +1398,15 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('c');
   await reads(shell, '% c');
   cli(['tab', 'focus', page.tab]);
+  await sees('書いた a');
+  // ほかのグループをまとめて閉じても、入力中のページは作り直さない
+  const diff = cli(['tab', 'open', '--task', 1, '--kind', 'diff']);
+  cli(['tab', 'split', diff, '--kind', 'diff']);
+  await sees('コミットしていない変更 を閉じる');
+  menu('AXRadioButton', 'コミットしていない変更');
+  click('menuitem', 'タブグループを閉じる');
+  await gone('コミットしていない変更 を閉じる');
+  assert.equal(tabs().length, before + 1);
   await sees('書いた a');
   // ページを 2 つ並べても、中を押したほうが使っているほうになり、タブで移れば、移ったほうに打てる
   const other = cli(['tab', 'split', page.tab, '--kind', 'memo.main']);
