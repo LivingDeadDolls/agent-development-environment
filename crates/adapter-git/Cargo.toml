@@ -10,9 +10,8 @@ workspace = true
 [dependencies]
 changes.workspace = true
 git-command.workspace = true
+libc = "0.2"
 log.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
 tempfile.workspace = true

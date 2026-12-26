@@ -80,7 +80,7 @@ impl Hand<'_> {
     }
 
     /// 1 回だけ頼む。ほかの git が使っていたら、`Locked`。
-    fn once(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
+    pub(crate) fn once(&self, args: &[&str], input: &[u8]) -> Result<String, ChangeError> {
         act(&self.at.top, self.env, args, input, self.stop).map_err(|failure| match failure {
             Failure::Said(said) if said.contains("index.lock") => {
                 ChangeError::Locked(self.at.git.join("index.lock").display().to_string())
@@ -94,6 +94,7 @@ impl Hand<'_> {
         let end = Instant::now() + PATIENCE;
         loop {
             match act() {
+                Err(ChangeError::Locked(_)) if self.at.let_go() => {}
                 Err(ChangeError::Locked(_)) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
                 done => return done,
             }

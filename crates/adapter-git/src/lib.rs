@@ -7,6 +7,7 @@ mod discard;
 mod flow;
 mod log;
 mod remote;
+mod shelf;
 mod status;
 
 pub use act::{Hand, init};
