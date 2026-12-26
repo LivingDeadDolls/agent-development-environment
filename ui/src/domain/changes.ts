@@ -200,20 +200,52 @@ export function changeRows(files: ChangedFile[], tree: boolean, closed: Readonly
 /** 一緒に操作できる置き場所 */
 const together = (area: Area): Area[] => (area === 'unstaged' || area === 'untracked' ? ['unstaged', 'untracked'] : [area]);
 
+type Item = Exclude<ChangeRow, { type: 'group' }>;
+
+/** 親フォルダと子の行を一緒に選んだときは、親だけで足りる。 */
+function selectedItems(row: Item, rows: ChangeRow[], selected: ReadonlySet<string>): Item[] {
+  if (!selected.has(row.id)) return [row];
+  const areas = together(row.area);
+  const items: Item[] = [];
+  let parent: Extract<Item, { type: 'folder' }> | undefined;
+  for (const one of rows) {
+    if (one.type === 'group' || !selected.has(one.id) || !areas.includes(one.area)) continue;
+    if (parent && parent.area === one.area && (one.type === 'folder' ? one.path : one.file.path).startsWith(parent.path)) continue;
+    if (one.type === 'folder') parent = one;
+    items.push(one);
+  }
+  return items;
+}
+
 /** row に対する操作の相手になるファイル。選んでいる行を押したなら、一緒に操作できる、選んでいる行の全部。typed で絞っていれば、当たるものだけ */
 export function targetsOf(row: ChangeRow, rows: ChangeRow[], selected: ReadonlySet<string>, files: ChangedFile[], typed: string): ChangedFile[] {
-  const pressed = row.type !== 'group' && selected.has(row.id) ? rows.filter((one) => one.type !== 'group' && selected.has(one.id) && together(row.area).includes(one.area)) : [row];
   const wanted = matching(files, typed);
-  // ファイルだけを複数選んだときは、1 件ごとに選んだ行をすべて探さず、置き場所ごとにパスを引く。
-  if (pressed.length > 1 && pressed.every((one) => one.type === 'file')) {
-    const paths = new Map<Area, Set<string>>();
-    for (const { area, file } of pressed) {
-      const own = paths.get(area) ?? new Set<string>();
-      own.add(file.path);
-      paths.set(area, own);
-    }
-    return wanted.filter(({ area, path }) => paths.get(area)?.has(path));
+  if (row.type === 'group') return wanted.filter(({ area }) => area === row.area);
+  const pressed = selectedItems(row, rows, selected);
+  if (pressed.length === 1) {
+    const one = pressed[0];
+    return wanted.filter(({ area, path }) => area === one.area && (one.type === 'folder' ? path.startsWith(one.path) : path === one.file.path));
   }
-  const covers = (one: ChangeRow, file: ChangedFile) => one.area === file.area && (one.type === 'group' || (one.type === 'folder' ? file.path.startsWith(one.path) : one.file.path === file.path));
-  return wanted.filter((file) => pressed.some((one) => covers(one, file)));
+  // 深いパスの途中をすべて切り出さず、選んだフォルダと同じ長さで末尾が / の所だけを調べる。
+  const paths = new Map<Area, { files: Set<string>; folders: Set<string>; lengths: Set<number> }>();
+  for (const one of pressed) {
+    let own = paths.get(one.area);
+    if (!own) {
+      own = { files: new Set(), folders: new Set(), lengths: new Set() };
+      paths.set(one.area, own);
+    }
+    if (one.type === 'folder') {
+      own.folders.add(one.path);
+      own.lengths.add(one.path.length);
+    } else own.files.add(one.file.path);
+  }
+  return wanted.filter(({ area, path }) => {
+    const own = paths.get(area);
+    if (!own) return false;
+    if (own.files.has(path)) return true;
+    for (const length of own.lengths) {
+      if (path[length - 1] === '/' && own.folders.has(path.slice(0, length))) return true;
+    }
+    return false;
+  });
 }
