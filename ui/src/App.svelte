@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte';
   import { provideApp, type AppContext } from './app/context.ts';
+  import { scopeLabel } from './app/change-label.ts';
   import type { Source } from './app/sources.ts';
   import { terminalTitle } from './app/terminal-title.ts';
   import { toMessage } from './app/to-message.ts';
@@ -9,9 +10,12 @@
   import { backdrop, backdropCss } from './domain/backdrop.ts';
   import type { Pane } from './domain/layout.ts';
   import type { MessageCall } from './domain/messages.gen.ts';
+  import { diffData } from './domain/patch.ts';
   import { themeCss } from './domain/theme.ts';
   import type { Translate } from './domain/translate.ts';
   import ActivityBar from './features/activity-bar/ActivityBar.svelte';
+  import ChangesPanel from './features/changes/ChangesPanel.svelte';
+  import DiffPane from './features/changes/diff/DiffPane.svelte';
   import FilesPanel from './features/files/FilesPanel.svelte';
   import Notices from './features/notices/Notices.svelte';
   import { operations } from './features/palette/operations.ts';
@@ -38,10 +42,12 @@
   /** 標準の種類（crates/app-core/src/panes.rs の KINDS と同じ名前）→ その中身。pane.data に、何を見せているかがある */
   const standard: Record<string, (pane: Pane) => TabKind> = {
     terminal: () => ({ view: Terminal, icon: 'terminal', title: (label) => terminalTitle(t, label) }),
+    diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
   };
   /** サイドパネルの中身（上のタブの順）。足すときは、ここに 1 つ足し、名前を crates/app-core/src/commands/panel.rs の VIEWS にも足す */
   const views = $derived<PanelView[]>([
     { id: 'files', title: t('panel-files'), icon: 'files', view: FilesPanel },
+    { id: 'changes', title: t('panel-changes'), icon: 'branch', view: ChangesPanel },
     // プラグインのページのうち、plugin.toml で menu = "panel" としたもの
     ...plugins.pages.filter(({ menu }) => menu === 'panel').map(({ kind, title, icon }) => ({ id: kind, title, icon: icon ? { image: icon } : ('plug' as const), view: PluginPage })),
   ]);
@@ -83,6 +89,7 @@
       else if (command === 'palette' || command === 'terminals') shown = command;
       else if (command === 'panel') togglePanel();
       else if (command === 'panel-files') panel.enter('files');
+      else if (command === 'panel-changes') panel.enter('changes');
     }),
   );
   /** サイドパネルを開く・閉じる。中にあったキーボードは、使っているタブに戻す */

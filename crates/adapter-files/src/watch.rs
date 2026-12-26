@@ -27,18 +27,23 @@ pub fn watch(root: &Path, tell: impl Fn(Option<Vec<String>>) + Send + 'static) -
     let root = root.canonicalize()?;
     let (send, receive) = channel();
     let mut watcher = recommended_watcher(move |event| drop(send.send(event)))?;
-    watcher.watch(&root, RecursiveMode::Recursive)?;
-    // git の記録が外にあるもの（worktree や、リポジトリの中のフォルダ）
-    let git = git_folder(&root).filter(|git| !git.starts_with(&root));
-    if let Some(git) = &git
-        && let Err(e) = watcher.watch(git, RecursiveMode::NonRecursive)
-    {
-        log::warn!("could not watch {}: {e}", git.display());
+    let git = Git::of(&root);
+    // リポジトリの中のフォルダなら、その外の変更も、git の状態の変化になる
+    let top = git.as_ref().map_or(&root, |git| &git.top);
+    watcher.watch(top, RecursiveMode::Recursive)?;
+    // worktree では、git の記録が外にある
+    let records = git.iter().flat_map(|git| [git.own.clone(), git.shared.join("refs"), git.shared.clone()]);
+    for record in records.filter(|record| !record.starts_with(top)) {
+        let deep = !git.as_ref().is_some_and(|git| git.shared == record);
+        let mode = if deep { RecursiveMode::Recursive } else { RecursiveMode::NonRecursive };
+        if let Err(e) = watcher.watch(&record, mode) {
+            log::warn!("could not watch {}: {e}", record.display());
+        }
     }
     std::thread::spawn(move || {
         let read = |event: notify::Result<Event>, found: &mut Found| match event {
             Ok(event) if !event.need_rescan() => {
-                event.paths.iter().for_each(|path| found.add(name(&root, git.as_deref(), path)));
+                event.paths.iter().for_each(|path| found.add(name(&root, git.as_ref(), path)));
             }
             _ => found.all = true,
         };
@@ -78,30 +83,50 @@ impl Found {
 }
 
 /// 知らせる名前。知らせないものなら None。
-fn name(root: &Path, git: Option<&Path>, path: &Path) -> Option<String> {
-    let (within, inside_git) = match (git.and_then(|git| path.strip_prefix(git).ok()), path.strip_prefix(root)) {
-        (Some(within), _) => (within, true),
-        (None, Ok(within)) => (within.strip_prefix(GIT).unwrap_or(within), within.starts_with(GIT)),
-        _ => return None,
-    };
-    if !inside_git {
-        return Some(within.to_string_lossy().into_owned());
+fn name(root: &Path, git: Option<&Git>, path: &Path) -> Option<String> {
+    // コミット・切り替え・ステージ・push・fetch。ほか（取り寄せたもの、ロックなど）は、何度も書き換わる
+    const OWN: &[&str] =
+        &["HEAD", "index", "logs/HEAD", "refs/heads", "refs/remotes", "packed-refs", "MERGE_HEAD", "rebase-merge"];
+    // ほかの worktree のコミットでは、知らせない。自分のものは、own の logs/HEAD に出る
+    const SHARED: &[&str] = &["refs/remotes", "packed-refs"];
+    if let Some(git) = git {
+        for (record, state) in [(&git.own, OWN), (&git.shared, SHARED)] {
+            if let Ok(within) = path.strip_prefix(record) {
+                return state.iter().any(|name| within.starts_with(name)).then(|| GIT.into());
+            }
+        }
+        if !path.starts_with(root) && path.starts_with(&git.top) {
+            return Some(GIT.into());
+        }
     }
-    // コミット・切り替え・ステージ。ほか（取り寄せたもの、ロックなど）は、何度も書き換わる
-    let state = ["HEAD", "index", "refs/heads", "packed-refs", "MERGE_HEAD"];
-    let known = state.iter().any(|name| within.starts_with(name));
-    known.then(|| GIT.into())
+    path.strip_prefix(root).ok().map(|within| within.to_string_lossy().into_owned())
 }
 
-/// `root` の入っているリポジトリの、記録のフォルダ。
-fn git_folder(root: &Path) -> Option<PathBuf> {
-    let (top, git) = root.ancestors().map(|above| (above, above.join(GIT))).find(|(_, git)| git.exists())?;
-    if git.is_dir() {
-        return Some(git);
+/// リポジトリの場所。
+#[derive(Debug, PartialEq)]
+struct Git {
+    /// 作業ツリーの一番上
+    top: PathBuf,
+    /// この作業ツリーの記録（worktree なら `.git/worktrees/<名前>`）
+    own: PathBuf,
+    /// どの作業ツリーでも同じ記録（リモートのブランチなど）
+    shared: PathBuf,
+}
+
+impl Git {
+    /// `root` の入っているリポジトリ。
+    fn of(root: &Path) -> Option<Self> {
+        let (top, git) = root.ancestors().map(|above| (above, above.join(GIT))).find(|(_, git)| git.exists())?;
+        if git.is_dir() {
+            return Some(Self { top: top.into(), shared: git.clone(), own: git });
+        }
+        // worktree では、場所を書いたファイル
+        let place = read_to_string(git).ok()?;
+        let own = top.join(place.strip_prefix("gitdir:")?.trim()).canonicalize().ok()?;
+        let shared = read_to_string(own.join("commondir")).ok();
+        let shared = shared.and_then(|shared| own.join(shared.trim()).canonicalize().ok());
+        Some(Self { top: top.into(), shared: shared.unwrap_or_else(|| own.clone()), own })
     }
-    // worktree では、場所を書いたファイル
-    let place = read_to_string(git).ok()?;
-    top.join(place.strip_prefix("gitdir:")?.trim()).canonicalize().ok()
 }
 
 #[cfg(test)]
@@ -143,17 +168,44 @@ mod tests {
 
     #[test]
     fn what_git_writes_while_only_being_asked_is_not_told() {
-        let (root, git) = (Path::new("/w/web.worktrees/a"), Path::new("/w/web/.git/worktrees/a"));
-        let told = |path: &str| name(root, Some(git), Path::new(path));
+        let git = |top: &str, own: &str| Git { top: top.into(), own: own.into(), shared: "/w/web/.git".into() };
+        let (root, tree) = (Path::new("/w/web.worktrees/a"), git("/w/web.worktrees/a", "/w/web/.git/worktrees/a"));
+        let told = |path: &str| name(root, Some(&tree), Path::new(path));
         assert_eq!(told("/w/web.worktrees/a/src/b.rs").as_deref(), Some("src/b.rs"));
-        assert_eq!(told("/w/web/.git/worktrees/a/index").as_deref(), Some(".git"));
-        assert_eq!(told("/w/web/.git/worktrees/a/index.lock"), None);
+        for path in ["worktrees/a/index", "worktrees/a/logs/HEAD", "refs/remotes/origin/main", "packed-refs"] {
+            assert_eq!(told(&format!("/w/web/.git/{path}")).as_deref(), Some(".git"), "{path}");
+        }
+        for path in ["worktrees/a/index.lock", "worktrees/b/index", "index", "refs/heads/other", "objects/00/a"] {
+            assert_eq!(told(&format!("/w/web/.git/{path}")), None, "{path}");
+        }
         assert_eq!(told("/elsewhere"), None);
-        let main = |path: &str| name(Path::new("/w/web"), None, Path::new(path));
+        let main = |path: &str| name(Path::new("/w/web"), Some(&git("/w/web", "/w/web/.git")), Path::new(path));
         assert_eq!(main("/w/web/.git/refs/heads/x").as_deref(), Some(".git"));
+        assert_eq!(main("/w/web/.git/refs/remotes/origin/x").as_deref(), Some(".git"));
         assert_eq!(main("/w/web/.git/objects/00/a"), None);
         assert_eq!(main("/w/web/.gitignore").as_deref(), Some(".gitignore"));
         assert_eq!(main("/w/web").as_deref(), Some(""));
+        // リポジトリの中のフォルダでは、外の変更は、git の状態の変化として届く
+        let part = |path: &str| name(Path::new("/w/web/api"), Some(&git("/w/web", "/w/web/.git")), Path::new(path));
+        assert_eq!(part("/w/web/api/a.rs").as_deref(), Some("a.rs"));
+        assert_eq!(part("/w/web/ui/a.ts").as_deref(), Some(".git"));
+        assert_eq!(name(Path::new("/w/plain"), None, Path::new("/w/plain/a")).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn a_push_from_a_worktree_is_told() {
+        let place = tempfile::tempdir().unwrap();
+        let place = place.path().canonicalize().unwrap();
+        let (record, tree) = (place.join("web/.git/worktrees/a"), place.join("a"));
+        for folder in [&record, &tree, &place.join("web/.git/refs/remotes/origin")] {
+            fs::create_dir_all(folder).unwrap();
+        }
+        fs::write(record.join("commondir"), "../..\n").unwrap();
+        fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
+        let (send, told) = channel();
+        let _watching = watch(&tree, move |paths| drop(send.send(paths))).unwrap();
+        fs::write(place.join("web/.git/refs/remotes/origin/main"), "1").unwrap();
+        next(&told, ".git");
     }
 
     #[test]
@@ -164,7 +216,10 @@ mod tests {
         fs::create_dir_all(&record).unwrap();
         fs::create_dir_all(tree.join("apps")).unwrap();
         fs::write(tree.join(".git"), format!("gitdir: {}\n", record.display())).unwrap();
-        assert_eq!(git_folder(&tree.join("apps")), Some(record));
-        assert_eq!(git_folder(&place.join("web")), Some(place.join("web/.git")));
+        fs::write(record.join("commondir"), "../..\n").unwrap();
+        let shared = place.join("web/.git");
+        let own = Git { top: tree.clone(), own: record, shared: shared.clone() };
+        assert_eq!(Git::of(&tree.join("apps")), Some(own));
+        assert_eq!(Git::of(&place.join("web")), Some(Git { top: place.join("web"), own: shared.clone(), shared }));
     }
 }

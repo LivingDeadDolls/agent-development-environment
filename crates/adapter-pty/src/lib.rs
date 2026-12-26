@@ -1,6 +1,9 @@
 //! 本物の PTY でログインシェルを動かす。
 
+mod environment;
 mod name;
+
+pub use environment::environment;
 
 use std::{
     collections::BTreeMap,
@@ -532,13 +535,16 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
         let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
-        let until = |busy: bool| {
+        // プロンプトを出す前に、シェルが短いコマンドを前面で動かすことがあるので、そうなるまで待つ
+        let wait = |what: &str, done: &dyn Fn() -> bool| {
             let start = Instant::now();
-            while shell.busy() != busy {
-                assert!(start.elapsed() < Duration::from_secs(10), "{busy} にならない: {:?}", seen.text());
+            while !done() {
+                assert!(start.elapsed() < Duration::from_secs(10), "{what} にならない: {:?}", seen.text());
                 thread::sleep(Duration::from_millis(20));
             }
         };
+        let until =
+            |busy: bool| wait(if busy { "動いている" } else { "待っている" }, &|| shell.busy() == busy);
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
         until(false);
@@ -548,25 +554,19 @@ mod tests {
         assert!(!shell.stopped());
         let group = shell.group();
         shell.write(b"\x1a");
-        until(false);
-        assert!(shell.stopped() && shell.group().is_none());
+        wait("止まっている", &|| shell.stopped() && shell.group().is_none());
         // 戻っても、同じ番号
         shell.write(b"fg\r");
-        until(true);
-        assert_eq!((shell.group(), group.is_some()), (group, true));
+        assert!(group.is_some());
+        wait("同じ番号", &|| shell.group() == group);
         shell.write(b"\x1a");
         until(false);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
         seen.wait_for("gone-42");
         assert_eq!(shell.command(), None);
         shell.write(b"cat\r");
-        until(true);
-        let start = Instant::now();
         // 起動した直後は、まだシェルの名前
-        while shell.command().as_deref() != Some("cat") {
-            assert!(start.elapsed() < Duration::from_secs(10), "{:?}", shell.command());
-            thread::sleep(Duration::from_millis(20));
-        }
+        wait("cat", &|| shell.command().as_deref() == Some("cat"));
         shell.write(b"\x03");
         until(false);
         // 別のシェルに替わっても、打つのを待っている

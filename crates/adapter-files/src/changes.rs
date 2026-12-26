@@ -1,11 +1,9 @@
 //! git から見た、変わったファイル。
 
-use std::{
-    path::Path,
-    process::{Command, Stdio},
-};
+use std::path::Path;
 
 use files::Mark;
+use git_command::Look;
 
 /// `folder` の中の、変わったファイル（`folder` から見たパス）。中がまるごと新しいフォルダは、末尾が `/`（`folder` そのものなら `/`）。
 /// git で管理していないか、調べられなければ空（印が出ないだけなので、知らせない）。
@@ -16,41 +14,10 @@ pub fn changes(folder: &Path) -> Vec<(String, Mark)> {
     }
     let args = ["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=dirty", "--", "."];
     // ディスクの名前は、濁点の分かれた形のことがある。git の返すものと同じ形で比べるために、git に聞く
-    let below = git(folder, &["rev-parse", "--show-prefix"]);
-    let Some((below, out)) = below.zip(git(folder, &args)) else { return vec![] };
-    read(&out, below.trim_end_matches('\n'))
-}
-
-/// 手元にあるものだけで答えさせる。リポジトリの設定に書かれたプログラム（fsmonitor・filter・足りない分の取り寄せ）は、
-/// 見ているだけのときに動かさない（他人の用意したフォルダかもしれない）。
-fn git(folder: &Path, args: &[&str]) -> Option<String> {
-    // Finder から開いたアプリの PATH には、Homebrew が無い。利用者の設定にある Git LFS などが見つからないと、全体が失敗する
-    let path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin".into());
-    let path = format!("{path}:/opt/homebrew/bin:/usr/local/bin");
-    let run = |empty: &[&str], args: &[&str]| {
-        let mut git = Command::new("git");
-        git.arg("-C").arg(folder).args(["-c", "core.fsmonitor=false", "-c", "core.quotepath=false"]);
-        // `-c` では、名前に = のあるものを書けない
-        git.env("GIT_CONFIG_COUNT", empty.len().to_string());
-        for (i, name) in empty.iter().enumerate() {
-            git.env(format!("GIT_CONFIG_KEY_{i}"), name).env(format!("GIT_CONFIG_VALUE_{i}"), "");
-        }
-        // 裏で動くので、ロックを取らない
-        git.args(args).env("GIT_OPTIONAL_LOCKS", "0").env("GIT_NO_LAZY_FETCH", "1").env("GIT_ALLOW_PROTOCOL", "");
-        git.env("PATH", &path);
-        // git のフックの中から起動されたとき、そのリポジトリを見てしまわないように
-        for name in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
-            git.env_remove(name);
-        }
-        let out = git.stdin(Stdio::null()).output().map_err(|e| log::warn!("could not run git: {e}")).ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    };
-    let filters = r"^filter\..*\.(clean|process|required)$";
-    // 範囲と名前が、交互に並ぶ。利用者自身のもの（global・system）は残す。リポジトリのものは、別のファイルに分けて書いてあっても、ここに出る
-    let all = run(&[], &["config", "--show-scope", "-z", "--name-only", "--get-regexp", filters]).unwrap_or_default();
-    let all: Vec<_> = all.split('\0').collect();
-    let own = all.as_chunks().0.iter().filter(|[scope, _]| matches!(*scope, "local" | "worktree"));
-    run(&own.map(|[_, name]| *name).collect::<Vec<_>>(), args)
+    let look = Look::at(folder);
+    let asked = look.text(&["rev-parse", "--show-prefix"]).and_then(|below| Ok((below, look.text(&args)?)));
+    let asked = asked.inspect_err(|e| log::warn!("could not ask git for the changed files: {e}"));
+    asked.map(|(below, status)| read(&status, &below)).unwrap_or_default()
 }
 
 /// `git status --porcelain=v1 -z` の結果。パスは、いつもリポジトリの一番上から。`below` は、見ているフォルダまで（末尾は `/`）。
@@ -83,7 +50,7 @@ fn read(status: &str, below: &str) -> Vec<(String, Mark)> {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeMap, fs};
+    use std::{collections::BTreeMap, fs, process::Command};
 
     use super::*;
 
