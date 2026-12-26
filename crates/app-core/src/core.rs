@@ -644,7 +644,11 @@ impl Core {
             return true;
         }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
-        let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
+        let Ok(left) = self.terminals.left_running() else { return false };
+        if left.is_empty() {
+            return true;
+        }
+        let Ok(board) = self.board() else { return false };
         let left = left.into_iter().map(|terminal| terminal.task);
         let orphans: Vec<_> = left.filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
         self.terminals.close_tasks(&orphans);
@@ -805,6 +809,21 @@ mod tests {
         // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
         assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
         assert_eq!(core.tabs().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn no_board_is_needed_when_no_shells_were_left_running() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        assert!(core.board().is_ok());
+        // 開いた後で一覧を読めなくする。照合する相手がいなければ、やり直す必要はない
+        let edited = std::process::Command::new("/usr/bin/sqlite3")
+            .arg(data.path().join("state.db"))
+            .arg("PRAGMA user_version = 2147483647")
+            .status();
+        assert!(edited.unwrap().success());
+        assert_eq!(core.board().unwrap_err().key, "error-store-newer");
+        assert!(core.close_orphans());
     }
 
     #[test]
