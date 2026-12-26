@@ -7,6 +7,8 @@
     /** ほかの行と重ならないもの */
     id: string;
     label: string;
+    /** 名前の後ろに付ける、短い印（「プラグイン」など） */
+    badge?: string;
     /** 名前の後ろに薄く出すもの（場所など） */
     detail?: string;
     /** 表のアイコンか、画像の URL か、プロジェクトの画像（無ければ、名前の頭文字） */
@@ -27,6 +29,7 @@
 
 <script lang="ts" generics="R extends PickRow">
   import { onMount } from 'svelte';
+  import Badge from './Badge.svelte';
   import { dropSecond } from './clicks.ts';
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
@@ -169,6 +172,7 @@
               {#if typeof row.icon === 'string'}<Icon name={row.icon} size={16} />{:else if 'project' in row.icon}<ProjectImage src={row.icon.image} name={row.icon.project} />{:else}<img src={row.icon.image} alt="" width="16" height="16" draggable="false" />{/if}
             </span>
             <span class="label">{row.label}</span>
+            {#if row.badge}<Badge text={row.badge} />{/if}
             {#if row.detail}<span class="detail">{row.detail}</span>{/if}
             <span class="end">
               {#if row.status}<StatusMark {...row.status} />{/if}

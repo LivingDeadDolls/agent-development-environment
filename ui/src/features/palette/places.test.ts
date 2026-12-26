@@ -76,6 +76,8 @@ test('操作は、メニューの表と、今のタブで使えるプラグイ�
     ['x.pick', 'X', undefined],
     ['x.page', undefined, undefined],
   ]);
+  // プラグインのものは、印とアイコンで見分ける
+  assert.deepEqual(all.map(({ badge, icon }) => [badge, icon]), [[undefined, 'command'], [undefined, 'command'], ['palette-plugin', { image: 'i' }], ['palette-plugin', 'plug'], ['palette-plugin', 'plug']]);
   for (const one of [all[0], all[2], all[4]]) await one.run!();
   assert.deepEqual(done.splice(0), ['tab-last', 'terminal', 'x start 2 ', 'terminal', '2.5']);
   const picks = await all[3].next!();

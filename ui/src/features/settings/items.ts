@@ -94,7 +94,9 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
 
 export interface Item extends Sought {
   id: string;
-  icon: IconName;
+  icon: Found['icon'];
+  /** プラグインのもの */
+  plugin?: boolean;
   place: Place;
 }
 
@@ -123,16 +125,19 @@ export function itemsOf(t: Translate, plugins: Plugin[], project: number | null,
       place: { page, items, ...(ofProject(page) && { project: project! }) },
     };
   });
-  const own = plugins.flatMap(({ id, name, enabled, settings, setting_groups }): Item[] => [
-    { id, label: name, detail: t('settings-page-plugins'), words: wordsOf(`plugins.${id}`), icon: 'plug', place: { page: 'plugins', plugin: id } },
-    ...(enabled ? settings : []).map((setting): Item => {
-      const item = `${id}.${setting.key}`;
-      // 1 つにまとめたもの（権限など）は、折りたたんであれば、まとめた行を見せる
-      const group = setting_groups.find(({ keys }) => keys.includes(setting.key));
-      const place: Place = { page: 'plugins', items: [item, ...(group ? [`${id}.${group.id}`] : [])], ...(scope !== null && setting.project ? { project: scope } : { plugin: id }) };
-      return { id: item, label: setting.title, detail: name, words: wordsOf(`plugins.${item}`), icon: 'plug', place };
-    }),
-  ]);
+  const own = plugins.flatMap(({ id, name, icon: image, enabled, settings, setting_groups }): Item[] => {
+    const icon = image ? { image } : 'plug';
+    return [
+      { id, label: name, detail: t('settings-page-plugins'), words: wordsOf(`plugins.${id}`), icon, plugin: true, place: { page: 'plugins', plugin: id } },
+      ...(enabled ? settings : []).map((setting): Item => {
+        const item = `${id}.${setting.key}`;
+        // 1 つにまとめたもの（権限など）は、折りたたんであれば、まとめた行を見せる
+        const group = setting_groups.find(({ keys }) => keys.includes(setting.key));
+        const place: Place = { page: 'plugins', items: [item, ...(group ? [`${id}.${group.id}`] : [])], ...(scope !== null && setting.project ? { project: scope } : { plugin: id }) };
+        return { id: item, label: setting.title, detail: name, words: wordsOf(`plugins.${item}`), icon, plugin: true, place };
+      }),
+    ];
+  });
   return [...standard, ...own];
 }
 
@@ -148,7 +153,13 @@ export function settingItems({ format, plugins, settings, workspace }: AppContex
     title: () => t('palette-settings'),
     load: () => [
       { id: 'theme', label: t('palette-theme'), words: wordsOf('change theme', t('settings-theme-words')), icon: 'eye', next: themes },
-      ...itemsOf(t, plugins.all, workspace.project).map(({ place, ...item }): Found => ({ ...item, run: () => show(place) })),
+      ...itemsOf(t, plugins.all, workspace.project).map(({ place, plugin, detail, ...item }): Found => ({
+        ...item,
+        badge: plugin ? t('palette-plugin') : undefined,
+        // バッジと同じことは、2 度書かない
+        detail: detail === t(PAGES.plugins.label) && plugin ? undefined : detail,
+        run: () => show(place),
+      })),
     ],
   };
 }

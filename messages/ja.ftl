@@ -321,6 +321,7 @@ palette-tabs = タブ
 palette-projects = プロジェクト
 palette-operations = 操作
 palette-settings = 設定
+palette-plugin = プラグイン
 palette-theme = テーマを変更
 palette-more = ほか { $count } 件
 palette-task-new = 新しいタスク「{ $title }」を作成…
