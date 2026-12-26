@@ -7,10 +7,10 @@ use std::{
     sync::mpsc::Sender,
 };
 
-use block2::DynBlock;
+use block2::{DynBlock, RcBlock};
 use browser::{News, PageId, Progress, Saving};
 use objc2::{
-    DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send,
+    DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, NSObject, ProtocolObject},
 };
@@ -130,10 +130,14 @@ impl Downloads {
 
     pub fn stop(&self, id: u32) {
         let Some(one) = self.take(|one| one.id == id) else { return };
-        // SAFETY: 画面のスレッドにいる。続きを取っておくことは、しない
-        unsafe { one.download.cancel(None) };
-        let _ = std::fs::remove_file(&one.file);
-        self.tell(&one, Progress::Stopped);
+        let (download, downloads) = (one.download.clone(), self.retain());
+        // 止まりきるのは、後から。待たずに消すと、その後に書かれたものが残る。続きを取っておくことは、しない
+        let stopped = RcBlock::new(move |_: *mut NSData| {
+            let _ = std::fs::remove_file(&one.file);
+            downloads.tell(&one, Progress::Stopped);
+        });
+        // SAFETY: 画面のスレッドにいる
+        unsafe { download.cancel(Some(&stopped)) };
     }
 }
 
