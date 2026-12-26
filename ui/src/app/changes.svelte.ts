@@ -1,4 +1,4 @@
-import type { ChangeAct, Changes } from '../domain/changes.ts';
+import type { ChangeAct, Changes, Commit } from '../domain/changes.ts';
 import type { Scope } from '../domain/patch.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
@@ -11,6 +11,15 @@ const REST = 1500;
 const SHARE = 10;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** ダイアログを開いた時点の強制プッシュ。確認中に一覧が更新されても、表示と操作は同じものを指す。 */
+export interface Replacement {
+  name: string;
+  behind: number;
+  lease: string;
+  lost(): Promise<Commit[]>;
+  run(): void;
+}
 
 /** 1 つのタスクの作業フォルダの変更。サイドパネルをしまっても、打ちかけのメッセージと、閉じた行は残る。 */
 export class TaskChanges {
@@ -147,6 +156,19 @@ export class TaskChanges {
 
   /** 動いている操作を、途中でやめる。 */
   stop = (): void => void this.port.stop(this.task);
+
+  replacement(): Replacement | null {
+    const { head, upstream } = this.now ?? {};
+    if (!head || !upstream?.tip || !upstream.lease) return null;
+    const { name, behind, tip, lease } = upstream;
+    return {
+      name,
+      behind,
+      lease,
+      lost: () => this.port.commits(this.task, head, tip),
+      run: () => void this.act({ do: 'replace', tip, lease }),
+    };
+  }
 
   async discard(paths: string[]): Promise<void> {
     const id = await this.act({ do: 'discard', paths });

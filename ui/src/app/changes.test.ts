@@ -25,6 +25,7 @@ async function place(files: ChangedFile[] = [file('a')]) {
     patches: async (_task: number, _from: unknown, _to: unknown, all: ChangedFile[]) => (asked.push(all.map(({ path }) => path)), all.map(() => ({ hunks: [], binary: false, cut: false, modes: null, version: state.version }))),
     text: async () => state.text,
     message: async (_task: number, commit: string) => `before ${commit}`,
+    commits: async (_task: number, from: string, to: string) => (asked.push({ from, to }), []),
     act: async (_task: number, act: { do: string }) => {
       asked.push(act);
       if (state.fails) throw state.fails;
@@ -101,6 +102,22 @@ test('破棄したばかりのものは、次の操作まで、元に戻せる',
   assert.deepEqual(changes.discarded, { id: 'kept', count: 1 });
   await changes.restore();
   assert.deepEqual([asked.at(-2), changes.discarded], [{ do: 'restore', id: 'kept' }, null]);
+});
+
+test('強制プッシュの確認では、一覧の読み込みも実行も開いたときの送信先と先端に限る', async () => {
+  const { changes, asked } = await place();
+  await changes.load();
+  assert.equal(changes.replacement(), null);
+  const upstream = { name: 'fork/main', tip: 'first', behind: 1, rewritten: true, lease: 'before' };
+  changes.now = { ...changes.now, upstream };
+  const seen = changes.replacement();
+  changes.now = { ...changes.now, head: 'h2', upstream: { ...upstream, name: 'origin/main', tip: 'second', behind: 2, lease: 'after' } };
+  assert.deepEqual([seen.name, seen.behind, seen.lease], ['fork/main', 1, 'before']);
+  await seen.lost();
+  assert.deepEqual(asked.at(-1), { from: 'h1', to: 'first' });
+  // 画面で更新に気付く前に押した場合でも、古い印を渡して git 側で断れる。
+  seen.run();
+  assert.deepEqual(asked.at(-1), { do: 'replace', tip: 'first', lease: 'before' });
 });
 
 test('差分は、見えたものだけをまとめて読み、書き換えられたものだけを読み直す', async () => {

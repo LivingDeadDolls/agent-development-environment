@@ -1496,5 +1496,23 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   await sees('プッシュ（1 件）');
   click('button', 'プッシュ（1 件）');
   await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+
+  // 取り込む先と送る先が別。確認中に、自分が前に持っていた別の先端に進んでも、確認対象をすり替えない。
+  git('init', '-q', '--bare', join(home, 'fork.git'));
+  git('remote', 'add', 'fork', join(home, 'fork.git'));
+  git('push', '-q', 'fork', 'main');
+  git('config', 'branch.main.pushRemote', 'fork');
+  git('commit', '-q', '--allow-empty', '-m', 'held-before');
+  const held = git('rev-parse', 'HEAD');
+  git('reset', '-q', '--soft', 'HEAD^');
+  git('commit', '-q', '--amend', '-m', 'edited');
+  await sees('fork/main は、書き換える前のコミットのままです');
+  click('button', '強制プッシュ…');
+  await sees('fork/main に強制プッシュしますか？');
+  await sees('second');
+  git('push', '-q', 'fork', `${held}:refs/heads/main`);
+  await sees('表示していた内容から変わっています');
+  assert.ok(!screen().includes('held-before'));
+  close();
   cli(['panel', 'close']);
 });

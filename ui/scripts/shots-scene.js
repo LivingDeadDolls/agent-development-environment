@@ -82,6 +82,7 @@ const layout = {
   'changes-branch': { groups: [single(1)], active: 101 },
   'changes-discard': { groups: [single(1)], active: 101 },
   'changes-menu': { groups: [single(1)], active: 101 },
+  'changes-replace-moved': { groups: [single(1)], active: 101 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
   palette: { groups: [single(1)], active: 101 },
@@ -156,6 +157,7 @@ if (scene === 'files') panel.show('files');
 if (scene.startsWith('changes')) panel.show('changes');
 // ソース管理と差分
 const doing = scene === 'changes-doing';
+const rewritten = scene === 'changes-menu' || scene === 'changes-replace-moved';
 const changed = (area, path, more) => ({ area, path, old: null, kind: 'changed', added: 4, deleted: 2, submodule: false, sides: null, ...more });
 const listed = [
   ...(doing ? [changed('conflicted', 'src/parser.rs', { added: null, deleted: null, sides: { ours: 'changed', theirs: 'changed' } })] : []),
@@ -168,7 +170,7 @@ const listed = [
   changed('untracked', 'src/new.rs', { kind: 'added', added: 3, deleted: 0 }),
 ];
 const now = {
-  top: '/work/web-app', prefix: '', branch: doing ? null : 'fix/login-redirect', head: '1234567890', upstream: doing ? null : { name: 'origin/fix/login-redirect', tip: '1', ahead: 2, behind: 1, rewritten: scene === 'changes-menu' }, base: { name: 'origin/main', ahead: 4, behind: 2 },
+  top: '/work/web-app', prefix: '', branch: doing ? null : 'fix/login-redirect', head: '1234567890', upstream: doing ? null : { name: 'origin/fix/login-redirect', tip: '1', ahead: 2, behind: 1, rewritten, lease: rewritten ? '1' : null }, base: { name: 'origin/main', ahead: 4, behind: 2 },
   doing: doing ? { operation: 'rebase', branch: 'fix/login-redirect', step: [2, 5] } : null, files: listed, more: 0, staged: 'x', remote: true, next: doing ? null : 'commit',
 };
 const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
@@ -215,6 +217,12 @@ if (scene.startsWith('changes')) {
   if (box) box.value = 'ログインの後の移り先を直す';
   box?.dispatchEvent(new Event('input', { bubbles: true }));
   if (scene === 'changes-branch') document.querySelector('aside .branch')?.click();
+  if (scene === 'changes-replace-moved') {
+    [...document.querySelectorAll('aside button')].find((one) => one.textContent.trim() === t('change-replace'))?.click();
+    await wait(100);
+    difference.read = async () => ({ ...now, upstream: { ...now.upstream, tip: '2', lease: '2' } });
+    await changes.of(1).load();
+  }
   if (scene === 'changes-discard') document.querySelector(`aside [aria-label="${t('change-discard-all')}"]`)?.click();
   if (scene === 'changes-menu') {
     const button = document.querySelector(`aside [aria-label="${t('change-menu')}"]`);

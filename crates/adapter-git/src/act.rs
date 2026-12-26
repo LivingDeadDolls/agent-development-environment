@@ -58,7 +58,7 @@ impl Hand<'_> {
             Act::Pull => self.pull(),
             Act::Push => self.push(),
             Act::Sync => self.pull().and_then(|()| self.push()),
-            Act::Replace { tip } => self.replace(tip),
+            Act::Replace { tip, lease } => self.replace(tip, lease),
             Act::Switch { branch, remote } => self.switch(branch, *remote),
             Act::Branch { name, from, switch } => self.branch(name, from.as_deref(), *switch),
             Act::Detach { commit } => self.detach(commit),

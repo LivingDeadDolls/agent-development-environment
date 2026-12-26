@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { TaskChanges } from '../../app/changes.svelte.ts';
+  import type { Replacement, TaskChanges } from '../../app/changes.svelte.ts';
   import { getSettings, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -17,7 +17,8 @@
   const id = $props.id();
   /** 元に戻せるものを、並べる数 */
   const LISTED = 100;
-  let asking = $state<'branch' | 'replace' | 'update' | null>(null);
+  let asking = $state<'branch' | 'update' | null>(null);
+  let replacing = $state.raw<Replacement | null>(null);
   let kept = $state.raw<Discarded[]>([]);
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
@@ -27,6 +28,7 @@
   /** メニューを開くときに聞く */
   const look = async () => void (kept = await changes.port.discarded(changes.task).catch(() => []));
   const act = (what: 'fetch' | 'pull' | 'push' | 'sync') => void changes.act({ do: what });
+  const replace = () => void (replacing = changes.replacement());
 
   const items = $derived.by((): MenuItem[] => {
     const items: MenuItem[] = [];
@@ -34,7 +36,7 @@
       items.push({ label: t('change-fetch'), onclick: () => act('fetch') });
       if (upstream?.tip) items.push({ label: t('change-pull-now'), onclick: () => act('pull') }, { label: t('change-push-now'), onclick: () => act('push') }, { label: t('change-sync-now'), onclick: () => act('sync') });
       else if (branch) items.push({ label: t('change-publish'), onclick: () => act('push') });
-      if (upstream?.rewritten) items.push({ label: t('change-replace'), onclick: () => (asking = 'replace') });
+      if (upstream?.lease) items.push({ label: t('change-replace'), onclick: replace });
     }
     if (base && !doing) items.push({ label: t('change-update', { branch: base.name }), onclick: () => (asking = 'update') });
     if (now.head && !doing) items.push({ label: t('change-amend'), lined: true, onclick: () => void changes.amend() });
@@ -69,11 +71,11 @@
 {#if upstream?.rewritten && !doing}
   <div class="base">
     <span>{t('change-rewritten', { branch: upstream.name })}</span>
-    <Button label={t('change-replace')} size="small" disabled={busy} onclick={() => (asking = 'replace')} />
+    <Button label={t('change-replace')} size="small" disabled={busy || !upstream.lease} onclick={replace} />
   </div>
 {/if}
 {#if asking === 'branch'}<BranchDialog {changes} {now} onClose={() => (asking = null)} />{/if}
-{#if asking === 'replace' && upstream}<ReplaceDialog {changes} {upstream} onClose={() => (asking = null)} />{/if}
+{#if replacing}<ReplaceDialog {changes} seen={replacing} onClose={() => (replacing = null)} />{/if}
 {#if asking === 'update'}<UpdateDialog {changes} {now} onClose={() => (asking = null)} />{/if}
 
 <style>
