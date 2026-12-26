@@ -32,6 +32,8 @@ use crate::{
     menu, update,
 };
 
+mod input;
+
 /// 今の言語の、文言の表。
 #[command(async)]
 pub fn messages(core: State<Core>) -> Table {
@@ -836,8 +838,10 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, reply: bool) {
+pub fn write_terminal(core: State<Core>, request: Request<'_>) -> Result<(), &'static str> {
+    let (listener, data, reply) = input::decode(request.headers(), request.body()).ok_or("invalid terminal input")?;
     core.write_terminal(listener, &data, reply);
+    Ok(())
 }
 
 #[command]

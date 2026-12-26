@@ -26,6 +26,12 @@ test('画面の呼び出しと Rust のコマンドの食い違いを見つけ�
   assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:3:', 'a.ts:4:']);
 });
 
+test('本文を丸ごと渡すコマンドと、引数の無いコマンドを区別する', () => {
+  const rust = rustCommands("#[command] pub fn write(core: State<Core>, request: Request<'_>) {}\n#[command] pub fn stop() {}");
+  const calls = invocations('a.ts', "invoke('write', bytes, { headers });\ninvoke('write');\ninvoke('write', { bytes });\ninvoke('stop', bytes);");
+  assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:2:', 'a.ts:3:', 'a.ts:4:']);
+});
+
 test('画面と Rust のデータの形の食い違いを見つける', () => {
   const a = 'pub struct A {\n    /// 説明\n    pub id: Id,\n    pub done_at: String,\n}\n';
   const camel = '#[derive(Serialize)]\n#[serde(rename_all = "camelCase")]\n#[derive(Debug)]\n';
