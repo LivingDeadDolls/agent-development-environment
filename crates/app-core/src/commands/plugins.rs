@@ -282,13 +282,19 @@ impl Core {
         which: impl Fn(&Manifest) -> Option<&String>,
     ) -> Vec<Script> {
         let config = self.load_config().config;
+        if config.plugins.enabled.is_empty() {
+            return Vec::new();
+        }
+        // 宣言は一度だけ読み、名前順の一覧から、有効にした順に引く。
+        let installed = self.installed();
         let one = |id: &String| {
-            let Installed { folder, manifest, .. } = self.plugin(id)?;
-            let manifest = manifest.ok()?;
-            let script = folder.join(which(&manifest)?);
+            let index = installed.binary_search_by(|plugin| plugin.id.cmp(id)).ok()?;
+            let Installed { folder, manifest, .. } = &installed[index];
+            let manifest = manifest.as_ref().ok()?;
+            let script = folder.join(which(manifest)?);
             let mut env = self.control.env(task, None);
             env.extend(self.given(&config, Some(project), id, &manifest.settings));
-            Some((script, folder, env))
+            Some((script, folder.clone(), env))
         };
         config.plugins.enabled.iter().filter_map(one).collect()
     }
@@ -428,4 +434,42 @@ fn unknown(plugin: &str) -> Message {
 
 pub(super) fn broken(plugin: &str, problem: String) -> Message {
     phrases::error_plugin_broken(Arg::Text(problem), Arg::Text(plugin.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scripts_follow_the_enabled_order_and_read_manifests_once_per_call() {
+        let data = tempfile::tempdir().unwrap();
+        let root = data.path();
+        let core = Core::open(root, root.join("missing"), root.join("bundled"));
+        let put = |place: &str, text: &str| {
+            let folder = root.join(place);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("plugin.toml"), text).unwrap();
+            folder
+        };
+        put("bundled/a", "id = 'a'\nbranch_run = 'builtin'");
+        let a = put("plugins/a", "id = 'a'\nbranch_run = 'own'");
+        let z = put("plugins/z", "id = 'z'\nbranch_run = 'first'");
+        put("plugins/off", "id = 'off'\nbranch_run = 'disabled'");
+        put("plugins/other", "id = 'other'\nopen_run = 'open'");
+        let scripts = || {
+            let found = core.scripts("", None, |manifest| {
+                // 選んでいる途中で次の宣言が壊れても、影響するのは次の呼び出しから。
+                if manifest.id == "z" {
+                    std::fs::write(a.join("plugin.toml"), "broken [").unwrap();
+                }
+                manifest.branch_run.as_ref()
+            });
+            found.into_iter().map(|(script, ..)| script).collect::<Vec<_>>()
+        };
+        assert!(scripts().is_empty());
+        let config = "[plugins]\nenabled = ['missing', 'other', 'z', 'a', 'a']";
+        std::fs::write(root.join("config.toml"), config).unwrap();
+        assert_eq!(scripts(), [z.join("first"), a.join("own"), a.join("own")]);
+        assert_eq!(scripts(), [z.join("first")]);
+    }
 }
