@@ -23,7 +23,7 @@
     /** 絞り込んでいる間は、折りたたみも並べ替えもできない */
     searching: boolean;
     /** プロジェクトの並べ替え */
-    projects: Reorder;
+    projects: Pick<Reorder, 'press' | 'swallow' | 'classes'>;
     acts: RowActs;
     onToggle: () => void;
     onDialog: (dialog: SidebarDialog) => void;
