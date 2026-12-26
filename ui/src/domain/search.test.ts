@@ -31,6 +31,14 @@ test('変換の途中でも見つかる', () => {
   for (const query of ['あたr', 'あたらs', 'あたらしい', 'atarasii', 'atarashi']) assert.deepEqual(found(query), ['新しいタスク'], query);
 });
 
+test('読みは単語ごとにそろえ、空になった単語を除いて、そろえた後の先頭を覚える', () => {
+  assert.deepEqual(readingOf('  ＴＯＵＫＹＯＵ　---  ００７\tﾛｸﾞｲﾝ  12345\n'), { text: 'tokyo007roguin12345', starts: [0, 5, 8, 14] });
+  assert.deepEqual(readingOf('か\u3099 ガ ＧＡ nippon にっぽん'), { text: 'gagaganihonnihon', starts: [0, 2, 4, 6, 11] });
+  assert.deepEqual(readingOf('dēta de\u0304ta データ ｳｨﾝﾄﾞｳ u~indou'), { text: 'detadetadetawindowindo', starts: [0, 4, 8, 12, 17] });
+  assert.deepEqual(readingOf('s h i a a'), { text: 'shiaa', starts: [0, 1, 2, 3, 4] });
+  assert.deepEqual(readingOf('･･･\t―\n'), { text: '', starts: [] });
+});
+
 test('ローマ字の書き方の違いを、1 つにそろえる', () => {
   for (const same of [
     ['しゃしん', 'shashin', 'syasin', 'syashin'],

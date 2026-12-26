@@ -32,51 +32,77 @@ function folded(text: string): { raw: string; all: string } {
 /** U+3041 から順の、かなのローマ字。x で始まるものは、小さい字 */
 const KANA =
   'xa a xi i xu u xe e xo o ka ga ki gi ku gu ke ge ko go sa za si zi su zu se ze so zo ta da ti di xtu tu du te de to do na ni nu ne no ha ba pa hi bi pi hu bu pu he be pe ho bo po ma mi mu me mo xya ya xyu yu xyo yo ra ri ru re ro xwa wa wi we wo n vu xka xke'.split(' ');
-/** ローマ字の書き方の違い（shi と si、tsu と tu、ō と ou、kin'you と kinyou など）を、1 つにそろえる。上から順に当てる */
-const SPELLINGS: [RegExp, string][] = [
-  // macOS が出す、小さい字の書き方（u~indou）
-  [/u~/g, 'ux'],
-  [/[^a-z0-9]/g, ''],
-  [/xtu(?=([a-z]))/g, '$1'],
-  [/xtu/g, ''],
-  [/([a-z])ix(?=y)/g, '$1'],
-  [/(^|[aeion])ux(?=[aeio])/g, '$1w'],
-  [/[aeiou]x(?=[aeiou])/g, ''],
-  [/sh(?=i)/g, 's'],
-  [/sh/g, 'sy'],
-  [/ch(?=i)/g, 't'],
-  [/ch/g, 'ty'],
-  [/c(?=t)/g, 't'],
-  [/ts/g, 't'],
-  [/d(?=[jz])/g, ''],
-  [/j(?=i)/g, 'z'],
-  [/jy?/g, 'zy'],
-  [/f/g, 'h'],
-  [/wo/g, 'o'],
-  [/d(?=[iu])/g, 'z'],
-  [/n+/g, 'n'],
-  [/ou|oo/g, 'o'],
-  [/([aeiu])\1/g, '$1'],
-  // macOS は「日本」を「にっぽん」と読む
-  [/nippon/g, 'nihon'],
-];
+
 /** かなとローマ字を、そろえたローマ字にする。ほかの文字は消える */
 export function roman(text: string): string {
-  const latin = fold(text)
-    .replace(/[\u3041-\u3096]/g, (kana) => KANA[kana.charCodeAt(0) - 0x3041])
-    .normalize('NFD');
-  return SPELLINGS.reduce((now, [from, to]) => now.replace(from, to), latin);
+  if (/^\d+$/.test(text)) return text;
+  let latin = text;
+  if (/[^a-z0-9]/.test(text)) {
+    latin = fold(text)
+      .replace(/[\u3041-\u3096]/g, (kana) => KANA[kana.charCodeAt(0) - 0x3041])
+      .normalize('NFD')
+      // macOS が出す、小さい字の書き方（u~indou）
+      .replace(/u~/g, 'ux')
+      .replace(/[^a-z0-9]/g, '');
+  }
+  // 小さい字（っ、ゃ など）があるときだけ、前後の字と合わせる
+  if (latin.includes('x')) {
+    latin = latin
+      .replace(/xtu(?=([a-z]))/g, '$1')
+      .replace(/xtu/g, '')
+      .replace(/([a-z])ix(?=y)/g, '$1')
+      .replace(/(^|[aeion])ux(?=[aeio])/g, '$1w')
+      .replace(/[aeiou]x(?=[aeiou])/g, '');
+  }
+  // ローマ字の書き方の違い（shi と si、tsu と tu、ō と ou など）を、上から順にそろえる
+  return latin
+    .replace(/sh(?=i)/g, 's')
+    .replace(/sh/g, 'sy')
+    .replace(/ch(?=i)/g, 't')
+    .replace(/ch/g, 'ty')
+    .replace(/c(?=t)/g, 't')
+    .replace(/ts/g, 't')
+    .replace(/d(?=[jz])/g, '')
+    .replace(/j(?=i)/g, 'z')
+    .replace(/jy?/g, 'zy')
+    .replace(/f/g, 'h')
+    .replace(/wo/g, 'o')
+    .replace(/d(?=[iu])/g, 'z')
+    .replace(/n+/g, 'n')
+    .replace(/ou|oo/g, 'o')
+    .replace(/([aeiu])\1/g, '$1')
+    // macOS は「日本」を「にっぽん」と読む
+    .replace(/nippon/g, 'nihon');
 }
 
 /** macOS が出した読み（`rogu in wo naosu` のような、単語ごとのローマ字）を、探せる形にする。 */
-export function readingOf(words: string): Reading {
+export const readingOf = (words: string) => readWords(words, roman);
+
+/** 1 回の返事の中だけで、同じ単語の読みを使い回す。覚える単語は名前の数まで。 */
+export function readingsOf(lines: readonly string[]): Reading[] {
+  if (lines.length < 2) return lines.map(readingOf);
+  const byWord = new Map<string, string>();
+  function spell(word: string): string {
+    const found = byWord.get(word);
+    if (found !== undefined) return found;
+    const text = roman(word);
+    if (byWord.size < lines.length) byWord.set(word, text);
+    return text;
+  }
+  return lines.map((line) => readWords(line, spell));
+}
+
+function readWords(words: string, spell: (word: string) => string): Reading {
   const reading: Reading = { text: '', starts: [] };
-  for (const word of words.split(/\s+/).map(roman).filter(Boolean)) {
+  for (const raw of words.split(/\s+/)) {
+    const word = spell(raw);
+    if (!word) continue;
     reading.starts.push(reading.text.length);
     reading.text += word;
   }
   return reading;
 }
+
 /** 読みを聞く意味のある文字か */
 export const isJapanese = (text: string) => /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(text);
 
