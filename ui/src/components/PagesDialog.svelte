@@ -58,6 +58,7 @@
   export async function reveal(names: string[]) {
     for (let i = 0; i < 60; i++) {
       await new Promise(requestAnimationFrame);
+      if (!dialog?.open || !scroll) return;
       const all = [...scroll.querySelectorAll<HTMLElement>('[data-item]')];
       const item = names.map((name) => all.find((one) => one.dataset.item === name)).find(Boolean);
       if (!item) continue;

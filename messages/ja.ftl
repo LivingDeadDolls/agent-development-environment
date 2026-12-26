@@ -1069,11 +1069,11 @@ cli-usage =
     config reset <項目> [--project 番号]
                                         設定を元に戻す
 
-    plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名）
+    plugin list                         プラグインの一覧（名前、有効か、バージョン、表示名、問題点）
     plugin choices <名前> <項目>        設定の選択肢（値、表示名、短い文字）
     plugin page <名前> <ページ> [--action 操作] [--row 値] [--text 文字]
                                         プラグインの設定の子ページの行（値、見出し、短い文字、説明、今のものか、
-                                        できる操作）。--action を付けると、その行の操作をする
+                                        できる操作、メーター）。--action を付けると、その行の操作をする
     plugin enable <名前>                プラグインを有効にする
     plugin disable <名前>               プラグインを無効にする
     skills install [--force]            CLI の使い方のスキルを、エージェントが読む所に置く。書き換えてあると断る。
@@ -1089,14 +1089,17 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
     （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.setup・
-    worktree.run・worktree.cleanup・browser.profile・browser.automation で使えます）。
+    config の --project は、そのプロジェクトだけの値を扱います。
+    changes.base・worktree.setup・worktree.run・worktree.cleanup には --project が必要です。
+    browser.profile・browser.automation と、プロジェクトごとに変えられるプラグインの設定では省略できます。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
     開いたタブは後ろで開きます。画面に出すには tab focus を使います。
-    「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
-    --json を付けると、結果を JSON で出します。
+    tab send などの組み込みコマンドでは、「--」で始まる位置引数の前に「--」を置きます（例: tab send 3.7 -- --help）。
+    オプションの値はそのまま渡します（例: notice show msg --detail --help）。
+    tab list や plugin list などの組み込みコマンドは、--json を付けると結果を JSON で出します。
+    プラグイン独自のコマンドと quote は、-- と --json を引数としてそのまま受け取ります。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
     tab list の「動いているコマンド」は、始まる前や合間にも空になります。実行ごとに一時フォルダを作り、
     終了時に結果を書き込ませます。次の例は結果を最長10分待ちます。

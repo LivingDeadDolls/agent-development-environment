@@ -223,6 +223,7 @@ fn the_end_of_a_setup_is_told_to_who_waits() {
     assert_eq!(app.core.run("task.add", args).unwrap_err().key, "error-task-unprepared");
     let task = app.core.board().unwrap().tasks[0].id;
     assert_eq!(app.core.layout(task).unwrap().panes().len(), 1);
+    assert!(app.core.setups.starting.lock().unwrap().is_empty());
 
     let tab = TerminalId { task, number: 9 };
     let watch = || {

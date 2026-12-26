@@ -35,13 +35,19 @@ impl Folders for LocalDisk {
         Ok(read_dir(folder)?.flatten().map(|entry| item(&entry, ignored(&entry))).collect())
     }
 
-    fn some(&self, folder: &Path, most: usize) -> Vec<Item> {
+    fn only_folder(&self, folder: &Path, hidden: &[&str]) -> Option<Item> {
         // ホームのすぐ下は、読むだけで、macOS が利用者に許可を尋ねるものがある（書類・デスクトップなど）
         if folder.parent().is_some_and(|above| std::env::home_dir().is_some_and(|home| above == home)) {
-            return vec![];
+            return None;
         }
-        let all = read_dir(folder).into_iter().flatten().flatten();
-        all.take(most).map(|entry| item(&entry, false)).collect()
+        // 大きなフォルダを全部読まない。つなげるときだけ、無視の規則も調べる。
+        let visible = |entry: &DirEntry| !hidden.contains(&entry.file_name().to_string_lossy().as_ref());
+        let mut children = read_dir(folder).ok()?.flatten().filter(visible);
+        let only = children.next()?;
+        if children.next().is_some() || !only.file_type().ok()?.is_dir() {
+            return None;
+        }
+        Some(item(&only, !kept(folder).contains(&only.file_name())))
     }
 }
 
@@ -56,7 +62,7 @@ fn item(entry: &DirEntry, ignored: bool) -> Item {
 fn kept(folder: &Path) -> HashSet<OsString> {
     // hidden: 名前が . で始まるものも。ignore: ripgrep だけの .ignore は、git とは関係が無い
     let walk = WalkBuilder::new(folder).max_depth(Some(1)).hidden(false).ignore(false).build();
-    walk.flatten().map(|entry| entry.file_name().to_owned()).collect()
+    walk.flatten().filter(|entry| entry.depth() == 1).map(|entry| entry.file_name().to_owned()).collect()
 }
 
 #[cfg(test)]
@@ -64,6 +70,21 @@ mod folders {
     use std::{fs, os::unix::fs::symlink};
 
     use super::*;
+
+    #[test]
+    fn ignore_rules_apply_to_joined_folders_and_children_named_like_their_parent() {
+        let place = tempfile::tempdir().unwrap();
+        let root = place.path().join("web");
+        for folder in [".git", "web", "pkg/cache/files", "src/lib/files"] {
+            fs::create_dir_all(root.join(folder)).unwrap();
+        }
+        fs::write(root.join(".gitignore"), "/web/\n/pkg/cache/").unwrap();
+        let entries = files::listing(&LocalDisk, &root, "").unwrap().entries;
+        let ignored = |path: &str| entries.iter().find(|e| e.path == path).unwrap().ignored;
+        assert!(ignored("pkg/cache/files"));
+        assert!(!ignored("src/lib/files"));
+        assert!(ignored("web"));
+    }
 
     #[test]
     fn what_is_in_a_folder_is_told_with_links_and_what_git_ignores() {
@@ -109,7 +130,7 @@ mod folders {
         assert_eq!(show(""), expected);
         assert_eq!(show("src"), ["b.log-", "deep/", "keep.log"]);
         assert_eq!(LocalDisk.list(&at("none")).unwrap_err().kind(), io::ErrorKind::NotFound);
-        assert_eq!(LocalDisk.some(&at("src"), 2).len(), 2);
-        assert_eq!(LocalDisk.some(&at("none"), 2), []);
+        assert_eq!(LocalDisk.only_folder(&at("src"), &[]), None);
+        assert_eq!(LocalDisk.only_folder(&at("none"), &[]), None);
     }
 }

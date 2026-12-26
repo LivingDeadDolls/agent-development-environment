@@ -136,7 +136,7 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     place.write("a", "by hand\n");
     place.does(|hand| hand.step(Step::Abort)).unwrap();
     assert_eq!((read(&place, "a").as_str(), place.changes().doing), ("1\nfix\n3\n", None));
-    let kept = place.repository().discarded().remove(0);
+    let kept = place.repository().discarded().unwrap().remove(0);
     place.does(|hand| hand.restore(&kept.id)).unwrap();
     assert_eq!(read(&place, "a"), "by hand\n");
 

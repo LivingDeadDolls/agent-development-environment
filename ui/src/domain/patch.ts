@@ -76,7 +76,12 @@ const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'commit'];
 /** CLI からは何でも渡せるので、形を確かめる。 */
 export function diffData(data: unknown): DiffData {
   const { scope, path, turn } = (typeof data === 'object' && data !== null ? data : {}) as Partial<DiffData>;
-  const known = typeof scope === 'object' && scope !== null && KINDS.includes(scope.kind) && (scope.kind !== 'commit' || typeof scope.id === 'string');
+  const known =
+    typeof scope === 'object' &&
+    scope !== null &&
+    KINDS.includes(scope.kind) &&
+    (scope.kind !== 'commit' || typeof scope.id === 'string') &&
+    (scope.kind !== 'branch' || scope.base == null || typeof scope.base === 'string');
   return { scope: known ? scope : { kind: 'uncommitted' }, path: typeof path === 'string' ? path : null, turn: typeof turn === 'number' ? turn : 0 };
 }
 

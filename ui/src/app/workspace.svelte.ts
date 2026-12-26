@@ -30,6 +30,8 @@ export class Workspace {
   images = $state.raw<Record<number, string | null>>({});
   /** 最後に頼んだ画像 */
   readonly #asked = new Map<number, Promise<string | null>>();
+  /** タブを離れたときに、下から何行さかのぼって読んでいたか（タスク → ペイン → 位置） */
+  readonly #positions = new Map<number, Map<number, { reading: number }>>();
   readonly #port: WorkspacePort;
   /** ピン留めや片付けと、それを元に戻すこと */
   readonly tidy: Tidy;
@@ -66,6 +68,22 @@ export class Workspace {
   toTerminal(): void {
     (document.activeElement as HTMLElement | null)?.blur();
     this.called++;
+  }
+
+  /** 画面を片付けるときには、既にペインを消した後かもしれない。位置だけを書き換え、一覧には足し直さない。 */
+  terminalPosition(task: number, pane: number): { reading: number } {
+    let positions = this.#positions.get(task);
+    if (!positions) this.#positions.set(task, (positions = new Map()));
+    let position = positions.get(pane);
+    if (!position) positions.set(pane, (position = { reading: 0 }));
+    return position;
+  }
+
+  forgetTerminal(task: number, pane: number): void {
+    const positions = this.#positions.get(task);
+    if (!positions) return;
+    positions.delete(pane);
+    if (!positions.size) this.#positions.delete(task);
   }
 
   /** 一覧を読み、最後に開いていたタスクを開く。 */
@@ -183,6 +201,8 @@ export class Workspace {
   #keep(board: Board): void {
     const { project } = this;
     this.board = board;
-    if (!board.tasks.some((t) => t.id === this.task)) this.project = board.projects.some((p) => p.id === project) ? project : null;
+    const tasks = new Set(board.tasks.map(({ id }) => id));
+    for (const id of this.#positions.keys()) if (!tasks.has(id)) this.#positions.delete(id);
+    if (this.task === null || !tasks.has(this.task)) this.project = board.projects.some((p) => p.id === project) ? project : null;
   }
 }

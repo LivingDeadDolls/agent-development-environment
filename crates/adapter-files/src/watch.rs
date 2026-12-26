@@ -292,6 +292,19 @@ mod tests {
     }
 
     #[test]
+    fn the_first_path_over_the_limit_refreshes_everything() {
+        let mut files = Event::new(EventKind::Create(CreateKind::File));
+        for n in 0..MOST {
+            files.paths.push(PathBuf::from(format!("/w/{n}")));
+        }
+        assert_eq!(batch([Ok(files.clone())]).unwrap().len(), MOST);
+        files.paths.push("/w/0".into());
+        assert_eq!(batch([Ok(files.clone())]).unwrap().len(), MOST);
+        files.paths.push(PathBuf::from(format!("/w/{MOST}")));
+        assert_eq!(batch([Ok(files)]), None);
+    }
+
+    #[test]
     fn changes_to_ignore_rules_in_ancestors_refresh_every_open_folder() {
         let git = Git { top: "/w/web".into(), own: "/w/web/.git".into(), shared: "/w/web/.git".into() };
         let root = Path::new("/w/web/apps/api");

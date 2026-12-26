@@ -146,6 +146,12 @@ mod tests {
     }
 
     #[test]
+    fn a_leading_zero_does_not_make_another_function_key() {
+        let used = keys("cmd+f1");
+        assert_eq!(check([("list", &used)], "cmd+f01"), Err(Refused::Taken { keys: used, by: "list".into() }));
+    }
+
+    #[test]
     fn a_key_in_use_is_not_taken_over() {
         let [new, close] = ["cmd+t", "cmd+w"].map(keys);
         let check = |text: &str| check([("new", &new), ("close", &close)], text);

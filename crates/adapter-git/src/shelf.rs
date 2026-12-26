@@ -96,22 +96,25 @@ impl Repository {
     }
 
     /// この作業ツリーで戻せる控えだけ。名前を使い回した別の worktree からも戻せないようにする。
-    fn saved(&self, id: &str) -> Option<PathBuf> {
+    fn saved(&self, id: &str) -> Result<PathBuf, ChangeError> {
+        let info = |path: &Path| path.symlink_metadata().map_err(missing_or_failed);
         let local = self.git.join("discarded").join(id);
+        let mine = info(&local)?;
         // 以前の版では、worktree の登録の中に、控えごと置いていた
-        if self.git != self.common && is_folder(&local) {
-            return Some(local);
+        if self.git != self.common && mine.is_dir() {
+            return Ok(local);
         }
         let folder = self.shelf().join(id);
-        if !is_folder(&folder) {
-            return None;
+        if !info(&folder)?.is_dir() {
+            return Err(ChangeError::Moved);
         }
-        let list = folder.join(LIST).symlink_metadata().ok().filter(fs::Metadata::is_file)?;
-        if self.git == self.common {
-            return (list.nlink() == 1).then_some(folder);
-        }
-        let mine = local.symlink_metadata().ok()?;
-        (list.nlink() == 2 && mine.ino() == list.ino() && mine.dev() == list.dev()).then_some(folder)
+        let list = info(&folder.join(LIST))?;
+        let ours = if self.git == self.common {
+            list.nlink() == 1
+        } else {
+            list.nlink() == 2 && mine.ino() == list.ino() && mine.dev() == list.dev()
+        };
+        (list.is_file() && ours).then_some(folder).ok_or(ChangeError::Moved)
     }
 
     /// 番号の控えの、場所と中身。
@@ -121,7 +124,7 @@ impl Repository {
         if !number(id) {
             return Err(ChangeError::Moved);
         }
-        let folder = self.saved(id).ok_or(ChangeError::Moved)?;
+        let folder = self.saved(id)?;
         let mut items = read(&folder)?;
         // 人の用意したリポジトリに、外を指す控えが入っていることがある
         if !items.iter().all(|item| within(&item.path) && item.file.as_deref().is_none_or(number)) {
@@ -133,22 +136,36 @@ impl Repository {
     }
 
     /// 破棄した変更の控え。新しいものから。
-    pub fn discarded(&self) -> Vec<Discarded> {
-        let one = |entry: fs::DirEntry| {
-            let id = entry.file_name().into_string().ok()?;
-            let time = id.parse().ok()?;
-            let paths = read(&self.saved(&id)?).ok()?.into_iter().map(|item| item.path).collect();
-            Some(Discarded { time, id, paths })
+    pub fn discarded(&self) -> Result<Vec<Discarded>, ChangeError> {
+        let entries = match fs::read_dir(self.git.join("discarded")) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(vec![]),
+            other => other.map_err(said)?,
         };
-        let local = self.git.join("discarded");
-        let mut all: Vec<_> = fs::read_dir(local).into_iter().flatten().flatten().filter_map(one).collect();
+        let mut all = Vec::new();
+        let mut failed = None;
+        for entry in entries {
+            let Ok(id) = entry.map_err(said)?.file_name().into_string() else { continue };
+            let Ok(time) = id.parse() else { continue };
+            match self.saved(&id).and_then(|folder| read(&folder)) {
+                Ok(items) => all.push(Discarded { time, id, paths: items.into_iter().map(|item| item.path).collect() }),
+                Err(ChangeError::Moved) => {}
+                Err(e) => failed = Some(e),
+            }
+        }
+        // 1 つの控えが壊れても、ほかの控えは戻せるようにする。読めなかっただけなら、空とは区別する。
+        if all.is_empty()
+            && let Some(e) = failed
+        {
+            return Err(e);
+        }
         all.sort_by_key(|one| std::cmp::Reverse(one.time));
-        all
+        Ok(all)
     }
 
     /// 古い控えを片付ける。
     pub(crate) fn tidy(&self) {
-        for old in self.discarded().iter().filter(|one| u128::from(one.time) + KEPT < now()) {
+        let Ok(all) = self.discarded() else { return };
+        for old in all.iter().filter(|one| u128::from(one.time) + KEPT < now()) {
             self.forget(&old.id);
         }
     }
@@ -246,7 +263,7 @@ impl Repository {
     }
 
     pub(crate) fn forget(&self, id: &str) {
-        let Some(folder) = self.saved(id) else { return };
+        let Ok(folder) = self.saved(id) else { return };
         let local = self.git.join("discarded").join(id);
         let remove = || {
             fs::remove_dir_all(&folder)?;
@@ -373,8 +390,16 @@ fn rename(from: &Path, to: &Path) -> io::Result<()> {
     }
 }
 
+fn missing_or_failed(e: io::Error) -> ChangeError {
+    if e.kind() == io::ErrorKind::NotFound { ChangeError::Moved } else { said(e) }
+}
+
 fn read(folder: &Path) -> Result<Vec<Item>, ChangeError> {
-    let list = fs::read(folder.join(LIST)).map_err(said)?;
+    let list = fs::read(folder.join(LIST)).map_err(missing_or_failed)?;
+    // 一覧を書き込む前の控えは、まだ使えない。
+    if list.is_empty() {
+        return Err(ChangeError::Moved);
+    }
     serde_json::from_slice(&list).map_err(|e| ChangeError::Failed(e.to_string()))
 }
 
