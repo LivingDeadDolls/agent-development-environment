@@ -49,6 +49,7 @@ export { provideApp };
 
 export const getTranslate = () => getApp().format as Translate;
 export const getFormat = () => getApp().format;
+export const getWords = () => getApp().words;
 export const getWorkspace = () => getApp().workspace;
 export const getSettings = () => getApp().settings;
 export const getPlugins = () => getApp().plugins;

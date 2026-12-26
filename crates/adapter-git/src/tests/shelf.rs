@@ -15,6 +15,26 @@ use super::{
 use crate::shelf::MINE;
 
 #[test]
+fn reading_the_shelf_distinguishes_failure_from_an_empty_list() {
+    let place = Place::new();
+    let repo = place.repository();
+    assert!(repo.discarded().unwrap().is_empty());
+    place.write(".git/discarded", "file");
+    assert!(matches!(repo.discarded(), Err(ChangeError::Failed(_))));
+    fs::remove_file(repo.shelf()).unwrap();
+
+    place.write(".git/discarded/unrelated/list.json", "x");
+    place.write(".git/discarded/1/list.json", "");
+    assert!(repo.discarded().unwrap().is_empty(), "書き込み中の控えは並べない");
+    place.write(".git/discarded/1/list.json", "{");
+    assert!(matches!(repo.discarded(), Err(ChangeError::Failed(_))));
+    place.write(".git/discarded/2/list.json", r#"[{"path":"a","file":null}]"#);
+    let listed = repo.discarded().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].paths, ["a"], "読める控えは引き続き戻せる");
+}
+
+#[test]
 fn what_was_written_while_waiting_for_a_lock_is_kept_too() {
     let place = Place::new();
     place.write("a", "1\n");
@@ -29,7 +49,7 @@ fn what_was_written_while_waiting_for_a_lock_is_kept_too() {
     });
     let kept = place.does(|hand| hand.discard(None)).unwrap();
     other.join().unwrap();
-    assert_eq!((files(&place), place.repository().discarded().len()), (vec![], 1));
+    assert_eq!((files(&place), place.repository().discarded().unwrap().len()), (vec![], 1));
     place.does(|hand| hand.restore(&kept)).unwrap();
     assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "3\n");
 }
@@ -52,7 +72,7 @@ fn what_is_written_while_discarding_is_never_lost() {
     assert_eq!(place.does(|hand| hand.discard(None)), Err(ChangeError::Overlaps("c".into())));
     assert_eq!([read("a"), read("b"), read("c")], ["1\n", "1\n", "agent"], "後から書かれたものを、上書きしない");
     assert_eq!(files(&place), ["U M c +1 -1"], "動かしている途中の様子は、ステージされない");
-    let kept = place.repository().discarded().remove(0);
+    let kept = place.repository().discarded().unwrap().remove(0);
     place.git(&["config", "--unset", "filter.agent.smudge"]);
     place.does(|hand| hand.restore(&kept.id)).unwrap();
     assert_eq!([read("a"), read("b"), read("c")], ["2\n", "2\n", "2\n"]);
@@ -94,7 +114,7 @@ fn what_is_written_as_soon_as_the_old_content_appears_is_never_broken() {
         place.does(|hand| hand.discard(None)).unwrap();
     });
     assert!(fs::read(&a).unwrap() == b"agent\n", "後から書かれたものに、git の中身が混ざった");
-    let kept = place.repository().discarded().remove(0);
+    let kept = place.repository().discarded().unwrap().remove(0);
     let left = fs::read_dir(place.at(".git/discarded").join(kept.id)).unwrap().count();
     assert_eq!(left, 2, "一覧と、破棄したものだけが残る");
 }
@@ -165,7 +185,7 @@ fn discarded_changes_can_be_brought_back() {
     assert_eq!(fs::read_to_string(place.at("part")).unwrap(), "2\n");
     assert!(!place.at("新しい").exists(), "空になったフォルダも残さない");
 
-    let listed = place.repository().discarded();
+    let listed = place.repository().discarded().unwrap();
     assert_eq!((listed.len(), &listed[0].id, listed[0].paths.len()), (1, &kept, 6));
     // その後に変えたものも、失わない
     place.write("edited", "newer\n");
@@ -178,7 +198,7 @@ fn discarded_changes_can_be_brought_back() {
     assert_eq!(fs::read_link(place.at("kind")).unwrap(), Path::new("edited"));
     assert!(!place.at("gone").exists());
     assert_eq!(place.git(&["stash", "list"]), "");
-    let newer = place.repository().discarded().remove(0);
+    let newer = place.repository().discarded().unwrap().remove(0);
     place.does(|hand| hand.restore(&newer.id)).unwrap();
     assert_eq!(fs::read_to_string(place.at("edited")).unwrap(), "newer\n");
 
@@ -193,7 +213,7 @@ fn discarded_changes_can_be_brought_back() {
     fs::create_dir(&old).unwrap();
     fs::write(old.join("list.json"), "[]").unwrap();
     place.does(|hand| hand.discard(Some(&paths(&["edited"])))).unwrap();
-    assert!(!old.exists() && place.repository().discarded().len() > 1);
+    assert!(!old.exists() && place.repository().discarded().unwrap().len() > 1);
 }
 
 #[test]
@@ -212,12 +232,12 @@ fn only_the_owning_worktree_can_restore_until_it_is_removed() {
     fs::write(linked.join("a"), "mine\n").unwrap();
     let kept = place.does(|hand| mine.by(None, hand.env, hand.stop).discard(None)).unwrap();
     let unseen = |repo: &Repository| {
-        assert!(repo.discarded().is_empty());
+        assert!(repo.discarded().unwrap().is_empty());
         assert_eq!(place.does(|hand| repo.by(None, hand.env, hand.stop).restore(&kept)), Err(ChangeError::Moved));
     };
     unseen(&place.repository());
     unseen(&sibling);
-    assert_eq!(mine.discarded()[0].id, kept);
+    assert_eq!(mine.discarded().unwrap()[0].id, kept);
     place.does(|hand| mine.by(None, hand.env, hand.stop).restore(&kept)).unwrap();
     assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "mine\n");
     let saved = mine.keep(&["a"]).unwrap();
@@ -226,10 +246,10 @@ fn only_the_owning_worktree_can_restore_until_it_is_removed() {
     // 同じ名前で作り直しても、以前の別のタスクの控えを取り出せない
     let new = add(&linked);
     for repo in [&new, &sibling] {
-        assert!(repo.discarded().is_empty());
+        assert!(repo.discarded().unwrap().is_empty());
         assert!(matches!(repo.kept(&saved), Err(ChangeError::Moved)));
     }
-    assert!(place.repository().discarded().iter().any(|entry| entry.id == saved));
+    assert!(place.repository().discarded().unwrap().iter().any(|entry| entry.id == saved));
     place.does(|hand| hand.restore(&saved)).unwrap();
     assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "mine\n");
     assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "base\n");
@@ -254,7 +274,7 @@ fn old_worktree_shelves_remain_readable_and_a_failed_link_prevents_discarding() 
         fs::write(folder.join("list.json"), r#"[{"path":"a","file":"0"}]"#).unwrap();
         fs::write(folder.join("0"), content).unwrap();
     }
-    assert_eq!(mine.discarded()[0].id, "7");
+    assert_eq!(mine.discarded().unwrap()[0].id, "7");
     place.does(|hand| mine.by(None, hand.env, hand.stop).restore("7")).unwrap();
     assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "linked");
     assert!(!shelf.join("7").exists());
@@ -356,14 +376,14 @@ fn nothing_is_lost_when_bringing_back_is_refused_halfway() {
     let restore = || place.does(|hand| hand.restore(&kept));
     assert_eq!(restore(), Err(ChangeError::Overlaps("modules/".into())));
     assert_eq!([read("a"), read("d/b"), read("modules/x")], ["3\n", "1\n", "x"]);
-    assert_eq!(place.repository().discarded().len(), 1, "動かす前に断る");
+    assert_eq!(place.repository().discarded().unwrap().len(), 1, "動かす前に断る");
 
     // 途中のもの（`d/b`）を、動かせなかった
     fs::remove_dir_all(place.at("modules")).unwrap();
     fs::set_permissions(place.at("d"), PermissionsExt::from_mode(0o555)).unwrap();
     assert!(restore().is_err());
     assert_eq!([read("a"), read("d/b")], ["3\n", "1\n"]);
-    assert_eq!(place.repository().discarded().len(), 1);
+    assert_eq!(place.repository().discarded().unwrap().len(), 1);
     fs::set_permissions(place.at("d"), PermissionsExt::from_mode(0o755)).unwrap();
 
     // 30 日より前の控えを戻すときに、それを先に片付けてしまわない
@@ -373,7 +393,7 @@ fn nothing_is_lost_when_bringing_back_is_refused_halfway() {
     assert_eq!([read("a"), read("d/b")], ["2\n", "2\n"]);
     assert_eq!(fs::read_link(place.at("modules")).unwrap(), Path::new("elsewhere"));
     assert!(!old.exists());
-    let newer = place.repository().discarded().remove(0);
+    let newer = place.repository().discarded().unwrap().remove(0);
     place.does(|hand| hand.restore(&newer.id)).unwrap();
     assert_eq!(read("a"), "3\n");
 }

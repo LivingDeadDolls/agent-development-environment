@@ -3,6 +3,26 @@
 
 use crate::repo::{File, is_handwritten_product};
 
+/// 同梱のプラグインが動かすコマンドの名前。宣言の直下の programs だけを読む。
+pub fn programs(files: &[File]) -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        #[serde(default)]
+        programs: Vec<String>,
+    }
+    let mut names = vec![];
+    for f in files {
+        let Some((_, "plugin.toml")) = f.path.strip_prefix("plugins/").and_then(|p| p.split_once('/')) else {
+            continue;
+        };
+        let manifest: Manifest = toml::from_str(&f.text).unwrap_or_else(|e| {
+            panic!("{}: 宣言を読めない。TOML の書き方と programs の文字列の配列を確認する: {e}", f.path)
+        });
+        names.extend(manifest.programs);
+    }
+    names
+}
+
 /// プラグインの中に書いてはいけないもの: 本体のフォルダ、ほかのプラグインのフォルダ、アプリが内部で使うもの。
 const INSIDE: &[&str] = &["crates/", "ui/src", "apps/", "plugins/", "TASK_SOCKET", "state.db", "config.toml"];
 
@@ -105,6 +125,18 @@ fn without_comment(line: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn program_names_follow_toml_syntax_and_only_come_from_bundled_manifests() {
+        let file = |path: &str, text: &str| File { path: path.into(), text: text.into() };
+        let files = [
+            file("plugins/x/plugin.toml", "  'programs'=[\n  'first', # comment\n  \"sec\\u006Fnd\",\n]"),
+            file("plugins/y/plugin.toml", "[env]\nprograms = 'other'"),
+            file("plugins/x/example/plugin.toml", "programs = ['example']"),
+            file("plugins/x/other.toml", "programs = ['other']"),
+        ];
+        assert_eq!(programs(&files), ["first", "second"]);
+    }
 
     #[test]
     fn a_text_only_in_japanese_is_reported() {

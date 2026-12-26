@@ -75,11 +75,58 @@ fn is_beyond_sips(svg: &str) -> bool {
         .any(|part| svg.contains(part))
 }
 
-/// 中の PNG の、画素の数の一番大きいもの。ICO の中にも入る。
-fn pixels(image: &[u8]) -> u64 {
-    let side = |at: usize| image.get(at..at + 4).map_or(0, |b| u64::from(u32::from_be_bytes([b[0], b[1], b[2], b[3]])));
-    let headers = image.windows(4).enumerate().filter(|(_, name)| name == b"IHDR");
-    headers.map(|(at, _)| side(at + 4) * side(at + 8)).max().unwrap_or_default()
+/// PNG を直に描けるか。壊れていれば None。画素を展開せずに、ヘッダーから画像データ・終端まで確かめる。
+fn direct_png(image: &[u8]) -> Option<bool> {
+    let mut decoder =
+        png::Decoder::new_with_limits(std::io::Cursor::new(image), png::Limits { bytes: MAX_BYTES as usize });
+    decoder.set_ignore_text_chunk(true);
+    decoder.set_ignore_iccp_chunk(true);
+    let mut reader = match decoder.read_info() {
+        Ok(reader) => reader,
+        Err(png::DecodingError::LimitsExceeded) => return Some(false),
+        Err(_) => return None,
+    };
+    reader.finish().ok()?;
+    let info = reader.info();
+    let pixels = u64::from(info.width) * u64::from(info.height);
+    Some(info.animation_control.is_none() && (1..=MAX_PIXELS).contains(&pixels))
+}
+
+/// ICO は、複数の PNG やビットマップを収められる。画像ごとに、目次の指す範囲だけを調べる。
+fn direct_icon(icon: &[u8]) -> Option<bool> {
+    let count = u16::from_le_bytes(icon.get(4..6)?.try_into().ok()?) as usize;
+    if count == 0 {
+        return None;
+    }
+    let start = 6 + 16 * count;
+    let (entries, _) = icon.get(6..start)?.as_chunks::<16>();
+    let mut remaining = icon.len() - start;
+    let mut direct = true;
+    for entry in entries {
+        let size = u32::from_le_bytes(entry[8..12].try_into().ok()?) as usize;
+        let offset = u32::from_le_bytes(entry[12..16].try_into().ok()?) as usize;
+        if offset < start {
+            return None;
+        }
+        let data = icon.get(offset..)?.get(..size)?;
+        // 複数の項目が同じ画像を指すこともある。元のファイルの大きさを超えて調べる分は、時間を限った変換に任せる。
+        if size > remaining {
+            return Some(false);
+        }
+        remaining -= size;
+        if data.starts_with(b"\x89PNG") {
+            direct &= direct_png(data)?;
+        } else {
+            // BITMAPINFOHEADER の高さには、透過のマスクも含まれる。
+            let number = |at| data.get(at..at + 4)?.try_into().ok().map(u32::from_le_bytes);
+            let header = number(0)? as usize;
+            if header >= data.len() {
+                return None;
+            }
+            direct &= header >= 40 && (1..=MAX_PIXELS).contains(&(u64::from(number(4)?) * u64::from(number(8)? / 2)));
+        }
+    }
+    Some(direct)
 }
 
 /// 一覧に出せる形（種類と中身）。
@@ -88,9 +135,13 @@ fn pixels(image: &[u8]) -> u64 {
 /// しても抜け道が残ったので、直には描かない。ほかも、中身が PNG か ICO で、大きすぎず、動かないものだけを直に渡す。
 fn image(path: &Path, mime: &'static str) -> Option<(&'static str, Vec<u8>)> {
     let bytes = std::fs::read(path).ok()?;
-    let still = [&b"\x89PNG"[..], b"\0\0\x01\0"].iter().any(|head| bytes.starts_with(head))
-        && pixels(&bytes) <= MAX_PIXELS
-        && !bytes.windows(4).any(|name| name == b"acTL");
+    let still = if bytes.starts_with(b"\x89PNG") {
+        direct_png(&bytes)?
+    } else if bytes.starts_with(b"\0\0\x01\0") {
+        direct_icon(&bytes)?
+    } else {
+        false
+    };
     if still { Some((mime, bytes)) } else { Some(("image/png", small(path, PATIENCE)?)) }
 }
 
@@ -152,6 +203,75 @@ impl ProjectImages for FolderImages {
 mod tests {
     use super::*;
 
+    // 赤い 1 画素。ICO は PNG を含まないビットマップ。
+    const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC";
+    const ICO: &str =
+        "AAABAAEAAQEAAAEAIAAwAAAAFgAAACgAAAABAAAAAgAAAAEAIAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAP//AAAAAA==";
+
+    #[test]
+    fn a_broken_favicon_does_not_hide_a_later_logo() {
+        let folder = tempfile::tempdir().unwrap();
+        let png = STANDARD.decode(PNG).unwrap();
+        let ico = STANDARD.decode(ICO).unwrap();
+        std::fs::write(folder.path().join("logo.png"), &png).unwrap();
+        let mut bad_crc = png.clone();
+        bad_crc[53] ^= 1; // IDAT
+        for (name, bytes) in [
+            ("favicon.png", &png[..4]),
+            ("favicon.png", &png[..24]),
+            ("favicon.png", &png[..33]),
+            ("favicon.png", &bad_crc),
+            ("favicon.ico", &ico[..4]),
+            ("favicon.ico", &ico[..22]),
+        ] {
+            let path = folder.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            assert_eq!(FolderImages.find(folder.path()), Some(format!("data:image/png;base64,{PNG}")));
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+
+    #[test]
+    fn two_icon_entries_can_share_the_same_image() {
+        let mut ico = STANDARD.decode(ICO).unwrap();
+        ico[4] = 2;
+        ico[18..22].copy_from_slice(&38u32.to_le_bytes());
+        ico.splice(22..22, ico[6..22].to_vec());
+        assert_eq!(direct_icon(&ico), Some(false));
+        ico.pop();
+        assert_eq!(direct_icon(&ico), None);
+    }
+
+    #[test]
+    fn even_inside_an_icon_only_small_still_pngs_are_drawn_directly() {
+        let icon = |png: &[u8]| {
+            let mut ico = STANDARD.decode(ICO).unwrap();
+            ico.truncate(22);
+            ico[14..18].copy_from_slice(&(png.len() as u32).to_le_bytes());
+            ico.extend_from_slice(png);
+            direct_icon(&ico)
+        };
+        let dot = STANDARD.decode(PNG).unwrap();
+        assert_eq!(icon(&dot), Some(true));
+        assert_eq!(icon(&dot[..33]), None);
+
+        for (width, height, frames) in [(1u32, 1, 2), (4096, 4097, 1)] {
+            let mut png = vec![];
+            let mut encoder = png::Encoder::new(&mut png, width, height);
+            encoder.set_depth(png::BitDepth::One);
+            if frames > 1 {
+                encoder.set_animated(frames, 0).unwrap();
+            }
+            let mut writer = encoder.write_header().unwrap();
+            for _ in 0..frames {
+                writer.write_image_data(&vec![0; (width.div_ceil(8) * height) as usize]).unwrap();
+            }
+            writer.finish().unwrap();
+            assert_eq!(direct_png(&png), Some(false));
+            assert_eq!(icon(&png), Some(false));
+        }
+    }
+
     #[test]
     fn the_first_usable_image_in_the_known_places_is_used() {
         let folder = tempfile::tempdir().unwrap();
@@ -161,22 +281,19 @@ mod tests {
             std::fs::write(path, bytes).unwrap();
         };
         let image = || FolderImages.find(folder.path());
-        let png =
-            |side: u32| [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &side.to_be_bytes(), &side.to_be_bytes()].concat();
-        put("docs/favicon.png", b"elsewhere");
-        put("logo.txt", b"not an image");
+        let dot = STANDARD.decode(PNG).unwrap();
+        put("docs/favicon.png", &dot);
+        put("logo.txt", &dot);
         std::fs::create_dir(folder.path().join("favicon.png")).unwrap();
         assert_eq!(image(), None);
-        put("src-tauri/icons/icon.png", &png(9));
-        assert_eq!(image(), Some(format!("data:image/png;base64,{}", STANDARD.encode(png(9)))));
-        // 画素の多すぎるもの。変換もできないので、次の候補を使う
-        put("logo.png", &png(30_000));
-        assert_eq!(image(), Some(format!("data:image/png;base64,{}", STANDARD.encode(png(9)))));
-        let ico = b"\0\0\x01\0web";
-        let web = Some(format!("data:image/x-icon;base64,{}", STANDARD.encode(ico)));
-        put("public/favicon.ico", ico);
+        put("src-tauri/icons/icon.png", &dot);
+        assert_eq!(image(), Some(format!("data:image/png;base64,{PNG}")));
+        let mut ico = STANDARD.decode(ICO).unwrap();
+        let web = Some(format!("data:image/x-icon;base64,{ICO}"));
+        put("public/favicon.ico", &ico);
         assert_eq!(image(), web);
-        put("favicon.ico", &vec![0; MAX_BYTES as usize + 1]);
+        ico.resize(MAX_BYTES as usize + 1, 0);
+        put("favicon.ico", &ico);
         assert_eq!(image(), web);
 
         // 描き終わらない SVG は止めて、次の候補を使う
@@ -210,13 +327,11 @@ mod tests {
             put("favicon.svg", svg(&body).as_bytes());
             assert!(image().unwrap().starts_with("data:image/png;base64,iVBOR"), "{body}");
         }
-        // 名前と違う中身と、動くもの。直には渡さず、変換もできないので、次の候補を使う
+        // 名前と違う中身。変換もできないので、次の候補を使う
         std::fs::remove_file(folder.path().join("favicon.svg")).unwrap();
         std::fs::remove_dir(folder.path().join("favicon.png")).unwrap();
-        for bytes in [b"GIF89a".to_vec(), [&png(9)[..], b"acTL"].concat()] {
-            put("favicon.png", &bytes);
-            assert_eq!(image(), web);
-        }
+        put("favicon.png", b"GIF89a");
+        assert_eq!(image(), web);
     }
 
     #[test]
@@ -239,7 +354,8 @@ mod tests {
         for path in chosen {
             let url = FolderImages.read(&path).unwrap_or_else(|| panic!("{path:?}"));
             let png = STANDARD.decode(url.strip_prefix("data:image/png;base64,").unwrap()).unwrap();
-            assert_eq!(pixels(&png), 128 * 128, "{path:?}");
+            let mut decoder = png::Decoder::new(std::io::Cursor::new(&png));
+            assert_eq!(decoder.read_header_info().unwrap().size(), (128, 128), "{path:?}");
         }
         for unusable in [
             put("text.png", b"not an image"),

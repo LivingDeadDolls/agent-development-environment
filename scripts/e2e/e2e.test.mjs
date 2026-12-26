@@ -148,6 +148,14 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
   assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
   assert.ok(!existsSync(join(folder, '.other')));
+  // worktree を消すと、同じ相対パスにある元のプロジェクトの画像に戻る。
+  const icon = (dir) => join(dir, '.task-icon.svg');
+  const color = (rgb) => until(() => similar(colorOf('AXButton', basename(project), 10), rgb));
+  for (const [dir, fill] of [[folder, '906070'], [project, '607090']]) {
+    writeFileSync(icon(dir), `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><rect width="9" height="9" fill="#${fill}"/></svg>`);
+  }
+  cli(['project', 'icon', 2, icon(folder)]);
+  await color([0x90, 0x60, 0x70]);
   const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
   cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
   await reads(tab, 'worktrees/fix-named');
@@ -173,6 +181,10 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await remove();
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
+  assert.equal(rows('project', 'list')[1][3], icon(project));
+  await color([0x60, 0x70, 0x90]);
+  cli(['project', 'icon', 2, '']);
+  rmSync(icon(project));
   cli(['plugin', 'disable', 'claude']);
 });
 
@@ -840,12 +852,12 @@ test('メールアドレスでアカウントを選ぶと、最初に一致し�
     mkdirSync(join(home, folder));
     writeFileSync(join(home, folder, 'who'), 'me@example.com\n');
     cli(['plugin', 'enable', plugin]);
-    cli(['config', 'set', `plugins.${plugin}.accounts`, `~/unused, 仕事=~/${folder}, =`]);
+    cli(['config', 'set', `plugins.${plugin}.accounts`, `~/unused, --仕事=~/${folder}, =`]);
     // 1 回目の検索で、普段のログインも含めて全件の結果が保存される。
     assert.throws(() => cli([plugin, 'start', '--account', 'missing@example.invalid'], { from: 1 }), /アカウントが見つかりません/);
     const tab = cli([plugin, 'start', '--account', 'me@example.com'], { from: 1 });
     await accounts(tab, folder);
-    await badge(tab, '仕事');
+    await badge(tab, '--仕事');
     cli(['tab', 'close', tab, '--force']);
     cli(['config', 'reset', `plugins.${plugin}.accounts`]);
     cli(['plugin', 'disable', plugin]);
@@ -1612,6 +1624,10 @@ test('プラグインのページは、ターミナルと並べて開け、開�
     join(folder, 'page/main.js'),
     `const h1 = document.querySelector('h1');
 h1.textContent = '動いた ' + location.origin;
+const language = document.body.appendChild(document.createElement('div'));
+const showLanguage = () => (language.textContent = '使用言語 ' + document.documentElement.lang);
+new MutationObserver(showLanguage).observe(document.documentElement, { attributeFilter: ['lang'] });
+showLanguage();
 const input = document.querySelector('input');
 input.oninput = () => (h1.textContent = '書いた ' + input.value);
 // 使った後に離れると、1 度だけ、自分で戻ろうとする（返事を待って入力欄に戻る、チャットのようなページ）
@@ -1643,6 +1659,15 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   // ページの入力欄に打て、⌃Tab で隣のタブへ移れる
   act({ click: { role: 'textfield', name: '書く所' } }, { press_key: { key: 'a' } });
   await sees('書いた a');
+  await sees('使用言語 ja');
+  try {
+    cli(['config', 'set', 'general.language', 'en']);
+    await sees('使用言語 en');
+    await sees('書いた a');
+  } finally {
+    cli(['config', 'set', 'general.language', 'ja']);
+  }
+  await sees('使用言語 ja');
   key('tab', 'ctrl', 'shift');
   await until(() => assert.equal(front(1), shell));
   // 隠れたページが自分で入力欄に戻ろうとしても、打っている続きは、見えているターミナルに入る
@@ -1803,6 +1828,14 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     await sees('変更を依頼されています');
     click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
     await sees('Process completed with exit code 1.');
+    try {
+      cli(['config', 'set', 'general.language', 'en']);
+      await sees('Changes were requested');
+      await sees('Process completed with exit code 1.');
+    } finally {
+      cli(['config', 'set', 'general.language', 'ja']);
+    }
+    await sees('変更を依頼されています');
     shot('GitHub のサイドパネル');
     // 本文に細工があっても、動かず、画面にも重ならない
     const tab = cli(['github', 'open', 12], inside);
@@ -1950,8 +1983,9 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     click('button', 'a.txt をステージ');
     await until(() => assert.equal(git('diff', '--cached', '--name-only'), 'a.txt'));
     await sees('a.txt のステージングを解除');
+    // 更新後に日本語入力になっていても、⌘Enter が変換の確定にならないよう、確定した文を入れる。
     click('textarea', 'コミットメッセージ');
-    type('second');
+    act({ set_value: { role: 'textarea', name: 'コミットメッセージ', value: 'second' } });
     key('return', 'cmd');
     await until(() => assert.equal(git('log', '-1', '--format=%s'), 'second'));
     assert.equal(git('status', '--porcelain', '-uall').includes('??'), true, 'ステージしていないものは、コミットされない');
@@ -2014,7 +2048,7 @@ test('差分の行にメモを付け、動いているエージェントにま�
     key('f7');
     key('return');
     await sees('行目のメモ');
-    type('naosu');
+    act({ set_value: { role: 'textarea', name: 'メモ', value: 'naosu' } });
     key('return', 'cmd');
     await until(() => assert.deepEqual(rows('note', 'list', '--task', from).map(([, ...note]) => note), [['a.txt', '2', 'false', 'naosu']]));
     // 外から付けたものも、すぐに出る。上に行が増えても、付いていく

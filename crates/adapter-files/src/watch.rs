@@ -77,8 +77,9 @@ struct Found {
 impl Found {
     fn add(&mut self, path: Option<String>) {
         // 無視の規則が変わると、どのフォルダの見え方も変わる
-        self.all |= self.paths.len() > MOST || path.as_ref().is_some_and(|path| path.ends_with(".gitignore"));
+        self.all |= path.as_ref().is_some_and(|path| path.ends_with(".gitignore"));
         self.paths.extend(path.filter(|_| !self.all));
+        self.all |= self.paths.len() > MOST;
     }
 }
 
@@ -194,6 +195,19 @@ mod tests {
         assert_eq!(part("/w/web/api/a.rs").as_deref(), Some("a.rs"));
         assert_eq!(part("/w/web/ui/a.ts").as_deref(), Some(".git"));
         assert_eq!(name(Path::new("/w/plain"), None, Path::new("/w/plain/a")).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn the_first_path_over_the_limit_refreshes_everything() {
+        let mut found = Found::default();
+        for n in 0..MOST {
+            found.add(Some(n.to_string()));
+        }
+        assert!(!found.all);
+        found.add(Some("0".into()));
+        assert!(!found.all);
+        found.add(Some(MOST.to_string()));
+        assert!(found.all);
     }
 
     #[test]

@@ -29,10 +29,6 @@ const NAMED: &[(&str, &str)] = &[
     ("pagedown", "⇟"),
 ];
 
-fn is_function(key: &str) -> bool {
-    key.strip_prefix('f').and_then(|number| number.parse().ok()).is_some_and(|number: u8| (1..=20).contains(&number))
-}
-
 impl Keys {
     fn is_character(&self) -> bool {
         self.key.chars().count() == 1
@@ -86,13 +82,17 @@ impl FromStr for Keys {
                 _ => return Err(()),
             }
         }
+        if let Some(number @ 1..=20) = key.strip_prefix('f').and_then(|n| n.parse::<u8>().ok()) {
+            keys.key = format!("f{number}");
+            return Ok(keys);
+        }
         keys.key = match key {
             "esc" => "escape",
             "return" => "enter",
             key => key,
         }
         .into();
-        let known = NAMED.iter().any(|(name, _)| *name == keys.key) || is_function(&keys.key);
+        let known = NAMED.iter().any(|(name, _)| *name == keys.key);
         let written = keys.is_character() && keys.key.chars().all(|c| !c.is_whitespace() && !c.is_control());
         if known || written { Ok(keys) } else { Err(()) }
     }
@@ -114,6 +114,8 @@ mod tests {
             ("cmd+¥", "cmd+¥", "⌘¥"),
             ("cmd+return", "cmd+enter", "⌘↩"),
             ("f12", "f12", "F12"),
+            ("cmd+F01", "cmd+f1", "⌘F1"),
+            ("cmd+f020", "cmd+f20", "⌘F20"),
             ("cmd+space", "cmd+space", "⌘Space"),
             ("+", "+", "+"),
         ] {

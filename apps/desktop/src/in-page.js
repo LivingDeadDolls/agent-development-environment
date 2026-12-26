@@ -23,12 +23,20 @@ if (parent !== window && parent === top) {
     });
   const colors = new CSSStyleSheet();
   document.adoptedStyleSheets = [colors];
+  // 本体から引き継いだ言語だけを更新する。ページが自分で決めたものは替えない。
+  let inherited;
+  function language(lang) {
+    const root = document.documentElement;
+    if (!root) return addEventListener('DOMContentLoaded', () => language(lang), { once: true });
+    if (root.lang === lang) return;
+    if (!root.lang || root.lang === inherited) root.lang = inherited = lang;
+  }
   addEventListener('message', (event) => {
     if (event.source !== parent) return;
     event.stopImmediatePropagation();
     const { id, value, error, css, lang } = event.data;
     if (css !== undefined) colors.replaceSync(css);
-    if (lang !== undefined) document.documentElement.lang ||= lang;
+    if (lang !== undefined) language(lang);
     const { resolve, reject } = asked.get(id) ?? {};
     asked.delete(id);
     if (error === undefined) resolve?.(value);

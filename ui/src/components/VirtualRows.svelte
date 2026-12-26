@@ -31,7 +31,7 @@
   export const focus = () => box.focus();
 </script>
 
-<div bind:this={box} class="box" bind:clientHeight={size} onscroll={() => (top = box.scrollTop)} {...rest}>
+<div bind:this={box} class="box" bind:clientHeight={size} onscroll={({ currentTarget }) => (top = currentTarget.scrollTop)} {...rest}>
   <div class="all" role="presentation" style:height="{rows.length * height}px">
     <div class="shown" role="presentation" style:top="{first * height}px">
       {#each shown as one, i (first + i)}{@render row(one, first + i)}{/each}

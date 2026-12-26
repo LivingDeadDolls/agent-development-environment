@@ -132,6 +132,7 @@
       else if (change.kind === 'panel') void panel.load();
       else if (change.kind === 'review') app.reviews.changed(change.task);
       else if (change.kind === 'icon') void workspace.loadImage(change.project);
+      else if (change.kind === 'closed') workspace.forgetTerminal(change.task, change.pane);
       else if (change.kind === 'layout') changes += Number(change.task === workspace.task);
       else {
         const { task } = change;

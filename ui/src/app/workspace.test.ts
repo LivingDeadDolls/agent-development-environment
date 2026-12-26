@@ -7,6 +7,22 @@ import { createServer } from 'vite';
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-workspace-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
 after(() => vite.close());
 
+test('ターミナルを隠すと位置が残り、ペインやタスクを消すと忘れる', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const workspace = new Workspace({ removeTask: async () => {} });
+  workspace.board = { tasks: [{ id: 1 }, { id: 2 }], projects: [], opened: null };
+  const old = workspace.terminalPosition(1, 2);
+  workspace.terminalPosition(1, 1).reading = 11;
+  workspace.terminalPosition(2, 1).reading = 21;
+  workspace.forgetTerminal(1, 2);
+  old.reading = 12; // ペインを消した後で画面を片付けた
+  assert.equal(workspace.terminalPosition(1, 2).reading, 0);
+  assert.equal(workspace.terminalPosition(1, 1).reading, 11);
+  await workspace.removeTask(1, false, 'skip');
+  assert.equal(workspace.terminalPosition(1, 1).reading, 0);
+  assert.equal(workspace.terminalPosition(2, 1).reading, 21);
+});
+
 test('選んでいるプロジェクトは、開いているタスクに付いていき、タスクを消しても残る', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const opened: number[] = [];
