@@ -9,7 +9,9 @@
     code?: boolean;
     commit: (text: string) => Promise<void>;
   }
-  let { label, value, unit, code = false, commit, type = 'text', ...rest }: Props = $props();
+  let { label, value, unit, code = false, commit, type = 'text', placeholder, ...rest }: Props = $props();
+  /** 数だけの欄は狭くする。placeholder が文（「全体と同じ（…）」など）なら、狭いと読めない */
+  const narrow = $derived(type === 'number' && !/\D/.test(placeholder ?? ''));
   /** 保存を待っている数。待つ間に変えた続きを、前の値に戻さない */
   let waiting = $state(0);
   let typed = $state('');
@@ -23,7 +25,7 @@
 </script>
 
 <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
-<input {type} class={{ code }} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+<input {type} class={{ code, narrow }} {placeholder} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
 {#if unit}<span>{unit}</span>{/if}
 
 <style>
@@ -57,10 +59,10 @@
     text-align: end;
   }
 
-  /* placeholder は文なので、狭いと読めない */
-  [type='number']:not([placeholder]) {
+  .narrow {
     width: 72px;
   }
+
 
   input:disabled {
     opacity: 0.4;
