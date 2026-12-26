@@ -41,6 +41,9 @@ pub struct Project {
     pub plugins: PluginSettings,
     #[serde(skip_serializing_if = "usual")]
     pub worktree: Worktree,
+    /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
+    #[serde(skip_serializing_if = "usual")]
+    pub base: String,
 }
 
 /// タスクの worktree を作ったときと消す前に動かすもの。
