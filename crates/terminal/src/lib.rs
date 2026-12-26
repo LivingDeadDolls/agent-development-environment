@@ -133,30 +133,34 @@ impl Terminals {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, OpenError<E>> {
-        self.join(slot, start, size, listener, restart, false)
+        self.join(slot, start, size, restart, false, |session, id| {
+            session.attach(id, listener);
+            id
+        })
     }
 
-    /// 画面を付けずに、直前までの出力だけを受け取る。`size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
+    /// 画面を付けずに、直前までの出力を受け取る。打ち込むだけなら、出力があったかだけを番号と一緒に返す。
+    /// `size` は、シェルを起動するときだけ使う。使い終えたら `detach` する。
     pub fn glance<E>(
         &self,
         Reservation(slot): &Reservation,
         start: impl FnOnce() -> Result<Start, E>,
         size: Size,
+        input_only: bool,
         listener: Listener,
-    ) -> Result<ListenerId, OpenError<E>> {
-        self.join(slot, start, size, listener, false, true)
+    ) -> Result<(ListenerId, bool), OpenError<E>> {
+        self.join(slot, start, size, false, true, |session, id| (id, session.glance(id, input_only, listener)))
     }
 
-    fn join<E>(
+    fn join<E, T>(
         &self,
         slot: &Arc<Slot>,
         start: impl FnOnce() -> Result<Start, E>,
         size: Size,
-        listener: Listener,
         restart: bool,
         glance: bool,
-    ) -> Result<ListenerId, OpenError<E>> {
-        let attach = if glance { Session::glance } else { Session::attach };
+        attach: impl FnOnce(&mut Session, ListenerId) -> T,
+    ) -> Result<T, OpenError<E>> {
         let id = self.last_listener.fetch_add(1, Ordering::Relaxed);
         let _starting = lock(&slot.starting);
         {
@@ -165,17 +169,16 @@ impl Terminals {
                 if !glance {
                     session.resize(size);
                 }
-                attach(&mut session, id, listener);
-                return Ok(id);
+                return Ok(attach(&mut session, id));
             }
         }
         let start = start().map_err(OpenError::Folder)?;
-        {
+        let attached = {
             let mut session = slot.session();
             *session = Session::default();
             session.resize(size);
-            attach(&mut session, id, listener);
-        }
+            attach(&mut session, id)
+        };
         // 弱い参照で持つ。強いと、シェルとセッションが互いを持ち合い、セッションを手放してもシェルが残る
         let (out, end) = (Arc::downgrade(slot), Arc::downgrade(slot));
         let started = self.pty.spawn(
@@ -205,7 +208,7 @@ impl Terminals {
                 return Err(OpenError::Pty(e));
             }
         }
-        Ok(id)
+        Ok(attached)
     }
 
     /// まだ何も起動していなければ None。

@@ -186,24 +186,7 @@ impl Core {
                 self.tell(Change::Show { task });
                 DONE
             }
-            "send" => {
-                let Send { tab, text, enter, if_idle } = ask.read()?;
-                let terminal = self.terminal_tab(&tab)?;
-                let mut joined = self.join_terminal(terminal)?;
-                // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
-                let start = Instant::now();
-                while joined.output.is_empty() && !joined.ended && start.elapsed() < Duration::from_secs(3) {
-                    self.terminals.detach(joined.listener, 0);
-                    std::thread::sleep(Duration::from_millis(50));
-                    joined = self.join_terminal(terminal)?;
-                }
-                if joined.ended {
-                    self.terminals.detach(joined.listener, 0);
-                    return Err(phrases::error_tab_ended(Arg::Text(tab)));
-                }
-                self.type_in(terminal, joined.listener, &text, if enter { Enter::Yes } else { Enter::No }, if_idle)?;
-                DONE
-            }
+            "send" => self.send_to_tab(ask.read()?, std::thread::sleep),
             "prompt" => {
                 let Prompt { tab, text } = ask.read()?;
                 self.prompt(&tab, &text)?;
@@ -280,6 +263,28 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    fn send_to_tab(
+        &self,
+        Send { tab, text, enter, if_idle }: Send,
+        mut wait: impl FnMut(Duration),
+    ) -> Result<Value, Message> {
+        let terminal = self.terminal_tab(&tab)?;
+        let mut joined = self.join_input(terminal)?;
+        // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
+        let start = Instant::now();
+        while !joined.has_output && !joined.ended && start.elapsed() < Duration::from_secs(3) {
+            self.terminals.detach(joined.listener, 0);
+            wait(Duration::from_millis(50));
+            joined = self.join_input(terminal)?;
+        }
+        if joined.ended {
+            self.terminals.detach(joined.listener, 0);
+            return Err(phrases::error_tab_ended(Arg::Text(tab)));
+        }
+        self.type_in(terminal, joined.listener, &text, if enter { Enter::Yes } else { Enter::No }, if_idle)?;
+        DONE
     }
 
     /// 中で動いているエージェントの入力欄に、文を貼り付けて送る。
@@ -438,7 +443,8 @@ impl Core {
 
     /// 足したタブのシェルを起動する。できなければ、タブを消す。
     pub(crate) fn start_behind(&self, terminal: TerminalId) -> Result<(), Message> {
-        let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
+        let opened =
+            self.join_behind(terminal, Box::new(|_| {})).map(|(listener, _)| self.terminals.detach(listener, 0));
         if opened.is_err() {
             self.arrange(terminal.task, |layout| layout.close(terminal.number))?;
             self.tell(Change::Layout { task: terminal.task });
