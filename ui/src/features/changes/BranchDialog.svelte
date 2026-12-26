@@ -17,7 +17,8 @@
   const review = untrack(() => getReviews().of(changes.task));
   const settings = getSettings();
   const { board } = getWorkspace();
-  const project = board.projects.find(({ id }) => id === board.tasks.find((task) => task.id === changes.task)?.project);
+  const task = board.tasks.find(({ id }) => id === changes.task);
+  const project = board.projects.find(({ id }) => id === task?.project);
   /** 決めてある、プロジェクトの起点 */
   const usual = $derived(settings.config.projects?.[project?.path ?? '']?.base);
   /** プロジェクトの、すべてのタスクの起点にする */
