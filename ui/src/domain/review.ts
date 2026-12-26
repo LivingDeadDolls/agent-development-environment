@@ -102,15 +102,45 @@ export const placeOf = (note: Note, places: Places): [number, number] | null => 
 
 /** メモを、付いている行のすぐ下に入れる。行が見つからないか、隠れているものは、入れない。書いている途中のものは、いつも入れる。 */
 export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writing: Writing | null): ShownRow[] {
-  const below = new Map<number, ShownRow[]>();
+  if (!notes.length && !writing) return rows;
+  const left = new Map<number, number>();
+  const right = new Map<number, number>();
+  const pending: { side: Map<number, number>; number: number; row: ShownRow }[] = [];
   const put = (old: boolean, number: number, row: ShownRow) => {
-    const at = rows.findIndex((one) => lineOn(one, old)?.[old ? 'old' : 'new'] === number);
-    if (at >= 0 || row.type === 'write') below.set(at, [...(below.get(at) ?? []), row]);
+    const side = old ? left : right;
+    side.set(number, -1);
+    pending.push({ side, number, row });
   };
   for (const note of notes) {
     const place = placeOf(note, places);
     if (place && note.id !== writing?.note) put(note.old, place[1], { type: 'note', note });
   }
   if (writing) put(writing.old, writing.to, { type: 'write' });
-  return below.size ? [...(below.get(-1) ?? []), ...rows.flatMap((row, i) => [row, ...(below.get(i) ?? [])])] : rows;
+  if (!pending.length) return rows;
+
+  // メモのある行番号だけ、最初に現れる位置を覚える。
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i]!;
+    const old = lineOn(row, true)?.old;
+    const now = lineOn(row, false)?.new;
+    if (old != null && left.get(old) === -1) left.set(old, i);
+    if (now != null && right.get(now) === -1) right.set(now, i);
+  }
+  // 左右が同じ行に並んでも、メモの順を保つ。書く欄だけは行が無ければ先頭に置く。
+  const below = new Map<number, ShownRow[]>();
+  for (const { side, number, row } of pending) {
+    const at = side.get(number)!;
+    if (at < 0 && row.type !== 'write') continue;
+    const group = below.get(at);
+    if (group) group.push(row);
+    else below.set(at, [row]);
+  }
+  if (!below.size) return rows;
+  const shown = below.get(-1) ?? [];
+  for (let i = 0; i < rows.length; i++) {
+    shown.push(rows[i]!);
+    const group = below.get(i);
+    if (group) for (const item of group) shown.push(item);
+  }
+  return shown;
 }
