@@ -92,7 +92,7 @@ project = true
 [[settings]]
 key = "account_settings"
 title = { ja = "アカウントごとの設定", en = "Settings for each account" }
-detail = { ja = "共有すると、どのアカウントでも ~/.claude の設定を使用します。ログイン情報は常に分かれます。", en = "When shared, every account uses the settings in ~/.claude. Sign-ins are always separate." }
+detail = { ja = "共有すると ~/.claude を使用します。ログインは別々です。", en = "When shared, accounts use ~/.claude. Sign-ins stay separate." }
 default = "shared"
 choices = ["shared", "separate"]
 choices_run = "./choices.sh"
