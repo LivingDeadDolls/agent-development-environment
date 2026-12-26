@@ -201,7 +201,7 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
         state.asking.unwrap()
     };
     let (engine, spot) = (bench.engine.clone(), bench.spot(page, "#go"));
-    // 答えるまで、押したことも終わらない
+    // 押したことの返事が遅れると、確認が出ていると返る（`tools::wait`）
     let click = std::thread::spawn(move || engine.gesture(page, spot));
     let origin = site.url("/").trim_end_matches('/').to_owned();
     let first = Asking {
@@ -220,7 +220,8 @@ pub fn answering_what_a_page_asks(bench: &Bench) {
     bench.answer(page, false, Some("x"));
     assert_eq!(asked("終わり").question, Question::Alert);
     bench.answer(page, true, None);
-    click.join().unwrap().unwrap();
+    let clicked = click.join().unwrap();
+    assert!(matches!(clicked, Ok(()) | Err(Miss::Asking(_))), "{clicked:?}");
     assert_eq!(bench.run(page, "done.splice(0)"), json!([true, "山田", null, null]));
 
     // 答えを待っている間に、ほかへ移る・閉じる
