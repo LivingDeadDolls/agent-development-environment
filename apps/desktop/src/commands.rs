@@ -19,7 +19,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -29,6 +29,8 @@ use crate::{
     keys::{self, Keyboard},
     menu, update,
 };
+
+mod input;
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -77,6 +79,17 @@ pub fn load_config(app: AppHandle, core: State<Core>) -> LoadedConfig {
 #[command(async)]
 pub fn change_config(app: AppHandle, core: State<Core>, change: Value) -> Result<Config, Message> {
     core.change_config(change).inspect(|config| apply(&app, config))
+}
+
+#[command(async)]
+pub fn set_plugin_group(
+    core: State<Core>,
+    plugin: &str,
+    group: &str,
+    values: Value,
+    project: Option<ProjectId>,
+) -> Result<(), Message> {
+    core.set_plugin_group(plugin, group, values, project)
 }
 
 /// 窓の背景にする画像を選んでもらい、設定に書く。変えた後の設定と、画像の URL を返す。選ばずに閉じたら None。
@@ -631,8 +644,10 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, reply: bool) {
+pub fn write_terminal(core: State<Core>, request: Request<'_>) -> Result<(), &'static str> {
+    let (listener, data, reply) = input::decode(request.headers(), request.body()).ok_or("invalid terminal input")?;
     core.write_terminal(listener, &data, reply);
+    Ok(())
 }
 
 #[command]

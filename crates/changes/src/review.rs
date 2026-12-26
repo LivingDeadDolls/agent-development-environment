@@ -2,11 +2,14 @@
 
 use std::{
     cmp::Reverse,
+    collections::{BTreeMap, btree_map::Entry},
     sync::{Mutex, PoisonError},
 };
 
 use kernel::{StoreError, TaskId};
 use serde::{Deserialize, Serialize};
+
+use crate::ChangeError;
 
 /// メモを付けた行と一緒に覚える、前と後の行の数。同じ中身の行（`}` など）を、これで見分ける
 const NEAR: usize = 3;
@@ -101,6 +104,39 @@ pub enum ReviewAct {
 }
 
 impl Review {
+    /// メモの番号 → 今の行。読めなければ除き、大きすぎるなどで中身が無ければ元の行を使う。
+    pub fn note_places(
+        &self,
+        mut read: impl FnMut(bool, &str) -> Result<Option<String>, ChangeError>,
+    ) -> BTreeMap<u32, (u32, u32)> {
+        let mut files = BTreeMap::new();
+        let mut places = vec![None; self.notes.len()];
+        // ファイルに 1 件しかなければ、追加のメモを入れる領域は確保しない。
+        for (note, place) in self.notes.iter().zip(&mut places) {
+            match files.entry((note.old, note.path.as_str())) {
+                Entry::Vacant(entry) => {
+                    entry.insert(((note, place), Vec::new()));
+                }
+                Entry::Occupied(mut entry) => entry.get_mut().1.push((note, place)),
+            }
+        }
+        // 最初にメモが出てきた順に読み、同じ側の同じファイルは一度だけ行に分ける。
+        for note in &self.notes {
+            let Some((first, rest)) = files.remove(&(note.old, note.path.as_str())) else { continue };
+            let notes = std::iter::once(first).chain(rest);
+            match read(note.old, &note.path) {
+                Ok(Some(text)) => Note::place_in(&text, notes),
+                Ok(None) => {
+                    for (note, place) in notes {
+                        *place = Some((note.from, note.to));
+                    }
+                }
+                Err(_) => continue,
+            }
+        }
+        self.notes.iter().zip(places).filter_map(|(note, place)| Some((note.id, place?))).collect()
+    }
+
     /// 付けたメモの番号を返す。
     pub fn apply(&mut self, act: ReviewAct) -> Option<u32> {
         match act {
@@ -136,12 +172,25 @@ impl Review {
 impl NewNote {
     /// 中身が `whole` のファイルの行に付けるもの。範囲が、ファイルに入っていなければ None。
     pub fn on(whole: &str, path: String, from: u32, to: u32, text: String) -> Option<Self> {
-        let lines: Vec<_> = whole.lines().collect();
         let start = (from as usize).checked_sub(1)?;
-        let quote = lines.get(start..to as usize).filter(|lines| !lines.is_empty())?.join("\n");
-        let own = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
-        let (before, after) = (own(&lines[start.saturating_sub(NEAR)..start]), own(&lines[to as usize..]));
-        let after: Vec<_> = Vec::into_iter(after).take(NEAR).collect();
+        let more = to.checked_sub(from)? as usize;
+        let mut lines = whole.lines();
+        if start > NEAR {
+            lines.nth(start - NEAR - 1)?;
+        }
+        let near = start.min(NEAR);
+        let before = lines.clone().take(near);
+        let first = lines.nth(near)?;
+        let quote = if more == 0 {
+            first.to_owned()
+        } else {
+            // 両端の行が見つかってから、間の改行を LF にそろえて写す。
+            let last = lines.nth(more - 1)?;
+            let range = whole.substr_range(first)?.start..whole.substr_range(last)?.end;
+            whole[range].replace("\r\n", "\n")
+        };
+        let before = before.map(str::to_owned).collect();
+        let after = lines.take(NEAR).map(str::to_owned).collect();
         Some(Self { path, old: false, from, to, quote, before, after, text })
     }
 }
@@ -150,24 +199,82 @@ impl Note {
     /// 今の中身 `text` での行。付けたときの行が動いていても、中身で追う。いくつもあれば、前後の行が一番よく合うもので、
     /// それも同じなら、付けた所に一番近いもの。書き換えられて、見つからなければ None。
     pub fn place(&self, text: &str) -> Option<(u32, u32)> {
+        let mut place = None;
+        Self::place_in(text, [(self, &mut place)]);
+        place
+    }
+
+    fn place_in<'a>(text: &str, notes: impl IntoIterator<Item = (&'a Note, &'a mut Option<(u32, u32)>)>) {
+        struct Search<'a> {
+            note: &'a Note,
+            quote: Vec<&'a str>,
+            place: &'a mut Option<(u32, u32)>,
+            best: Option<(usize, Reverse<u32>, u32)>,
+        }
+
         let lines: Vec<_> = text.lines().map(str::trim_end).collect();
-        // 空の 1 行も、1 行として探す
-        let quote: Vec<_> = self.quote.split('\n').map(str::trim_end).collect();
-        let found = lines.windows(quote.len()).enumerate().filter(|(_, part)| *part == quote.as_slice());
-        let same = |line: Option<&&str>, near: &String| line.is_some_and(|line| *line == near.trim_end());
-        let near = |start: usize| {
-            let before = self
-                .before
-                .iter()
-                .rev()
-                .zip(1..)
-                .filter(|(near, n)| same(start.checked_sub(*n).and_then(|at| lines.get(at)), near));
-            let after = self.after.iter().enumerate();
-            before.count() + after.filter(|(n, near)| same(lines.get(start + quote.len() + n), near)).count()
+        let pending = notes.into_iter().filter_map(|(note, place)| {
+            // 空の 1 行も、1 行として探す
+            let quote: Vec<_> = note.quote.split('\n').map(str::trim_end).collect();
+            // 元の位置で前後もすべて合えば、これよりよい候補はない。
+            if let Some(i) = (note.from as usize).checked_sub(1)
+                && lines.get(i..i + quote.len()) == Some(quote.as_slice())
+                && note.near(&lines, i, quote.len()) == note.before.len() + note.after.len()
+            {
+                *place = Some((note.from, note.from + quote.len() as u32 - 1));
+                None
+            } else {
+                Some(Search { note, quote, place, best: None })
+            }
+        });
+
+        // 前後の一致数、元の位置からの近さ、それでも同じなら後の行を優先する。
+        let score = |search: &Search, i: usize| {
+            let line = i as u32 + 1;
+            (search.note.near(&lines, i, search.quote.len()), Reverse(line.abs_diff(search.note.from)), line)
         };
-        let starts = found.map(|(i, _)| (near(i), i as u32 + 1));
-        let best = starts.max_by_key(|(near, start)| (*near, Reverse(start.abs_diff(self.from))));
-        best.map(|(_, start)| (start, start + quote.len() as u32 - 1))
+        let direct = |search: Search| {
+            let found = lines.windows(search.quote.len()).enumerate().filter(|(_, part)| *part == search.quote);
+            let best = found.map(|(i, _)| score(&search, i)).max();
+            *search.place = best.map(|(_, _, start)| (start, start + search.quote.len() as u32 - 1));
+        };
+        // 少数なら直接探す。件数の上限だけで決まれば、探す分を集める領域も要らない。
+        const GROUP: usize = 16;
+        if pending.size_hint().1.is_some_and(|n| n < GROUP) {
+            return pending.for_each(direct);
+        }
+        let mut pending: Vec<_> = pending.collect();
+        if pending.len() < GROUP {
+            return pending.into_iter().for_each(direct);
+        }
+        // 多いときは引用の先頭行でメモをまとめ、ファイルを一度だけなぞる。
+        let mut by_first = std::collections::HashMap::new();
+        for search in &mut pending {
+            by_first.entry(search.quote[0]).or_insert_with(Vec::new).push(search);
+        }
+        for (i, line) in lines.iter().enumerate() {
+            let Some(group) = by_first.get_mut(line) else { continue };
+            for search in group {
+                if lines.get(i..i + search.quote.len()) == Some(search.quote.as_slice()) {
+                    search.best = search.best.max(Some(score(search, i)));
+                }
+            }
+        }
+        for search in pending {
+            *search.place = search.best.map(|(_, _, start)| (start, start + search.quote.len() as u32 - 1));
+        }
+    }
+
+    fn near(&self, lines: &[&str], start: usize, len: usize) -> usize {
+        let same = |line: Option<&&str>, near: &String| line.is_some_and(|line| *line == near.trim_end());
+        let before = self
+            .before
+            .iter()
+            .rev()
+            .zip(1..)
+            .filter(|(near, n)| same(start.checked_sub(*n).and_then(|at| lines.get(at)), near));
+        let after = self.after.iter().enumerate();
+        before.count() + after.filter(|(n, near)| same(lines.get(start + len + n), near)).count()
     }
 }
 
@@ -209,7 +316,7 @@ impl Reviews {
 
 #[cfg(test)]
 mod tests {
-    use std::{collections::BTreeMap, sync::Arc};
+    use std::sync::Arc;
 
     use super::*;
 
@@ -223,6 +330,27 @@ mod tests {
         let mut review = Review::default();
         review.apply(ReviewAct::Note(NewNote::on(text, "a".into(), from, to, "x".into())?));
         review.notes.pop()
+    }
+
+    #[test]
+    fn a_note_keeps_the_selected_lines_and_only_three_on_either_side() {
+        let text = "0\na\r\n\r\nc \n🦀\r\n\nβ\nd\ne\nf\n9";
+        let mut expected = note(5, 7, "🦀\n\nβ");
+        expected.before = vec!["a".into(), "".into(), "c ".into()];
+        expected.after = vec!["d".into(), "e".into(), "f".into()];
+        assert_eq!(on(text, 5, 7), Some(expected));
+        assert_eq!(on(text, 1, 2).unwrap().after, ["", "c ", "🦀"]);
+        assert_eq!(on(text, 10, 11).unwrap().before, ["β", "d", "e"]);
+        assert_eq!(on("\r\n\n", 1, 2), Some(note(1, 2, "\n")));
+        assert_eq!(on("a\r\r\nb\r", 1, 2), Some(note(1, 2, "a\r\nb\r")));
+    }
+
+    #[test]
+    fn a_note_requires_the_entire_range_to_exist() {
+        assert_eq!(on("", 1, 1), None);
+        for (from, to) in [(1, 3), (3, 3), (1, u32::MAX), (u32::MAX, u32::MAX), (u32::MAX, 1)] {
+            assert_eq!(on("one\ntwo\n", from, to), None);
+        }
     }
 
     #[test]
@@ -256,6 +384,42 @@ mod tests {
         assert_eq!(on(&text, 11, 12).unwrap().after.len(), 0);
         // 前の版で付けたもの
         assert_eq!(note(7, 7, "}").place(&text), Some((7, 7)));
+    }
+
+    #[test]
+    fn the_original_line_must_still_compete_on_context_and_a_tie_goes_to_the_later_line() {
+        let own = on("a\nx\nb", 2, 2).unwrap();
+        assert_eq!(own.place("c\nx\nd\na\nx\nb"), Some((5, 5)));
+        assert_eq!(own.place("x\nd\nx"), Some((3, 3)));
+        assert_eq!(note(1, 1, "x\n").place("x\n\n"), Some((1, 2)));
+    }
+
+    #[test]
+    fn notes_share_one_read_per_file_and_side_in_order_of_first_use() {
+        let at = |id, path: &str, old, quote| Note { id, path: path.into(), old, ..note(2, 3, quote) };
+        let notes = vec![
+            at(1, "z", false, "café\r\n"),
+            at(2, "a", true, "x"),
+            at(3, "z", true, "old"),
+            at(4, "z", false, ""),
+            at(5, "a", false, "x"),
+            at(6, "a", true, "y"),
+            at(7, "z", false, "gone"),
+        ];
+        let review = Review { notes, ..Review::default() };
+        let mut reads = vec![];
+        let places = review.note_places(|old, path| {
+            reads.push((old, path.to_owned()));
+            match (old, path) {
+                (false, "z") => Ok(Some("α\r\nβ\r\ncafé\u{3000}\r\n\t\r\n".into())),
+                (true, "z") => Ok(Some("old".into())),
+                (true, "a") => Err(ChangeError::Moved),
+                (false, "a") => Ok(None),
+                _ => unreachable!(),
+            }
+        });
+        assert_eq!(reads, [(false, "z".into()), (true, "a".into()), (true, "z".into()), (false, "a".into())]);
+        assert_eq!(places, BTreeMap::from([(1, (3, 4)), (3, (1, 1)), (4, (4, 4)), (5, (2, 3))]));
     }
 
     fn new(text: &str) -> ReviewAct {
