@@ -104,12 +104,10 @@ pub struct Core {
     pub(crate) changed: OnceLock<Box<dyn Fn(Change) + Send + Sync>>,
 }
 
-/// 画面に出さずに付いたターミナル。
+/// 打ち込むために付いたターミナル。
 pub(crate) struct Joined {
     pub listener: ListenerId,
-    pub size: Size,
-    /// 直前までの出力
-    pub output: Vec<u8>,
+    pub has_output: bool,
     /// シェルは、もう終わっている
     pub ended: bool,
 }
@@ -511,21 +509,33 @@ impl Core {
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
     pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
-        let heard = Arc::new(Mutex::new((vec![], false)));
+        let ended = Arc::new(Mutex::new(false));
+        let end = ended.clone();
+        let listener = move |output: Output| {
+            if matches!(output, Output::Exit | Output::Lost) {
+                *end.lock().unwrap_or_else(PoisonError::into_inner) = true;
+            }
+        };
+        let joined = self.terminals.join_input(terminal, || self.start(terminal), Box::new(listener));
+        let (listener, has_output) = joined.map_err(host_error)?;
+        let ended = *ended.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(Joined { listener, has_output, ended })
+    }
+
+    pub(crate) fn read_terminal(&self, terminal: TerminalId) -> Result<(Vec<u8>, Size), Message> {
+        let heard = Arc::new(Mutex::new(vec![]));
         let hear = heard.clone();
         let listener = move |output: Output| {
-            let (all, ended) = &mut *hear.lock().unwrap_or_else(PoisonError::into_inner);
-            match output {
-                Output::Redraw { seen, unseen } => *all = [seen, unseen].concat(),
-                Output::Data(_) => {}
-                Output::Exit | Output::Lost => *ended = true,
+            if let Output::Redraw { seen, unseen } = output {
+                *hear.lock().unwrap_or_else(PoisonError::into_inner) = [seen, unseen].concat();
             }
         };
         let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
         let (listener, size) = joined.map_err(host_error)?;
+        self.terminals.detach(listener, 0);
         // 直前までの出力は、開けたという返事より先に届いている
-        let (output, ended) = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
-        Ok(Joined { listener, size, output, ended })
+        let output = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));
+        Ok((output, size))
     }
 
     pub fn detach_terminal(&self, listener: ListenerId, drawn: usize) {

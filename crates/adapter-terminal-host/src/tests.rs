@@ -1,7 +1,7 @@
 //! ホストを本物と同じように別のプロセスで動かして確かめる。
 
 use std::{
-    io::Read,
+    io::{Read, Write},
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc::channel},
     thread,
@@ -199,6 +199,78 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
     let (listener, seen) = new_screen();
     app.open(SECOND, home, SIZE, false, listener).unwrap();
     shows(&seen, "<|behind>");
+}
+
+#[test]
+fn joining_to_type_gets_no_replay_even_for_a_long_log_but_hears_an_early_exit() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = new_screen();
+    let (input, ready) = app.join_input(FIRST, home, listener).unwrap();
+    assert!(!ready);
+    assert_eq!(*seen.lock().unwrap(), "");
+    app.write(input, b"\x1b[6n", false);
+    app.detach(input, 0);
+    let join = || {
+        let (listener, seen) = new_screen();
+        let (id, ready) = app.join_input::<()>(FIRST, || unreachable!(), listener).unwrap();
+        app.detach(id, 0);
+        (ready, seen.lock().unwrap().clone())
+    };
+    until(|| join().0);
+    assert_eq!(join(), (true, String::new()));
+    let (listener, seen) = new_screen();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
+    shows(&seen, "<|\x1b[6n>");
+    let size = Size { cols: 91, rows: 7 };
+    app.resize(screen, size);
+    let log = "x".repeat(1024 * 1024 + 1);
+    app.write(screen, log.as_bytes(), false);
+    until(|| seen.lock().unwrap().ends_with(&log));
+    assert_eq!(join(), (true, String::new()));
+    let (listener, seen) = new_screen();
+    let (read, now) = app.join(FIRST, home, listener).unwrap();
+    assert_eq!(now, size);
+    assert!(seen.lock().unwrap().contains(&"x".repeat(1024 * 1024)));
+    app.detach(read, 0);
+    app.write(screen, b"exit", false);
+    until(|| running(&app) == 0);
+    assert_eq!(join(), (true, "<exit>".into()));
+}
+
+#[test]
+fn typing_uses_an_old_hosts_redraw_only_if_the_host_answers() {
+    let place = Place::new();
+    let listener = unix_socket::listen(&place.folder).unwrap();
+    let old = thread::spawn(move || {
+        for first in [true, false] {
+            let (mut stream, _) = listener.accept().unwrap();
+            Hello { protocol: wire::PROTOCOL, running: 1 }.send(&mut stream).unwrap();
+            stream.read_exact(&mut [0]).unwrap();
+            stream.write_all(&wire::frame(&[FIRST], &[])).unwrap();
+            for body in [b"".as_slice(), b"$ "] {
+                let (request, _) = wire::read(&mut stream).unwrap();
+                let wire::Request::Open { screen, keep: true, input_only: true, .. } = request else { panic!() };
+                let redraw = wire::Reply::Redraw { screen, seen: 0 };
+                if first {
+                    // 描き直しの後で切れた。この分は、つなぎ直した先の出力には数えない
+                    stream.write_all(&wire::frame(&redraw, &[b"old"])).unwrap();
+                    break;
+                }
+                stream.write_all(&wire::frame(&redraw, &[body])).unwrap();
+                let opened = serde_json::json!({"Opened":{"screen":screen, "result":{"Ok":null}}});
+                stream.write_all(&wire::frame(&opened, &[])).unwrap();
+                assert!(matches!(wire::read(&mut stream).unwrap().0, wire::Request::Detach { .. }));
+            }
+        }
+    });
+    let app = place.client();
+    for expected in [false, true] {
+        let (id, ready) = app.join_input(FIRST, home, Box::new(|_| {})).unwrap();
+        assert_eq!(ready, expected);
+        app.detach(id, 0);
+    }
+    old.join().unwrap();
 }
 
 #[test]

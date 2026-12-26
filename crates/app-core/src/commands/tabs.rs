@@ -173,12 +173,13 @@ impl Core {
                 let mut joined = self.join_terminal(terminal)?;
                 // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
                 let start = Instant::now();
-                while joined.output.is_empty() && !joined.ended && start.elapsed() < Duration::from_secs(3) {
+                while !joined.has_output && !joined.ended && start.elapsed() < Duration::from_secs(3) {
                     self.terminals.detach(joined.listener, 0);
                     std::thread::sleep(Duration::from_millis(50));
                     joined = self.join_terminal(terminal)?;
                 }
                 if joined.ended {
+                    self.terminals.detach(joined.listener, 0);
                     return Err(phrases::error_tab_ended(Arg::Text(tab)));
                 }
                 let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
@@ -199,9 +200,8 @@ impl Core {
             }
             "read" => {
                 let Read { tab, lines } = ask.read()?;
-                let joined = self.join_terminal(self.terminal_tab(&tab)?)?;
-                self.terminals.detach(joined.listener, 0);
-                Ok(terminal::text(&joined.output, joined.size, lines).into())
+                let (output, size) = self.read_terminal(self.terminal_tab(&tab)?)?;
+                Ok(terminal::text(&output, size, lines).into())
             }
             "label" => {
                 let Label { tab, text } = ask.read()?;

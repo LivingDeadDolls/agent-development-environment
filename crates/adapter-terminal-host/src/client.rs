@@ -39,11 +39,19 @@ pub enum HostError<E> {
     Lost(String),
 }
 
-/// 開けたら、シェルの大きさ（前の版のホストなら None）。
-type Opened = Result<Option<Size>, Refusal>;
+/// 開けたら、シェルの大きさ（前の版のホストなら None）と、出力があったか。
+type Opened = Result<(Option<Size>, bool), Refusal>;
+
+enum Mode {
+    Screen { size: Size, restart: bool },
+    Read,
+    Input,
+}
 
 struct Screen {
     listener: Arc<Mutex<Listener>>,
+    /// 前の版のホストは、打ち込むだけでも開けたという返事より先に描き直しを送る
+    has_output: bool,
     /// 開けたかの返事を待っている相手
     waiting: Option<Sender<Opened>>,
 }
@@ -110,7 +118,7 @@ impl Client {
         restart: bool,
         listener: Listener,
     ) -> Result<ListenerId, HostError<E>> {
-        let (screen, _) = self.attach(terminal, start, size, false, restart, listener)?;
+        let (screen, _, _) = self.attach(terminal, start, Mode::Screen { size, restart }, listener)?;
         lock(&self.shown).insert(screen, (terminal, size));
         Ok(screen)
     }
@@ -122,27 +130,47 @@ impl Client {
         start: impl FnOnce() -> Result<Start, E>,
         listener: Listener,
     ) -> Result<(ListenerId, Size), HostError<E>> {
-        let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
-        self.attach(terminal, start, shown.unwrap_or(Size { cols: 80, rows: 24 }), true, false, listener)
+        let (screen, size, _) = self.attach(terminal, start, Mode::Read, listener)?;
+        Ok((screen, size))
+    }
+
+    /// 打ち込むために付く。出力があったかを番号と一緒に返す。描き直しが届くのは前の版のホストだけ。
+    pub fn join_input<E>(
+        &self,
+        terminal: TerminalId,
+        start: impl FnOnce() -> Result<Start, E>,
+        listener: Listener,
+    ) -> Result<(ListenerId, bool), HostError<E>> {
+        let (screen, _, has_output) = self.attach(terminal, start, Mode::Input, listener)?;
+        Ok((screen, has_output))
     }
 
     fn attach<E>(
         &self,
         terminal: TerminalId,
         start: impl FnOnce() -> Result<Start, E>,
-        size: Size,
-        keep: bool,
-        restart: bool,
+        mode: Mode,
         listener: Listener,
-    ) -> Result<(ListenerId, Size), HostError<E>> {
+    ) -> Result<(ListenerId, Size, bool), HostError<E>> {
+        let input_only = matches!(mode, Mode::Input);
+        let (size, keep, restart) = match mode {
+            Mode::Screen { size, restart } => (size, false, restart),
+            Mode::Read | Mode::Input => {
+                let shown = lock(&self.shown).values().find(|(shown, _)| *shown == terminal).map(|(_, size)| *size);
+                (shown.unwrap_or(Size { cols: 80, rows: 24 }), true, false)
+            }
+        };
         let opening = || self.opening.read().unwrap_or_else(|e| e.into_inner());
         let lost = || HostError::Lost("the host went away".into());
         let listener = Arc::new(Mutex::new(listener));
         let before = self.vanished.load(Ordering::SeqCst);
         // 途中でホストが切れたら None
         let open = |screen, start: Option<Start>| {
-            let (folder, start) = (start.as_ref().map(|start| start.folder.clone()), start.unwrap_or_default());
-            Request::Open { screen, terminal, folder, shell: start.shell, env: start.env, keep, size, restart }
+            let (folder, shell, env) = match start {
+                Some(Start { folder, shell, env }) => (Some(folder), shell, env),
+                None => Default::default(),
+            };
+            Request::Open { screen, terminal, folder, shell, env, keep, input_only, size, restart }
         };
         let ask = || -> Result<_, HostError<E>> {
             let asking = opening();
@@ -187,7 +215,7 @@ impl Client {
             answer => Ok(answer),
         };
         match result {
-            Ok(Ok(now)) => Ok((screen, now.unwrap_or(size))),
+            Ok(Ok((now, has_output))) => Ok((screen, now.unwrap_or(size), has_output)),
             Ok(Err(Refusal::Pty(e))) => {
                 self.detach(screen, 0);
                 Err(HostError::Pty(e))
@@ -530,7 +558,7 @@ impl Link {
         let Some(screens) = &mut *screens else { return answer };
         if let Some(listener) = listener {
             // 返事を待つ印と一緒に入れる。別々にすると、間に切れたときに、開いていない画面に終わりを知らせてしまう
-            screens.insert(screen, Screen { listener, waiting: Some(waiting) });
+            screens.insert(screen, Screen { listener, has_output: false, waiting: Some(waiting) });
         } else if let Some(screen) = screens.get_mut(&screen) {
             screen.waiting = Some(waiting);
         } else {
@@ -556,8 +584,11 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
     };
     match reply {
         Reply::Redraw { screen, seen } => {
-            let (seen, unseen) = body.split_at(seen.min(body.len()));
-            show(screen, Output::Redraw { seen, unseen });
+            if let Some(screen) = screens.get_mut(&screen) {
+                screen.has_output = !body.is_empty();
+                let (seen, unseen) = body.split_at(seen.min(body.len()));
+                lock(&screen.listener)(Output::Redraw { seen, unseen });
+            }
         }
         Reply::Data { screen } => show(screen, Output::Data(body)),
         Reply::Exit { screen } => {
@@ -568,9 +599,11 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
             }
         }
         Reply::Busy { .. } => {}
-        Reply::Opened { screen, result, size } => {
-            if let Some(waiting) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
-                let _ = waiting.send(result.map(|()| size));
+        Reply::Opened { screen, result, size, has_output } => {
+            if let Some(screen) = screens.get_mut(&screen)
+                && let Some(waiting) = screen.waiting.take()
+            {
+                let _ = waiting.send(result.map(|()| (size, has_output || screen.has_output)));
             }
         }
     }
@@ -589,7 +622,7 @@ mod tests {
         let (heard, hear) = channel();
         for (screen, heard) in [(1, heard.clone()), (2, heard)] {
             let listener: Listener = Box::new(move |o| heard.send((screen, o == Output::Exit)).unwrap());
-            let screen_of = Screen { listener: Arc::new(Mutex::new(listener)), waiting: None };
+            let screen_of = Screen { listener: Arc::new(Mutex::new(listener)), has_output: false, waiting: None };
             lock(&link.screens).as_mut().unwrap().insert(screen, screen_of);
         }
         io::Write::write_all(&mut host, &wire::frame(&Reply::Exit { screen: 1 }, &[])).unwrap();
