@@ -6,6 +6,7 @@ mod tasks;
 
 use std::{
     fs::{File, TryLockError},
+    io::Write,
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -60,11 +61,11 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
 
 /// `path` は DB の場所。空きがほとんど無いと、SQLite は隣にファイルを作れず、壊れているときと同じエラーを返すので、書いてみて見分ける。
 fn refused(e: rusqlite::Error, path: &Path) -> StoreError {
-    let probe = path.with_extension("probe");
     let no_room = || {
-        let tried = std::fs::write(&probe, [1; 64 * 1024]);
-        let _ = std::fs::remove_file(&probe);
-        tried.is_err_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
+        let Some(folder) = path.parent() else { return false };
+        tempfile::tempfile_in(folder)
+            .and_then(|mut probe| probe.write_all(&[1; 64 * 1024]))
+            .is_err_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
     };
     match e.sqlite_error_code() {
         Some(ErrorCode::DiskFull) => StoreError::Full,
@@ -146,6 +147,18 @@ mod tests {
 
     fn board(db: &Database) -> Result<Board, StoreError> {
         TaskRepository::load(db)
+    }
+
+    #[test]
+    fn probing_for_free_space_leaves_existing_files_alone() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        std::fs::create_dir(&path).unwrap();
+        let neighbor = folder.path().join("state.probe");
+        std::fs::write(&neighbor, "keep").unwrap();
+        assert!(matches!(Database::open(&path), Err(StoreError::Failed(_))));
+        assert_eq!(std::fs::read_to_string(neighbor).unwrap(), "keep");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2);
     }
 
     #[test]

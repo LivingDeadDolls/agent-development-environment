@@ -58,6 +58,49 @@ fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file(
 }
 
 #[test]
+fn resolving_checks_for_markers_even_beyond_the_preview_limit() {
+    let place = clashing();
+    assert_eq!(place.does(|hand| hand.update(true)), Err(ChangeError::Conflicted));
+    let large = "x".repeat((2 << 20) + 1);
+    place.write("a", format!("{large}\n{}", read(&place, "a")));
+    let resolve = || place.does(|hand| hand.resolve("a", Take::Now));
+    assert_eq!(resolve(), Err(ChangeError::Conflicted));
+    assert!(!place.git(&["ls-files", "-u", "--", "a"]).is_empty());
+    fs::remove_file(place.at("a")).unwrap();
+    fs::create_dir(place.at("a")).unwrap();
+    assert!(resolve().is_err(), "読めなかったものをステージしない");
+    fs::remove_dir(place.at("a")).unwrap();
+    place.write("a", format!("{large}\nresolved\n"));
+    resolve().unwrap();
+    assert!(place.git(&["ls-files", "-u", "--", "a"]).is_empty());
+    fs::remove_file(place.at("b")).unwrap();
+    place.does(|hand| hand.resolve("b", Take::Now)).unwrap();
+    assert!(place.git(&["ls-files", "-u", "--", "b"]).is_empty(), "手で消して直せる");
+}
+
+#[test]
+fn a_conflict_can_be_resolved_by_deleting_the_whole_folder_but_not_through_a_link() {
+    let place = Place::new();
+    place.write("dir/a", "first");
+    place.commit("first");
+    place.git(&["switch", "-q", "-c", "fix"]);
+    place.write("dir/a", "fix");
+    place.commit("fix");
+    place.git(&["switch", "-q", "main"]);
+    place.write("dir/a", "main");
+    place.commit("main");
+    place.git(&["switch", "-q", "fix"]);
+    assert_eq!(place.does(|hand| hand.update(true)), Err(ChangeError::Conflicted));
+    fs::remove_dir_all(place.at("dir")).unwrap();
+    symlink("missing", place.at("dir")).unwrap();
+    let resolve = || place.does(|hand| hand.resolve("dir/a", Take::Now));
+    assert_eq!(resolve(), Err(ChangeError::Moved));
+    fs::remove_file(place.at("dir")).unwrap();
+    resolve().unwrap();
+    assert!(place.git(&["ls-files", "-u", "--", "dir/a"]).is_empty());
+}
+
+#[test]
 fn simultaneous_merges_of_the_same_path_do_not_share_inputs() {
     let places = ["left", "right"].map(|name| {
         let place = clashing();
