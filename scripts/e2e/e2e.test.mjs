@@ -693,6 +693,11 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
   await reads(front(2), '引数: --model|haiku');
   click('popupbutton', 'プラグインで開く');
+  // キーで横の一覧だけを閉じ、親の行からもう一度開ける
+  key('right');
+  await sees('会話を再開');
+  key('left');
+  await gone('会話を再開');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '会話を再開');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
