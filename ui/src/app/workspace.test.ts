@@ -59,6 +59,16 @@ test('作ったタスクは、返事より先に一覧を読み直しても、1 
   assert.deepEqual(workspace.board.tasks, [task]);
 });
 
+test('worktree を作るとき、取得とコピーの両方が失敗したら、両方の警告を出す', async () => {
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  for (const stale of [false, true]) for (const incomplete of [false, true]) {
+    const workspace = new Workspace({ addTask: async () => ({ task: { id: 1 }, stale, incomplete }) });
+    assert.equal(await workspace.addTask(1, 'a', 'topic'), 1);
+    const shown = [workspace.error?.key, workspace.error?.also?.key].filter(Boolean);
+    assert.deepEqual(shown, [stale && 'task-worktree-stale', incomplete && 'task-worktree-incomplete'].filter(Boolean));
+  }
+});
+
 test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const board = (icon: string | null) => ({ opened: null, projects: [{ id: 1, name: 'a', path: '/a', folder_name: 'a', icon }], tasks: [] });

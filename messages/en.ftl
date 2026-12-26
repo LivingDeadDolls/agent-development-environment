@@ -400,10 +400,16 @@ setup-ask =
     Run this?
     Enter to run   Ctrl+C to cancel
 setup-ask-files =
-    Run these files from the repository? (Allowed until they change)
+    Run .worktreesetup now?
+    Permission applies to this repository until the file changes.
     Enter to allow and run   Ctrl+C to cancel
+setup-ask-both =
+    Run .worktreesetup now and allow .worktreecleanup to run before worktree deletion?
+    Permission applies to each file in this repository until its contents change.
+    Enter to allow both and run setup   Ctrl+C to cancel
 setup-ask-cleanup =
-    Run this file before the worktree is deleted? (Allowed until it changes)
+    Allow .worktreecleanup to run before worktree deletion?
+    Permission applies to this repository until the file changes.
     Enter to allow   Ctrl+C to cancel
 project-fold = Collapse { $project }
 project-unfold = Expand { $project }
@@ -954,6 +960,7 @@ terminal-reopen = Reopen
 terminal-replace = End All and Open
 
 cli-not-running = { -app } isn't running
+cli-invalid-reply = The app did not return a valid response
 cli-misused = Invalid usage: { $words }. Run "{ $name } help" to see how to use it
 cli-usage =
     Usage: { $name } <object> <action> [arguments]
@@ -994,7 +1001,10 @@ cli-usage =
     tab split [tab] [--side side] [--kind kind] [--data JSON]
                                         Split a tab and print the number of the new one
     tab focus <tab>                     Show a tab on the screen
-    tab send <tab> <text> [--enter]     Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too
+    tab send <tab> <text> [--enter] [--if-idle]
+                                        Type text. With --enter, press Enter after it. In a shell, line breaks in the text run it too.
+                                        With --if-idle, check before sending text and again before pressing Enter. Stop if the tab
+                                        is busy or its state is unknown
     tab prompt <tab> <text>             Paste into the input of the running agent and send. Refused if no agent is running, or it is
                                         waiting for an answer
     tab read [tab] [--lines count]      Print the text on the screen. With --lines, print that many of the last lines,
@@ -1134,9 +1144,12 @@ cli-usage =
     Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
     Add --json to print the result as JSON.
     Exit codes: 0 for success, 1 for failure (such as a wrong value), 2 for wrong usage, 3 when the app isn't running.
-    The running command in tab list is also empty before it starts and between commands. To wait for the end,
-    write to a file at the end of the text you send
-    (e.g. tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter).
+    The running command in tab list is also empty before it starts and between commands. Create a temporary
+    directory for each run. This example waits up to 10 minutes for the result.
+    dir=$(mktemp -d) && to=$({ $name } quote "$dir/code") &&
+      { $name } tab send 3.7 "npm test && echo 0 > $to || echo 1 > $to" --enter &&
+      for _ in $(seq 600); do [ -s "$dir/code" ] && break; sleep 1; done &&
+      cat "$dir/code"
 
 cli-no-task = Can't tell which task you mean. Give its number with --task or the TASK_ID environment variable
 cli-no-tab = Can't tell which tab you mean. Give its number
@@ -1194,6 +1207,8 @@ error-page-no-notes = There are no notes to send
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again
+error-tab-busy = A command is running or suspended in tab { $tab }. Input stopped
+error-tab-idle-unknown = Couldn’t confirm that tab { $tab } was idle. Input stopped
 error-agent-unknown = “{ $plugin }” can’t start an agent with instructions
 error-tab-border = There is no split border to move: { $tab }
 error-unsaved = There are unsaved changes. To discard them, add --force: { $files }

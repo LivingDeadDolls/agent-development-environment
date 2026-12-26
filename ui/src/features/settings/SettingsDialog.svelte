@@ -12,12 +12,12 @@
   import ValueField from '../../components/ValueField.svelte';
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { find } from '../../domain/search.ts';
-  import { textOf } from '../../domain/shortcut.ts';
+  import type { Shortcut } from '../../domain/shortcut.ts';
   import { projectLabels } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
   import BrowserPage from './BrowserPage.svelte';
   import EditorPage from './EditorPage.svelte';
-  import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
+  import { itemsOf, PAGES, shortcutItems, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
   import ProjectPage from './ProjectPage.svelte';
@@ -35,6 +35,7 @@
   let project = $state(untrack(() => at.project ?? null));
   /** 詳細を開いているプラグイン */
   let plugin = $state(untrack(() => at.plugin ?? null));
+  let subpage = $state(untrack(() => at.subpage ?? null));
   const t = getTranslate();
   const format = getFormat();
   const host = getHost();
@@ -66,26 +67,33 @@
 
   let dialog: ReturnType<typeof PagesDialog>;
   let query = $state('');
-  let keys = $state.raw<Item[]>([]);
-  const readings = getReadings();
-  const items = $derived([...itemsOf(t, installed.all, project, project), ...keys]);
-  const found = $derived(query.trim() ? find(items, query, readings.all) : null);
-  onMount(async () => {
+  // 検索結果とショートカットのページで同じ一覧を使う。後から届いた古い表には戻さない
+  let shortcuts = $state.raw<Shortcut[]>([]);
+  let requested = 0;
+  async function loadShortcuts() {
+    const turn = ++requested;
     const all = await settings.shortcuts();
-    keys = all.map(({ id, group, title }): Item => {
-      const [item, detail] = [`shortcuts.${id}`, t('settings-place', { page: t(PAGES.shortcuts.label), part: textOf(format, group) })];
-      return { id: item, label: textOf(format, title), detail, words: id.replaceAll('-', ' '), icon: 'keyboard', place: { page: 'shortcuts', items: [item] } };
-    });
-    await readings.learn(items.map(({ label }) => label));
+    if (turn === requested) shortcuts = all;
+  }
+  $effect(() => {
+    void [settings.config, installed.all];
+    void loadShortcuts();
+  });
+  const readings = getReadings();
+  const items = $derived([...itemsOf(t, installed.all, project, project), ...shortcutItems(format, shortcuts)]);
+  const found = $derived(query.trim() ? find(items, query, readings.all) : null);
+  $effect(() => {
+    const names = items.map(({ label }) => label);
+    untrack(() => void readings.learn(names));
   });
   // 「検索…」のキー（⌘F）は、開いている間は、ここの検索欄のもの
   onMount(() => host.onMenu((command) => command === 'find' && document.querySelectorAll('dialog[open]').length === 1 && dialog.focusSearch()));
   /** 見つけたものへ移った回数。分類の中身を作り直して、編集の途中の画面（テーマなど）から戻す */
   let moves = $state(0);
   function go(place: Place) {
-    [page, project, plugin] = [place.page, place.project ?? null, place.plugin ?? null];
+    [page, project, plugin, subpage] = [place.page, place.project ?? null, place.plugin ?? null, place.subpage ?? null];
     moves++;
-    void dialog.reveal(place.items ?? []);
+    if (place.items) void dialog.reveal(place.items);
   }
   onMount(() => void (at.items && dialog.reveal(at.items)));
   function onkeydown(event: KeyboardEvent) {
@@ -208,7 +216,7 @@
   {:else if page === 'notifications'}
     <NotificationsPage />
   {:else if page === 'shortcuts'}
-    <ShortcutsPage />
+    <ShortcutsPage all={shortcuts} load={loadShortcuts} />
   {:else if page === 'terminal'}
     <Section title={t('settings-section-start')}>
       <Row label={t('settings-shell')} detail={t('settings-shell-detail')}>
@@ -252,7 +260,10 @@
   {:else}
     {#if page === 'plugins'}
       {#if chosen}<p class="note">{t('settings-project-note', { project: labels.get(chosen.id)! })}</p>{/if}
-      <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
+      <!-- 対象が変わったら、前の値を見せたり新しい対象に書き込んだりしないように、欄ごと作り直す -->
+      {#key chosen?.id}
+        <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} bind:turned={subpage} />
+      {/key}
     {:else if chosen && page === 'worktree'}
       {#key chosen.id}<WorktreePage project={chosen} />{/key}
     {:else if chosen}

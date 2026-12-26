@@ -96,6 +96,10 @@ fn name(root: &Path, git: Option<&Git>, path: &Path) -> Option<String> {
             }
         }
         if !path.starts_with(root) && path.starts_with(&git.top) {
+            // 親の規則は作業フォルダの中にも効く
+            if path.ends_with(".gitignore") && path.parent().is_some_and(|parent| root.starts_with(parent)) {
+                return Some(".gitignore".into());
+            }
             return Some(GIT.into());
         }
     }
@@ -190,6 +194,18 @@ mod tests {
         assert_eq!(part("/w/web/api/a.rs").as_deref(), Some("a.rs"));
         assert_eq!(part("/w/web/ui/a.ts").as_deref(), Some(".git"));
         assert_eq!(name(Path::new("/w/plain"), None, Path::new("/w/plain/a")).as_deref(), Some("a"));
+    }
+
+    #[test]
+    fn changes_to_ignore_rules_in_ancestors_refresh_every_open_folder() {
+        let git = Git { top: "/w/web".into(), own: "/w/web/.git".into(), shared: "/w/web/.git".into() };
+        let root = Path::new("/w/web/apps/api");
+        for path in [".gitignore", "apps/.gitignore", "apps/api/.gitignore"] {
+            let mut found = Found::default();
+            found.add(name(root, Some(&git), &git.top.join(path)));
+            assert!(found.all, "{path}");
+        }
+        assert_eq!(name(root, Some(&git), &git.top.join("apps/ui/.gitignore")).as_deref(), Some(".git"));
     }
 
     #[test]

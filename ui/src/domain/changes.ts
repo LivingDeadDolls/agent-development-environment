@@ -200,6 +200,14 @@ export function changeRows(files: ChangedFile[], tree: boolean, closed: Readonly
   return rows;
 }
 
+/** Shift で範囲を広げる。始点が絞り込みや外部の操作で消えていたら、押した行から選び直す。 */
+export function extendSelection(rows: ChangeRow[], anchor: string | null, row: ChangeRow) {
+  const from = rows.findIndex((one) => one.id === anchor);
+  const to = rows.indexOf(row);
+  const range = from < 0 ? [row] : rows.slice(Math.min(from, to), Math.max(from, to) + 1);
+  return { anchor: from < 0 ? row.id : anchor, selected: new Set(range.filter(({ type }) => type !== 'group').map((one) => one.id)) };
+}
+
 /** 一緒に操作できる置き場所 */
 const together = (area: Area): Area[] => (area === 'unstaged' || area === 'untracked' ? ['unstaged', 'untracked'] : [area]);
 

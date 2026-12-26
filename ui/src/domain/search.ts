@@ -130,7 +130,7 @@ function nearly(text: string, { word, allowed, parts }: ReturnType<typeof forGue
 }
 
 /** 打った文字を、空白で区切った言葉に分ける。`"…"` で囲んだものは、空白も含めて 1 つ */
-const wordsOf = (query: string) => (fold(query).match(/"[^"]+|[^\s"]+/g) ?? []).map((word) => word.replace('"', ''));
+const wordsOf = (query: string) => (fold(query).match(/"[^"]*"?|[^\s"]+/g) ?? []).map((word) => word.replaceAll('"', '')).filter(Boolean);
 
 /**
  * 全部の言葉が見つかるものを、点の高い順（同じ点なら、元の順）に返す。

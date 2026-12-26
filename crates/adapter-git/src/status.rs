@@ -57,7 +57,8 @@ impl Repository {
         let mut changes = Changes {
             top: self.top.display().to_string(),
             prefix: self.prefix.clone(),
-            base: base.filter(|base| Some(&base.name) != branch.as_ref()),
+            base: base
+                .filter(|base| Some(base.name.strip_prefix("refs/heads/").unwrap_or(&base.name)) != branch.as_deref()),
             branch,
             head,
             upstream,

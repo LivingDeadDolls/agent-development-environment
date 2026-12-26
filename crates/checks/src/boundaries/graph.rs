@@ -40,14 +40,17 @@ impl Graph {
         Ok(Self { names, members, direct })
     }
 
-    /// workspace の crate の、直接の依存の名前。
-    pub fn direct_names(&self, member: &str) -> BTreeSet<String> {
+    /// workspace 内への直接の依存。名前が同じ外部パッケージは含めない。
+    pub fn direct_members(&self, member: &str) -> BTreeSet<String> {
         self.members
             .get(member)
             .and_then(|id| self.direct.get(id))
             .into_iter()
             .flatten()
-            .map(|d| self.name(d))
+            .filter_map(|id| {
+                let name = self.name(id);
+                (self.members.get(&name) == Some(id)).then_some(name)
+            })
             .collect()
     }
 
@@ -87,7 +90,7 @@ mod tests {
             ] },
         });
         let graph = Graph::from_metadata(&meta).unwrap();
-        assert_eq!(graph.direct_names("kernel"), ["x".into()].into());
+        assert!(graph.direct_members("kernel").is_empty());
         assert_eq!(graph.transitive_names("kernel"), ["tokio".into(), "x".into()].into());
     }
 }

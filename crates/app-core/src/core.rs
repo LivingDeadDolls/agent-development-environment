@@ -351,7 +351,7 @@ impl Core {
     ) -> Result<(Added, [Receiver<()>; 2]), Message> {
         // origin に最新のものを聞いている間に、付けてもらう
         let unnamed = worktree.is_some_and(|branch| branch.trim().is_empty()) && !title.trim().is_empty();
-        let naming = unnamed.then(|| self.name_branch(project, title));
+        let naming = unnamed.then(|| self.name_branch(project, title, by));
         let suggest = || naming.and_then(|wait| wait());
         let added = self.tasks()?.add_task(project, title, worktree, suggest).map_err(task_error)?;
         let task = added.task.id;
@@ -383,7 +383,7 @@ impl Core {
         self.terminals.ready().map_err(host_error)?;
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
         if with_worktree {
-            self.clean_up(task, cleanup)?;
+            self.clean_up(task, cleanup, by)?;
         }
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -618,7 +618,7 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        self.setups.start(terminal, Start { folder, shell, env })
+        self.setups.start(terminal, Start { folder, shell, env }, &self.events)
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。

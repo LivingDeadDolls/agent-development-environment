@@ -397,10 +397,16 @@ setup-ask =
     実行しますか？
     Enter 実行   Ctrl+C 中止
 setup-ask-files =
-    このリポジトリのファイルを実行しますか？（中身が変わるまで有効）
+    この .worktreesetup を今すぐ実行しますか？
+    このリポジトリでは、内容が変わるまで許可を記憶します。
     Enter 許可して実行   Ctrl+C 中止
+setup-ask-both =
+    この .worktreesetup を今すぐ実行し、ワークツリーの削除前に .worktreecleanup を実行することも許可しますか？
+    このリポジトリでは、それぞれの内容が変わるまで許可を記憶します。
+    Enter 両方を許可してセットアップを実行   Ctrl+C 中止
 setup-ask-cleanup =
-    ワークツリーの削除前に、このファイルを実行しますか？（中身が変わるまで有効）
+    ワークツリーの削除前に .worktreecleanup を実行することを許可しますか？
+    このリポジトリでは、内容が変わるまで許可を記憶します。
     Enter 許可   Ctrl+C 中止
 project-fold = { $project } のタスク一覧を折りたたむ
 project-unfold = { $project } のタスク一覧を展開
@@ -921,6 +927,7 @@ terminal-reopen = 開き直す
 terminal-replace = すべて終了して開く
 
 cli-not-running = { -app } が起動していません
+cli-invalid-reply = アプリから正しい応答を受け取れませんでした
 cli-misused = 使い方が違います: { $words }。「{ $name } help」で使い方を表示します
 cli-usage =
     使い方: { $name } <対象> <操作> [引数]
@@ -959,7 +966,9 @@ cli-usage =
     tab split [タブ] [--side 向き] [--kind 種類] [--data JSON]
                                         タブを分割して開き、その番号を出す
     tab focus <タブ>                    タブを画面に出す
-    tab send <タブ> <文字> [--enter]    文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される
+    tab send <タブ> <文字> [--enter] [--if-idle]
+                                        文字を打ち込む。--enter を付けると、続けて Enter を押す。シェルでは、文字の中の改行でも実行される。
+                                        --if-idle を付けると、文字と Enter を送る直前にタブが空いていると確認できなければ、そこで止める
     tab prompt <タブ> <文>              動いているエージェントの入力欄に貼り付けて、送る。エージェントが動いていないか、確認待ちなら断る
     tab read [タブ] [--lines 行数]      画面の文字を出す。行数を付けると、流れて消えた分も含めた最後のその行数
                                         （10000 行まで）
@@ -1089,8 +1098,12 @@ cli-usage =
     「--」で始まる値は、前に「--」を付けて渡します（例: tab send 3.7 -- --help）。
     --json を付けると、結果を JSON で出します。
     終了コードは、0 が成功、1 が失敗（引数の値の間違いなど）、2 が書き方の間違い、3 が未起動です。
-    tab list の「動いているコマンド」は、始まる前や合間にも空になります。終わりを待つには、打ち込む文字の最後で
-    ファイルに書かせます（例: tab send 3.7 'npm test && echo 0 > /tmp/done || echo 1 > /tmp/done' --enter）。
+    tab list の「動いているコマンド」は、始まる前や合間にも空になります。実行ごとに一時フォルダを作り、
+    終了時に結果を書き込ませます。次の例は結果を最長10分待ちます。
+    dir=$(mktemp -d) && to=$({ $name } quote "$dir/code") &&
+      { $name } tab send 3.7 "npm test && echo 0 > $to || echo 1 > $to" --enter &&
+      for _ in $(seq 600); do [ -s "$dir/code" ] && break; sleep 1; done &&
+      cat "$dir/code"
 
 cli-no-task = どのタスクか分かりません。--task か環境変数 TASK_ID で、番号を指定してください
 cli-no-tab = どのタブか分かりません。番号を指定してください
@@ -1148,6 +1161,8 @@ error-page-no-notes = 渡すメモがありません
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
+error-tab-busy = タブ { $tab } でコマンドが実行中か一時停止中のため、入力を中止しました
+error-tab-idle-unknown = タブ { $tab } が空いているか確認できないため、入力を中止しました
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
 error-tab-border = 動かせる分割の境目がありません: { $tab }
 error-unsaved = 保存していない変更があります。失ってもよければ、--force を付けてください: { $files }
