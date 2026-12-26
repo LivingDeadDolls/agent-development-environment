@@ -153,6 +153,20 @@ impl History {
         if self.settings.lines {
             out.extend(b"\x1b(0");
         }
+        // 大きさの印を入れないなら、1 バイトずつ調べず、前の画面に渡した所で分けてそのまま写す。
+        if sizes.peek().is_none() {
+            let mut seen = self.tail.len() - self.unseen();
+            out.reserve(seen);
+            let mut unseen = Vec::with_capacity(self.unseen());
+            let (first, second) = self.tail.as_slices();
+            for part in [first, second] {
+                let (old, new) = part.split_at(seen.min(part.len()));
+                out.extend_from_slice(old);
+                unseen.extend_from_slice(new);
+                seen -= old.len();
+            }
+            return (out, unseen);
+        }
         let start = self.received - self.tail.len();
         let seen = self.received - self.unseen();
         let mut split = None;
@@ -985,6 +999,26 @@ mod tests {
     }
 
     #[test]
+    fn a_wrapped_tail_can_be_split_at_any_byte() {
+        let bytes = "\x1b[31m語\x1b[m\x1b[6n".as_bytes();
+        // 「語」の途中でリングが折り返すように並べる。
+        let mut tail = VecDeque::with_capacity(bytes.len());
+        tail.extend(&bytes[6..]);
+        for &byte in bytes[..6].iter().rev() {
+            tail.push_front(byte);
+        }
+        assert!(!tail.as_slices().1.is_empty());
+        let mut log = History { tail, received: bytes.len(), ..history(&[]) };
+        for split in 0..=bytes.len() {
+            log.seen();
+            log.unsee(bytes.len() - split);
+            let (seen, unseen) = log.replay();
+            assert_eq!(seen, &bytes[..split]);
+            assert_eq!(unseen, &bytes[split..]);
+        }
+    }
+
+    #[test]
     fn output_no_screen_has_seen_comes_separately_once() {
         let mut history = history(&[b"seen"]);
         history.push(b"\x1b[6n", false);
@@ -993,6 +1027,9 @@ mod tests {
         history.seen();
         assert_eq!(history.replay(), (b"seen\x1b[6n?".to_vec(), vec![]));
         history.push(&[b'x'; TAIL + 1], false);
-        assert_eq!(history.replay().1, vec![b'x'; TAIL]);
+        let (seen, unseen) = history.replay();
+        assert_eq!(unseen, vec![b'x'; TAIL]);
+        // 上限からあふれた出力を描いた分は、常に前の画面に渡した側に入る。
+        assert!(has(&seen, b"seen?x"));
     }
 }
