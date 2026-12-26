@@ -3,6 +3,7 @@ import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import type { ChangedFile } from '../domain/changes.ts';
+import { notesByPath, type Note } from '../domain/review.ts';
 
 // ほかの試験と同時に動くので、キャッシュを分ける
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-changes-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
@@ -127,6 +128,46 @@ test('差分は、見えたものだけをまとめて読み、書き換えら�
   assert.deepEqual([a.text, a.opened], [['1', '2'], [{ from: 1, to: 2 }]]);
   assert.equal(diffs.of(1, { kind: 'unstaged' }), view);
   assert.notEqual(diffs.of(1, { kind: 'staged' }), view);
+});
+
+test('改名の前後のメモを一覧順に出し、濁点の違いだけなら二重に出さない', () => {
+  const path = 'ガイド.md';
+  const old = 'ブック.md';
+  const at = (id: number, path: string, old = false): Note => ({ id, path, old, from: 1, to: 1, quote: '', before: [], after: [], text: '', sent: null });
+  const notes = [at(9, old), at(3, path.normalize('NFD')), at(7, old.normalize('NFD'), true), at(4, path, true), at(1, 'other')];
+  const forFile = notesByPath(notes);
+  const renamed = file(path, { kind: 'renamed', old: old.normalize('NFD') });
+  assert.deepEqual(forFile(renamed, null), notes.slice(0, 4));
+  assert.deepEqual(forFile(renamed, {}), []);
+  assert.deepEqual(forFile(renamed, { 9: null, 3: [1, 1], 7: [2, 2] }), [notes[1], notes[2]]);
+  assert.deepEqual(forFile(renamed, { 9: [3, 3], 7: null }), [notes[0]], '行が変わったら、今の差分で絞り直す');
+  for (const other of [file(path), file(path, { kind: 'copied', old }), file(path, { kind: 'renamed', old: path }), file(path, { kind: 'renamed', old: path.normalize('NFD') })]) {
+    assert.deepEqual(forFile(other, null), [notes[1], notes[3]]);
+  }
+  assert.deepEqual(forFile(file('new', { kind: 'renamed', old }), null), [notes[0], notes[2]]);
+  const repeated = [notes[1], notes[0], notes[1]];
+  assert.deepEqual(notesByPath(repeated)(renamed, null), repeated, '元の一覧にある重複は残す');
+});
+
+test('同じパスと番号のメモでも、読み直す前や別のタスクのものは混ざらない', async () => {
+  const { ReviewStore } = await vite.ssrLoadModule('/src/app/reviews.svelte.ts');
+  const a = file('a');
+  let notes = [{ id: 1, path: 'a', text: 'first' }];
+  const other = [{ id: 1, path: 'a', text: 'other' }];
+  const store = new ReviewStore({ read: async (task: number) => ({ notes: task === 1 ? notes : other }) }, assert.fail);
+  const first = store.of(1);
+  const second = store.of(2);
+  await Promise.all([first.ready, second.ready]);
+  assert.deepEqual(first.notesFor(a, null), notes);
+  assert.deepEqual(second.notesFor(a, null), other);
+  notes = [{ id: 1, path: 'b', text: 'edited' }];
+  await first.load();
+  assert.deepEqual(first.notesFor(a, null), []);
+  assert.deepEqual(first.notesFor(file('b'), null), notes);
+  assert.deepEqual(store.of(2).notesFor(a, null), other);
+  notes = [];
+  await first.load();
+  assert.deepEqual(store.of(1).notesFor(file('b'), null), []);
 });
 
 test('メモを書いている間は、差分もメモの行も動かさず、書きかけのある差分は捨てない', async () => {

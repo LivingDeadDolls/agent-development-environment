@@ -150,8 +150,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
   const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
-  const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
-  const reviews = { of: () => review };
+  const { ReviewStore } = await vite.ssrLoadModule('/src/app/reviews.svelte.ts');
+  const reviews = new ReviewStore({ read: async () => ({ base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }) }, assert.fail);
+  const review = reviews.of(1);
+  await review.ready;
   const panel = (more: object) => drawPart('/src/features/changes/ChangesPanel.svelte', { task: 1 }, {}, {}, { reviews, changes: { of: () => ({ ...state, ...more }) } });
   assert.match(
     await panel({ failure: { key: 'error-change-failed' }, discarded: { id: '1', count: 1 } }),

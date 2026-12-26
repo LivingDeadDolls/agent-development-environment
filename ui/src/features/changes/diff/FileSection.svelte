@@ -9,7 +9,7 @@
   import FileCounts from '../../../components/FileCounts.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
-  import { samePath, split as splitPath } from '../../../domain/changes.ts';
+  import { split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
   import { diffRows, type Gap } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
@@ -63,8 +63,7 @@
   /** 前か後が無いものは、隠れている行も無い */
   const whole = $derived(file.kind === 'added' || file.kind === 'deleted');
   const lines = $derived.by(() => (patch ? diffRows(patch, split, diff.opened, diff.text).filter(({ type }) => type !== 'gap' || !whole) : []));
-  /** 名前を変えたファイルには、前の名前で付けたものも出す。ほかの範囲では、行の無いもの（後から書いた所に付けたもの）は出さない */
-  const notes = $derived(review.now.notes.filter(({ id, path }) => (samePath(path, file.path) || (file.kind === 'renamed' && samePath(path, file.old!))) && (view.live || diff.places[id])));
+  const notes = $derived(review.notesFor(file, view.live ? null : diff.places));
   const rows = $derived(withNotes(lines, notes, diff.places, diff.writing));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
   /** 行の番号の桁の数 */

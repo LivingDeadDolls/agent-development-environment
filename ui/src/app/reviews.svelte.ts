@@ -1,4 +1,4 @@
-import type { Recipient, Review, ReviewAct } from '../domain/review.ts';
+import { notesByPath, type Recipient, type Review, type ReviewAct } from '../domain/review.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ReviewPort } from '../ports/review.ts';
 import { toMessage } from './to-message.ts';
@@ -10,6 +10,8 @@ const SETTLE = 500;
 export class TaskReview {
   /** 読み終えるまでは空 */
   now = $state.raw<Review>({ base: null, branch: null, draft: '', viewed: [], notes: [] });
+  /** 読み直すたびに一度だけ分け、差分の全ファイルで使う。 */
+  notesFor = $derived(notesByPath(this.now.notes));
   readonly task: number;
   readonly port: ReviewPort;
   /** 初めに読み終えた */
