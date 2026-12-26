@@ -1,3 +1,5 @@
+import type { FilesConfig } from './config.ts';
+
 /** フォルダの中の 1 つ。パスは、作業フォルダから見たもの（区切りは /） */
 export interface Entry {
   path: string;
@@ -57,8 +59,14 @@ function addedBetween(marks: Marks, parent: string, path: string): boolean {
   return false;
 }
 
+/** パスのうち、ほかのパスのフォルダに入っていないもの。フォルダと、その中のものを一緒に動かすと、中のものは 2 度目に見つからない */
+export const outermost = (paths: readonly string[]): string[] => {
+  const all = new Set(paths);
+  return paths.filter((path) => !foldersAbove(path).some((folder) => all.has(folder)));
+};
+
 /** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。marks は sameNames でそろえたもの。 */
-export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks): Row[] {
+export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks, { hidden, ignored: others }: FilesConfig = { hidden: true, ignored: true }): Row[] {
   const rows: Row[] = [];
   /** まるごと無視されているか、まるごと新しいか（末尾が / の印）は、中の行に引き継ぐ。 */
   const visit = (folder: string, depth: number, ignored: boolean, inherited: boolean) => {
@@ -66,6 +74,7 @@ export function rowsOf(lists: Record<string, Listing | undefined>, open: Readonl
     const parent = same(folder);
     const allAdded = inherited || `${parent}/` in marks;
     for (const entry of list?.entries ?? []) {
+      if ((!hidden && /(^|\/)\./.test(entry.name)) || (!others && entry.ignored)) continue;
       const path = same(entry.path);
       const direct = marks[path];
       const expanded = entry.folder && open.has(entry.path) && !!lists[entry.path];

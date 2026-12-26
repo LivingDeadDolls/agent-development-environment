@@ -4,6 +4,7 @@
 
 - 依存の向きは `.dependency-cruiser.cjs`。
 - `domain`: 型と純粋関数。`ports`: interface。`adapters`: その実装。`app`: 組み立てと状態。`features`: 画面。
+- タスクごとのものなど、画面を開いたときに初めて作る状態（`app/` のクラス）は、`app/lasting.svelte.ts` の `lasting` で包んで作る。Svelte の `$derived` は、作ったときの部品が消えると変わらなくなるので、包まないと、画面を開き直したときに止まる。
 - 文章は `t('キー')`。`t` は `getTranslate()` で受け取る。キーと差し込む値は型で確かめられる。描く所の外で引くなら、`$derived` で包む（開いたまま言語を変えられるように）。
 - 外から届いたキーは型で確かめられないので、`Format` の形で引く。
 - 見た目の値は `src/app.css` の変数を使う。ボタン・入力欄・選ぶ欄・検索欄・ダイアログ・メニュー（ボタンは Menu、右クリックは ContextMenu）は `components/` の部品を使い、足りなければ部品に足す（画面ごとに作らない）。アイコンは `components/icons.ts` の表に足し、名前で使う。乗せたときの説明は、要素に `data-tooltip` を付ける。

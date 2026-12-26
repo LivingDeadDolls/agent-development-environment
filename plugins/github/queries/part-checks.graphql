@@ -1,0 +1,24 @@
+fragment Checks on PullRequest {
+  statusCheckRollup {
+    state
+    contexts(first: 100) {
+      totalCount
+      nodes {
+        __typename
+        ... on CheckRun {
+          id
+          databaseId
+          name
+          title
+          status
+          conclusion
+          startedAt
+          completedAt
+          detailsUrl
+          checkSuite { id app { name slug } workflowRun { databaseId event workflow { name } } }
+        }
+        ... on StatusContext { id context state description targetUrl createdAt }
+      }
+    }
+  }
+}

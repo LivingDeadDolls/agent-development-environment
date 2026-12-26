@@ -7,7 +7,10 @@ import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
+import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
 const test = (name, body) =>
@@ -42,7 +45,7 @@ const projectSettings = async (label) => {
   await sees('設定の分類');
   click('popupbutton', '設定の対象');
   click('statictext', label);
-  await sees('アプリ内の表示だけが変わり');
+  await sees('アプリ内での名前です');
 };
 const close = () => key('escape');
 /** 入力欄を、打った文字に置き換える。空なら、消すだけ */
@@ -311,6 +314,9 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   key('e', 'cmd', 'shift');
   await sees('ファイルの一覧');
+  // 開き直した後も、外で変わると変わる
+  writeFileSync(join(web, 'src/main/a8.txt'), '');
+  await sees('a8.txt');
   key('l', 'cmd');
   type('abc');
   await reads(front(1), 'abc');
@@ -318,6 +324,102 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   await gone('ファイルの一覧');
   assert.throws(() => cli(['panel', 'open', 'typo']), /使える名前: files/);
   rmSync(join(web, 'src'), { recursive: true });
+});
+
+test('ファイルを、名前でも、関数名でも、中身でも探して開ける', async () => {
+  mkdirSync(join(home, 'work/web-app/src'), { recursive: true });
+  writeFileSync(join(home, 'work/web-app/src/view.ts'), 'const a = 1;\nexport function showView() {}\n');
+  writeFileSync(join(home, 'work/web-app/src/view.test.ts'), 'showView();\n');
+  cli(['task', 'open', 1]);
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  type('view:2');
+  await sees('view.test.ts');
+  key('return');
+  await sees('2 行、1 列');
+  key('w', 'cmd');
+  key('p', 'cmd');
+  await sees('名前でファイルを開く');
+  // # は、⇧ と一緒に打つキー
+  key('3', 'shift');
+  type('showv');
+  await sees('showView');
+  key('return');
+  await sees('2 行、17 列');
+  key('w', 'cmd');
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('showview');
+  await sees('2 件（2 ファイル）');
+  shot('中身の検索');
+  click('row', 'export function showView() {}');
+  await sees('2 行、17 列');
+  // 仮のタブで見ている間も、続きは、検索の欄に打てる
+  type('x');
+  await sees('見つかりません');
+  // 開き直した後も、探せる。前の語は、打てば置き換わる
+  cli(['panel', 'close']);
+  key('f', 'cmd', 'shift');
+  await sees('すべてのファイルから検索');
+  type('const');
+  await sees('1 件（1 ファイル）');
+  cli(['panel', 'close']);
+  key('w', 'cmd');
+  await gone('view.ts を閉じる');
+  rmSync(join(home, 'work/web-app/src'), { recursive: true });
+});
+
+test('ファイルを開いて直すと保存でき、外で書き換えられていたら上書きせず、保存していない直しは残る', async () => {
+  const at = join(home, 'work/web-app/note.txt');
+  const text = () => readFileSync(at, 'utf8');
+  writeFileSync(at, 'one\r\ntwo\r\n');
+  cli(['task', 'open', 1]);
+  const tab = cli(['file', 'open', 'work/web-app/note.txt:2', '--task', 1]);
+  cli(['tab', 'focus', tab]);
+  await sees('2 行、1 列');
+  type('ab');
+  await sees('● note.txt');
+  key('s', 'cmd');
+  await gone('● note.txt');
+  assert.equal(text(), 'one\r\nabtwo\r\n', '直していない所と、改行の形は変えない');
+  // 打つたびに、合う所へ移る。欄を離れても、もう一度押せば戻る
+  key('f', 'cmd');
+  await sees('このファイルを検索');
+  type('two');
+  await sees('1 / 1');
+  // 閉じると、見つけた所が選ばれている。その手前へ
+  key('escape');
+  key('left');
+  // 直していなければ、外での書き換えにそろう
+  writeFileSync(at, 'agent\r\nabtwo\r\n');
+  await sees('agent');
+  type('c');
+  await sees('● note.txt');
+  writeFileSync(at, 'agent 2\r\nabtwo\r\n');
+  await sees('ファイルが外部で変更されました');
+  shot('ファイルを直す');
+  key('s', 'cmd');
+  await wait(500);
+  assert.equal(text(), 'agent 2\r\nabtwo\r\n', '決めるまで、上書きしない');
+  key('w', 'cmd');
+  await sees('「note.txt」の変更を保存しますか？');
+  assert.throws(() => cli(['tab', 'close', tab]), /保存していない変更があります/);
+  click('button', 'キャンセル');
+  await gone('変更を保存しますか？');
+  restart();
+  await sees('● note.txt');
+  click('button', '上書き保存');
+  await gone('● note.txt');
+  assert.equal(text(), 'agent\r\nabctwo\r\n');
+  // Enter で選ばれるのは、直しが失われないほう
+  type('z');
+  await sees('● note.txt');
+  key('w', 'cmd');
+  await sees('変更を保存しますか？');
+  key('return');
+  await gone('note.txt を閉じる');
+  assert.match(text(), /z/);
+  rmSync(at);
 });
 
 test('タブを足し、分割し、そろえ、広げ、外し、閉じる', async () => {
@@ -468,7 +570,7 @@ test('ターミナルの中を検索する', async () => {
 });
 
 test('設定の画面は、どの分類も開き、変えたものが保存されて反映される', async () => {
-  for (const [page, item] of [['一般', 'コマンドで操作'], ['表示', '画面の拡大率'], ['ターミナル', 'さかのぼれる行数'], ['通知', 'ほかのアプリを使っているとき'], ['ショートカット', '新しいタブ'], ['プラグイン', 'プラグインを追加']]) {
+  for (const [page, item] of [['一般', 'コマンドで操作'], ['表示', '画面の拡大率'], ['ターミナル', 'スクロールバックの行数'], ['通知', 'ほかのアプリの使用中'], ['ショートカット', '新しいタブ'], ['プラグイン', 'プラグインを追加']]) {
     await settings(page);
     await sees(item);
     close();
@@ -478,7 +580,7 @@ test('設定の画面は、どの分類も開き、変えたものが保存さ�
   click('checkbox', 'タブに名前を表示');
   await until(() => assert.match(config(), /tab_names = false/));
   // 上の操作で、ここまで送られている。隠れている欄を押すと、送る動きで、開いた一覧が閉じる
-  click('popupbutton', '作業の印');
+  click('popupbutton', '作業状態の表示');
   click('statictext', '記号');
   await until(() => assert.match(config(), /status_marks = "symbol"/));
   shot('設定');
@@ -540,7 +642,7 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   type('theme');
   key('return');
   type('da');
-  await gone('システムに合わせる');
+  await gone('"システム"');
   key('return');
   await until(() => assert.match(config(), /^theme = "dark"/m));
   cli(['config', 'reset', 'appearance.theme']);
@@ -556,7 +658,7 @@ test('ショートカットは、設定でキーを打つと変わり、ほか�
   click('button', '新しいタブ ⌘T');
   // 待っている間に打ったキーは、その操作をしない
   key('w', 'cmd');
-  await sees('⌘W は「タブを閉じる」で使っています');
+  await sees('⌘W は「タブを閉じる」に割り当て済みです');
   shot('ショートカット');
   key('n', 'ctrl', 'shift');
   await sees('新しいタブ ⌃⇧N');
@@ -590,18 +692,14 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
     click('statictext', name);
     await until(() => assert.match(config(), theme));
     await until(() => chosen(config()));
-    // 明るいときと暗いときで分けて選ぶのは、システムに合わせるときだけ
-    await gone('ダークのとき');
     close();
     await gone('設定の分類');
   };
-  await settings('表示');
-  await sees('ダークのとき');
-  close();
-  await gone('設定の分類');
   await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
   await near([0x3b, 0x42, 0x52]);
   shot('テーマ');
+  // 「システム」なら、前に選んだものは使わず、標準のライトとダーク
+  await choose('システム', /dark_theme = "colors.blue-gray"/, (text) => assert.doesNotMatch(text, /^theme =/m));
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);
@@ -652,21 +750,40 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /zshrc/);
   await settings('表示');
   await sees('背景.gif');
-  click('textfield', 'ウィンドウの透過');
+  click('textfield', 'ウィンドウの透明度');
   key('a', 'cmd');
   type('20');
   key('return');
   await until(() => assert.match(config(), /transparency = 20/));
   shot('背景の設定');
   cli(['config', 'reset', 'appearance.transparency']);
-  click('button', '外す');
-  await gone('画像の濃さ');
+  click('button', '画像を外す');
+  await gone('画像の不透明度');
   assert.doesNotMatch(config(), /background_image/);
   close();
   await gone('設定の分類');
   await near([0x15, 0x1a, 0x20]);
   cli(['config', 'reset', 'appearance.background_strength']);
   cli(['config', 'reset', 'appearance.theme']);
+});
+
+test('メールアドレスでアカウントを選ぶと、最初に一致した設定で起動する', async () => {
+  cli(['task', 'open', 1]);
+  for (const plugin of ['codex', 'claude']) {
+    const folder = `mail-${plugin}`;
+    mkdirSync(join(home, folder));
+    writeFileSync(join(home, folder, 'who'), 'me@example.com\n');
+    cli(['plugin', 'enable', plugin]);
+    cli(['config', 'set', `plugins.${plugin}.accounts`, `~/unused, 仕事=~/${folder}, =`]);
+    // 1 回目の検索で、普段のログインも含めて全件の結果が保存される。
+    assert.throws(() => cli([plugin, 'start', '--account', 'missing@example.invalid'], { from: 1 }), /アカウントが見つかりません/);
+    const tab = cli([plugin, 'start', '--account', 'me@example.com'], { from: 1 });
+    await accounts(tab, folder);
+    await badge(tab, '仕事');
+    cli(['tab', 'close', tab, '--force']);
+    cli(['config', 'reset', `plugins.${plugin}.accounts`]);
+    cli(['plugin', 'disable', plugin]);
+  }
 });
 
 test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {
@@ -689,12 +806,13 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   close();
   await gone('設定の分類');
   cli(['task', 'open', 2]);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
   await reads(front(2), '引数: --model|haiku');
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   // キーで横の一覧だけを閉じ、親の行からもう一度開ける
+  key('down');
   key('right');
   await sees('会話を再開');
   key('left');
@@ -731,7 +849,7 @@ const badge = (tab, expected) => until(() => assert.equal(JSON.parse(cli(['tab',
 /** 「+」の隣のメニューから開き、前に出たタブ。横に開く一覧があれば、その行も渡す。 */
 async function openFrom(task, ...items) {
   const before = front(task);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   for (const item of items) click('menuitem', item);
   return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
 }
@@ -766,7 +884,7 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   const stopped = talk(second);
   cli(['tab', 'send', second, '\x03']);
   await idle(second);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await reads(second, `引数: --model|haiku|--resume|${stopped}`);
@@ -877,7 +995,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await idle(work);
   await idle(forked);
   await badge(work, null);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await accounts(work, '.claude-work', '.claude-work');
@@ -896,7 +1014,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
   // 選べるものが無くなれば、メニューに並べない
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   await sees('会話を再開');
   await gone('アカウント選択');
@@ -1125,6 +1243,102 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   say(tab, 'idle');
 });
 
+/** ブラウザーの試験のサイトと、開いたタブ */
+let site;
+let web;
+test('アプリの中のブラウザーで、ページを開き、進み、戻り、別のタブで開く', async () => {
+  site = await serve({
+    '/': '<title>はじめ</title><h1>最初のページ</h1><a href=/next>次へ進む</a> <a href=/aside target=_blank>別のタブで開く</a>',
+    '/next': '<title>次</title><h1>2 つ目のページ</h1>',
+    '/aside': '<title>脇</title><h1>脇のページ</h1>',
+  });
+  cli(['task', 'open', 1]);
+  const before = front(1);
+  click('popupbutton', '種類を選んでタブを開く');
+  click('menuitem', 'ブラウザー');
+  web = await until(() => (front(1) === before ? assert.fail('タブが開かない') : front(1)));
+  act({ set_value: { role: 'textfield', name: 'アドレス', value: site.url('/') } });
+  key('return');
+  await sees('最初のページ');
+  await sees('はじめ を閉じる');
+  click('link', '次へ進む');
+  await sees('2 つ目のページ');
+  click('button', '戻る');
+  await sees('最初のページ');
+  shot('ブラウザー');
+  click('link', '別のタブで開く');
+  await sees('脇のページ');
+  assert.notEqual(front(1), web);
+  key('w', 'cmd');
+  await gone('脇のページ');
+  cli(['tab', 'focus', web]);
+  // 動いていないサーバー。理由が出て、前のページに戻れる
+  const dead = await serve({});
+  await dead.close();
+  cli(['browser', 'go', web, dead.url('/')]);
+  await sees('サーバーに接続できません');
+  click('button', '戻る');
+  await sees('最初のページ');
+  assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
+});
+
+test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り、要素に付けたメモを、動いているエージェントに渡す', async () => {
+  const go = `onclick="this.textContent = '送った: ' + document.querySelector('#name').value"`;
+  const shop = await serve({ '/': `<title>注文</title><label>品名 <input id=name></label> <button id=go ${go}>送信</button> <a id=save href="data:text/plain,a" download="伝票.txt">伝票</a>` });
+  cli(['plugin', 'enable', 'claude']);
+  const agent = cli(['claude', 'start'], { from: 1 });
+  const page = cli(['browser', 'open', shop.url('/'), '--task', 1]);
+  const run = (act, ...words) => cli(['browser', act, page, ...words]);
+  try {
+    const [, button] = /"送信" \[(e\d+)\]/.exec(run('read'));
+    run('type', '#name', 'りんご 2 個');
+    run('click', button);
+    run('wait', '--text', '送った: りんご 2 個', '--seconds', 5);
+    run('size', '390x844', '--mobile');
+    assert.match(run('eval', 'innerWidth'), /^390$/m);
+    assert.equal(readFileSync(run('shot')).readUInt32BE(16) % 390, 0, '画像の幅');
+    run('size', 'full');
+    run('eval', "document.body.style.width = '3000px'");
+    run('fit');
+    assert.match(run('eval', 'document.scrollingElement.scrollWidth <= document.scrollingElement.clientWidth'), /^true$/m);
+    run('zoom', 100);
+    run('click', '#save');
+    await until(() => assert.equal(readFileSync(join(home, 'Downloads/伝票.txt'), 'utf8'), 'a'));
+    assert.equal(rows('browser', 'downloads')[0][3], 'done');
+    cli(['config', 'set', 'browser.automation', 'false']);
+    assert.throws(() => run('read'), /設定で、CLI からのページの操作がオフ/);
+    cli(['config', 'reset', 'browser.automation']);
+
+    run('note', '#go', '大きくする');
+    cli(['tab', 'focus', page]);
+    await sees('大きくする');
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === agent)[2], 'claude'), 20000);
+    say(agent, 'paste');
+    click('popupbutton', 'エージェントに渡す');
+    click('menuitem', 'claude に送る');
+    await reads(agent, '大きくする');
+    assert.match(read(agent), /selector: #go/);
+    await gone('大きくする');
+
+    // ターミナルに出た URL も、設定すれば、アプリの中で開く
+    cli(['config', 'set', 'browser.links', 'tab']);
+    const shell = cli(['tab', 'open', '--task', 1]);
+    cli(['tab', 'focus', shell]);
+    cli(['tab', 'send', shell, '--enter', `clear; printf '${shop.url('/')}'; cat`]);
+    await until(() => assert.equal(rows('tab', 'list').find(([tab]) => tab === shell)[2], 'cat'));
+    await sees('cat を閉じる');
+    await openLinkAtCursor(() => sees(`クリックで開く: ${shop.url('/')}`));
+    await sees('注文 を閉じる');
+    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+    assert.equal(rows('browser', 'list').find(([tab]) => tab === opened)[1], shop.url('/'));
+    for (const tab of [opened, shell]) cli(['tab', 'close', tab, '--force']);
+  } finally {
+    cli(['config', 'reset', 'browser.links']);
+    for (const tab of [agent, page]) cli(['tab', 'close', tab, '--force']);
+    await shop.close();
+  }
+});
+
 test('アプリを開き直しても、動いているものと並びが残る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
@@ -1148,6 +1362,16 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
+});
+
+test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
+  // 開き直したときに前に出ていたので、まだ読み込んでいることがある
+  await until(() => assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]), 20000);
+  cli(['tab', 'focus', web]);
+  await sees('最初のページ');
+  cli(['tab', 'close', web]);
+  await gone('最初のページ');
+  await site.close();
 });
 
 test('Codex も、設定した引数を付けて開き、会話を再開できる', async () => {
@@ -1181,7 +1405,7 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await reads(started, `引数: ${options}|--|review`);
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).find(([tab]) => tab === started)[2], 'codex'));
   cli(['task', 'open', 1]);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Codex のほかの項目');
   click('menuitem', '会話を再開');
   await until(() => assert.notEqual(front(1), started));
@@ -1215,7 +1439,7 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   const stopped = talk(forked);
   cli(['tab', 'send', forked, '\x03']);
   await idle(forked);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Codex のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await accounts(forked, '.codex-work', '.codex-work');
@@ -1235,15 +1459,12 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
+  await settings('エディター');
+  click('popupbutton', 'ファイルを開くアプリ');
   await sees('Vim');
   shot('エディターの設定');
   click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
+  await until(() => assert.match(config(), /editor = "vim"/));
   close();
   await gone('設定の分類');
   const shell = cli(['tab', 'open', '--task', 1]);
@@ -1265,7 +1486,8 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
   cli(['tab', 'close', shell, '--force']);
-  cli(['plugin', 'disable', 'editor']);
+  assert.throws(() => cli(['config', 'set', 'general.editor', 'no-such']), /vim/);
+  cli(['config', 'reset', 'general.editor']);
 });
 
 test('言語を変えると、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
@@ -1335,7 +1557,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   const before = tabs().length;
-  act({ click: { role: 'popupbutton', name: 'プラグインで開く' } }, { click: { role: 'menuitem', name: 'メモ帳' } });
+  act({ click: { role: 'popupbutton', name: '種類を選んでタブを開く' } }, { click: { role: 'menuitem', name: 'メモ帳' } });
   await sees('動いた plugin://memo');
   await sees('メモ帳 を閉じる');
   const page = tabs().find(({ front }) => front);
@@ -1479,11 +1701,88 @@ test('プラグインのページから、アプリの操作・本体の画面�
   for (const plugin of ['memo', 'attack']) cli(['plugin', 'disable', plugin]);
 });
 
+test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、押した 1 回だけ書き込まれる', async () => {
+  // 偽の gh と、送り先が隣のフォルダのリポジトリ。外には何も届かない
+  const gh = join(home, 'gh');
+  cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
+  const app = repository(join(home, 'work/github'));
+  const [added] = cli(['project', 'add', app.folder]).split('\t');
+  const [task] = cli(['task', 'add', 'login', '--project', added]).split('\t');
+  // タスクの中のターミナルから呼んだときと同じ
+  const inside = { cwd: app.folder, from: task };
+  try {
+    cli(['plugin', 'enable', 'github']);
+    cli(['task', 'open', task]);
+    cli(['panel', 'open', 'github.side']);
+    await sees('ログインの後に、開いていたページへ戻す');
+    await sees('変更を依頼されています');
+    click('button', '失敗 CI / test (ubuntu) 2 分 10 秒');
+    await sees('Process completed with exit code 1.');
+    shot('GitHub のサイドパネル');
+    // 本文に細工があっても、動かず、画面にも重ならない
+    const tab = cli(['github', 'open', 12], inside);
+    cli(['tab', 'focus', tab]);
+    await sees('安全な文');
+    await sees('#12 ログインの後に、開いていたページへ戻す');
+    assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
+    shot('GitHub の PR');
+    // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
+    const state = gitHub(gh);
+    setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
+    assert.throws(() => cli(['github', 'write', '{"act":"create"}'], inside), /プラグインの画面で操作したときだけ実行できます/);
+    act({ click: { role: 'button', name: '更新', nth: 1 } });
+    await sees('プッシュしていないコミット 2 件');
+    // 変更は、GitHub に聞き直さなくても出る
+    writeFileSync(join(app.folder, 'b.txt'), '追加');
+    await sees('変更 1 件・プッシュしていないコミット 2 件');
+    for (const [name, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) app.git('config', name, value);
+    click('button', 'コミット');
+    await sees('変更した 1 件をすべてコミットします。');
+    type('extra');
+    shot('GitHub のコミット');
+    click('button', 'コミット', { nth: 1 });
+    await sees('プッシュしていないコミット 3 件');
+    assert.equal(app.git('log', '-1', '--format=%s'), 'extra');
+    const sent = () => app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0];
+    click('button', 'プッシュ');
+    await sees('コミット 3 件を origin');
+    assert.equal(sent(), '', '確かめるまでは、送らない');
+    click('button', 'プッシュ', { nth: 1 });
+    await gone('プッシュしていないコミット');
+    assert.equal(sent(), app.git('rev-parse', 'HEAD'));
+    // エージェントの下書きは、欄を開いて見せる
+    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない', '--draft'], inside);
+    await sees('外のサイトには戻さない');
+    await sees('下書きの PR を作成します。');
+    click('button', 'PR');
+    await gone('下書きの PR を作成します。');
+    shot('GitHub の PR を作る');
+    assert.deepEqual(writtenTo(gh), []);
+    click('button', 'PR を作成');
+    await sees('#12・たった今');
+    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName, draft }]) => [name, title, body, headRefName, baseRefName, draft]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main', false]]);
+    // アカウントのページは、Claude Code と同じ形
+    await settings('プラグイン');
+    click('button', 'GitHub バージョン');
+    click('button', 'アカウント');
+    await sees('"example-aoi"');
+    await sees('ログイン中のアカウント');
+    shot('GitHub のアカウント');
+    close();
+  } finally {
+    cli(['panel', 'close']);
+    cli(['project', 'remove', added, '--force']);
+    cli(['plugin', 'disable', 'github']);
+    cli(['config', 'reset', 'plugins.github.command']);
+    for (const folder of [app.folder, app.bare, gh]) rmSync(folder, { recursive: true, force: true });
+  }
+});
+
 test('設定ファイルを直に書き換えても、CLI からも画面からも読める', async () => {
   cli(['config', 'set', 'terminal.font_size', 15]);
   assert.match(config(), /font_size = 15/);
   await settings('ターミナル');
-  await sees('"文字の大きさ" = "15"');
+  await sees('"フォントサイズ" = "15"');
   close();
   cli(['config', 'reset', 'terminal.font_size']);
   assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
