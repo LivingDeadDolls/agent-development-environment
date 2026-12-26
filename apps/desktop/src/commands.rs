@@ -19,7 +19,7 @@ use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
     command,
-    ipc::{Channel, InvokeResponseBody},
+    ipc::{Channel, InvokeResponseBody, Request},
 };
 use tauri_plugin_dialog::DialogExt;
 use terminal::{Front, ListenerId, Output, Size, TerminalId};
@@ -29,6 +29,8 @@ use crate::{
     keys::{self, Keyboard},
     menu, update,
 };
+
+mod input;
 
 /// 今の言語の、文言の表。
 #[command(async)]
@@ -642,8 +644,10 @@ pub fn terminal_drawn(core: State<Core>, listener: ListenerId, drawn: usize) {
 }
 
 #[command]
-pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, reply: bool) {
+pub fn write_terminal(core: State<Core>, request: Request<'_>) -> Result<(), &'static str> {
+    let (listener, data, reply) = input::decode(request.headers(), request.body()).ok_or("invalid terminal input")?;
     core.write_terminal(listener, &data, reply);
+    Ok(())
 }
 
 #[command]
