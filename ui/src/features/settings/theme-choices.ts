@@ -9,7 +9,7 @@ type Base = CustomTheme['base'];
 export const CHOSEN = { light: 'light_theme', dark: 'dark_theme' } as const;
 
 /** ライトかダークのときに選べる配色。標準のもの（値は空）から並べる。 */
-export const choicesFor = (t: Translate, base: Base, themes: Config['themes'], plugins: Plugin[]) => [
+const choicesFor = (t: Translate, base: Base, themes: Config['themes'], plugins: Plugin[]) => [
   { value: '', label: base === 'light' ? t('settings-theme-light') : t('settings-theme-dark') },
   ...themesFor(base, themes, plugins).map(({ id, title }) => {
     const standard = STANDARD.find((one) => one.id === id);

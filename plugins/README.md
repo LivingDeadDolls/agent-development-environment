@@ -101,7 +101,7 @@ esac >&2
 exit 1
 ```
 
-配色（テーマ）だけのものなら、スクリプトは要らない。有効にしなくても、設定の「表示」の「テーマ」に並ぶ。CLI では `config set appearance.dark_theme hello.night`。
+配色（テーマ）だけのものなら、スクリプトは要らない。有効にしなくても、設定の「表示」の「テーマ」に並ぶ。CLI では `config set appearance.dark_theme hello.night` と `config set appearance.theme dark`（ライトのものなら、`light_theme` と `light`）。
 
 ```toml
 [[themes]]

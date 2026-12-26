@@ -65,12 +65,13 @@ export function pageCss(config: Pick<Config, 'appearance' | 'themes'>, plugins: 
   return `@layer {\n:root { color-scheme: light dark; ${colors.join(' ')} }\n${themeCss(config, plugins)}\nhtml { background: var(--panel); color: var(--fg); ${usual} }\n}`;
 }
 
-/** 選んだ配色の CSS。ライトとダークの切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
+/** 選んだ配色の CSS。「システム」なら、いつも標準のライトとダーク。切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
 export function themeCss({ appearance, themes }: Pick<Config, 'appearance' | 'themes'>, plugins: Plugin[]): string {
   const rule = (base: CustomTheme['base'], chosen: string) => {
     const colors = Object.entries(written(themesFor(base, themes, plugins).find(({ id }) => id === chosen)?.colors ?? {}));
     const variable = (name: string) => SCREEN[name]?.[0] ?? `--ansi-${name.replace(/_(.)/, (_, letter: string) => letter.toUpperCase())}`;
     return `@media (prefers-color-scheme: ${base}) { :root { ${colors.map(([name, color]) => `${variable(name)}: ${color};`).join(' ')} } }`;
   };
-  return `${rule('light', appearance.light_theme)}\n${rule('dark', appearance.dark_theme)}`;
+  const { theme } = appearance;
+  return theme === 'system' ? '' : rule(theme, theme === 'light' ? appearance.light_theme : appearance.dark_theme);
 }

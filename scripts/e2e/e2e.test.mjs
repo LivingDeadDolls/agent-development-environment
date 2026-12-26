@@ -542,7 +542,7 @@ test('コマンドパレットから設定の項目へ飛び、設定の中で�
   type('theme');
   key('return');
   type('da');
-  await gone('システムに合わせる');
+  await gone('"システム"');
   key('return');
   await until(() => assert.match(config(), /^theme = "dark"/m));
   cli(['config', 'reset', 'appearance.theme']);
@@ -592,18 +592,14 @@ test('テーマを選ぶと、窓の色が変わり、標準のものを選ぶ�
     click('statictext', name);
     await until(() => assert.match(config(), theme));
     await until(() => chosen(config()));
-    // 明るいときと暗いときで分けて選ぶのは、システムに合わせるときだけ
-    await gone('ダークのとき');
     close();
     await gone('設定の分類');
   };
-  await settings('表示');
-  await sees('ダークのとき');
-  close();
-  await gone('設定の分類');
   await choose('ブルーグレー', /^theme = "dark"/m, (text) => assert.match(text, /dark_theme = "colors.blue-gray"/));
   await near([0x3b, 0x42, 0x52]);
   shot('テーマ');
+  // 「システム」なら、前に選んだものは使わず、標準のライトとダーク
+  await choose('システム', /dark_theme = "colors.blue-gray"/, (text) => assert.doesNotMatch(text, /^theme =/m));
   assert.throws(() => cli(['config', 'set', 'appearance.dark_theme', 'colors.cream']), /cream/);
   await choose('ダーク', /^theme = "dark"/m, (text) => assert.doesNotMatch(text, /dark_theme/));
   await near([0x15, 0x1a, 0x20]);

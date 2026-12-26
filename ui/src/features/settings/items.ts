@@ -50,8 +50,6 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['general', 'settings-version', 'version update', 'settings-version-words'],
   ['general', 'settings-update-auto', 'general.check_updates', 'settings-version-words'],
   ['appearance', 'settings-theme', 'appearance.theme', 'settings-theme-words'],
-  ['appearance', 'settings-theme-for-light', 'appearance.light_theme', 'settings-theme-words'],
-  ['appearance', 'settings-theme-for-dark', 'appearance.dark_theme', 'settings-theme-words'],
   ['appearance', 'settings-theme-create', 'themes', 'settings-theme-words'],
   ['appearance', 'settings-background', 'appearance.background_image', 'settings-background-words'],
   ['appearance', 'settings-background-strength', 'appearance.background_strength', 'settings-background-words'],

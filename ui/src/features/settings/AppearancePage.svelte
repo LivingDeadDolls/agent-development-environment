@@ -9,7 +9,7 @@
   import Row from './Row.svelte';
   import Section from './Section.svelte';
   import ThemeEditor from './ThemeEditor.svelte';
-  import { choicesFor, CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
+  import { CHOSEN, themeChange, themeChoices } from './theme-choices.ts';
   import { turnPage } from './turn-page.ts';
 
   /** 「表示」の分類。children は、テーマのほかの項目。作ったテーマを編集する間は、全体がその画面に替わる。 */
@@ -33,14 +33,15 @@
   async function create() {
     creating = true;
     const base: Base = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    const colors = themesFor(base, themes, installed.all).find(({ id }) => id === appearance[CHOSEN[base]])?.colors ?? {};
+    const now = appearance.theme === 'system' ? '' : appearance[CHOSEN[base]];
+    const colors = themesFor(base, themes, installed.all).find(({ id }) => id === now)?.colors ?? {};
     let number = 1;
     while (themes[`custom-${number}`]) number++;
     const id = `custom-${number}`;
     await settings.set('themes', { [id]: { title: t('settings-theme-custom', { number }), base, colors } });
     // 保存できなかったときは、理由が画面の上に出ている
     if (themes[id]) {
-      await setAppearance({ [CHOSEN[base]]: id });
+      await setAppearance({ theme: base, [CHOSEN[base]]: id });
       show(id);
     }
     creating = false;
@@ -55,12 +56,6 @@
   }
 </script>
 
-{#snippet when(label: string, base: Base)}
-  {const options = $derived(choicesFor(t, base, themes, installed.all))}
-  <!-- 選んでいた配色が無くなっていれば、標準の色になっている -->
-  <Row {label}><SelectField inline {label} bind:value={() => options.find(({ value }) => value === appearance[CHOSEN[base]])?.value ?? '', (id) => void setAppearance({ [CHOSEN[base]]: id })} {options} /></Row>
-{/snippet}
-
 <div bind:this={top}></div>
 {#if editing !== null && themes[editing]}
   <ThemeEditor id={editing} onBack={() => show(null)} onRemove={() => (removing = { id: editing!, title: themes[editing!].title })} />
@@ -74,10 +69,6 @@
         options={theme.options}
       />
     </Row>
-    {#if appearance.theme === 'system'}
-      {@render when(t('settings-theme-for-light'), 'light')}
-      {@render when(t('settings-theme-for-dark'), 'dark')}
-    {/if}
   </Section>
   <Section title={t('settings-section-themes')}>
     {#each Object.entries(themes) as [id, { title, base }] (id)}

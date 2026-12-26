@@ -12,7 +12,7 @@ const names = [.../const COLORS[^=]*= &\[(.*?)\];/s.exec(read('../../../crates/k
 const all = Object.fromEntries(names.map((name) => [name, '#123456']));
 const plugin = (base: 'light' | 'dark') => ({ id: 'x', themes: [{ id: 'one', title: 'One', base, colors: all }] }) as unknown as Plugin;
 const own = (colors: Record<string, string>): Record<string, CustomTheme> => ({ mine: { title: 'Mine', base: 'dark', colors } });
-const css = (light_theme: string, dark_theme: string, themes: Config['themes'], plugins: Plugin[]) => themeCss({ appearance: { light_theme, dark_theme } as Config['appearance'], themes }, plugins);
+const css = (light_theme: string, dark_theme: string, themes: Config['themes'], plugins: Plugin[], theme: 'system' | 'light' | 'dark' = light_theme ? 'light' : 'dark') => themeCss({ appearance: { theme, light_theme, dark_theme } as Config['appearance'], themes }, plugins);
 
 test('core が受け取る色は、どれも、画面かターミナルの色になり、編集の画面に並ぶ', () => {
   const used = [...css('', 'x.one', {}, [plugin('dark')]).matchAll(/(--[\w-]+): #123456;/g)].map(([, variable]) => variable);
@@ -38,7 +38,7 @@ test('編集の画面に出す標準の値が、app.css と xterm.js の値と�
 });
 
 test('ページに渡す色は、画面の色の全部で、選んだ配色が後に来る', () => {
-  const text = pageCss({ appearance: { light_theme: '', dark_theme: 'mine' } as Config['appearance'], themes: own({ panel: '#111111' }) }, []);
+  const text = pageCss({ appearance: { theme: 'dark', light_theme: '', dark_theme: 'mine' } as Config['appearance'], themes: own({ panel: '#111111' }) }, []);
   for (const [, variable] of css('x.one', '', {}, [plugin('light')]).matchAll(/(--(?!ansi)[\w-]+):/g)) assert.ok(text.includes(`${variable}: light-dark(`), variable);
   assert.ok(text.indexOf('--panel: #111111') > text.indexOf('--panel: light-dark('));
 });
@@ -56,6 +56,8 @@ test('明るさの合うものだけを選べ、選んでいなければ何も�
   for (const chosen of ['', 'x.two', 'x.one', 'mine']) {
     assert.doesNotMatch(css(chosen, '', own(all), [plugin('dark')]), /#123456/);
   }
+  // 「システム」なら、前に選んだものが残っていても、標準のまま
+  assert.equal(css('', 'mine', own(all), [], 'system'), '');
 });
 
 test('標準のテーマは、Rust の側の表と同じで、決まった名前の色だけを使う', () => {

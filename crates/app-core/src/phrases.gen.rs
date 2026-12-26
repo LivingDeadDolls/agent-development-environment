@@ -885,14 +885,6 @@ pub fn settings_theme_dark() -> Message {
     Message { key: "settings-theme-dark".into(), args: [].into() }
 }
 
-pub fn settings_theme_for_light() -> Message {
-    Message { key: "settings-theme-for-light".into(), args: [].into() }
-}
-
-pub fn settings_theme_for_dark() -> Message {
-    Message { key: "settings-theme-for-dark".into(), args: [].into() }
-}
-
 pub fn settings_section_themes() -> Message {
     Message { key: "settings-section-themes".into(), args: [].into() }
 }

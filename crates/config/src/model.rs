@@ -217,7 +217,7 @@ pub enum Cursor {
 #[serde(default)]
 pub struct Appearance {
     pub theme: Theme,
-    /// ライトとダークのときの配色（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
+    /// `theme` がライトとダークのときの配色。システムのときは使わない（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
     pub light_theme: String,
     pub dark_theme: String,
     /// 窓の背景にする画像の、絶対パス。空なら、無し
