@@ -23,3 +23,14 @@ test('プロジェクト名ならタスクを全部、タスク名ならその�
 test('macOS のフォルダ名の、分かれた濁点も見つかる', () => {
   assert.deepEqual(found('ガイド'), [[2]]);
 });
+
+test('プロジェクトの並びとタスクの追加順を保ち、一覧にないプロジェクトのタスクは出さない', () => {
+  const [web, cli] = board.projects;
+  const first = { id: 5, project: web.id, title: 'ＣＬＩ の設定' };
+  const last = { id: 4, project: web.id, title: 'cli の修正' };
+  const tasks = [first, { id: 6, project: 99, title: 'cli' }, ...board.tasks, last];
+  assert.deepEqual(filterProjects({ projects: [cli, web], tasks, opened: null }, 'cli'), [
+    { project: cli, tasks: [board.tasks[2]] },
+    { project: web, tasks: [first, last] },
+  ]);
+});
