@@ -102,6 +102,7 @@ export const placeOf = (note: Note, places: Places): [number, number] | null => 
 
 /** メモを、付いている行のすぐ下に入れる。行が見つからないか、隠れているものは、入れない。書いている途中のものは、いつも入れる。 */
 export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writing: Writing | null): ShownRow[] {
+  const below = new Map<number, ShownRow[]>();
   if (!notes.length && !writing) return rows;
   const left = new Map<number, number>();
   const right = new Map<number, number>();
@@ -127,7 +128,6 @@ export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writin
     if (now != null && right.get(now) === -1) right.set(now, i);
   }
   // 左右が同じ行に並んでも、メモの順を保つ。書く欄だけは行が無ければ先頭に置く。
-  const below = new Map<number, ShownRow[]>();
   for (const { side, number, row } of pending) {
     const at = side.get(number)!;
     if (at < 0 && row.type !== 'write') continue;
