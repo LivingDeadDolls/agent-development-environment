@@ -4,6 +4,7 @@ import { nextTurn } from './turn.ts';
 
 export const tauriFiles: FilesPort = {
   folder: (task) => invoke('work_folder', { task }),
+  place: (task) => invoke('work_place', { task }),
   list: (task, folders) => invoke('list_files', { task, folders }),
   marks: (task) => invoke('file_marks', { task }),
   watch(task, act) {

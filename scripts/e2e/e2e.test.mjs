@@ -560,7 +560,7 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   menu('AXRadioButton', 'Terminal 2');
   await sees('タブを分割');
   click('menuitem', 'タブを分割');
-  click('menuitem', '右');
+  click('menuitem', 'ターミナル');
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 3));
   await sees('このタブだけを広げる');
   act({ click: { role: 'button', name: 'このタブだけを広げる', nth: 0 } });
@@ -1614,7 +1614,7 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await sees('権限 自動で承認');
   close();
   await gone('設定の分類');
-  const options = '--no-daemon|--model|gpt-b|--sandbox|workspace-write|--ask-for-approval|on-request|-c|approvals_reviewer=auto_review|-c|model_reasoning_effort=low';
+  const options = '--no-daemon|-c|tui.status_line=["model-with-reasoning","thread-id"]|--model|gpt-b|--sandbox|workspace-write|--ask-for-approval|on-request|-c|approvals_reviewer=auto_review|-c|model_reasoning_effort=low';
   // サブコマンドと同じ名前の指示
   const started = cli(['codex', 'start', 'review'], { from: 1 });
   await reads(started, `引数: ${options}|--|review`);
@@ -1626,6 +1626,15 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await until(() => assert.notEqual(front(1), started));
   await reads(front(1), `引数: ${options}|resume`);
   shot('Codex');
+  // 分割した先で開く
+  const left = front(1);
+  click('popupbutton', 'タブを分割');
+  click('menuitem', 'Codex');
+  await until(() => assert.notEqual(front(1), left));
+  await reads(front(1), `引数: ${options}`);
+  await sees('このタブだけを広げる');
+  shot('分割した先の Codex');
+  cli(['tab', 'close', front(1), '--force']);
 });
 
 test('Codex の会話も、覚える設定にすると、元のアカウントで分岐できる', async () => {

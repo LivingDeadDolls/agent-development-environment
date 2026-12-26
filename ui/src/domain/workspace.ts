@@ -93,10 +93,12 @@ export interface View {
   width: number;
   /** 段の名前 → たたんでいるか。無ければ、初めの形 */
   folds: Record<string, boolean>;
+  /** スヌーズしたプロジェクトの番号 → 終わる時刻（UNIX 秒） */
+  snoozed: Record<string, number>;
   /** 新しいタスクで、前に選んだエージェント（プラグインのコマンド）。空なら、使わない */
   starter: string;
 }
-export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {}, starter: '' };
+export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {}, snoozed: {}, starter: '' };
 
 /** 1 つを選ぶ所に出す名前。同じ名前のものがあれば、場所の後ろを、見分けられる分だけ付ける（全部を付けると、途中で切れて同じに見える）。 */
 export function projectLabel({ id, name, path }: Project, all: Project[]): string {

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
-  import { toMessage } from '../../app/to-message.ts';
+  import { getHost, getPlugins, getSettings, getTranslate } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Badge from '../../components/Badge.svelte';
   import { single } from '../../components/clicks.ts';
@@ -13,6 +12,7 @@
   import { marks, Reorder, slotAt, type Dragging } from '../../components/reorder.svelte.ts';
   import { panesOf, sideAt, type Group, type Pane } from '../../domain/layout.ts';
   import type { KindOf } from './kind.ts';
+  import { createOpening } from './opening.ts';
   import { sides } from './sides.ts';
   import TabIcon from './TabIcon.svelte';
   import TabList from './TabList.svelte';
@@ -27,43 +27,12 @@
   const settings = getSettings();
   /** アイコンだけにする */
   const bare = $derived(!settings.config.appearance.tab_names);
-  const workspace = getWorkspace();
-  function run(plugin: string, command: string, ...args: string[]) {
-    // 開いたタブは外からの変更として届くので、検索欄に残っていると、続きがそこに入る（TabArea の reload）
-    workspace.toTerminal();
-    void plugins.port.run(plugin, command, task, args).catch((e) => (workspace.error = toMessage(e)));
-  }
-  const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
-  const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
-    commands
-      .map(({ plugin, command, title, icon, picks }) => ({
-        label: title,
-        icon: face(icon),
-        onclick: () => run(plugin, command, ...args),
-        submenu: picks?.map((pick) => ({ label: pick.title || t('settings-none'), badge: pick.label, meter: pick.meter && { ...pick.meter, label: t('meter-label', { title: pick.meter.title, text: pick.meter.text }) }, selected: pick.selected, onclick: () => run(plugin, command, ...args, pick.value) })),
-      }));
-  const project = $derived(workspace.board.tasks.find(({ id }) => id === task)?.project ?? null);
+  const opening = createOpening(() => tabs);
   $effect(() => {
     // 設定が変わると読み直されるので、選べるものと今の値も聞き直す
     void plugins.all;
-    void plugins.askPicks(project);
+    opening.ask(task);
   });
-  /** プラグインごとに 1 行。1 つ目のコマンドが行そのもので、残りは、右端の「›」で横に開く */
-  const openers = $derived<MenuItem[]>([
-    { label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) },
-    ...[...new Set(plugins.openers.map(({ plugin }) => plugin))].flatMap((id): MenuItem[] => {
-      const all = items(plugins.openers.filter(({ plugin }) => plugin === id));
-      const [first, ...rest] = all;
-      // 1 つ目が選ばせるものだと、行を押して動かせないので、まとめない
-      if (!first || !rest.length || first.submenu) return all;
-      return [{ ...first, more: { label: t('tab-new-more', { name: first.label }), items: rest.map((item) => ({ ...item, icon: undefined })) } }];
-    }),
-    ...plugins.pages.filter(({ menu }) => menu === 'tab-new').map(({ kind, title, icon }): MenuItem => ({ label: title, icon: face(icon), onclick: () => void tabs.add({ kind }) })),
-  ]);
-  /** 開いたときのメニュー。開いている間に調べ直したものが届いても、行が増えたり減ったりするなら、押す行をずらさないために替えない */
-  let opened = $state.raw<MenuItem[]>([]);
-  const lines = (items: MenuItem[]): unknown => items.map(({ label, more, submenu }) => [label, more && lines(more.items), submenu && lines(submenu)]);
-  const steady = $derived(!opened.length || JSON.stringify(lines(opened)) === JSON.stringify(lines(openers)) ? openers : opened);
   /** ショートカットで選ばれた、プラグインのコマンド。右クリックのメニューのものは、使っているタブで、メニューに出るときだけ動かす */
   const host = getHost();
   onMount(() =>
@@ -71,11 +40,11 @@
       if (!called.includes('.') || document.querySelector('dialog[open]')) return;
       const is = ({ plugin, command }: (typeof plugins.openers)[number]) => `${plugin}.${command}` === called;
       const opener = plugins.openers.find(is);
-      if (opener) return run(opener.plugin, opener.command);
+      if (opener) return opening.run(task, opener.plugin, opener.command);
       const { front } = tabs;
       const pane = front && panesOf(front).find(({ id }) => id === front.focused);
       const action = pane && plugins.actionsOf(tabs.label(pane).command).find(is);
-      if (action) run(action.plugin, action.command, `${task}.${pane.id}`);
+      if (action) opening.run(task, action.plugin, action.command, [`${task}.${pane.id}`]);
     }),
   );
   const groups = $derived(tabs.layout?.groups ?? []);
@@ -194,14 +163,14 @@
   }
 
   const menu = (group: Group, pane: Pane): MenuItem[] => [
-    { label: t('tab-split'), icon: 'split-right', submenu: sides(t, (side) => tabs.split(pane.id, side)) },
+    { label: t('tab-split'), icon: 'split-right', submenu: opening.splits(task, pane.id) },
     ...(divided(group)
       ? ([
           { label: t('pane-place'), icon: 'move', submenu: sides(t, (side) => tabs.place(pane.id, side)) },
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
         ] satisfies MenuItem[])
       : []),
-    ...items(plugins.actionsOf(tabs.label(pane).command), `${task}.${pane.id}`).map((item, i) => ({ ...item, lined: i === 0 })),
+    ...opening.commands(task, plugins.actionsOf(tabs.label(pane).command), [`${task}.${pane.id}`]).map((item, i) => ({ ...item, lined: i === 0 })),
     { label: t('pane-close'), icon: 'close', lined: true, onclick: () => tabs.closePane(pane) },
     ...(groups.length > 1 || divided(group) ? [{ label: t('pane-close-others'), icon: 'close', onclick: () => tabs.closeOthers(pane) } satisfies MenuItem] : []),
     ...(divided(group) ? [{ label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) } satisfies MenuItem] : []),
@@ -273,10 +242,7 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  <Menu icon="chevron-down" label={t('tab-new-other')} items={steady} onopen={() => {
-        opened = openers;
-        void plugins.askPicks(project);
-      }} />
+  <Menu icon="chevron-down" label={t('tab-new-other')} items={opening.news(task)} onopen={() => opening.ask(task)} />
   {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 

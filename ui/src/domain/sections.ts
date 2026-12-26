@@ -8,19 +8,22 @@ export interface Section {
   /** プロジェクトの段なら、それ */
   project: Project | null;
   tasks: Task[];
+  /** スヌーズ中の段なら、その下に並ぶプロジェクトの段 */
+  inside?: Section[];
 }
 export const PINNED = 'pinned';
+export const SNOOZED = 'snoozed';
 export const ARCHIVED = 'archived';
 
 /** 初めから、たたんである段か */
-export const foldedAtFirst = (key: string) => key === ARCHIVED;
+export const foldedAtFirst = (key: string) => key === ARCHIVED || key === SNOOZED;
 
 /**
- * 上から、ピン留め・プロジェクトごと・片付け済み（新しく片付けた順）。タスクは、どれか 1 つの段にだけ出る。
+ * 上から、ピン留め・プロジェクトごと・スヌーズ中のプロジェクト（asleep は、その番号）・片付け済み（新しく片付けた順）。タスクは、どれか 1 つの段にだけ出る。
  * プロジェクトのフォルダそのもの（Task.home）は、プロジェクトの見出しで開くので、並べない。
  * query があれば、名前が一致したプロジェクトのタスクは全部、ほかは一致したタスクだけを残す。何も残らない段は出さない。
  */
-export function sectionsOf({ projects, tasks }: Board, query: string): Section[] {
+export function sectionsOf({ projects, tasks }: Board, query: string, asleep: ReadonlySet<number> = new Set()): Section[] {
   const word = plain(query.trim());
   const hit = (text: string) => plain(text).includes(word);
   const named = new Set(projects.filter(({ name }) => hit(name)).map(({ id }) => id));
@@ -30,7 +33,9 @@ export function sectionsOf({ projects, tasks }: Board, query: string): Section[]
   const own = (key: string, tasks: Task[]): Section[] => (tasks.length ? [{ key, project: null, tasks }] : []);
   const pinned = listed.filter((task) => task.pinned);
   const inProject = (project: Project): Section => ({ key: `${project.id}`, project, tasks: listed.filter((task) => !task.pinned && task.project === project.id) });
-  return [...own(PINNED, pinned), ...projects.map(inProject).filter(({ project, tasks }) => named.has(project!.id) || tasks.length > 0), ...own(ARCHIVED, archived)];
+  const shown = projects.map(inProject).filter(({ project, tasks }) => named.has(project!.id) || tasks.length > 0);
+  const inside = shown.filter(({ project }) => asleep.has(project!.id));
+  return [...own(PINNED, pinned), ...shown.filter((one) => !inside.includes(one)), ...(inside.length ? [{ key: SNOOZED, project: null, tasks: [], inside }] : []), ...own(ARCHIVED, archived)];
 }
 
 /** ドラッグしたタスクを放すと、どの段の、どのタスクの前に入るか。before が null なら、並びの最後。 */

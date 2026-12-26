@@ -49,7 +49,7 @@
   }
 </script>
 
-<section aria-label={t('page-give-title')}>
+<section class="painted" aria-label={t('page-give-title')}>
   {#if notes.length}
     <ol>
       {#each notes as note (note.id)}

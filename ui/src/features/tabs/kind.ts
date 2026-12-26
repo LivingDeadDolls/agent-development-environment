@@ -25,8 +25,8 @@ export interface PaneProps {
 /** ペインの中身。足すときは App.svelte の表に 1 行足す（タブの側は、種類の名前で分岐しない）。 */
 export interface TabKind {
   view: Component<PaneProps>;
-  /** 表のアイコンか、画像の URL */
-  icon: IconName | { image: string };
+  /** 表のアイコンか、画像の URL か、ファイル（名前から種類の絵を引く） */
+  icon: IconName | { image: string } | { file: string };
   /** 中身が、自分で背景を塗る。塗らない所からは、画面の下に敷いたものが見える */
   bare?: boolean;
   /** ペインの名前 */

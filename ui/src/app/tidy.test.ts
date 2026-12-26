@@ -96,5 +96,5 @@ test('動かしたものは、いくつでも元の並びに戻る', async () =>
 
 test('サイドバーの見せ方は、覚えてあるものに、無い項目を足して使う', async () => {
   const { workspace } = await start();
-  assert.deepEqual(workspace.view.now, { hidden: false, width: 300, folds: {}, starter: '' });
+  assert.deepEqual(workspace.view.now, { hidden: false, width: 300, folds: {}, snoozed: {}, starter: '' });
 });

@@ -82,7 +82,7 @@
   }
 </script>
 
-<div class="bar" bind:this={bar}>
+<div class="bar painted" bind:this={bar}>
   <IconButton icon="arrow-left" label={t('browser-back')} disabled={!page.back} onclick={() => onAct('back')} />
   <IconButton icon="arrow-right" label={t('browser-forward')} disabled={!page.forward} onclick={() => onAct('forward')} />
   {#if page.loading}

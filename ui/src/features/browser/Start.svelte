@@ -29,7 +29,7 @@
   </button>
 {/snippet}
 
-<div class="start">
+<div class="start painted">
   {#if servers.length}
     <section>
       <h3>{t('start-servers')}</h3>

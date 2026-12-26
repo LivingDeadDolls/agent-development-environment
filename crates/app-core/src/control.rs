@@ -26,6 +26,8 @@ pub const SOCKET: &str = "TASK_SOCKET";
 const COMMAND: &str = "TASK_CLI";
 /// 出来事のスクリプトの中にだけある、そこまでに動いたもの。CLI は、そのまま引数の `by` にする（`events::By`）。
 pub const BY: &str = "TASK_BY";
+/// 分割した先で開くように頼まれたコマンドの中にだけある、分けるタブと側（`3.2 right`）。CLI は、`tab open` の代わりに、そこを分ける。
+pub const BESIDE: &str = "TASK_BESIDE";
 
 /// 外からの頼みを受ける所。
 pub(crate) struct Control {

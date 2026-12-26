@@ -169,6 +169,7 @@ if (await plugin.visible()) refresh();        // 見えているか。決めた�
 |---|---|
 | 引数 | `hello say a b` の `a b` が、そのまま渡る |
 | `TASK_CLI` | アプリを操作するコマンド。できることは `"$TASK_CLI" help` |
+| `TASK_BESIDE` | 分割した先で開くように頼まれたときにだけある、分けるタブと側（`3.2 right`）。`tab open` が、新しいタブの代わりにそこを分けるので、プラグインは何もしなくてよい |
 | `TASK_ID`・`TASK_TAB` | 呼んだタスクとタブ。分からなければ無い。`tab open` などは、省略するとこのタスクになる。アプリの外から呼ぶときは `TASK_ID=3 … hello say` のように渡す |
 | `TASK_PLUGIN_DATA` | プラグインが、覚えておきたいものを置くフォルダ |
 | `TASK_LANGUAGE` | 画面の言語（`ja` か `en`） |

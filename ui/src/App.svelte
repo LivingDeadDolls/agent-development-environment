@@ -56,7 +56,7 @@
       const at = fileData(data);
       const name = at ? shownName(baseName(at.path)) : t('panel-files');
       const dirty = at && workspace.task !== null && documents.isDirty(workspace.task, at.path);
-      return { view: FilePane, icon: 'file', title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
+      return { view: FilePane, icon: { file: name }, title: () => (dirty ? t('file-unsaved', { file: name }) : name), passing: at?.preview };
     },
     browser: ({ id, data }, task) => ({ view: Browser, icon: 'globe', bare: true, keep: true, title: () => pageName(pages.of(`${task}.${id}`, data)) || t('browser-title') }),
     diff: ({ data }) => ({ view: DiffPane, icon: 'diff', title: () => scopeLabel(t, diffData(data).scope, null) }),
@@ -215,7 +215,7 @@
 <div class={['app', { wide: workspace.view.now.hidden }]}>
   {#if !inUse}
     <ActivityBar onSettings={() => showSetting()} />
-    <Sidebar bind:this={sidebar} />
+    <Sidebar bind:this={sidebar} onSettings={(project) => showSetting({ page: 'project', project })} />
   {/if}
   <main class={{ alone: !panel.open }}>
     {#if workspace.task !== null && workspace.making}<MakingView task={workspace.task} making={workspace.making} />{/if}

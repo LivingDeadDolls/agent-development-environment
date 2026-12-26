@@ -31,6 +31,13 @@ test('ピン留めは上に、片付けたものは新しい順に下に出て�
   assert.deepEqual(found('web', tasks), [['pinned', 5], ['0', 2], ['archived', 4, 1]], 'プロジェクトの名前で、どの段のものも見つかる');
 });
 
+test('スヌーズ中のプロジェクトは、ほかのプロジェクトの下にまとめ、ピン留めは残す', () => {
+  const tasks = [task(1, 0, 'a', { archived: 5 }), task(2, 0, 'b'), task(3, 1, 'c'), task(5, 0, 'e', { pinned: true })];
+  const shown = (query: string) => sectionsOf({ ...board, tasks }, query, new Set([0])).map(({ key, inside }) => [key, ...(inside ?? []).map((one) => [one.key, ...one.tasks.map(({ id }) => id)])]);
+  assert.deepEqual(shown(''), [['pinned'], ['1'], ['2'], ['snoozed', ['0', 2]], ['archived']]);
+  assert.deepEqual(shown('cli'), [['1']]);
+});
+
 test('ドラッグしたタスクは、ピン留め・自分のプロジェクト・片付け済みにだけ入る', () => {
   const tasks = [task(1, 0, 'a'), task(2, 1, 'x'), task(3, 0, 'b'), task(4, 0, 'c', { pinned: true }), task(5, 1, 'y', { archived: 1 })];
   const sections = sectionsOf({ ...board, tasks }, '');

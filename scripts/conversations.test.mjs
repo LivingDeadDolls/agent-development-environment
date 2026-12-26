@@ -50,3 +50,16 @@ for (const plugin of ['claude', 'codex']) {
     assert.equal(result.calls, `3 ${plugin} fork 3.10 do it\n`);
   });
 }
+
+test('codex の入力欄の下は、モデルと会話の ID にする。自分で決めてあれば、変えない', (t) => {
+  const { env, run } = setup(t, 'codex');
+  const settings = join(env.HOME, '.codex');
+  mkdirSync(settings);
+  const asked = (toml) => {
+    writeFileSync(join(settings, 'config.toml'), toml);
+    const { status, stderr, calls } = run('open.sh');
+    assert.equal(status, 0, stderr);
+    return calls.includes('-c tui.status_line=["model-with-reasoning","thread-id"]');
+  };
+  assert.deepEqual(['[tui]\nterminal_title = ["app-name"]\n', '[tui]\nstatus_line = ["model"]\n', 'tui.status_line = []\n', '# status_line = 1\n'].map(asked), [true, false, false, true]);
+});

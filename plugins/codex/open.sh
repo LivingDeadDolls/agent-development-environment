@@ -19,6 +19,9 @@ fi
 # 付けないと、どのタブの codex も、最初のタブの環境変数でコマンドを動かす（裏の 1 つのサーバーが、まとめて動かすため）。
 # 中から $TASK_CLI を呼ぶと、違うタブを操作してしまう
 command="$command --no-daemon"
+# 入力欄の下は、モデルと会話の ID にする。会話の名前は見出しに、場所はサイドパネルに出る。自分で決めてあれば、それに従う
+grep -qs '^ *\(tui\.\)\{0,1\}status_line *=' "${dir:-${CODEX_HOME:-$HOME/.codex}}/config.toml" ||
+  option -c 'tui.status_line=["model-with-reasoning","thread-id"]'
 # 利用者が引数として書いたものなので、囲まない
 [ -z "$PLUGIN_ARGS" ] || command="$command $PLUGIN_ARGS"
 option --model "$PLUGIN_MODEL"

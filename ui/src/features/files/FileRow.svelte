@@ -1,6 +1,7 @@
 <script lang="ts">
   import { on } from 'svelte/events';
   import { getTranslate } from '../../app/context.ts';
+  import FileIcon from '../../components/FileIcon.svelte';
   import Icon from '../../components/Icon.svelte';
   import { shownName, type Row } from '../../domain/files.ts';
 
@@ -44,7 +45,7 @@
   {#if row.more}
     <span class="icon"></span><span class="name">{t('file-tree-more', { count: row.more })}</span>
   {:else}
-    <span class={['icon', { open: row.open }]}><Icon name={row.folder ? 'chevron-right' : 'file'} size={row.folder ? 12 : 13} /></span>
+    <span class={['icon', { open: row.open }]}>{#if row.folder}<Icon name="chevron-right" size={12} />{:else}<FileIcon {name} />{/if}</span>
     <span class="name" data-tooltip={name}>{name}</span>
     {#if row.link}<span class="link"><Icon name="box-out" size={10} /></span>{/if}
     <!-- フォルダの印は、中のどれかが変わったこと。文字は、ファイルにだけ出す -->

@@ -2,7 +2,7 @@
   import { getFiles, getSettings, getTranslate } from '../../app/context.ts';
   import IconButton from '../../components/IconButton.svelte';
   import Menu from '../../components/Menu.svelte';
-  import { baseName } from '../../domain/document.ts';
+  import { baseName, folderOf } from '../../domain/document.ts';
 
   /** 一覧の上の帯。どのフォルダかと、よく使う操作。 */
   let { task, onCreate, onCollapse }: { task: number; onCreate: (folder: boolean) => void; onCollapse: () => void } = $props();
@@ -14,8 +14,9 @@
 
 <div>
   <!-- 読めなければ、一覧のほうに理由が出る -->
-  {#await files.port.folder(task) then folder}
-    <span data-tooltip={folder}>{baseName(folder)}</span>
+  {#await files.port.place(task) then place}
+    <!-- 足りなければ途中を縮め、フォルダの名前は残す -->
+    <span data-tooltip={place}>{#if folderOf(place)}<i>{folderOf(place)}</i>/{/if}<b>{baseName(place)}</b></span>
   {:catch}
     <span></span>
   {/await}
@@ -40,12 +41,24 @@
   }
 
   span {
+    display: flex;
     flex: 1;
-    overflow: hidden;
     min-width: 0;
     color: var(--muted);
     font-size: var(--text-s);
-    text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  i,
+  b {
+    overflow: hidden;
+    font: inherit;
+    text-overflow: ellipsis;
+  }
+
+  b {
+    flex: none;
+    max-width: 85%;
+    color: var(--fg);
   }
 </style>

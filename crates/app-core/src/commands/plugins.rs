@@ -16,7 +16,7 @@ use task::{Names, ProjectId};
 
 use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
-    Core,
+    BESIDE, Core,
     errors::task_error,
     events::By,
     phrases,
@@ -87,6 +87,8 @@ struct Call {
     tab: Option<String>,
     task: Option<TaskId>,
     folder: Option<String>,
+    /// タブを開くなら、新しいタブの代わりに、このタブを分けて開く（`3.2 right`）
+    beside: Option<String>,
     /// この 1 回だけの設定
     #[serde(default)]
     settings: BTreeMap<String, String>,
@@ -443,7 +445,9 @@ impl Core {
         }
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
+        let beside = call.beside.take().map(|beside| (BESIDE.into(), beside));
         let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        env.extend(beside);
         env.extend(by.env());
         let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
         let said = said.map_err(|problem| {

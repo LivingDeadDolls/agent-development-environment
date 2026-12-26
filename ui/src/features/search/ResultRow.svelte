@@ -1,6 +1,7 @@
 <script lang="ts">
   import { on } from 'svelte/events';
   import { getTranslate } from '../../app/context.ts';
+  import FileIcon from '../../components/FileIcon.svelte';
   import Icon from '../../components/Icon.svelte';
   import Marked from '../../components/Marked.svelte';
   import { baseName, folderOf } from '../../domain/document.ts';
@@ -25,11 +26,11 @@
   {#if row.kind === 'hit'}
     <span class="line">{row.hit.line}</span><span class="text" data-tooltip={row.hit.text}><Marked text={row.hit.text} marks={row.hit.marks} /></span>
   {:else}
-    {#if 'open' in row}<span class={['arrow', { open: row.open }]}><Icon name="chevron-right" size={12} /></span>{:else}<Icon name="file" size={13} />{/if}
+    {#if 'open' in row}<span class={['arrow', { open: row.open }]}><Icon name="chevron-right" size={12} /></span>{/if}
     {#if row.kind === 'names'}
       <span class="text">{t('search-names')}</span>
     {:else}
-      <span class="text" data-tooltip={row.path}>{shownName(baseName(row.path))}</span><span class="folder">{shownName(folderOf(row.path))}</span>
+      <FileIcon name={row.path} /><span class="text" data-tooltip={row.path}>{shownName(baseName(row.path))}</span><span class="folder">{shownName(folderOf(row.path))}</span>
     {/if}
     {#if 'count' in row}<span class="count">{row.count}</span>{/if}
   {/if}

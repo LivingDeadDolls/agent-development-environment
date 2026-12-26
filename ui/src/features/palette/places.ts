@@ -75,7 +75,7 @@ export function projects({ format, workspace }: AppContext): Source {
 }
 
 /** 開いているタブ。kindOf は、ペインの中身の種類から、アイコンと名前を引くもの（App.svelte）。 */
-export function tabs({ format, workspace, layouts, plugins, host }: AppContext, kindOf: (pane: Pane, task: number) => { icon: IconName | { image: string }; title: (label: Label) => string }): Source {
+export function tabs({ format, workspace, layouts, plugins, host }: AppContext, kindOf: (pane: Pane, task: number) => { icon: IconName | { image: string } | { file: string }; title: (label: Label) => string }): Source {
   const t = format as Translate;
   return {
     id: 'tab',

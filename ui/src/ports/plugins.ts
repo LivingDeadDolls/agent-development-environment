@@ -24,8 +24,8 @@ export interface PluginPort {
   importables(project: number, plugin: string, words: string): Promise<Importable[]>;
   /** 取り込んだものを、できたタスクに紐付ける */
   linkImport(task: number, plugin: string, one: Importable): Promise<void>;
-  /** プラグインのコマンドを、そのタスク（開いていなければ null）で動かす。終わるまで待ち、出力を返す（無ければ null） */
-  run(plugin: string, command: string, task: number | null, args: string[]): Promise<string | null>;
+  /** プラグインのコマンドを、そのタスク（開いていなければ null）で動かす。終わるまで待ち、出力を返す（無ければ null）。beside（`3.2 right`）があれば、開くタブは、そこを分けたものになる */
+  run(plugin: string, command: string, task: number | null, args: string[], beside?: string): Promise<string | null>;
   /** `run` と同じことを、そのプラグインのページから頼まれたものとしてする。ページからだけ動かせるコマンド（page_only）も動く */
   runFromPage(plugin: string, command: string, task: number, args: string[]): Promise<string | null>;
   /** プラグインのフォルダを Finder で開く。null なら、プラグインを置くフォルダ */

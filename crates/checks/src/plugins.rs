@@ -14,7 +14,10 @@ pub fn entangled(files: &[File]) -> Vec<String> {
         // 宣言では、値の途中の ../ は、説明の中の例のことがある
         let outside = if f.path.ends_with(".toml") { "\"../" } else { "../" };
         for (i, line) in f.text.lines().enumerate() {
-            if let Some(found) = INSIDE.iter().chain([&outside]).find(|word| line.contains(**word)) {
+            // プラグインが受け持つプログラムの設定にも、アプリのものと同じ名前のことがある。その置き場所（`…_HOME`）の中のものは、アプリのものではない
+            let own = |word: &str| word == "config.toml" && line.contains("_HOME");
+            let mut words = INSIDE.iter().chain([&outside]);
+            if let Some(found) = words.find(|word| line.contains(**word) && !own(word)) {
                 out.push(format!(
                     "{}:{}: プラグインのフォルダの外（{found}）に触れている。アプリの操作は CLI（$TASK_CLI）で行い、要るファイルは自分のフォルダに置く",
                     f.path,
@@ -146,6 +149,7 @@ mod tests {
             ("plugins/x/a.sh", ". \"$here/../y/lib.sh\""),
             ("plugins/x/a.js", "import '../../ui/src/a.ts'"),
             ("plugins/x/a.sh", "nc -U \"$TASK_SOCKET\""),
+            ("plugins/x/a.sh", "cat \"$data/config.toml\""),
             ("plugins/y/plugin.toml", "run = \"../x/a.sh\""),
             ("crates/a/src/lib.rs", "include_str!(\"../../../plugins/x/a.sh\")"),
             ("ui/src/a.ts", "import '../../plugins/x/a.js'"),
@@ -154,6 +158,7 @@ mod tests {
         }
         for (path, text) in [
             ("plugins/x/a.sh", "\"$TASK_CLI\" tab open"),
+            ("plugins/x/a.sh", "cat \"$TOOL_HOME/config.toml\""),
             ("plugins/y/plugin.toml", "detail = \"例: --add-dir ../docs\""),
             ("plugins/README.md", "plugins/x/a.sh"),
             ("crates/a/src/lib.rs", "data.join(\"plugins\")"),

@@ -1401,6 +1401,10 @@ pub fn sidebar_pinned() -> Message {
     Message { key: "sidebar-pinned".into(), args: [].into() }
 }
 
+pub fn sidebar_snoozed() -> Message {
+    Message { key: "sidebar-snoozed".into(), args: [].into() }
+}
+
 pub fn sidebar_archived() -> Message {
     Message { key: "sidebar-archived".into(), args: [].into() }
 }
@@ -1657,6 +1661,38 @@ pub fn undo_submit() -> Message {
     Message { key: "undo-submit".into(), args: [].into() }
 }
 
+pub fn task_snooze() -> Message {
+    Message { key: "task-snooze".into(), args: [].into() }
+}
+
+pub fn task_snooze_hour() -> Message {
+    Message { key: "task-snooze-hour".into(), args: [].into() }
+}
+
+pub fn task_snooze_hours() -> Message {
+    Message { key: "task-snooze-hours".into(), args: [].into() }
+}
+
+pub fn task_snooze_evening() -> Message {
+    Message { key: "task-snooze-evening".into(), args: [].into() }
+}
+
+pub fn task_snooze_tomorrow() -> Message {
+    Message { key: "task-snooze-tomorrow".into(), args: [].into() }
+}
+
+pub fn task_snooze_monday() -> Message {
+    Message { key: "task-snooze-monday".into(), args: [].into() }
+}
+
+pub fn task_snoozed_until(arg_time: Arg) -> Message {
+    Message { key: "task-snoozed-until".into(), args: [("time".into(), arg_time)].into() }
+}
+
+pub fn task_wake() -> Message {
+    Message { key: "task-wake".into(), args: [].into() }
+}
+
 pub fn task_remove() -> Message {
     Message { key: "task-remove".into(), args: [].into() }
 }
@@ -1743,6 +1779,10 @@ pub fn project_unfold(arg_project: Arg) -> Message {
 
 pub fn project_menu(arg_project: Arg) -> Message {
     Message { key: "project-menu".into(), args: [("project".into(), arg_project)].into() }
+}
+
+pub fn project_settings() -> Message {
+    Message { key: "project-settings".into(), args: [].into() }
 }
 
 pub fn project_remove() -> Message {
@@ -2471,6 +2511,18 @@ pub fn side_down() -> Message {
 
 pub fn side_up() -> Message {
     Message { key: "side-up".into(), args: [].into() }
+}
+
+pub fn split_left() -> Message {
+    Message { key: "split-left".into(), args: [].into() }
+}
+
+pub fn split_down() -> Message {
+    Message { key: "split-down".into(), args: [].into() }
+}
+
+pub fn split_up() -> Message {
+    Message { key: "split-up".into(), args: [].into() }
 }
 
 pub fn pane_place() -> Message {

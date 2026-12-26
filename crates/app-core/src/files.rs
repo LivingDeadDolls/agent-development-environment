@@ -26,6 +26,11 @@ impl Core {
         self.tasks()?.folder(task).map(PathBuf::from).map_err(task_error)
     }
 
+    /// 画面に出す、作業フォルダの場所。ホームは「~」にする。
+    pub fn work_place(&self, task: TaskId) -> Result<String, Message> {
+        Ok(short(&self.work_folder(task)?, std::env::home_dir().as_deref()))
+    }
+
     /// それぞれのフォルダ（作業フォルダから見たパス。空なら作業フォルダそのもの）の中身。もう無いか、読めないフォルダは None。
     pub fn list_files(&self, task: TaskId, folders: &[String]) -> Result<Vec<Option<Listing>>, Message> {
         let root = self.work_folder(task)?;
@@ -152,11 +157,24 @@ impl Core {
     }
 }
 
+fn short(folder: &Path, home: Option<&Path>) -> String {
+    match home.and_then(|home| folder.strip_prefix(home).ok()) {
+        Some(rest) => Path::new("~").join(rest).display().to_string().trim_end_matches('/').into(),
+        None => folder.display().to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{fs, sync::mpsc::channel, time::Duration};
 
     use super::*;
+
+    #[test]
+    fn a_folder_in_the_home_is_shown_from_there() {
+        let shown = |folder| short(Path::new(folder), Some(Path::new("/h/me")));
+        assert_eq!(["/h/me/a/b", "/h/me", "/h/mean/a", "/w"].map(shown), ["~/a/b", "~", "/h/mean/a", "/w"]);
+    }
 
     #[test]
     fn the_files_of_a_task_are_those_of_its_folder() {

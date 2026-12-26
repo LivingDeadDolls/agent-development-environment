@@ -219,6 +219,7 @@ fn main() {
             commands::panel,
             commands::set_panel,
             commands::work_folder,
+            commands::work_place,
             commands::list_files,
             commands::file_marks,
             commands::watch_files,

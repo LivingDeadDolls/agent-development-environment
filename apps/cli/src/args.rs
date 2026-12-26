@@ -67,6 +67,17 @@ pub struct Here<'a> {
     pub task: Option<&'a str>,
 }
 
+/// `beside`（`3.2 right`）を分けて開くように頼まれていれば、新しいタブの代わりに、そこを分ける。ほかのタスクに開くものは、そのまま。
+pub fn split_instead(request: &mut Request, beside: &str) {
+    let Some((tab, side)) = beside.split_once(' ') else { return };
+    let here = tab.split_once('.').and_then(|(task, _)| task.parse::<i64>().ok());
+    if request.id == "tab.open" && request.args.get("task").and_then(Value::as_i64) == here {
+        request.id = "tab.split".into();
+        request.args.remove("task");
+        request.args.extend([("tab".into(), json!(tab)), ("side".into(), json!(side))]);
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Request {
     pub id: String,
@@ -288,5 +299,20 @@ mod tests {
         assert_eq!(Value::Object(in_task.args), json!({ "title": "a", "task": 3 }), "タスクの出来事のスクリプト");
         let plugin = super::parse(&["x".into(), "go".into()], outside).unwrap().unwrap();
         assert_eq!(Value::Object(plugin.args), json!({ "args": [], "folder": "/w" }));
+    }
+
+    #[test]
+    fn a_command_asked_to_open_beside_a_tab_splits_it_instead_of_opening_a_new_one() {
+        let asked = |words: &str, beside| {
+            let (id, args) = parse(words).unwrap();
+            let mut request = Request { id, args: serde_json::from_value(args).unwrap(), json: false };
+            split_instead(&mut request, beside);
+            (request.id, Value::Object(request.args))
+        };
+        let split = json!({ "tab": "3.2", "side": "down" });
+        assert_eq!(asked("tab open", "3.2 down"), ("tab.split".into(), split));
+        assert_eq!(asked("tab open", "4.2 down"), ("tab.open".into(), json!({ "task": 3 })));
+        assert_eq!(asked("tab open --task 5", "3.2 down"), ("tab.open".into(), json!({ "task": 5 })));
+        assert_eq!(asked("tab focus 3.8", "3.2 down"), ("tab.focus".into(), json!({ "tab": "3.8" })));
     }
 }

@@ -5,12 +5,11 @@
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import Menu from '../../components/Menu.svelte';
   import ProjectImage from '../../components/ProjectImage.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
   import StatusMark from '../../components/StatusMark.svelte';
-  import { ARCHIVED, type Section } from '../../domain/sections.ts';
-  import type { SidebarDialog } from './dialog.ts';
+  import { ARCHIVED, PINNED, SNOOZED, type Section } from '../../domain/sections.ts';
+  import { clock } from '../../domain/snooze.ts';
   import type { RowActs } from './row-acts.ts';
   import TaskRow from './TaskRow.svelte';
 
@@ -25,21 +24,23 @@
     /** プロジェクトの並べ替え */
     projects: Pick<Reorder, 'press' | 'swallow' | 'classes'>;
     acts: RowActs;
+    /** スヌーズ中のプロジェクトなら、終わる時刻（UNIX 秒） */
+    until: number | null;
     onToggle: () => void;
-    onDialog: (dialog: SidebarDialog) => void;
   }
-  let { section, open, spot, searching, projects, acts, onToggle, onDialog }: Props = $props();
+  let { section, open, spot, searching, projects, acts, until, onToggle }: Props = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
   const project = $derived(section.project);
-  const name = $derived(project?.name ?? (section.key === ARCHIVED ? t('sidebar-archived') : t('sidebar-pinned')));
+  const own = $derived({ [PINNED]: { name: t('sidebar-pinned'), icon: 'pin' }, [SNOOZED]: { name: t('sidebar-snoozed'), icon: 'clock' }, [ARCHIVED]: { name: t('sidebar-archived'), icon: 'archive' } } as const);
+  const { name, icon } = $derived(project ? { name: project.name, icon: null } : own[section.key as keyof typeof own]);
   const chosen = $derived(!!project && workspace.project === project.id);
   /** 開いているのが、中のタスクではなく、プロジェクトのフォルダそのもの */
   const shownHere = $derived(chosen && (workspace.home || workspace.task === null));
   /** プロジェクトのフォルダそのもの。開いたことがあれば、ある */
   const home = $derived(workspace.board.tasks.find((task) => task.home && task.project === project?.id));
   /** 見出しに出す印。折りたたむとタスクの印が見えないので、まとめて出す */
-  const status = $derived(acts.statusOf([...(home ? [home] : []), ...(open ? [] : section.tasks)].map(({ id }) => id)));
+  const status = $derived(acts.statusOf([...(home ? [home] : []), ...(open ? [] : [...section.tasks, ...(section.inside ?? []).flatMap(({ tasks }) => tasks)])].map(({ id }) => id)));
 
   /** 片付けたものは増え続けるので、一度に出す数を限る */
   const STEP = 20;
@@ -54,17 +55,16 @@
     {#if project}
       <h2 onpointerdown={(event) => !searching && projects.press(event, project.id)} onclickcapture={projects.swallow}>
         <button aria-current={shownHere} data-tooltip={project.path} onclick={() => acts.pickProject(project.id)}>
-          <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
+          <ProjectImage src={workspace.images[project.id]} name={project.name} /><span class="name">{project.name}</span>{#if until}<span class="count">{t('task-snoozed-until', { time: clock(until, new Date()) })}</span>{/if}{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
         </button>
       </h2>
       <span class={['fold', { open }]}>
         <IconButton icon="chevron-down" label={open ? t('project-fold', { project: name }) : t('project-unfold', { project: name })} aria-expanded={open} disabled={searching} onclick={onToggle} />
       </span>
-      <Menu label={t('project-menu', { project: name })} items={[{ label: t('project-remove'), onclick: () => onDialog({ kind: 'remove-project', project }) }]} />
     {:else}
       <h2>
         <button aria-expanded={open} disabled={searching} onclick={onToggle}>
-          <span class="icon"><Icon name={section.key === ARCHIVED ? 'archive' : 'pin'} size={14} /></span><span class="name">{name}</span>{#if !open}<span class="count">{section.tasks.length}</span>{/if}{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
+          <span class="icon">{#if icon}<Icon name={icon} size={14} />{/if}</span><span class="name">{name}</span>{#if !open}<span class="count">{(section.inside ?? section.tasks).length}</span>{/if}{#if status}<StatusMark {status} label={statusLabel(t, status)} />{/if}
           <span class={['fold', { open }]}><Icon name="chevron-down" size={14} /></span>
         </button>
       </h2>
@@ -180,6 +180,7 @@
   }
 
   .count {
+    flex: none;
     margin-inline-start: 6px;
     font-weight: 400;
   }
@@ -195,7 +196,7 @@
   /* 上のプロジェクトのもの（IconButton）と、縦にそろえる */
   h2 .fold {
     display: grid;
-    margin-inline: auto 29px;
+    margin-inline: auto 5px;
   }
 
   .fold:not(.open) {

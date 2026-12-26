@@ -49,7 +49,7 @@
   style:height={percent(at.height)}
   onfocusin={() => shown && !used && tabs.focus(pane.id)}
 >
-  {#if divided || pane.kind === 'terminal'}<PaneHead {pane} {kind} {divided} {used} {covered} {tabs} />{/if}
+  {#if divided || pane.kind === 'terminal'}<PaneHead {task} {pane} {kind} {divided} {used} {covered} {tabs} />{/if}
   <View {task} pane={pane.id} kind={pane.kind} data={pane.data} {focused} {divided} shown={!covered} onData={(data) => tabs.setData(pane.id, data)} onExit={exited} />
 </section>
 
@@ -89,7 +89,10 @@
     content: '';
   }
 
-  .idle > :global(*) {
+  /* 薄くするのは、地に載っているものだけ。中身が自分で地を塗るもの（bare）は、塗った所（.painted）の中を薄くする（地ごと薄くすると、背景の画像が明るく見える） */
+  .idle:not(.bare) > :global(*),
+  .idle.bare > :global(.head > *),
+  .idle.bare :global(.painted > *) {
     opacity: 0.6;
   }
 

@@ -7,6 +7,7 @@
   import Button from '../../../components/Button.svelte';
   import ChangeMark from '../../../components/ChangeMark.svelte';
   import FileCounts from '../../../components/FileCounts.svelte';
+  import FileIcon from '../../../components/FileIcon.svelte';
   import Icon from '../../../components/Icon.svelte';
   import IconButton from '../../../components/IconButton.svelte';
   import { split as splitPath } from '../../../domain/changes.ts';
@@ -213,6 +214,7 @@
     <button type="button" aria-expanded={!diff.folded} aria-label={diff.folded ? t('diff-unfold', { file: name }) : t('diff-fold', { file: name })} onclick={fold}>
       <span class={['chevron', { open: !diff.folded }]}><Icon name="chevron-right" size={12} /></span>
       <ChangeMark area={file.area} kind={file.kind} label={kindLabel(t, file)} />
+      <FileIcon name={file.path} />
       <span class="path" data-tooltip={file.old ? `${file.old} → ${file.path}` : file.path}><bdi>{#if folder}<span class="folder">{shownName(folder)}/</span>{/if}{shownName(name)}</bdi></span>
     </button>
     {#if notes.length}<span class="notes"><Icon name="chat" size={12} />{notes.length}</span>{/if}

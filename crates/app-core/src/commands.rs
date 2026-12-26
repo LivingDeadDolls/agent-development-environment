@@ -1042,7 +1042,8 @@ mod tests {
         for feature in [
             "env = { X = 'yes' }",
             "skill_folder = '~/.x/skills'",
-            "branch_run = 'branch.sh'",
+            "names = { run = 'names.sh', setting = 'x' }\nsettings = [{ key = 'x', title = 'X', default = true }]",
+            "import = { title = 'I', run = 'import.sh' }",
             "open_run = 'open.sh'",
             "setting_pages = [{ id = 'p', title = 'P', run = 'list.sh' }]",
         ] {
@@ -1119,7 +1120,7 @@ mod tests {
             colors = { panel = "#000000" }
         "##;
         std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
-        let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}\"\n";
+        let script = "#!/bin/sh\n[ $# = 0 ] && { echo why >&2; exit 1; }\necho \"$PLUGIN_WORD $1 $PLUGIN_LOUD ${TASK_ID-} ${TASK_TAB-}${TASK_BESIDE-}\"\n";
         std::fs::write(folder.join("say.sh"), script).unwrap();
         std::fs::set_permissions(folder.join("say.sh"), std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
         let say = |more: Value| {
@@ -1136,6 +1137,7 @@ mod tests {
         assert_eq!(env(), [("HI".into(), "yes".into()), ("HI_FOLDER".into(), more)].into());
         assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
         assert_eq!(say(json!({})), Ok(json!("hello you false")));
+        assert_eq!(say(json!({ "beside": "1.2 down" })), Ok(json!("hello you false  1.2 down")));
         assert_eq!(key("hi.fly", Value::Null), "error-command-unknown");
         let failed = run("hi.say", Value::Null).unwrap_err();
         assert_eq!((failed.key.as_str(), &failed.args["detail"]), ("error-plugin-failed", &Arg::Text("why".into())));

@@ -10,9 +10,10 @@
   import type { MenuItem } from '../../components/MenuList.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
+  import { clock, snoozeTimes } from '../../domain/snooze.ts';
   import { mostUrgent, statusByTask, statusesOf, type Active } from '../../domain/layout.ts';
-  import { ARCHIVED, foldedAtFirst, landing, nextAt, PINNED, sectionsOf, spotOf } from '../../domain/sections.ts';
-  import type { Task } from '../../domain/workspace.ts';
+  import { ARCHIVED, foldedAtFirst, landing, nextAt, PINNED, sectionsOf, SNOOZED, spotOf } from '../../domain/sections.ts';
+  import type { Project, Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
   import Edge from './Edge.svelte';
   import RemoveProjectDialog from './RemoveProjectDialog.svelte';
@@ -21,6 +22,7 @@
   import TaskSection from './TaskSection.svelte';
   import UndoBar from './UndoBar.svelte';
 
+  let { onSettings }: { /** プロジェクトの設定を開く */ onSettings: (project: number) => void } = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
   const { tidy, view } = workspace;
@@ -28,8 +30,22 @@
   const searching = $derived(query.trim() !== '');
   /** 新しいタスクを足す先の、最初の選択 */
   const current = $derived(workspace.board.projects.find((p) => p.id === workspace.project) ?? workspace.board.projects[0]);
+  /** 今の時刻（UNIX 秒）。スヌーズが終わるときにだけ進める */
+  let now = $state(Date.now() / 1000);
+  const asleep = $derived(new Set(Object.entries(view.now.snoozed).flatMap(([id, until]) => (until > now ? Number(id) : []))));
+  /** until が null なら、一覧に戻す。終わったものは、ここで捨てる */
+  function snooze(project: number, until: number | null) {
+    now = Date.now() / 1000;
+    const rest = Object.entries(view.now.snoozed).filter(([id, at]) => at > now && Number(id) !== project);
+    view.change({ snoozed: Object.fromEntries([...rest, ...(until ? [[project, until]] : [])]) });
+  }
   // 探している間は、折りたたんでいても見つかったタスクを見せる
-  const sections = $derived(sectionsOf(workspace.board, query).map((section) => ({ ...section, open: searching || !(view.now.folds[section.key] ?? foldedAtFirst(section.key)) })));
+  const isOpen = (key: string) => searching || !(view.now.folds[key] ?? foldedAtFirst(key));
+  const sections = $derived(
+    sectionsOf(workspace.board, query, asleep)
+      .flatMap((section) => [section, ...(section.inside && isOpen(section.key) ? section.inside : [])])
+      .map((section) => ({ ...section, open: isOpen(section.key) })),
+  );
   const fold = (key: string, folded: boolean) => view.change({ folds: { ...view.now.folds, [key]: folded } });
   const sectionOf = (task: number) => sections.find(({ tasks }) => tasks.some(({ id }) => id === task));
   /** 見えているタスクの、上からの順。片付けたものは除く */
@@ -39,6 +55,8 @@
   let active = $state.raw<Active[]>([]);
   onMount(() =>
     everySecond(async () => {
+      const time = Date.now() / 1000;
+      if (Object.values(view.now.snoozed).some((until) => now < until && until <= time)) now = time;
       // 印が出ないだけなので、失敗は知らせない
       const next = await layouts.active().catch(() => []);
       // 変わっていないときは、一覧の全行に読み直させない
@@ -54,7 +72,12 @@
     'y',
     () => projectIds,
     () => list.querySelectorAll('section[data-project]'),
-    (project, index) => void workspace.moveProject(project, index),
+    (project, index) => {
+      // スヌーズ中のものは、見えている順と、覚えている順が違う
+      const next = projectIds.filter((id) => id !== project)[index];
+      const others = workspace.board.projects.filter(({ id }) => id !== project);
+      void workspace.moveProject(project, next === undefined ? others.length : others.findIndex(({ id }) => id === next));
+    },
   );
   // 見出しごとに並びをたどらず、印を付けるプロジェクトを先に求める
   const draggedProject = $derived(projectOrder.dragging?.id);
@@ -149,6 +172,7 @@
   async function reveal(task: Task) {
     if (view.now.hidden) view.change({ hidden: false });
     if (!sectionOf(task.id)) query = '';
+    if (!sectionOf(task.id) && asleep.has(task.project)) fold(SNOOZED, false);
     const section = sectionOf(task.id);
     if (section && !section.open) fold(section.key, false);
     await tick();
@@ -189,10 +213,23 @@
     else cards[cards.indexOf(at) + by]?.querySelector('button')?.focus();
   }
 
-  /** 右クリックしたタスク */
-  let aimed = $state<number | null>(null);
+  /** 右クリックしたタスクか、プロジェクト */
+  let aimed = $state.raw<{ task?: number; project?: number }>({});
+  const aim = ({ target }: MouseEvent) => {
+    const { task, project } = (target as Element).closest<HTMLElement>('[data-task], section[data-project]')?.dataset ?? {};
+    aimed = task ? { task: Number(task) } : { project: Number(project) };
+  };
+  const aimedProject = $derived(workspace.board.projects.find(({ id }) => id === aimed.project));
+  const projectMenu = (project: Project): MenuItem[] => [
+    asleep.has(project.id)
+      ? { label: t('task-wake'), icon: 'clock', onclick: () => snooze(project.id, null) }
+      : { label: t('task-snooze'), icon: 'clock', submenu: snoozeTimes(new Date()).map(({ key, at }) => ({ label: t(key), badge: key.startsWith('task-snooze-hour') ? clock(at, new Date()) : null, onclick: () => snooze(project.id, at) })) },
+    { label: t('project-settings'), icon: 'gear', onclick: () => onSettings(project.id) },
+    { label: t('project-remove'), icon: 'close', lined: true, onclick: () => (dialog = { kind: 'remove-project', project }) },
+  ];
   const menu = $derived.by((): MenuItem[] => {
-    const task = workspace.board.tasks.find(({ id }) => id === aimed);
+    if (aimedProject) return projectMenu(aimedProject);
+    const task = workspace.board.tasks.find(({ id }) => id === aimed.task);
     if (!task) return [];
     const { pinned, archived } = task;
     return [
@@ -216,7 +253,10 @@
     const { added } = workspace;
     if (!added) return;
     query = '';
-    untrack(() => fold(`${added.project}`, false));
+    untrack(() => {
+      if (asleep.has(added.project)) snooze(added.project, null);
+      fold(`${added.project}`, false);
+    });
   });
 
   /** 押しても、使っているターミナルからキーボードを奪わない */
@@ -275,11 +315,11 @@
         <IconButton icon="compose" size={16} label={t('task-new')} onclick={() => newTask()} />
       </div>
     {/if}
-    <ContextMenu label={t('task-menu', { task: workspace.board.tasks.find(({ id }) => id === aimed)?.title ?? '' })} items={menu}>
+    <ContextMenu label={aimedProject ? t('project-menu', { project: aimedProject.name }) : t('task-menu', { task: workspace.board.tasks.find(({ id }) => id === aimed.task)?.title ?? '' })} items={menu}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="sections steady" bind:this={list} oncontextmenucapture={(event) => (aimed = Number((event.target as Element).closest<HTMLElement>('[data-task]')?.dataset.task) || null)}>
+      <div class="sections steady" bind:this={list} oncontextmenucapture={aim}>
         {#each sections as { open, ...section }, i (section.key)}
-          <TaskSection {section} {open} spot={spotOf(i)} {searching} {projects} {acts} onToggle={() => fold(section.key, open)} onDialog={(d) => (dialog = d)} />
+          <TaskSection {section} {open} spot={spotOf(i)} {searching} {projects} {acts} until={section.project && asleep.has(section.project.id) ? view.now.snoozed[section.key] : null} onToggle={() => fold(section.key, open)} />
         {:else}
           {#if workspace.board.projects.length}
             <p>{t('sidebar-search-none')}</p>

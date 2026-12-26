@@ -585,6 +585,11 @@ pub fn work_folder(core: State<Core>, task: TaskId) -> Result<PathBuf, Message> 
     core.work_folder(task)
 }
 
+#[command(async)]
+pub fn work_place(core: State<Core>, task: TaskId) -> Result<String, Message> {
+    core.work_place(task)
+}
+
 /// フォルダの中のファイル（`folders` の順）。`project_image` と同じ理由で、別のスレッドで動かす。`file_marks` も同じ。
 #[command]
 pub async fn list_files(

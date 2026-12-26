@@ -22,7 +22,7 @@ export const tauriPlugins: PluginPort = {
   namers: (project) => invoke('namers', { project }),
   importables: (project, plugin, words) => invoke('importables', { project, plugin, words }),
   linkImport: (task, plugin, { value, title }) => invoke('link_import', { task, plugin, value, title }),
-  run: (plugin, command, task, args) => run(`${plugin}.${command}`, { task, args }),
+  run: (plugin, command, task, args, beside) => run(`${plugin}.${command}`, { task, args, beside }),
   runFromPage: (plugin, command, task, args) => invoke('run_page_command', { plugin, command, task, args }),
   openFolder: (plugin) => invoke('open_plugins', { plugin }),
 };

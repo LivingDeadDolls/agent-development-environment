@@ -138,12 +138,11 @@ fn what_a_script_did_does_not_run_the_same_script_again_and_does_not_switch_the_
 }
 
 #[test]
-fn the_event_chain_reaches_setting_pages_choices_and_branch_naming() {
+fn the_event_chain_reaches_setting_pages_and_choices() {
     let app = App::new();
     app.plugin("relay", &[], r#"echo "${TASK_BY-user}" >> "$LOG""#);
     let manifest = r#"
         id = "relay"
-        branch_run = "go.sh"
         settings = [{ key = "x", title = "X", default = "", choices = [""], choices_run = "go.sh" }]
         setting_pages = [{ id = "p", title = "P", run = "go.sh" }]
     "#;
@@ -151,8 +150,7 @@ fn the_event_chain_reaches_setting_pages_choices_and_branch_naming() {
     let by = "a/task-added b/tab-done";
     app.run("plugin.page", json!({ "plugin": "relay", "page": "p", "by": by }));
     app.run("plugin.choices", json!({ "plugin": "relay", "key": "x", "by": by }));
-    app.task("x", json!({ "worktree": true, "by": by }));
-    assert_eq!(app.log(), [by; 3]);
+    assert_eq!(app.log(), [by; 2]);
     app.run("plugin.page", json!({ "plugin": "relay", "page": "p" }));
     assert_eq!(app.log(), ["user"]);
 }

@@ -74,7 +74,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const search = { query: { text: '1', folder: '1', include: '1', exclude: '', ignored: false }, rows: [{ kind: 'names', path: '', count: 1, open: true }, { kind: 'name', path: '1' }, { kind: 'file', path: '1/2', count: 1, open: true }, { kind: 'hit', path: '1/2', hit }], count: { lines: 1, files: 1 }, current: 0, more: true, error: { key: 'error-search-regex' } };
   Object.assign(tree, { selected: new Set(), chosen: [] });
   Object.assign(settings.config, { editor: { autosave: true, autosave_delay: 1, font: '', font_size: 0 }, files: { hidden: true, ignored: false } });
-  const withFiles = (one: ReturnType<typeof app>) => ({ ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], folder: async () => '/1' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
+  const withFiles = (one: ReturnType<typeof app>) => ({ ...one, files: { ...one.files, port: { draftPaths: async () => ['1'], place: async () => '/1/2' } }, searches: { of: () => search, port: { closeNames: () => {} } }, documents: { isDirty: () => true, loadDrafts: async () => {}, prune: () => {}, open: () => file } });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -102,16 +102,16 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await making({ plan: fresh, error: { key: 'error-worktree-failed' } }), /⟦task-making-stopped⟧.*⟦error-worktree-failed⟧.*⟦task-remove-submit⟧.*⟦task-skip-worktree⟧.*⟦task-retry⟧/s);
   assert.match(await making({}), /⟦task-making-interrupted⟧.*⟦task-skip-start⟧/s);
   assert.match(await draw({ error: { key: 'task-worktree-stale', also: { key: 'task-worktree-incomplete' } } }), /⟦task-worktree-stale⟧.*⟦task-worktree-incomplete⟧/s);
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
   const arranged = { ...board, tasks: [{ ...task, pinned: true }, { ...task, id: 3, archived: 1 }] };
-  assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false } } } }), /⟦sidebar-pinned⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧.*⟦sidebar-hide⟧.*⟦panel-close⟧/s);
-  assert.match(await draw({ view: { now: { hidden: true, width: 1, folds: {} } } }), /⟦sidebar-show⟧/);
+  assert.match(await draw({ board: arranged, view: { now: { hidden: false, width: 1, folds: { archived: false, snoozed: false }, snoozed: { 1: Infinity } } } }), /⟦sidebar-pinned⟧.*⟦sidebar-snoozed⟧.*⟦task-snoozed-until⟧.*⟦sidebar-archived⟧.*⟦task-restore-named⟧.*⟦sidebar-hide⟧.*⟦panel-close⟧/s);
+  assert.match(await draw({ view: { now: { hidden: true, width: 1, folds: {}, snoozed: {} } } }), /⟦sidebar-show⟧/);
   for (const act of ['archive', 'restore', 'pin', 'unpin', 'move']) {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${act === 'archive' ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));
   }
-  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
+  assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/components/SwitchField.svelte', { label: mark('task-remove-worktree'), checked: true, disabled: true }), /role="switch"[^>]*disabled/);
@@ -161,10 +161,10 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const tabs = { layout: { groups: [front], active: 5 }, front, zoomed: null, label: () => ({ number: 1, command: null }), badge: () => '8', status: () => 'done', message: () => null, title: () => null, run: () => ({ start: 0, end: 65000, result: null, nth: 1 }), heading: () => ({ items: [{ title: '1', text: '2' }], more: [] }) };
   assert.match(
     await drawPart('/src/features/tabs/TabStrip.svelte', { kindOf, tabs }),
-    /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦side-left⟧.*⟦side-down⟧.*⟦side-up⟧.*⟦pane-place⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦tab-new-other⟧.*>3<.*⟦tab-new-more⟧.*>5<(?!.*⟦tab-new-more⟧).*>8</s,
+    /⟦tab-done⟧.*⟦tab-title⟧.*⟦tab-close⟧.*⟦tab-menu⟧.*⟦tab-split⟧.*⟦settings-page-terminal⟧.*⟦browser-title⟧.*⟦tab-new-more⟧.*⟦split-left⟧.*⟦browser-title⟧.*⟦split-down⟧.*⟦split-up⟧.*⟦pane-place⟧.*⟦side-right⟧.*⟦side-up⟧.*⟦pane-detach⟧.*⟦pane-close⟧.*⟦pane-close-others⟧.*⟦group-close⟧.*⟦tab-new⟧.*⟦tab-new-other⟧.*>3<.*⟦tab-new-more⟧.*>5<(?!.*⟦tab-new-more⟧).*>8</s,
   );
   const view = { task: 2, pane: pane(3).pane, at: { x: 0, y: 0, width: 1, height: 1 }, divided: true, shown: true, kindOf, focused: true };
-  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-done⟧.*⟦tab-title⟧.*⟦pane-zoom⟧.*⟦tab-split⟧.*⟦side-right⟧.*⟦tab-close⟧/s);
+  assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, tabs }), /⟦tab-done⟧.*⟦tab-title⟧.*⟦pane-zoom⟧.*⟦tab-split⟧.*⟦settings-page-terminal⟧.*⟦split-up⟧.*⟦tab-close⟧/s);
   const alone = { ...view, pane: { ...view.pane, kind: 'terminal', title: '9' }, divided: false };
   assert.match(await drawPart('/src/features/tabs/PaneView.svelte', { ...alone, tabs }), /⟦pane-rename⟧.*>9<.*⟦run-stopped⟧: 1m 05s.*1: 2.*⟦run-stopped⟧.*>1m 05s<.*⟦tab-split⟧.*⟦tab-close⟧/s);
   assert.doesNotMatch(await drawPart('/src/features/tabs/PaneView.svelte', { ...view, divided: false, tabs }), /⟦tab-close⟧/);

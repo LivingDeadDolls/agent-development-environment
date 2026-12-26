@@ -5,6 +5,8 @@ import type { Listing, Marks } from '../domain/files.ts';
 export interface FilesPort {
   /** 作業フォルダの絶対パス */
   folder(task: number): Promise<string>;
+  /** 画面に出す、作業フォルダの場所（ホームは ~） */
+  place(task: number): Promise<string>;
   /** フォルダの中身（folders の順。空の名前は作業フォルダそのもの）。もう無いか、読めないフォルダは null */
   list(task: number, folders: string[]): Promise<(Listing | null)[]>;
   /** git から見て変わったもの。git で管理していなければ空 */

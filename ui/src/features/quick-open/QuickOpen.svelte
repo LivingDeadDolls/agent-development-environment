@@ -2,7 +2,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { getDocuments, getFiles, getFormat, getSearches, getTranslate, getWorkspace } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
-  import Icon from '../../components/Icon.svelte';
+  import FileIcon from '../../components/FileIcon.svelte';
   import Marked from '../../components/Marked.svelte';
   import PickDialog, { type PickRow } from '../../components/PickDialog.svelte';
   import { baseName, folderOf } from '../../domain/document.ts';
@@ -58,7 +58,7 @@
       const { found, more } = await find(asked);
       // 待つ間に、続きを打った
       if (mine !== turn) return;
-      [rows, answered] = [found.map((one, i) => ({ ...one, id: `${asked}:${i}`, label: one.name ?? one.path, icon: 'file' })), asked];
+      [rows, answered] = [found.map((one, i) => ({ ...one, id: `${asked}:${i}`, label: one.name ?? one.path, icon: { file: one.path } })), asked];
       waiting = more && !found.length;
       note = found.length ? null : more ? t('quick-open-wait') : t('find-none');
       if (more) setTimeout(() => mine === turn && void ask(asked), AGAIN);
@@ -95,7 +95,7 @@
       <span class="name"><Marked text={name} {marks} /></span>
       <span class="folder">{shownName(path)}</span>
     {:else}
-      <span class="letter"><Icon name="file" size={13} /></span>
+      <span class="letter"><FileIcon name={path} /></span>
       <span class={['name', { ignored }]}><Marked text={shownName(baseName(path))} {marks} shift={path.length - baseName(path).length} /></span>
       <span class={['folder', { ignored }]}><Marked text={shownName(folderOf(path))} {marks} /></span>
     {/if}

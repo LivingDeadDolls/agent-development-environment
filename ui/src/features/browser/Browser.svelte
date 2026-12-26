@@ -218,14 +218,14 @@
     {/snippet}
   </Toolbar>
   {#if page.problem}
-    <div class="message" role="alert">
+    <div class="message painted" role="alert">
       <p>{format(page.problem.key, page.problem.args)}</p>
       <Button label={t('browser-reload')} icon="reload" onclick={() => act('reload')} />
       <!-- 自分で作った証明書の開発サーバーなど -->
       {#if page.problem.key === ('browser-problem-certificate' satisfies MessageCall[0])}<Button label={t('page-trust')} onclick={() => act('trust')} />{/if}
     </div>
   {:else if page.apart}
-    <div class="message">
+    <div class="message painted">
       <p>{t('page-apart-now')}</p>
       <Button label={t('page-together')} onclick={() => act('together')} />
     </div>
@@ -261,7 +261,7 @@
     <Start {task} {shown} onGo={go} />
   {/if}
   {#if recorded}
-    <div class="recorded" role="status">
+    <div class="recorded painted" role="status">
       <span>{t('page-recorded')}</span>
       <Button label={t('file-copy-path')} size="small" onclick={() => host.copy(recorded!)} />
       <IconButton icon="close" size={12} label={t('dialog-close')} onclick={() => (recorded = null)} />
@@ -394,9 +394,9 @@
     box-shadow: 0 0 0 200vmax var(--bg);
   }
 
-  /* 使っていないペインの、暗くする分（PaneView）。ページは画面の外にあるので、上から重ねる。0.6 を掛けられて、ほかと同じ濃さになる */
+  /* 使っていないペインの、暗くする分（PaneView の 0.6 と同じ濃さ）。ページは画面の外にあるので、上から重ねる */
   :global(.idle) .hole {
-    background: color-mix(in srgb, var(--panel) 66%, transparent);
+    background: color-mix(in srgb, var(--panel) 40%, transparent);
   }
 
   .message {

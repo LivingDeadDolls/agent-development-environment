@@ -293,9 +293,13 @@ fn title(body: &[u8]) -> Option<String> {
 }
 
 /// 題から、動いているプログラムの名前を除く。Codex などは、設定によって「codex | 会話の名前」のように並べて付ける。
-/// どれが動いているかは、アイコンで分かる。
+/// どれが動いているかは、アイコンで分かる。会話の名前が決まるまで代わりに入っている ID（UUID）も除く。
 pub fn without_program(title: &str, command: &str) -> Option<String> {
-    let parts: Vec<_> = title.split(" | ").filter(|part| !part.trim().eq_ignore_ascii_case(command)).collect();
+    let id = |part: &str| {
+        part.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && part.chars().all(|c| c == '-' || c.is_ascii_hexdigit())
+    };
+    let named = |part: &&str| !part.trim().eq_ignore_ascii_case(command) && !id(part.trim());
+    let parts: Vec<_> = title.split(" | ").filter(named).collect();
     Some(parts.join(" | ")).filter(|title| !title.is_empty())
 }
 
@@ -464,6 +468,9 @@ mod tests {
             ("PR の確認 | Codex | web", Some("PR の確認 | web")),
             ("codex", None),
             ("codex の使い方", Some("codex の使い方")),
+            ("codex | 01a2b331-483b-7a92-af96-e794d6215bd2", None),
+            ("01a2b331-483b-7a92-af96-e794d6215bd2 | web", Some("web")),
+            ("01a2b331-483b を直す", Some("01a2b331-483b を直す")),
         ] {
             assert_eq!(without_program(title, "codex").as_deref(), expected);
         }

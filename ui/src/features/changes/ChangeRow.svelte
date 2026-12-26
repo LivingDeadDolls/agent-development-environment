@@ -4,6 +4,7 @@
   import { getTranslate } from '../../app/context.ts';
   import ChangeMark from '../../components/ChangeMark.svelte';
   import FileCounts from '../../components/FileCounts.svelte';
+  import FileIcon from '../../components/FileIcon.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import type { ChangeRow } from '../../domain/changes.ts';
@@ -46,6 +47,7 @@
 >
   {#if row.type === 'file'}
     <ChangeMark {area} kind={row.file.kind} label={kind} />
+    <FileIcon {name} />
     <span class={['name', row.file.kind]} data-tooltip={row.file.old ? kind : name}>{name}</span>
     <span class="place" data-tooltip={row.folder}>{row.folder}</span>
   {:else}

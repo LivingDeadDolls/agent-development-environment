@@ -11,11 +11,12 @@
   import StatusMark from '../../components/StatusMark.svelte';
   import { duration, headingName, valueOf, type Pane } from '../../domain/layout.ts';
   import type { TabKind } from './kind.ts';
-  import { sides } from './sides.ts';
+  import { createOpening } from './opening.ts';
   import TabIcon from './TabIcon.svelte';
 
   /** ペインの見出し。ターミナルなら、名前を変えられ、中のプログラムの情報（プラグインが付けたもの）も出す。used は、使っているペインか。covered の間は、調べない。 */
   interface Props {
+    task: number;
     pane: Pane;
     kind: TabKind;
     divided: boolean;
@@ -23,9 +24,10 @@
     covered: boolean;
     tabs: Tabs;
   }
-  let { pane, kind, divided, used, covered, tabs }: Props = $props();
+  let { task, pane, kind, divided, used, covered, tabs }: Props = $props();
   const t = getTranslate();
   const plugins = getPlugins();
+  const opening = createOpening(() => tabs);
   const terminal = $derived(pane.kind === 'terminal');
   const label = $derived(tabs.label(pane));
   const status = $derived(tabs.status(pane));
@@ -96,7 +98,7 @@
     </div>
   {/if}
   {#if divided}<IconButton icon={tabs.zoomed === null ? 'expand' : 'collapse'} size={12} label={tabs.zoomed === null ? t('pane-zoom') : t('pane-unzoom')} onclick={zoom} />{/if}
-  <Menu icon="split-right" size={12} label={t('tab-split')} items={sides(t, (side) => tabs.split(pane.id, side))} />
+  <Menu icon="split-right" size={12} label={t('tab-split')} items={opening.splits(task, pane.id)} onopen={() => opening.ask(task)} />
   <IconButton icon="close" size={12} label={t('tab-close', { tab: name })} onclick={close} />
 </div>
 
