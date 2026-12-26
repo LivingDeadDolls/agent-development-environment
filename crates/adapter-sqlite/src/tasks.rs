@@ -126,6 +126,17 @@ impl TaskRepository for Database {
         })
     }
 
+    fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+        self.run(|tx| {
+            // IMMEDIATE の中で数えるので、消すまでに別の接続から追加されない
+            let count = tx.query_row("SELECT count(*) FROM tasks WHERE project = ?1", [project.0], |r| r.get(0))?;
+            if count == 0 {
+                tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+            }
+            Ok(count)
+        })
+    }
+
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {
         self.run(|tx| {
             let tasks = tx
@@ -149,6 +160,22 @@ impl TaskRepository for Database {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_an_empty_project_cannot_take_a_task_added_since_the_last_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let other = Database::open(&path).unwrap();
+        let web = db.add_project("/w/web").unwrap();
+        assert!(db.load().unwrap().tasks.is_empty());
+        let task = other.add_task(web, "added", None).unwrap();
+        assert_eq!(db.remove_empty_project(web), Ok(1));
+        assert_eq!(db.load().unwrap().tasks[0].id, task);
+        other.remove_task(task).unwrap();
+        assert_eq!(db.remove_empty_project(web), Ok(0));
+        assert_eq!(other.project(web), Ok(None));
+    }
 
     #[test]
     fn editing_tasks_only_writes_changed_states_even_when_the_order_changes() {

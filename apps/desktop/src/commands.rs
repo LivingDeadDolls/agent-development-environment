@@ -79,6 +79,17 @@ pub fn change_config(app: AppHandle, core: State<Core>, change: Value) -> Result
     core.change_config(change).inspect(|config| apply(&app, config))
 }
 
+#[command(async)]
+pub fn set_plugin_group(
+    core: State<Core>,
+    plugin: &str,
+    group: &str,
+    values: Value,
+    project: Option<ProjectId>,
+) -> Result<(), Message> {
+    core.set_plugin_group(plugin, group, values, project)
+}
+
 /// 窓の背景にする画像を選んでもらい、設定に書く。変えた後の設定と、画像の URL を返す。選ばずに閉じたら None。
 #[command(async)]
 pub fn choose_background(handle: AppHandle, core: State<Core>) -> Result<Option<(Config, String)>, Message> {
