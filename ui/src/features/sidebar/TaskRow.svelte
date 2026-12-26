@@ -4,6 +4,7 @@
   import { statusLabel } from '../../app/status-label.ts';
   import IconButton from '../../components/IconButton.svelte';
   import NameInput from '../../components/NameInput.svelte';
+  import ProjectImage from '../../components/ProjectImage.svelte';
   import StatusMark from '../../components/StatusMark.svelte';
   import type { Task } from '../../domain/workspace.ts';
   import type { RowActs } from './row-acts.ts';
@@ -14,14 +15,16 @@
   const workspace = getWorkspace();
   const status = $derived(acts.statusOf([task.id]));
   const current = $derived(workspace.task === task.id);
-  const project = $derived(placed ? workspace.board.projects.find(({ id }) => id === task.project)?.name : null);
+  const project = $derived(placed ? workspace.board.projects.find(({ id }) => id === task.project) : undefined);
+  const pinned = $derived(!!project && task.archived === null);
   /** 片付けたものは、止まっているとは限らない */
   const programs = $derived(task.archived === null ? [] : acts.programsOf([task.id]));
 </script>
 
 <li class={acts.marksOf(task.id)} data-spot={task.id}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class={['card', { current, away: task.archived !== null }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
+  <div class={['card', { current, pinned, away: task.archived !== null }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
+    {#if project && pinned}<span class="project"><ProjectImage src={workspace.images[project.id]} name={project.name} /></span>{/if}
     {#if acts.renaming() === task.id}
       <div class="task"><NameInput label={t('task-title')} value={task.title} onDone={(title) => acts.renamed(task, title)} /></div>
     {:else}
@@ -33,7 +36,7 @@
     {/if}
     {#if project || programs.length}
       <p>
-        {#if project}<span>{project}</span>{/if}
+        {#if project}<span>{project.name}</span>{/if}
         {#if programs.length}<span>{t('task-running', { programs: listed(programs) })}</span>{/if}
       </p>
     {/if}
@@ -142,6 +145,24 @@
     color: var(--muted);
     font-size: var(--text-s);
     line-height: 1.5;
+  }
+
+  /* 状態の印と、名前の間 */
+  .project {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: 27px;
+    display: grid;
+    align-items: center;
+    height: 1lh;
+    font-size: var(--text-l);
+    line-height: 1.375;
+  }
+
+  /* 画像 20px とすき間 8px の分 */
+  .pinned .task,
+  .pinned p {
+    padding-inline-start: 55px;
   }
 
   p span {
