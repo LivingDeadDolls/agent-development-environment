@@ -4,6 +4,21 @@ set -eu
 here=$(dirname "$0")
 tab=${1-${TASK_TAB-}}
 [ $# = 0 ] || shift
+# CLI が読めない TASK_ID や、数字に直すと書き方が変わる番号を渡すと、次も違うタスクとみなして呼び続ける
+valid_tab() {
+  case $tab in
+    *[!0-9.]* | 0* | *.0*) return 1 ;;
+    *.*) [ "${tab%.*}" -gt 0 ] && [ "${tab##*.}" -gt 0 ] ;;
+    *) return 1 ;;
+  esac
+}
+valid_tab 2> /dev/null || {
+  case $TASK_LANGUAGE in
+    ja) echo "タブの番号を 3.7 のように指定してください" ;;
+    *) echo "Provide a tab number such as 3.7" ;;
+  esac >&2
+  exit 1
+}
 # 設定も開く所も、そのタブのタスクのものにする
 [ "${TASK_ID-}" = "${tab%.*}" ] || exec env TASK_ID="${tab%.*}" "$TASK_CLI" claude fork "$tab" "$@"
 . "$here/accounts.sh"

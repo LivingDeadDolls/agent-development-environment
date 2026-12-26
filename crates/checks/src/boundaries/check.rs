@@ -17,8 +17,8 @@ pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
             out.push(format!("{name}: 役割 {} が roles にない", entry.role));
             continue;
         };
-        let deps = graph.direct_names(name);
-        for dep in deps.iter().filter(|d| graph.members.contains_key(*d)) {
+        let deps = graph.direct_members(name);
+        for dep in &deps {
             if !entry.uses.contains(dep) {
                 out.push(format!(
                     "{name} → {dep}: 表の uses にない依存。要らなければ消す。要るなら boundaries.toml に足す"
@@ -79,6 +79,17 @@ mod tests {
     fn allowed_edges_pass() {
         let t = Table::parse(TABLE).unwrap();
         assert_eq!(check(&t, &graph(&[("a", "k"), ("b", "k")])), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_external_namesake_neither_needs_nor_satisfies_a_workspace_edge() {
+        let t = Table::parse(TABLE).unwrap();
+        let mut g = graph(&[("a", "external-b"), ("a", "external-k"), ("b", "k")]);
+        g.names.insert("external-b".into(), "b".into());
+        g.names.insert("external-k".into(), "k".into());
+        assert_eq!(check(&t, &g), ["a: uses の k は実際には使っていない。表から消す"]);
+        g.direct.get_mut("a").unwrap().insert("k".into());
+        assert!(check(&t, &g).is_empty());
     }
 
     #[test]

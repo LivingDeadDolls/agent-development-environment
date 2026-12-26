@@ -1,4 +1,4 @@
-// 本物の設定・認証情報を使わず、メニューと設定の子ページの入口から試す。mise run check:plugins
+// 本物の設定・認証情報を使わず、メニューと設定の子ページ、--account の指定を試す。mise run check:plugins
 // 時間も測るには ACCOUNT_COUNT=32 mise run check:plugins（選択肢を 3 回。件数を変えて比べる）。
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -194,5 +194,52 @@ for (const [plugin, identityCalls] of [['codex', 1], ['claude', 2]]) {
       assert.deepEqual(calls(), []);
     }
     if (process.env.ACCOUNT_COUNT) t.diagnostic(`${count} 件で ${times.join(', ')} ms`);
+  });
+
+  // start と resume が読み込むところまで。タブは開かない。
+  const folder = (env, account) => execFileSync('/bin/sh', [
+    '-euc', 'here=$(dirname "$0"); . "$here/accounts.sh"; printf "%s" "$PLUGIN_CONFIG_DIR"',
+    join('plugins', plugin, 'start.sh'), '--account', account,
+  ], { env, encoding: 'utf8', stdio: 'pipe', timeout: 120000 });
+
+  test(`${plugin} の --account は名前を優先し、保存済みのメールは先頭の一致までまとめて調べる`, (t) => {
+    const { home, env, save, calls } = setup(t, plugin);
+    env.PLUGIN_ACCOUNTS = 'relative, ~/空, ~/外, ~/仕事 = a~b, =, 同名@example.invalid=~/末尾';
+    env.PERL_UNICODE = 'SDA';
+    save(join(home, '空'), 'who', '');
+    save(join(home, '外'), 'who', '\t\t\tout\n');
+    save(join(home, '仕事 = a~b'), 'who', '同名@example.invalid\tOrg\tPro\n');
+    save('', 'who', 'usual@example.invalid\t\t\n');
+    save(join(home, '末尾'), 'who', 'usual@example.invalid\t\t\n');
+    // 設定名と一致すれば、先にあるメールが同じでもそちらを使わない。
+    assert.equal(folder(env, '同名@example.invalid'), '~/末尾');
+    env.PLUGIN_ACCOUNTS = env.PLUGIN_ACCOUNTS.replace('同名@example.invalid=', '');
+    // キャッシュのある件数に比例して cksum を起動していないことも確かめる。
+    writeFileSync(join(home, 'cksum'), '#!/bin/sh\necho cksum >> "$HOME/calls"\nexec /usr/bin/cksum "$@"\n', { mode: 0o755 });
+    env.PATH = `${home}:${env.PATH}`;
+    assert.equal(folder(env, '同名@example.invalid'), '~/仕事 = a~b');
+    assert.equal(folder(env, 'usual@example.invalid'), '');
+    assert.equal(folder(env, ''), '');
+    assert.throws(() => folder(env, 'other@example.invalid'), /Account not found/);
+    assert.deepEqual(calls(), []);
+  });
+
+  test(`${plugin} の --account は壊れた先頭行を選ばず、未保存の分だけ順に聞き、一致した後は触らない`, (t) => {
+    const { home, env, save, calls } = setup(t, plugin);
+    for (const name of ['first', 'later']) mkdirSync(join(home, name));
+    env.PLUGIN_ACCOUNTS = '~/first, ~/work, ~/later';
+    save('', 'who', 'work@example.invalid\t\t\nother@example.invalid\t\t\n');
+    save(join(home, 'work'), 'who', 'work@example.invalid\t\t\n');
+    const first = save(join(home, 'first'), 'who', '');
+    rmSync(first);
+    // 接続が切れた first には空の結果が残る。次は聞き直さない。
+    assert.equal(folder(env, 'work@example.invalid'), '~/work');
+    assert.equal(readFileSync(first, 'utf8'), '');
+    assert.equal(folder(env, 'work@example.invalid'), '~/work');
+    // macOS の cut は、後ろの欄に不正な UTF-8 があっても、その行を出さない。
+    env.LC_ALL = 'en_US.UTF-8';
+    save('', 'who', Buffer.from('work@example.invalid\t\xff\n', 'latin1'));
+    assert.equal(folder(env, 'work@example.invalid'), '~/work');
+    assert.equal(calls().length, identityCalls);
   });
 }

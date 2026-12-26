@@ -80,7 +80,7 @@
     if (!next) return onClose(run);
     try {
       const found = await next();
-      path = [...path, { title: asking, found, before: query }];
+      path = [...path, { title: asking || inside?.title || label, found, before: query }];
       query = '';
       await readings.learn(found.map((one) => one.label));
     } catch (e) {

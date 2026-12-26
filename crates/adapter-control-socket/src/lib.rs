@@ -54,18 +54,31 @@ fn answer(line: &str, run: &Runner) -> Value {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub enum CallError {
+    Refused(Message),
+    InvalidReply,
+}
+
 /// 動いているアプリに、1 つ頼む。アプリが動いていなければ None。
-pub fn call(folder: &Path, method: &str, params: Value) -> Option<Result<Value, Message>> {
+pub fn call(folder: &Path, method: &str, params: Value) -> Option<Result<Value, CallError>> {
     let mut stream = unix_socket::connect(folder).ok()?;
     writeln!(stream, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params })).ok()?;
     let mut line = String::new();
     BufReader::new(stream).read_line(&mut line).ok()?;
     // 返事の前に切れたら、アプリが終わったところ
-    let mut answer: Value = serde_json::from_str(&line).ok()?;
-    match serde_json::from_value(answer["error"]["data"].take()) {
-        Ok(refused) => Some(Err(refused)),
-        Err(_) => Some(Ok(answer["result"].take())),
+    (!line.is_empty()).then(|| reply(&line))
+}
+
+fn reply(line: &str) -> Result<Value, CallError> {
+    let mut answer: Value = serde_json::from_str(line).map_err(|_| CallError::InvalidReply)?;
+    // 読めなかった要求への返事など、文言のキーが無い失敗もある。result が null の成功とは区別する
+    if answer.get("error").is_some() {
+        let data = answer.pointer_mut("/error/data").ok_or(CallError::InvalidReply)?;
+        let refused = serde_json::from_value(data.take()).map_err(|_| CallError::InvalidReply)?;
+        return Err(CallError::Refused(refused));
     }
+    answer.get_mut("result").map(Value::take).ok_or(CallError::InvalidReply)
 }
 
 #[cfg(test)]
@@ -82,13 +95,28 @@ mod tests {
         serve(&folder, Arc::new(move |name, args| if name == "a" { Ok(args) } else { Err(error.clone()) })).unwrap();
         let args = json!({ "text": "a\nb" });
         assert_eq!(call(&folder, "a", args.clone()), Some(Ok(args)));
-        assert_eq!(call(&folder, "b", Value::Null), Some(Err(refused)));
+        assert_eq!(call(&folder, "a", Value::Null), Some(Ok(Value::Null)));
+        assert_eq!(call(&folder, "b", Value::Null), Some(Err(CallError::Refused(refused))));
         // 1 つの接続で、続けて頼める。読めない行があっても切らない
         let mut stream = unix_socket::connect(&folder).unwrap();
         stream.write_all(b"nonsense\n{\"id\":\"x\",\"method\":\"a\",\"params\":[1]}\n").unwrap();
         let lines: Vec<Value> =
             BufReader::new(stream).lines().take(2).map(|l| serde_json::from_str(&l.unwrap()).unwrap()).collect();
         assert_eq!(lines[0]["error"]["code"], -32700);
+        assert_eq!(reply(&lines[0].to_string()), Err(CallError::InvalidReply));
         assert_eq!(lines[1], json!({ "jsonrpc": "2.0", "id": "x", "result": [1] }));
+    }
+
+    #[test]
+    fn missing_or_unreadable_error_data_does_not_mean_success() {
+        for line in [
+            r#"{"error":{"code":-32700,"message":"bad"}}"#,
+            r#"{"error":{"data":null},"result":null}"#,
+            r#"{"error":{"data":{"key":3}}}"#,
+            "{}",
+            "bad",
+        ] {
+            assert_eq!(reply(line), Err(CallError::InvalidReply), "{line}");
+        }
     }
 }

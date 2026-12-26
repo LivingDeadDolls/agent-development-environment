@@ -1,0 +1,9 @@
+# PR を作る画面で選ぶもの
+query ($owner: String!, $name: String!) {
+  repository(owner: $owner, name: $name) {
+    pullRequestTemplates { filename body }
+    refs(refPrefix: "refs/heads/", first: 100, orderBy: { field: TAG_COMMIT_DATE, direction: DESC }) {
+      nodes { name associatedPullRequests(states: OPEN, first: 1) { nodes { number title } } }
+    }
+  }
+}

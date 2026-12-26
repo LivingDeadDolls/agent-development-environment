@@ -8,6 +8,7 @@ use std::{
     sync::Arc,
 };
 
+use adapter_control_socket::CallError;
 use kernel::{Message, TaskId};
 use message::Messages;
 use serde_json::Value;
@@ -77,8 +78,7 @@ impl Control {
 
     /// CLI を置く。中身は、アプリの実行ファイルを引数付きで呼ぶだけ。
     fn install(&self, program: &Path) -> io::Result<()> {
-        let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', r"'\''"));
-        let (program, socket) = (quote(program), quote(&self.socket));
+        let (program, socket) = (quote(&program.to_string_lossy()), quote(&self.socket.to_string_lossy()));
         std::fs::create_dir_all(&self.bin)?;
         // 動いている最中に読まれることがあるので、書き終えてから名前を付け替える
         let new = self.bin.join(".new");
@@ -119,12 +119,33 @@ impl Core {
 
 /// 動いているアプリに、1 つ頼む（CLI から呼ぶ）。アプリが動いていなければ None。`socket` は、環境変数 `SOCKET` の値。
 pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Message>> {
-    adapter_control_socket::call(socket, id, args)
+    Some(adapter_control_socket::call(socket, id, args)?.map_err(|error| match error {
+        CallError::Refused(message) => message,
+        CallError::InvalidReply => phrases::cli_invalid_reply(),
+    }))
+}
+
+/// シェルに、1 つの引数として渡せる形。
+pub(crate) fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_too_deep_to_read_is_refused_even_if_the_command_would_return_null() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        core.serve(|_, _| Ok(Value::Null), |_| {});
+        let ask = |depth| {
+            let nested = (0..depth).fold(Value::Null, |value, _| Value::Array(vec![value]));
+            ask_app(&data.path().join("control"), "x", serde_json::json!({ "data": nested }))
+        };
+        assert_eq!(ask(120), Some(Ok(Value::Null)));
+        assert_eq!(ask(126), Some(Err(phrases::cli_invalid_reply())));
+    }
 
     #[test]
     fn requests_are_taken_even_when_the_command_cannot_be_placed_again() {
