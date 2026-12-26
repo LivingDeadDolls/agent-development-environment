@@ -75,3 +75,28 @@ test('木で複数選んでも、閉じたフォルダの中と絞り込みで�
   const row = rows.find(({ id }) => id === 'staged src/new')!;
   assert.deepEqual(targetsOf(row, rows, selected, all, ' old '), [renamed, other]);
 });
+
+test('フォルダとファイルを重ねて選ぶと、置き場所とパスの区切りを守り、元のファイルを元の順で返す', () => {
+  const extra = file('untracked', 'src2/extra');
+  const nested = file('unstaged', 'src/lib/a');
+  const direct = file('unstaged', 'src/b');
+  const all = [extra, file('unstaged', extra.path), nested, file('untracked', nested.path), file('staged', direct.path), direct];
+  const rows = changeRows(structuredClone(all), true, new Set());
+  const selected = new Set(['unstaged src/', 'unstaged src/lib/', 'unstaged src/lib/a', 'untracked src2/extra', 'staged src/']);
+  const row = rows.find(({ id }) => id === 'unstaged src/lib/a')!;
+  const targets = targetsOf(row, rows, selected, all, '');
+  assert.equal(targets.length, 3);
+  assert.equal(targets[0], extra);
+  assert.equal(targets[1], nested);
+  assert.equal(targets[2], direct);
+});
+
+test('閉じたフォルダを複数選ぶと、中のファイルも改名前の名前で絞り、濁点の書き方が違う別のフォルダは含めない', () => {
+  const renamed = file('staged', 'ガイド/new', { kind: 'renamed', old: 'OLD' });
+  const deep = file('staged', 'a/b/c/old');
+  const all = [renamed, file('staged', 'ガイド/hide'), file('staged', 'ガイド/old'.normalize('NFD')), deep];
+  const selected = new Set(['staged ガイド/', 'staged a/b/c/']);
+  const rows = changeRows(all, true, selected, ' old ');
+  const row = rows.find(({ id }) => id === 'staged ガイド/')!;
+  assert.deepEqual(targetsOf(row, rows, selected, all, ' old '), [renamed, deep]);
+});
