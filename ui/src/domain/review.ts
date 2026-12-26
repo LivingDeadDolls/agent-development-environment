@@ -1,4 +1,5 @@
 /** レビューの記録。項目の詳しい意味は crates/changes/src/review.rs */
+import type { ChangedFile } from './changes.ts';
 import type { DiffRow, Line } from './patch.ts';
 
 /** 行に付けたメモ */
@@ -44,6 +45,30 @@ export type ReviewAct =
 
 /** メモの番号 → 今の行（[始まり, 終わり]。両端を含む）。書き換えられて見つからなければ null。まだ聞いていないものは、入っていない */
 export type Places = Record<number, [number, number] | null>;
+
+/** メモの無いファイルは、読み直しても同じ空の一覧を返し、行を描き直させない。 */
+const NO_NOTES: readonly Note[] = [];
+
+/** メモをパスごとに分け、ファイルから引けるようにする。places が null なら作業中の差分で、行を見失ったものも出す。 */
+export function notesByPath(notes: Note[]) {
+  const byPath = new Map<string, number[]>();
+  notes.forEach(({ path }, i) => {
+    const key = path.normalize('NFC');
+    const indices = byPath.get(key);
+    if (indices) indices.push(i);
+    else byPath.set(key, [i]);
+  });
+  return (file: ChangedFile, places: Places | null): readonly Note[] => {
+    if (!byPath.size) return NO_NOTES;
+    const now = byPath.get(file.path.normalize('NFC'));
+    const old = file.kind === 'renamed' && file.old !== null ? byPath.get(file.old.normalize('NFC')) : undefined;
+    // 改名の前後に付いたものは元の一覧順に戻す。濁点の書き方だけが違えば同じ一覧なので、重ねない。
+    const indices = now && old && now !== old ? [...now, ...old].sort((a, b) => a - b) : now ?? old;
+    if (!indices) return NO_NOTES;
+    const found = indices.map((i) => notes[i]!);
+    return places ? found.filter(({ id }) => places[id]) : found;
+  };
+}
 
 /** メモを付ける行 */
 export type Picked = Pick<Note, 'old' | 'from' | 'to' | 'quote' | 'before' | 'after'>;
@@ -101,7 +126,7 @@ export function pickedIn(rows: ShownRow[], a: number, b: number, old: boolean): 
 export const placeOf = (note: Note, places: Places): [number, number] | null => (note.id in places ? places[note.id]! : [note.from, note.to]);
 
 /** メモを、付いている行のすぐ下に入れる。行が見つからないか、隠れているものは、入れない。書いている途中のものは、いつも入れる。 */
-export function withNotes(rows: DiffRow[], notes: Note[], places: Places, writing: Writing | null): ShownRow[] {
+export function withNotes(rows: DiffRow[], notes: readonly Note[], places: Places, writing: Writing | null): ShownRow[] {
   const below = new Map<number, ShownRow[]>();
   const put = (old: boolean, number: number, row: ShownRow) => {
     const at = rows.findIndex((one) => lineOn(one, old)?.[old ? 'old' : 'new'] === number);
