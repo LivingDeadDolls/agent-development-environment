@@ -13,8 +13,8 @@ export interface Config {
   shortcuts: object;
   /** プラグインの設定。読むのも変えるのも PluginPort で、ここでは使わない */
   plugins: object;
-  /** プロジェクトごとの設定（フォルダの絶対パス → 決めたものだけ） */
-  projects: Record<string, { worktree?: Partial<WorktreeConfig> }>;
+  /** プロジェクトごとの設定（フォルダの絶対パス → 決めたものだけ）。base は、起点のブランチ */
+  projects: Record<string, { worktree?: Partial<WorktreeConfig>; base?: string }>;
 }
 
 /** タスクの worktree を作ったときと消す前に動かすもの。 */

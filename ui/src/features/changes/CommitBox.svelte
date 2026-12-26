@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { TaskChanges } from '../../app/changes.svelte.ts';
-  import { getFormat, getTranslate } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getFormat, getReviews, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import TextArea from '../../components/TextArea.svelte';
@@ -10,6 +11,13 @@
   let { changes, now }: { changes: TaskChanges; now: Changes } = $props();
   const t = getTranslate();
   const format = getFormat();
+  const review = untrack(() => getReviews().of(changes.task));
+  // 打ちかけは、アプリを開き直しても残す。修正の間は、前のコミットのものなので、残さない
+  onMount(() => void review.ready.then(() => (changes.message ||= review.now.draft)));
+  $effect(() => {
+    const { message, amending } = changes;
+    if (!amending) untrack(() => review.keep(message));
+  });
   const { next, upstream } = $derived(now);
   const committing = $derived(next === 'commit' || next === 'commit-all');
   const { amending } = $derived(changes);
@@ -47,7 +55,7 @@
 
   function onkeydown(event: KeyboardEvent) {
     // 変換を確定する Enter では、コミットしない
-    if (event.key !== 'Enter' || !event.metaKey || event.isComposing) return;
+    if (event.key !== 'Enter' || !event.metaKey || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     if (committing || amending) run();
   }

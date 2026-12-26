@@ -3,13 +3,20 @@ import { lineOf } from './strings.mjs';
 
 /** 画面が渡すのではなく、Tauri が入れる引数の型 */
 const INJECTED = new Set(['State', 'AppHandle']);
+/** 名前付きの引数を使わず、本文を丸ごと渡す呼び出し */
+const BODY = '[body]';
 const camel = (name) => name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 
 /** Rust の `#[command]` の関数（名前 → 画面から渡す引数）。rustfmt で書き方がそろっている前提で読む。 */
 export function rustCommands(source) {
   const functions = source.matchAll(/#\[command[^\]]*\]\s*pub (?:async )?fn (\w+)\(([^)]*)\)/g);
   return new Map(
-    [...functions].map(([, name, args]) => [name, [...args.matchAll(/(\w+): &?(\w+)/g)].filter(([, , type]) => !INJECTED.has(type)).map(([, arg]) => camel(arg))]),
+    [...functions].map(([, name, args]) => {
+      const keys = [...args.matchAll(/(\w+): &?(\w+)/g)]
+        .filter(([, , type]) => !INJECTED.has(type))
+        .map(([, arg, type]) => (type === 'Request' ? BODY : camel(arg)));
+      return [name, keys];
+    }),
   );
 }
 
@@ -20,7 +27,8 @@ export function invocations(path, source) {
   const visit = (node) => {
     if (ts.isCallExpression(node) && node.expression.getText() === 'invoke') {
       const [name, args] = node.arguments;
-      found.push({ path, line: lineOf(source, node.getStart()), name: name.text, args: (args?.properties ?? []).map((p) => p.name.text) });
+      const keys = !args ? [] : ts.isObjectLiteralExpression(args) ? args.properties.map((p) => p.name.text) : [BODY];
+      found.push({ path, line: lineOf(source, node.getStart()), name: name.text, args: keys });
     }
     ts.forEachChild(node, visit);
   };
@@ -43,6 +51,7 @@ export function compareCommands(commands, calls) {
 export const SHAPES = [
   ['crates/task/src/model.rs', 'Project', 'ui/src/domain/workspace.ts', 'Project'],
   ['crates/task/src/model.rs', 'Task', 'ui/src/domain/workspace.ts', 'Task'],
+  ['crates/task/src/model.rs', 'TaskChange', 'ui/src/domain/workspace.ts', 'TaskChange'],
   ['crates/task/src/model.rs', 'Added', 'ui/src/domain/workspace.ts', 'Added'],
   ['crates/task/src/model.rs', 'Board', 'ui/src/domain/workspace.ts', 'Board'],
   ['crates/layout/src/model.rs', 'Layout', 'ui/src/domain/layout.ts', 'Layout'],
@@ -54,6 +63,7 @@ export const SHAPES = [
   ['crates/files/src/tree.rs', 'Listing', 'ui/src/domain/files.ts', 'Listing'],
   ['crates/layout/src/model.rs', 'Content', 'ui/src/domain/layout.ts', 'Content'],
   ['crates/app-core/src/core.rs', 'Running', 'ui/src/domain/layout.ts', 'Running'],
+  ['crates/app-core/src/core.rs', 'Active', 'ui/src/domain/layout.ts', 'Active'],
   ['crates/app-core/src/core.rs', 'Opened', 'ui/src/domain/layout.ts', 'Opened'],
   ['crates/app-core/src/core.rs', 'LoadedConfig', 'ui/src/domain/config.ts', 'LoadedConfig'],
   ['crates/config/src/model.rs', 'Config', 'ui/src/domain/config.ts', 'Config'],

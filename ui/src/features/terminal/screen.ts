@@ -373,7 +373,10 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     const encoded = data.slice(data.indexOf(';') + 1);
     if (config.program_can_copy && !replaying && encoded !== '?') {
       try {
-        clipboard.copy(new TextDecoder().decode(Uint8Array.from(atob(encoded), (c) => c.charCodeAt(0))));
+        const binary = atob(encoded);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        clipboard.copy(new TextDecoder().decode(bytes));
       } catch {
         // base64 として読めないもの。プログラムの出力なので、知らせない
       }

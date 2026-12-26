@@ -85,6 +85,27 @@ fn every_kind_of_change_is_told_where_it_is() {
 }
 
 #[test]
+fn only_binary_files_with_changed_contents_remain_across_batches() {
+    let place = Place::new();
+    let mut names: Vec<_> = (0..130).map(|i| format!("bin/{i:03}")).collect();
+    names.extend(["--stdin", "a b", "line\nbreak", "日本語"].map(String::from));
+    for name in &names {
+        place.write(name, format!("\0{name}"));
+    }
+    place.commit("first");
+    // 時刻を変えて、どれも git に中身を確かめさせる。隣のファイルと同じ中身にしたものも変更。
+    for name in &names {
+        fs::File::open(place.at(name)).unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
+    place.write("a b", b"\0--stdin");
+    place.write("bin/125", b"\0bin/126");
+    place.write("bin/126", b"\0bin/125");
+    place.write("日本語", b"\0changed");
+    let listed = place.repository().files(&Scope::Unstaged).unwrap();
+    assert_eq!(all(&listed.files), ["U M a b +x -x", "U M bin/125 +x -x", "U M bin/126 +x -x", "U M 日本語 +x -x"]);
+}
+
+#[test]
 fn a_huge_number_of_files_is_cut_and_the_rest_is_counted() {
     let place = Place::new();
     place.write("a", "");
@@ -140,7 +161,8 @@ fn commits_ahead_and_behind_are_counted_and_a_rewritten_branch_is_told_apart() {
 
     let chosen = place.repository().changes(Some("main")).unwrap().base.unwrap();
     assert_eq!((chosen.name.as_str(), chosen.ahead, chosen.behind), ("main", 2, 1));
-    assert_eq!(place.repository().changes(Some("--all")).unwrap().base, None);
+    let gone = place.repository().changes(Some("--all")).unwrap().base.unwrap();
+    assert_eq!(gone.name, "origin/main", "選んだ起点が、マージした後に消されたなど");
 }
 
 #[test]
@@ -225,8 +247,7 @@ fn the_difference_of_a_file_is_read_from_every_side() {
     };
     assert_eq!(lines(&patch(Scope::Staged, true)), "@3 3 fn x() {\n 2\n 3\n 4\n-5\n+5 \n }\n");
     assert_eq!(lines(&patch(Scope::Staged, false)), "", "空白だけの違い");
-    let end = "\\ No newline at end of file";
-    assert_eq!(lines(&patch(Scope::Unstaged, true)), format!("@3 3 fn x() {{\n 2\n 3\n 4\n-5 \n-}}\n+6\n+}}\n{end}\n"));
+    assert_eq!(lines(&patch(Scope::Unstaged, true)), "@3 3 fn x() {\n 2\n 3\n 4\n-5 \n-}\n+6\n+}\n\\\n");
     let whole = patch(Scope::Uncommitted, true);
     assert_eq!(whole, patch(Scope::Uncommitted, true));
     assert_ne!(whole.version, patch(Scope::Staged, true).version);
@@ -247,6 +268,28 @@ fn the_difference_of_a_file_is_read_from_every_side() {
     let wrong = |scope: Scope| repository.files(&scope).unwrap_err();
     assert_eq!(wrong(Scope::Commit { id: "none".into() }), ChangeError::Unknown("none".into()));
     assert_eq!(wrong(Scope::Branch { base: Some("--x".into()) }), ChangeError::Unknown("--x".into()));
+}
+
+#[test]
+fn staging_a_file_does_not_make_it_another_difference() {
+    let place = Place::new();
+    place.commit("first");
+    for (path, text) in [("a", "1\n2\n"), ("b", "1\n2"), ("c", "1\n2\n")] {
+        place.write(path, text);
+    }
+    let repository = place.repository();
+    let marks = || {
+        let listed = repository.files(&Scope::Uncommitted).unwrap();
+        let wanted = listed.files.iter().map(|file| wanted(&file.path, None, file.area == Area::Untracked));
+        let patches = repository.patches((&listed.from, &listed.to), &wanted.collect::<Vec<_>>(), true);
+        patches.into_iter().map(|patch| patch.unwrap().version).collect::<Vec<_>>()
+    };
+    let before = marks();
+    assert_ne!(before[0], before[2], "同じ中身でも、別のファイル");
+    place.git(&["add", "."]);
+    assert_eq!(marks(), before);
+    place.write("a", "1\n3\n");
+    assert_ne!(marks()[0], before[0]);
 }
 
 #[test]

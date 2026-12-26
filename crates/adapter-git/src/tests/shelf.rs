@@ -197,6 +197,71 @@ fn discarded_changes_can_be_brought_back() {
 }
 
 #[test]
+fn only_the_owning_worktree_can_restore_until_it_is_removed() {
+    let place = Place::new();
+    place.write("a", "base\n");
+    place.commit("first");
+    let linked = place.root.path().join("linked");
+    let other = place.root.path().join("other");
+    let add = |at: &Path| {
+        place.git(&["worktree", "add", "-q", "--detach", at.to_str().unwrap()]);
+        Repository::find(at).unwrap()
+    };
+    let mine = add(&linked);
+    let sibling = add(&other);
+    fs::write(linked.join("a"), "mine\n").unwrap();
+    let kept = place.does(|hand| mine.by(None, hand.env, hand.stop).discard(None)).unwrap();
+    let unseen = |repo: &Repository| {
+        assert!(repo.discarded().is_empty());
+        assert_eq!(place.does(|hand| repo.by(None, hand.env, hand.stop).restore(&kept)), Err(ChangeError::Moved));
+    };
+    unseen(&place.repository());
+    unseen(&sibling);
+    assert_eq!(mine.discarded()[0].id, kept);
+    place.does(|hand| mine.by(None, hand.env, hand.stop).restore(&kept)).unwrap();
+    assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "mine\n");
+    let saved = mine.keep(&["a"]).unwrap();
+    git(&linked, &["restore", "a"]);
+    place.git(&["worktree", "remove", linked.to_str().unwrap()]);
+    // 同じ名前で作り直しても、以前の別のタスクの控えを取り出せない
+    let new = add(&linked);
+    for repo in [&new, &sibling] {
+        assert!(repo.discarded().is_empty());
+        assert!(matches!(repo.kept(&saved), Err(ChangeError::Moved)));
+    }
+    assert!(place.repository().discarded().iter().any(|entry| entry.id == saved));
+    place.does(|hand| hand.restore(&saved)).unwrap();
+    assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "mine\n");
+    assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "base\n");
+}
+
+#[test]
+fn old_worktree_shelves_remain_readable_and_a_failed_link_prevents_discarding() {
+    let place = Place::new();
+    place.write("a", "base\n");
+    place.commit("first");
+    let linked = place.root.path().join("linked");
+    place.git(&["worktree", "add", "-q", "--detach", linked.to_str().unwrap()]);
+    let mine = Repository::find(&linked).unwrap();
+    let shelf = mine.git.join("discarded");
+    fs::write(&shelf, "busy").unwrap();
+    fs::write(linked.join("a"), "mine\n").unwrap();
+    assert!(place.does(|hand| mine.by(None, hand.env, hand.stop).discard(None)).is_err());
+    assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "mine\n");
+    fs::remove_file(&shelf).unwrap();
+    for (folder, content) in [(shelf.join("7"), "linked"), (place.at(".git/discarded/7"), "main")] {
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("list.json"), r#"[{"path":"a","file":"0"}]"#).unwrap();
+        fs::write(folder.join("0"), content).unwrap();
+    }
+    assert_eq!(mine.discarded()[0].id, "7");
+    place.does(|hand| mine.by(None, hand.env, hand.stop).restore("7")).unwrap();
+    assert_eq!(fs::read_to_string(linked.join("a")).unwrap(), "linked");
+    assert!(!shelf.join("7").exists());
+    assert_eq!(fs::read_to_string(place.at(".git/discarded/7/0")).unwrap(), "main");
+}
+
+#[test]
 fn a_folder_that_took_the_place_of_a_file_is_not_lost() {
     let place = Place::new();
     place.write("a", "1\n");
@@ -342,4 +407,36 @@ fn a_file_outside_of_a_sparse_checkout_is_put_back_too() {
     assert_eq!(files(&place), ["U M out/b +1 -1"]);
     place.does(|hand| hand.discard(None)).unwrap();
     assert_eq!((files(&place), fs::read_to_string(place.at("out/b")).unwrap().as_str()), (vec![], "1\n"));
+}
+
+#[test]
+fn refreshing_after_discard_never_stages_what_was_just_written() {
+    let place = Place::new();
+    place.write(".gitattributes", "*.nb filter=strip\n");
+    place.git(&["config", "filter.strip.clean", "sed /^out/d"]);
+    for path in ["a.nb", "計算\n表.nb"] {
+        place.write(path, "code\nout\n");
+    }
+    place.commit("最初");
+    for path in ["a.nb", "計算\n表.nb"] {
+        place.write(path, "changed\n");
+    }
+    // git が中身を読んだ後で、エージェントが同じファイルを書き換える
+    place.git(&["config", "filter.strip.clean", "cat; printf agent > a.nb"]);
+    let staged = place.git(&["ls-files", "--stage", "-z"]);
+    place.does(|hand| hand.discard(None)).unwrap();
+    assert_eq!(place.git(&["ls-files", "--stage", "-z"]), staged);
+    assert_eq!(fs::read_to_string(place.at("a.nb")).unwrap(), "agent");
+    assert_eq!(files(&place), ["U M a.nb +1 -1"]);
+}
+
+#[test]
+fn releasing_a_lock_does_not_remove_its_replacement() {
+    let place = Place::new();
+    let held = place.repository().hold().unwrap();
+    let lock = place.at(".git/index.lock");
+    fs::remove_file(&lock).unwrap();
+    fs::write(&lock, "git").unwrap();
+    drop(held);
+    assert_eq!(fs::read_to_string(lock).unwrap(), "git");
 }

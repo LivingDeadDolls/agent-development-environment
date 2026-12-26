@@ -1,4 +1,4 @@
-import { plain } from './project-filter.ts';
+import { plain } from './plain.ts';
 
 /** 打った文字で始まる行の番号。now は今の行。同じ文字だけを打ったときは、次の行へ順に進む。無ければ -1。 */
 export function findTyped(labels: string[], typed: string, now: number): number {

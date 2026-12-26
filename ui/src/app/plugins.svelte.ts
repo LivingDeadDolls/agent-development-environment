@@ -125,6 +125,14 @@ export class Plugins {
   /** そのコマンドが動いているタブに出すアイコン。 */
   iconOf = (command: string | null): string | null => this.#of(command)[0]?.icon ?? null;
 
+  /** 指示を渡して始められる、エージェント。 */
+  get starters(): Pick<Opener, 'plugin' | 'title' | 'icon'>[] {
+    return this.#usable.flatMap(({ id: plugin, icon, commands }) => commands.filter(({ prompt }) => prompt).map(({ title }) => ({ plugin, title, icon })));
+  }
+
+  /** 指示を打ち込める、エージェントのコマンドか。 */
+  isAgent = (command: string | null): boolean => this.#of(command).some(({ commands }) => commands.some(({ prompt }) => prompt));
+
   /** 「+」の隣に並べるコマンド。 */
   get openers(): Opener[] {
     return this.#listed(this.#usable, 'tab-new');

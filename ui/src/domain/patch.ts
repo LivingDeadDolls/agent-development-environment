@@ -213,5 +213,13 @@ export function diffRows(patch: Patch, split: boolean, opened: Opened[] = [], te
 }
 
 const isChanged = (row: DiffRow): boolean => (row.type === 'line' ? row.line.kind !== 'same' : row.type === 'pair' && row.pair.left !== row.pair.right);
-/** 変更箇所の、始まりの行の番号（rows の中での） */
-export const changesIn = (rows: DiffRow[]): number[] => rows.flatMap((row, i) => (isChanged(row) && (i === 0 || !isChanged(rows[i - 1]!)) ? [i] : []));
+/** 変更箇所の、始まりの行の番号（rows の中での）。間に入ったメモでは、分けない */
+export function changesIn(rows: (DiffRow | { type: 'note' } | { type: 'write' })[]): number[] {
+  let before = false;
+  return rows.flatMap((row, i) => {
+    if (row.type === 'note' || row.type === 'write') return [];
+    const starts = isChanged(row) && !before;
+    before = isChanged(row);
+    return starts ? [i] : [];
+  });
+}

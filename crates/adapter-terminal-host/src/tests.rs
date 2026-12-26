@@ -1,7 +1,8 @@
 //! ホストを本物と同じように別のプロセスで動かして確かめる。
 
 use std::{
-    io::Read,
+    io::{Read, Write},
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc::channel},
     thread,
@@ -202,6 +203,90 @@ fn joining_without_a_screen_keeps_the_size_and_what_nobody_has_seen() {
 }
 
 #[test]
+fn joining_to_type_gets_no_replay_even_for_a_long_log_but_hears_an_early_exit() {
+    let place = Place::new();
+    let app = place.client();
+    let (listener, seen) = new_screen();
+    let (input, ready) = app.join_input(FIRST, home, listener).unwrap();
+    assert!(!ready);
+    assert_eq!(*seen.lock().unwrap(), "");
+    app.write(input, b"\x1b[6n", false);
+    app.detach(input, 0);
+    let join = || {
+        let (listener, seen) = new_screen();
+        let (id, ready) = app.join_input::<()>(FIRST, || unreachable!(), listener).unwrap();
+        app.detach(id, 0);
+        (ready, seen.lock().unwrap().clone())
+    };
+    until(|| join().0);
+    assert_eq!(join(), (true, String::new()));
+    let (listener, seen) = new_screen();
+    let screen = app.open(FIRST, home, SIZE, false, listener).unwrap();
+    shows(&seen, "<|\x1b[6n>");
+    let size = Size { cols: 91, rows: 7 };
+    app.resize(screen, size);
+    let log = "x".repeat(1024 * 1024 + 1);
+    app.write(screen, log.as_bytes(), false);
+    until(|| seen.lock().unwrap().ends_with(&log));
+    assert_eq!(join(), (true, String::new()));
+    let (listener, seen) = new_screen();
+    let (read, now) = app.join(FIRST, home, listener).unwrap();
+    assert_eq!(now, size);
+    assert!(seen.lock().unwrap().contains(&"x".repeat(1024 * 1024)));
+    app.detach(read, 0);
+    app.write(screen, b"exit", false);
+    until(|| running(&app) == 0);
+    assert_eq!(join(), (true, "<exit>".into()));
+}
+
+#[test]
+fn typing_uses_an_old_hosts_redraw_only_if_the_host_answers() {
+    let place = Place::new();
+    let listener = unix_socket::listen(&place.folder).unwrap();
+    let hosts = thread::spawn(move || {
+        let connect = || {
+            let (mut stream, _) = listener.accept().unwrap();
+            Hello { protocol: wire::PROTOCOL, running: 1 }.send(&mut stream).unwrap();
+            stream.read_exact(&mut [0]).unwrap();
+            stream.write_all(&wire::frame(&[FIRST], &[])).unwrap();
+            stream
+        };
+        let open = |stream: &mut UnixStream, body: Option<&[u8]>| {
+            let (request, _) = wire::read(stream).unwrap();
+            let wire::Request::Open { screen, keep: true, input_only: true, .. } = request else { panic!() };
+            if let Some(body) = body {
+                let redraw = wire::Reply::Redraw { screen, seen: 0 };
+                stream.write_all(&wire::frame(&redraw, &[body])).unwrap();
+            }
+            screen
+        };
+        let answer = |stream: &mut UnixStream, screen| {
+            let opened = serde_json::json!({"Opened":{"screen":screen, "result":{"Ok":null}}});
+            stream.write_all(&wire::frame(&opened, &[])).unwrap();
+            assert!(matches!(wire::read(stream).unwrap().0, wire::Request::Detach { .. }));
+        };
+        let mut old = connect();
+        for body in [b"".as_slice(), b"$ "] {
+            let screen = open(&mut old, Some(body));
+            answer(&mut old, screen);
+        }
+        // 描き直しの後で切れた。つなぎ直した先はまだ何も出しておらず、描き直しも送らない。
+        open(&mut old, Some(b"old"));
+        drop(old);
+        let mut new = connect();
+        let screen = open(&mut new, None);
+        answer(&mut new, screen);
+    });
+    let app = place.client();
+    for expected in [false, true, false] {
+        let (id, ready) = app.join_input(FIRST, home, Box::new(|_| {})).unwrap();
+        assert_eq!(ready, expected);
+        app.detach(id, 0);
+    }
+    hosts.join().unwrap();
+}
+
+#[test]
 fn joining_does_not_undo_a_resize_made_meanwhile() {
     let place = Place::new();
     let app = place.client();
@@ -295,6 +380,47 @@ fn reasons_for_not_opening_reach_the_app() {
     assert_eq!(open(Ok("/gone")), Err(HostError::Pty(PtyError::FolderMissing("/gone".into()))));
     assert_eq!(open(Err("no database")), Err(HostError::Folder("no database")));
     assert!(open(Ok("/w")).is_ok());
+}
+
+#[test]
+fn watching_never_combines_shells_from_two_connections() {
+    let place = Place::new();
+    let app = place.client();
+    let narrow = |opened| opened > 0;
+    assert_eq!(app.watch_fronts(narrow, |_| unreachable!()), None);
+    let open = |id| app.open(id, home, SIZE, false, new_screen().0).unwrap();
+    open(FIRST);
+    let direct = app.watch_fronts(
+        |_| false,
+        |running| {
+            assert!(running.is_empty());
+            vec![FIRST]
+        },
+    );
+    assert!(direct.unwrap()[0].1.busy);
+
+    // 動いているものを調べた直後に、1 つ閉じて、別の 1 つが始まる。
+    let ended = app.watch_fronts(narrow, |running| {
+        assert_eq!(running, [FIRST]);
+        app.close::<()>(FIRST).unwrap();
+        open(SECOND);
+        running.to_vec()
+    });
+    assert_eq!(ended, Some(vec![(FIRST, Front::default())]));
+
+    // 今度は調べている途中で接続ごと替わる。古い一覧で新しい相手に聞かない。
+    let lost = app.watch_fronts(narrow, |running| {
+        assert_eq!(running, [SECOND]);
+        app.find().unwrap().unwrap().stop().unwrap();
+        until(|| app.fronts(&[], &[]).is_none());
+        open(FIRST);
+        running.to_vec()
+    });
+    assert_eq!(lost, None);
+    let fronts = app.watch_fronts(narrow, |running| running.to_vec()).unwrap();
+    assert_eq!(fronts.len(), 1);
+    assert_eq!(fronts[0].0, FIRST);
+    assert!(fronts[0].1.busy);
 }
 
 #[test]

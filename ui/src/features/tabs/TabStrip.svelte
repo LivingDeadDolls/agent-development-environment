@@ -287,7 +287,7 @@
   .title-row {
     gap: var(--space-1);
     min-width: 0;
-    padding-inline-end: var(--space-2);
+    padding-inline: var(--lights) var(--space-2);
     background: var(--bg-veil);
   }
 

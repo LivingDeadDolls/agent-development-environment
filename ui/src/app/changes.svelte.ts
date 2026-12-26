@@ -1,4 +1,4 @@
-import type { ChangeAct, Changes } from '../domain/changes.ts';
+import type { ChangeAct, Changes, Commit } from '../domain/changes.ts';
 import type { Scope } from '../domain/patch.ts';
 import type { Message } from '../domain/translate.ts';
 import type { ChangesPort } from '../ports/changes.ts';
@@ -11,6 +11,15 @@ const REST = 1500;
 const SHARE = 10;
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** ダイアログを開いた時点の強制プッシュ。確認中に一覧が更新されても、表示と操作は同じものを指す。 */
+export interface Replacement {
+  name: string;
+  behind: number;
+  lease: string;
+  lost(): Promise<Commit[]>;
+  run(): void;
+}
 
 /** 1 つのタスクの作業フォルダの変更。サイドパネルをしまっても、打ちかけのメッセージと、閉じた行は残る。 */
 export class TaskChanges {
@@ -45,6 +54,8 @@ export class TaskChanges {
   readonly task: number;
   readonly port: ChangesPort;
   readonly #files: Files;
+  /** 打ちかけのメッセージを、開き直しても残るように保存する */
+  readonly #keep: (draft: string) => void;
   /** 見ている画面の数 */
   #shown = 0;
   #stop: (() => void) | null = null;
@@ -54,10 +65,11 @@ export class TaskChanges {
   /** 頼んだ順に読むための列。追い越されると、古い様子に戻ってしまう */
   #turn: Promise<void> = Promise.resolve();
 
-  constructor(task: number, port: ChangesPort, files: Files) {
+  constructor(task: number, port: ChangesPort, files: Files, keep: (draft: string) => void) {
     this.task = task;
     this.port = port;
     this.#files = files;
+    this.#keep = keep;
   }
 
   /** 画面に出ている間、外での変化に合わせて読み直す。返した口でやめる。見ていない間は、git を動かさない。 */
@@ -148,6 +160,19 @@ export class TaskChanges {
   /** 動いている操作を、途中でやめる。 */
   stop = (): void => void this.port.stop(this.task);
 
+  replacement(): Replacement | null {
+    const { head, upstream } = this.now ?? {};
+    if (!head || !upstream?.tip || !upstream.lease) return null;
+    const { name, behind, tip, lease } = upstream;
+    return {
+      name,
+      behind,
+      lease,
+      lost: () => this.port.commits(this.task, head, tip),
+      run: () => void this.act({ do: 'replace', tip, lease }),
+    };
+  }
+
   async discard(paths: string[]): Promise<void> {
     const id = await this.act({ do: 'discard', paths });
     if (id) this.discarded = { id, count: paths.length };
@@ -167,6 +192,8 @@ export class TaskChanges {
     this.amending = false;
     // 待っている間に打ち足したものは、消さない
     if (this.message === message) this.message = '';
+    // 待っている間に、欄の無い所へ移っていても
+    this.#keep(this.message);
   }
 
   /** 直前のコミットの修正を始める。書きかけが無ければ、前のメッセージを入れる。 */
@@ -202,15 +229,17 @@ export class TaskChanges {
 export class ChangeStore {
   readonly #port: ChangesPort;
   readonly #files: Files;
+  readonly #keep: (task: number, draft: string) => void;
   readonly #tasks = new Map<number, TaskChanges>();
 
-  constructor(port: ChangesPort, files: Files) {
+  constructor(port: ChangesPort, files: Files, keep: (task: number, draft: string) => void = () => {}) {
     this.#port = port;
     this.#files = files;
+    this.#keep = keep;
   }
 
   of(task: number): TaskChanges {
-    const changes = this.#tasks.get(task) ?? new TaskChanges(task, this.#port, this.#files);
+    const changes = this.#tasks.get(task) ?? new TaskChanges(task, this.#port, this.#files, (draft) => this.#keep(task, draft));
     this.#tasks.set(task, changes);
     return changes;
   }

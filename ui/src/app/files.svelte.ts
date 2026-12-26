@@ -54,15 +54,26 @@ export class FileTree {
   /** 外で変わったもの（FilesPort の watch）に合わせる。 */
   changed(paths: string[] | null): void {
     if (!paths) return void this.load();
+    const folders = Object.keys(this.#lists);
     const stale = new Set<string>();
     let seen = false;
+    let ignored: { folder: string; prefix: string } | undefined;
     for (const path of paths) {
       // フォルダごと入れ替わった
-      for (const folder of Object.keys(this.#lists)) if (folder && isWithin(folder, path)) stale.add(folder);
+      for (const folder of folders) if (folder && isWithin(folder, path)) stale.add(folder);
       const folder = this.#nearest(path);
-      const inside = this.#lists[folder]?.entries.find((entry) => entry.path !== path && isWithin(path, entry.path));
-      // git が無視しているもの（ビルドの結果など）は、書き換わり続けることがある
-      if (inside?.ignored) continue;
+      if (seen && stale.has(folder)) continue;
+      // 直下の変更なら、行の中を探す必要はない
+      if (path.lastIndexOf('/') > folder.length) {
+        // ビルドの結果など、同じ行の中の変更が続く間は、兄弟を探し直さない
+        if (ignored?.folder === folder && path.startsWith(ignored.prefix)) continue;
+        // 行そのものは除く。兄弟の数だけ末尾に / を足した文字列を作らず、変わったパスの区切りを見る
+        const inside = this.#lists[folder]?.entries.find((entry) => path.startsWith(entry.path) && path[entry.path.length] === '/');
+        if (inside?.ignored) {
+          ignored = { folder, prefix: `${inside.path}/` };
+          continue;
+        }
+      }
       seen = true;
       if (path !== '.git') stale.add(folder);
     }

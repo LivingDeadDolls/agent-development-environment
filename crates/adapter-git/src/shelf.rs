@@ -1,13 +1,17 @@
-//! 破棄したものの控え。この作業ツリーの記録（`.git`）の中の `discarded/<時刻>/` に、ファイルのまま置く。
+//! 破棄したものの控え。リポジトリ全体の記録（`.git`）の中の `discarded/<時刻>/` に、ファイルのまま置く。
+//! worktree では、その登録の中にも一覧だけをハードリンクで置く。登録を外すと本体から戻せるようになる。
 //!
 //! `git stash` は使わない。どの作業ツリーでも 1 つの一覧を分け合うので、エージェントの `git stash pop` が、こちらのものを取り出してしまう。
 
 use std::{
     collections::HashSet,
     ffi::CString,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Write},
-    os::unix::{ffi::OsStrExt, fs::symlink},
+    os::unix::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, symlink},
+    },
     path::{Component, Path, PathBuf},
     sync::atomic::{AtomicU32, Ordering},
     time::{SystemTime, UNIX_EPOCH},
@@ -35,11 +39,21 @@ pub(crate) struct Item {
 }
 
 /// git のロックを持っている間。ファイルを動かしている途中の様子を、エージェントの `git add -A` などが、コミットに入れてしまわないように。
-pub(crate) struct Held(PathBuf);
+pub(crate) struct Held(PathBuf, File);
+
+impl Held {
+    /// まだ自分のものか。ほかの人が外して、別の git が取り直していることがある
+    pub(crate) fn owns(&self) -> bool {
+        let id = |info: fs::Metadata| (info.dev(), info.ino());
+        self.1.metadata().is_ok_and(|mine| self.0.symlink_metadata().is_ok_and(|at| id(mine) == id(at)))
+    }
+}
 
 impl Drop for Held {
     fn drop(&mut self) {
-        if let Err(e) = fs::remove_file(&self.0) {
+        if self.owns()
+            && let Err(e) = fs::remove_file(&self.0)
+        {
             ::log::error!("could not remove a lock: {e}");
         }
     }
@@ -50,9 +64,9 @@ impl Repository {
     pub(crate) fn hold(&self) -> Result<Held, ChangeError> {
         let lock = self.lock();
         match OpenOptions::new().write(true).create_new(true).open(&lock) {
-            Ok(mut file) => {
-                let held = Held(lock);
-                write!(file, "{MINE}{}", std::process::id()).map_err(said)?;
+            Ok(file) => {
+                let mut held = Held(lock, file);
+                write!(held.1, "{MINE}{}", std::process::id()).map_err(said)?;
                 Ok(held)
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(ChangeError::Locked(lock.display().to_string())),
@@ -78,17 +92,36 @@ impl Repository {
     }
 
     pub(crate) fn shelf(&self) -> PathBuf {
-        self.git.join("discarded")
+        self.common.join("discarded")
+    }
+
+    /// この作業ツリーで戻せる控えだけ。名前を使い回した別の worktree からも戻せないようにする。
+    fn saved(&self, id: &str) -> Option<PathBuf> {
+        let local = self.git.join("discarded").join(id);
+        // 以前の版では、worktree の登録の中に、控えごと置いていた
+        if self.git != self.common && is_folder(&local) {
+            return Some(local);
+        }
+        let folder = self.shelf().join(id);
+        if !is_folder(&folder) {
+            return None;
+        }
+        let list = folder.join(LIST).symlink_metadata().ok().filter(fs::Metadata::is_file)?;
+        if self.git == self.common {
+            return (list.nlink() == 1).then_some(folder);
+        }
+        let mine = local.symlink_metadata().ok()?;
+        (list.nlink() == 2 && mine.ino() == list.ino() && mine.dev() == list.dev()).then_some(folder)
     }
 
     /// 番号の控えの、場所と中身。
     pub(crate) fn kept(&self, id: &str) -> Result<(PathBuf, Vec<Item>), ChangeError> {
         // 画面から戻ってきた番号
         let number = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-        let folder = self.shelf().join(id);
-        if !number(id) || !folder.is_dir() {
+        if !number(id) {
             return Err(ChangeError::Moved);
         }
+        let folder = self.saved(id).ok_or(ChangeError::Moved)?;
         let mut items = read(&folder)?;
         // 人の用意したリポジトリに、外を指す控えが入っていることがある
         if !items.iter().all(|item| within(&item.path) && item.file.as_deref().is_none_or(number)) {
@@ -103,10 +136,12 @@ impl Repository {
     pub fn discarded(&self) -> Vec<Discarded> {
         let one = |entry: fs::DirEntry| {
             let id = entry.file_name().into_string().ok()?;
-            let paths = read(&entry.path()).ok()?.into_iter().map(|item| item.path).collect();
-            Some(Discarded { time: id.parse().ok()?, id, paths })
+            let time = id.parse().ok()?;
+            let paths = read(&self.saved(&id)?).ok()?.into_iter().map(|item| item.path).collect();
+            Some(Discarded { time, id, paths })
         };
-        let mut all: Vec<_> = fs::read_dir(self.shelf()).into_iter().flatten().flatten().filter_map(one).collect();
+        let local = self.git.join("discarded");
+        let mut all: Vec<_> = fs::read_dir(local).into_iter().flatten().flatten().filter_map(one).collect();
         all.sort_by_key(|one| std::cmp::Reverse(one.time));
         all
     }
@@ -132,8 +167,16 @@ impl Repository {
 
     fn shelve(&self, paths: &[&str], moving: bool) -> Result<String, ChangeError> {
         fs::create_dir_all(self.shelf()).map_err(said)?;
+        let local = (self.git != self.common).then(|| self.git.join("discarded"));
+        if let Some(local) = &local {
+            fs::create_dir_all(local).map_err(said)?;
+        }
         let mut id = now();
         let folder = loop {
+            if local.as_ref().is_some_and(|local| exists(&local.join(id.to_string()))) {
+                id += 1;
+                continue;
+            }
             let folder = self.shelf().join(id.to_string());
             match fs::create_dir(&folder) {
                 // 続けて呼ばれて、同じ時刻になることがある
@@ -141,6 +184,16 @@ impl Repository {
                 made => break made.map(|()| folder).map_err(said)?,
             }
         };
+        // 一覧も、どの worktree のものかを示すリンクも、ファイルを動かす前に用意する
+        let prepare = || {
+            let list = folder.join(LIST);
+            fs::File::create_new(&list)?;
+            if let Some(local) = local {
+                fs::hard_link(list, local.join(id.to_string()))?;
+            }
+            Ok(())
+        };
+        prepare().inspect_err(|_| drop(fs::remove_dir_all(&folder))).map_err(said)?;
         // ステージした分と、していない分の両方に、同じファイルが出ることがある
         let mut seen = HashSet::new();
         let paths = paths.iter().filter(|path| seen.insert(**path));
@@ -193,7 +246,16 @@ impl Repository {
     }
 
     pub(crate) fn forget(&self, id: &str) {
-        if let Err(e) = fs::remove_dir_all(self.shelf().join(id)) {
+        let Some(folder) = self.saved(id) else { return };
+        let local = self.git.join("discarded").join(id);
+        let remove = || {
+            fs::remove_dir_all(&folder)?;
+            if folder != local {
+                fs::remove_file(local)?;
+            }
+            Ok::<_, io::Error>(())
+        };
+        if let Err(e) = remove() {
             ::log::warn!("could not remove kept changes: {e}");
         }
     }

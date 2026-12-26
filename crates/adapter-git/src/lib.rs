@@ -15,7 +15,7 @@ pub use git_command::Stop;
 
 use std::{
     hash::{DefaultHasher, Hasher},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use changes::ChangeError;
@@ -30,6 +30,8 @@ pub struct Repository {
     prefix: String,
     /// この作業ツリーの記録（worktree なら `.git/worktrees/<名前>`）
     git: PathBuf,
+    /// worktree の登録を外しても残る、リポジトリ全体の記録
+    common: PathBuf,
 }
 
 impl Repository {
@@ -40,18 +42,45 @@ impl Repository {
             return Err(ChangeError::Unmanaged);
         }
         let look = Look::at(folder);
-        let ask = ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--show-prefix"];
+        let ask = [
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-dir",
+            "--git-common-dir",
+            "--show-prefix",
+        ];
         // ほかの人の持ち物なので読まない、などの理由があるので、git の言ったことを見せる
         let found = look.bytes(&ask).map_err(ChangeError::Failed)?;
         let found = String::from_utf8_lossy(&found);
-        let mut lines = found.lines().map(str::to_owned);
-        let (top, git) = (lines.next().unwrap_or_default(), lines.next().unwrap_or_default());
-        let prefix = lines.next().unwrap_or_default();
-        Ok(Self { look: look.moved(Path::new(&top)), top: top.into(), prefix, git: git.into() })
+        let [top, git, common, prefix] = found.lines().collect::<Vec<_>>()[..] else {
+            return Err(ChangeError::Unmanaged);
+        };
+        Ok(Self {
+            look: look.moved(Path::new(top)),
+            top: top.into(),
+            prefix: prefix.into(),
+            git: git.into(),
+            common: common.into(),
+        })
+    }
+
+    /// `folder`（無ければ `top`）から見た `path` を、`top` から見たものにする。外を指していれば None。消したものも指せるように、あるかは見ない。
+    pub fn inner(&self, folder: Option<&Path>, path: &str) -> Option<String> {
+        let mut at = PathBuf::new();
+        for part in folder.unwrap_or(&self.top).join(path).components() {
+            match part {
+                Component::ParentDir => drop(at.pop()),
+                Component::CurDir => {}
+                part => at.push(part),
+            }
+        }
+        let inner = at.strip_prefix(&self.top).ok()?.to_str()?;
+        (!inner.is_empty()).then(|| inner.into())
     }
 
     /// `name` の指すコミット。
-    fn commit(&self, name: &str) -> Result<String, ChangeError> {
+    pub fn commit(&self, name: &str) -> Result<String, ChangeError> {
         let found =
             self.look.text(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]);
         found.map_err(|_| ChangeError::Unknown(name.into()))

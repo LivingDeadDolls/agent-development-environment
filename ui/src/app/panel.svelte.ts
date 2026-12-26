@@ -7,6 +7,8 @@ export class SidePanel {
   /** キーボードの相手か。中身は、なったら自分で受け取りに行く。受け取らなければ、枠（features/panel/SidePanel.svelte）が受け取る */
   focused = $state(false);
   readonly #port: LayoutPort;
+  /** パネル全体を書き換えるので、前の保存が終わってから、次に書く中身を決める */
+  #turn: Promise<void> = Promise.resolve();
 
   constructor(port: LayoutPort) {
     this.#port = port;
@@ -27,17 +29,21 @@ export class SidePanel {
 
   /** 覚えてあるものにする。読めなければ、今のまま（一覧を読めないことは、別に知らせている）。 */
   async load(): Promise<void> {
-    this.#now = await this.#port.panel().catch(() => this.#now);
+    const turn = this.#turn;
+    await turn;
+    const panel = await this.#port.panel().catch(() => this.#now);
+    if (turn !== this.#turn) return;
+    this.#now = panel;
     if (!this.open) this.focused = false;
   }
 
   toggle(): void {
-    void this.#change({ open: !this.open });
+    this.#change({ open: !this.open });
   }
 
   /** 中身を選んで開く。 */
   show(view: string): void {
-    void this.#change({ open: true, view });
+    this.#change({ open: true, view });
   }
 
   /** 中身を選んで開き、キーボードを向ける。 */
@@ -46,21 +52,34 @@ export class SidePanel {
     this.focused = true;
   }
 
-  /** 中身が、次に出したときのために覚えておく。 */
+  /** 中身が、次に出したときのために覚えておく。失敗したら、その中身に知らせる。 */
   keep(view: string, data: unknown): Promise<void> {
-    return this.#change({ data: { ...this.#now.data, [view]: data } });
+    return this.#save({ view, data });
   }
 
   /** 幅を変える。つかんで動かしている間は、keep を false にして、画面だけを変える。 */
   resize(width: number, keep: boolean): void {
-    if (keep) void this.#change({ width });
+    if (keep) this.#change({ width });
     else this.#now = { ...this.#now, width };
   }
 
-  async #change(change: Partial<Panel>): Promise<void> {
+  #change(change: Partial<Omit<Panel, 'data'>>): void {
     this.#now = { ...this.#now, ...change };
     if (!this.open) this.focused = false;
-    // 覚えられなくても、次に開いたときに直すだけなので、知らせない
-    await this.#port.setPanel(this.#now).catch(() => {});
+    // 開閉や幅は、覚えられなくても、次に開いたときに直すだけなので、知らせない
+    void this.#save();
+  }
+
+  #save(item?: { view: string; data: unknown }): Promise<void> {
+    const panel = this.#now;
+    const done = this.#turn.then(async () => {
+      const data = item ? { ...this.#now.data, [item.view]: item.data } : this.#now.data;
+      await this.#port.setPanel({ ...panel, data });
+      // 失敗した値を次の保存に混ぜない。待つ間に変わった開閉や幅も戻さない
+      if (item) this.#now = { ...this.#now, data };
+    });
+    // 失敗しても次の番は進める。keep には、成否をそのまま返す
+    this.#turn = done.catch(() => {});
+    return done;
   }
 }

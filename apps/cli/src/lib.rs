@@ -143,6 +143,11 @@ mod tests {
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
             // この Mac に入っている本物を、動かさない
             core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
+            // 差分に付けたメモ
+            let git = std::process::Command::new("git").args(["init", "-q"]).arg(data.path()).status();
+            assert!(git.unwrap().success());
+            std::fs::write(data.path().join("1"), "1").unwrap();
+            core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",

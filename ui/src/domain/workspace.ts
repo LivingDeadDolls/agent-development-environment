@@ -14,6 +14,16 @@ export interface Task {
   title: string;
   /** このタスクだけの作業フォルダ（worktree）。無ければ、プロジェクトのフォルダで作業する */
   folder: string | null;
+  /** 一覧の一番上に出しておく */
+  pinned: boolean;
+  /** 片付けた時刻（UNIX 秒）。一覧の下にたたむだけで、中のターミナルは動いたまま */
+  archived: number | null;
+}
+
+/** タスクの整理の変更。書いた項目だけを変える。 */
+export interface TaskChange {
+  pinned?: boolean;
+  archived?: number | null;
 }
 
 /** 足したタスク。 */
@@ -28,13 +38,23 @@ export interface Added {
 /** worktree を消す前のコマンドの扱い。allow は、リポジトリのファイルを、その中身なら許可して動かす */
 export type Cleanup = 'run' | 'skip' | { allow: string };
 
-/** 一覧の全部。プロジェクトは並べ替えた順、タスクは足した順。 */
+/** 一覧の全部。プロジェクトもタスクも、並べ替えた順（後から足したものは、最後）。 */
 export interface Board {
   projects: Project[];
   tasks: Task[];
   /** 最後に開いたタスク。起動したときにだけ見る */
   opened: number | null;
 }
+
+/** サイドバーの見せ方。次に起動したときのために覚える。形を知っているのは、画面だけ。 */
+export interface View {
+  hidden: boolean;
+  /** 幅（px） */
+  width: number;
+  /** 段の名前 → たたんでいるか。無ければ、初めの形 */
+  folds: Record<string, boolean>;
+}
+export const FIRST_VIEW: View = { hidden: false, width: 260, folds: {} };
 
 /** 1 つを選ぶ所に出す名前。同じ名前のものがあれば、場所の後ろを、見分けられる分だけ付ける（全部を付けると、途中で切れて同じに見える）。 */
 export function projectLabel({ id, name, path }: Project, all: Project[]): string {

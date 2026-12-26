@@ -21,6 +21,8 @@ use crate::{
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
+/// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
+const BASE: &str = "changes.base";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,6 +88,8 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
+                    let base = config.projects.get(path).map(|project| project.base.as_str());
+                    all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
                     let own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
                     let items = worktree_items(&own);
                     let items = items.as_object().into_iter().flatten();
@@ -109,6 +113,7 @@ impl Core {
                 }
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
+                    None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -119,11 +124,14 @@ impl Core {
                 if let Some(item) = key.strip_prefix("worktree.") {
                     return self.set_worktree(&key, item, None, project).and(DONE);
                 }
+                if key == BASE {
+                    return self.set_base("", project).and(DONE);
+                }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
                     let (plugin, setting) = self.plugin_setting(&key, name)?;
                     let project = self.changeable(&key, &setting, project)?;
-                    put(&mut config, project.as_deref(), &plugin, &setting.key, None);
+                    put(&mut config, project.as_deref(), &plugin, &setting, None);
                 } else if project.is_some() {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
                 } else {
@@ -136,6 +144,18 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// 空なら、決めていないことにする。
+    fn set_base(&self, base: &str, project: Option<ProjectId>) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(BASE.into())))?;
+        let path = self.project_path(project)?;
+        let mut config = self.config_now()?;
+        config.projects.entry(path).or_default().base = base.into();
+        config.projects.retain(|_, project| *project != config::Project::default());
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(base.into())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
@@ -219,12 +239,44 @@ impl Core {
         let read: config::Value = read
             .filter(|v| setting.accepts(v))
             .ok_or_else(|| wrong(key, &value, setting.default.is_bool(), &setting.choices))?;
-        // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
-        let kept = Some(read.clone()).filter(|v| project.is_some() || *v != setting.default);
-        put(&mut config, project.as_deref(), &plugin, &setting.key, kept);
+        put(&mut config, project.as_deref(), &plugin, &setting, Some(read.clone()));
         self.save_config(config)?;
         self.tell(Change::Config);
         Ok(json!(read))
+    }
+
+    /// 画面で選んだセットを一度に変える。全項目が null なら、まとめて元に戻す。
+    pub fn set_plugin_group(
+        &self,
+        plugin: &str,
+        group: &str,
+        values: Value,
+        project: Option<ProjectId>,
+    ) -> Result<(), Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        let key = format!("plugins.{plugin}.{group}");
+        let manifest = self.plugin(plugin).ok_or_else(|| unknown(&key))?.manifest;
+        let manifest = manifest.map_err(|problem| broken(plugin, problem))?;
+        let group = manifest.setting_groups.iter().find(|g| g.id == group).ok_or_else(|| unknown(&key))?;
+        // 画面を出した後に宣言が変わったら、別の値を入れたり、別の項目を消したりしない
+        let reset: Value = group.keys.iter().map(|key| (key.clone(), Value::Null)).collect();
+        let chosen = if values == reset {
+            None
+        } else {
+            let set = group.sets.iter().find(|set| json!(set.values) == values);
+            Some(set.ok_or_else(|| wrong(&key, &values, false, &[]))?)
+        };
+        // 宣言を読むときに、全項目の値が使えることと、project が同じことを確かめてある
+        let mut parts = manifest.settings.iter().filter(|setting| group.keys.contains(&setting.key)).peekable();
+        let project = self.changeable(&key, parts.peek().ok_or_else(|| unknown(&key))?, project)?;
+        let mut config = self.config_now()?;
+        for setting in parts {
+            let value = chosen.and_then(|set| set.values.get(&setting.key)).cloned();
+            put(&mut config, project.as_deref(), plugin, setting, value);
+        }
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(())
     }
 
     /// プロジェクトの、worktree を作ったときと消す前のコマンド。`value` が None なら、既定に戻す。

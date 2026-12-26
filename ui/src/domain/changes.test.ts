@@ -48,3 +48,30 @@ test('押した行の相手は、同じ置き場所の、見えているファ�
   assert.deepEqual(targets(false, 'untracked b10', chosen), ['untracked b10'], '選んでいない行を押した');
   assert.deepEqual(targets(true, 'unstaged src/main/java/', ['unstaged src/main/java/', 'unstaged src/main/java/A.java']).length, 2, '重ねて選んでも、1 つずつ');
 });
+
+test('ファイルを複数選ぶと、置き場所とパスが一致する元のファイルを、一覧に並べる前の順で返す', () => {
+  const path = 'dir/ a\n\t[*]?\\ ';
+  const submodule = file('untracked', 'vendor/lib', { submodule: true });
+  const changed = file('unstaged', path);
+  const staged = file('staged', path);
+  const other = file('staged', 'other');
+  const all = [submodule, staged, file('unstaged', path.trimEnd()), file('untracked', path), changed, other];
+  const rows = changeRows(structuredClone(all), false, new Set());
+  const selected = new Set([`unstaged ${path}`, 'untracked vendor/lib', `staged ${path}`, 'staged other']);
+  const targets = (id: string) => targetsOf(rows.find((row) => row.id === id)!, rows, selected, all, '');
+  const result = targets(`unstaged ${path}`);
+  assert.equal(result.length, 2);
+  assert.equal(result[0], submodule);
+  assert.equal(result[1], changed);
+  assert.deepEqual(targets(`staged ${path}`), [staged, other]);
+});
+
+test('木で複数選んでも、閉じたフォルダの中と絞り込みで隠れたファイルは含めず、改名前の名前でも探す', () => {
+  const renamed = file('staged', 'src/new', { kind: 'renamed', old: 'src/OLD' });
+  const other = file('staged', 'old.txt');
+  const all = [renamed, file('staged', 'src/hidden'), file('staged', 'closed/old'), other];
+  const rows = changeRows(all, true, new Set(['staged closed/']));
+  const selected = new Set(all.map(({ path }) => `staged ${path}`));
+  const row = rows.find(({ id }) => id === 'staged src/new')!;
+  assert.deepEqual(targetsOf(row, rows, selected, all, ' old '), [renamed, other]);
+});

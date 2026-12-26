@@ -1,18 +1,31 @@
 //! プロジェクトとタスクの一覧。
 
+use std::collections::HashMap;
+
 use kernel::{StoreError, TaskId};
-use rusqlite::{OptionalExtension, Row};
+use rusqlite::{OptionalExtension, Row, Transaction};
 use task::{Board, Project, ProjectId, Task, TaskRepository};
 
 use crate::Database;
+
+/// 一覧の見せ方の、screen の表での名前。
+const VIEW: &str = "sidebar";
+
+fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
+    tx.prepare(
+        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
+    )?
+    .query_map([], read_task)?
+    .collect()
+}
 
 fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project::new(ProjectId(row.get(0)?), row.get(1)?, row.get(2)?, row.get(3)?))
 }
 
 fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
-    let (id, project) = (TaskId(row.get(0)?), ProjectId(row.get(1)?));
-    Ok(Task { id, project, title: row.get(2)?, folder: row.get(3)? })
+    let task = Task::new(TaskId(row.get(0)?), ProjectId(row.get(1)?), row.get(2)?, row.get(3)?);
+    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, ..task })
 }
 
 impl TaskRepository for Database {
@@ -22,12 +35,8 @@ impl TaskRepository for Database {
                 .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
                 .query_map([], read_project)?
                 .collect::<rusqlite::Result<_>>()?;
-            let tasks = tx
-                .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
-                .query_map([], read_task)?
-                .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
-            Ok(Board { projects, tasks, opened })
+            Ok(Board { projects, tasks: tasks(tx)?, opened })
         })
     }
 
@@ -42,10 +51,10 @@ impl TaskRepository for Database {
     fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
         self.run(|tx| {
             tx.prepare_cached(
-                "SELECT t.id, t.project, t.title, t.folder, p.path
+                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, p.path
                  FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
             )?
-            .query_row([task.0], |row| Ok((read_task(row)?, row.get(4)?)))
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(6)?)))
             .optional()
         })
     }
@@ -80,6 +89,32 @@ impl TaskRepository for Database {
         self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
     }
 
+    fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
+        self.run(|tx| {
+            let before = tasks(tx)?;
+            let mut after = before.clone();
+            act(&mut after);
+            let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
+            // 並びが同じなら同じ位置を比べる。並べ替えたときだけ、主キーで元のタスクを引けるようにする。
+            let by_id = moved.then(|| before.iter().map(|task| (task.id.0, task)).collect::<HashMap<_, _>>());
+            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
+            for (task, i) in after.iter().zip(0i64..) {
+                let old = match &by_id {
+                    Some(index) => index.get(&task.id.0).copied(),
+                    None => before.get(i as usize),
+                };
+                if old != Some(task) {
+                    save.execute((task.id.0, task.pinned, task.archived))?;
+                }
+                if moved {
+                    place.execute((task.id.0, i))?;
+                }
+            }
+            Ok(())
+        })
+    }
+
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
     }
@@ -88,6 +123,17 @@ impl TaskRepository for Database {
         self.run(|tx| {
             let mut place = tx.prepare("UPDATE projects SET position = ?2 WHERE id = ?1")?;
             order.iter().zip(0i64..).try_for_each(|(project, i)| place.execute((project.0, i)).map(drop))
+        })
+    }
+
+    fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+        self.run(|tx| {
+            // IMMEDIATE の中で数えるので、消すまでに別の接続から追加されない
+            let count = tx.query_row("SELECT count(*) FROM tasks WHERE project = ?1", [project.0], |r| r.get(0))?;
+            if count == 0 {
+                tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
+            }
+            Ok(count)
         })
     }
 
@@ -101,11 +147,90 @@ impl TaskRepository for Database {
             Ok(tasks)
         })
     }
+
+    fn load_view(&self) -> Result<Option<String>, StoreError> {
+        self.run(|tx| tx.query_row("SELECT data FROM screen WHERE part = ?1", [VIEW], |r| r.get(0)).optional())
+    }
+
+    fn save_view(&self, view: &str) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("INSERT OR REPLACE INTO screen (part, data) VALUES (?1, ?2)", (VIEW, view)).map(drop))
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_an_empty_project_cannot_take_a_task_added_since_the_last_read() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("state.db");
+        let db = Database::open(&path).unwrap();
+        let other = Database::open(&path).unwrap();
+        let web = db.add_project("/w/web").unwrap();
+        assert!(db.load().unwrap().tasks.is_empty());
+        let task = other.add_task(web, "added", None).unwrap();
+        assert_eq!(db.remove_empty_project(web), Ok(1));
+        assert_eq!(db.load().unwrap().tasks[0].id, task);
+        other.remove_task(task).unwrap();
+        assert_eq!(db.remove_empty_project(web), Ok(0));
+        assert_eq!(other.project(web), Ok(None));
+    }
+
+    #[test]
+    fn editing_tasks_only_writes_changed_states_even_when_the_order_changes() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        let [a, b, c] = ["a", "b", "c"].map(|title| db.add_task(project, title, None).unwrap());
+        let writes = || db.0.lock().unwrap().total_changes();
+
+        let before = writes();
+        db.edit_tasks(&mut |all| {
+            all[0].pinned = true;
+            all[2].archived = Some(7);
+        })
+        .unwrap();
+        assert_eq!(writes() - before, 2);
+
+        let before = writes();
+        db.edit_tasks(&mut |all| {
+            all.rotate_right(1);
+            all[0].pinned = true;
+        })
+        .unwrap();
+        assert_eq!(writes() - before, 4, "位置が 3 件とピン留めが 1 件");
+        let tasks = db.load().unwrap().tasks;
+        let states: Vec<_> = tasks.iter().map(|t| (t.id, t.pinned, t.archived)).collect();
+        assert_eq!(states, [(c, true, Some(7)), (a, true, None), (b, false, None)]);
+
+        let before = writes();
+        db.edit_tasks(&mut |all| all.reverse()).unwrap();
+        assert_eq!(writes() - before, 3, "位置だけ");
+    }
+
+    #[test]
+    fn failing_to_save_the_order_rolls_back_task_states_and_positions_together() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let project = db.add_project("/w/web").unwrap();
+        db.add_task(project, "a", None).unwrap();
+        db.add_task(project, "b", None).unwrap();
+        let before = db.load().unwrap();
+        db.run(|tx| {
+            tx.execute_batch(
+                "CREATE TEMP TRIGGER fail_second BEFORE UPDATE OF position ON tasks
+                 WHEN NEW.position = 1 BEGIN SELECT RAISE(ABORT, 'stop'); END",
+            )
+        })
+        .unwrap();
+        let result = db.edit_tasks(&mut |all| {
+            all.reverse();
+            all[0].pinned = true;
+        });
+        assert!(matches!(result, Err(StoreError::Failed(_))));
+        assert_eq!(db.load().unwrap(), before);
+    }
 
     #[test]
     fn looking_up_one_entry_does_not_read_the_rest_of_the_board() {

@@ -49,25 +49,34 @@ export const foldersAbove = (path: string): string[] => path.split('/').slice(0,
 const same = (path: string): string => path.normalize('NFC');
 export const sameNames = (marks: Marks): Marks => Object.fromEntries(Object.entries(marks).map(([path, mark]) => [same(path), mark]));
 
-/** marks は、sameNames でそろえたもの。中がまるごと新しいフォルダ（末尾が / ）の中のものは、1 つずつは入っていない。 */
-function markOf(marks: Marks, path: string): Mark | null {
-  const own = same(path);
-  return marks[own] ?? (['', ...foldersAbove(own)].some((folder) => `${folder}/` in marks) ? 'added' : null);
+/** 1 行につながったフォルダの途中から、まるごと新しくなっているか。 */
+function addedBetween(marks: Marks, parent: string, path: string): boolean {
+  for (let i = path.indexOf('/', parent.length + 1); i >= 0; i = path.indexOf('/', i + 1)) {
+    if (path.slice(0, i + 1) in marks) return true;
+  }
+  return false;
 }
 
-/** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。 */
+/** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。marks は sameNames でそろえたもの。 */
 export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks): Row[] {
   const rows: Row[] = [];
-  /** ignored は、入っているフォルダが、まるごと無視されていること */
-  const visit = (folder: string, depth: number, ignored: boolean) => {
+  /** まるごと無視されているか、まるごと新しいか（末尾が / の印）は、中の行に引き継ぐ。 */
+  const visit = (folder: string, depth: number, ignored: boolean, inherited: boolean) => {
     const list = lists[folder];
+    const parent = same(folder);
+    const allAdded = inherited || `${parent}/` in marks;
     for (const entry of list?.entries ?? []) {
-      const own = { ...entry, depth, open: entry.folder && open.has(entry.path) && !!lists[entry.path], ignored: ignored || entry.ignored, mark: markOf(marks, entry.path) };
-      rows.push(own);
-      if (own.open) visit(entry.path, depth + 1, own.ignored);
+      const path = same(entry.path);
+      const direct = marks[path];
+      const expanded = entry.folder && open.has(entry.path) && !!lists[entry.path];
+      // 開いた行は、自分の印があっても子に引き継ぐ分を調べる。
+      const added = allAdded || (entry.folder && (!direct || expanded) && addedBetween(marks, parent, path));
+      const row = { ...entry, depth, open: expanded, ignored: ignored || entry.ignored, mark: direct ?? (added ? 'added' : null) };
+      rows.push(row);
+      if (expanded) visit(entry.path, depth + 1, row.ignored, added);
     }
     if (list?.more) rows.push({ path: `${folder}/`, name: '', folder: false, link: false, ignored, depth, open: false, mark: null, more: list.more });
   };
-  visit('', 0, false);
+  visit('', 0, false, false);
   return rows;
 }
