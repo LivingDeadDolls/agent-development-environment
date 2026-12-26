@@ -1,6 +1,9 @@
 //! 一覧と並びを SQLite に保存する。
 
+mod drafts;
 mod layouts;
+mod pages;
+mod recents;
 mod reviews;
 mod tasks;
 
@@ -48,6 +51,25 @@ const STEPS: &[&str] = &[
     ALTER TABLE tasks ADD COLUMN archived INTEGER",
     // 差分のレビューの記録（メモなど）。data は JSON
     "CREATE TABLE reviews (task INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE, data TEXT NOT NULL)",
+    // アプリの中のブラウザーで見たページと、サイトごとに覚えること。data は JSON
+    "
+    CREATE TABLE visits (url TEXT PRIMARY KEY, title TEXT NOT NULL, count INTEGER NOT NULL, last INTEGER NOT NULL);
+    CREATE INDEX visits_last ON visits (last);
+    CREATE TABLE sites (origin TEXT PRIMARY KEY, data TEXT NOT NULL);
+",
+    // 保存していない、ファイルの直し（data は JSON）と、最近開いたファイル（turn の大きいほうが新しい）
+    "CREATE TABLE drafts (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        data TEXT NOT NULL,
+        PRIMARY KEY (task, path)
+    );
+    CREATE TABLE recent_files (
+        task INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+        path TEXT NOT NULL,
+        turn INTEGER NOT NULL,
+        PRIMARY KEY (task, path)
+    )",
 ];
 
 /// 開いた DB。責務ごとの保存先（port）を、これ 1 つで実装する。写しは、同じ接続を使う。

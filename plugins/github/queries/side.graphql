@@ -1,0 +1,9 @@
+# 今いるブランチの PR。同じ名前のブランチは使い回されるので、いくつか見て、ページが選ぶ
+query ($owner: String!, $name: String!, $branch: String!, $pull: Int!, $known: Boolean!) {
+  viewer { login }
+  repository(owner: $owner, name: $name) {
+    ...Place
+    pullRequests(headRefName: $branch, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) { nodes { ...Pull ...Merging ...Checks } }
+    pullRequest(number: $pull) @include(if: $known) { ...Pull ...Merging ...Checks }
+  }
+}

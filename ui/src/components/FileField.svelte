@@ -48,6 +48,11 @@
     padding-inline-start: 2px;
   }
 
+  /* 見本が無いときは、ほかの欄と同じ余白 */
+  .box:has(> input:first-child) {
+    padding-inline-start: var(--space-2);
+  }
+
   .box:focus-within {
     border-color: var(--focus);
   }

@@ -20,13 +20,15 @@
     run?: () => Promise<string | null>;
     /** 実行するものが 2 つあるとき、もう 1 つの、いちばん押してほしいもの。submit の左に出す */
     first?: { label: string; run: () => Promise<string | null> };
+    /** もう 1 つの選び方（保存せずに閉じるなど）。押すと、run と同じように動く */
+    other?: { label: string; run: () => Promise<string | null> };
     /** 実行中に「やめる」を押したときに、途中で止める。止まったら run は null を返す。渡さなければ、実行中は押せない */
     stop?: () => void;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
     children: Snippet;
   }
-  let { title, submit, working, cancel, danger = false, disabled = false, run, first, stop, onClose, children }: Props = $props();
+  let { title, submit, working, cancel, danger = false, disabled = false, run, first, other, stop, onClose, children }: Props = $props();
   const id = $props.id();
 
   let dialog: HTMLDialogElement;
@@ -97,9 +99,10 @@
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
+      {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void start(other.run)} /></span>{/if}
       <Button label={cancel} autofocus={danger} disabled={busy && !stop} onclick={() => (busy ? stop?.() : dialog.close())} />
       {#if first}<Button label={first.label} primary disabled={disabled || busy} onclick={(event) => event.detail < 2 && void start(first.run)} />{/if}
-      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} disabled={disabled || busy} onclick={once} />{/if}
+      {#if submit}<Button label={busy ? (working ?? submit) : submit} type="submit" primary={!danger} {danger} autofocus={!!other} disabled={disabled || busy} onclick={once} />{/if}
     </div>
   </form>
 </dialog>
@@ -154,5 +157,10 @@
     display: flex;
     gap: var(--space-2);
     justify-content: flex-end;
+  }
+
+  /* ほかの選び方は、離して左に置く */
+  span {
+    margin-inline-end: auto;
   }
 </style>
