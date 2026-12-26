@@ -152,14 +152,18 @@ test('改名の前後のメモを一覧順に出し、濁点の違いだけな�
 test('同じパスと番号のメモでも、読み直す前や別のタスクのものは混ざらない', async () => {
   const { ReviewStore } = await vite.ssrLoadModule('/src/app/reviews.svelte.ts');
   const a = file('a');
-  let notes = [{ id: 1, path: 'a', text: 'first' }];
   const other = [{ id: 1, path: 'a', text: 'other' }];
+  let notes: typeof other = [];
   const store = new ReviewStore({ read: async (task: number) => ({ notes: task === 1 ? notes : other }) }, assert.fail);
   const first = store.of(1);
   const second = store.of(2);
   await Promise.all([first.ready, second.ready]);
-  assert.deepEqual(first.notesFor(a, null), notes);
+  assert.deepEqual(first.notesFor(a, null), []);
   assert.deepEqual(second.notesFor(a, null), other);
+  notes = [{ id: 1, path: 'a', text: 'first' }];
+  await first.load();
+  assert.deepEqual(store.of(1).notesFor(a, null), notes);
+  assert.equal(store.of(1).notesFor, first.notesFor, '同じ記録を見ている間は、振り分けたものを共有する');
   notes = [{ id: 1, path: 'b', text: 'edited' }];
   await first.load();
   assert.deepEqual(first.notesFor(a, null), []);
