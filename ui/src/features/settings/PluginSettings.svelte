@@ -51,38 +51,21 @@
 
   /** 折りたたみを、押して開いたか閉じたか。押すまでは、カスタムのときだけ開いておく */
   const unfolded = $state<Record<string, boolean>>({});
-  /** 選んだばかりのセット。1 つずつ保存する間に、途中の組み合わせ（カスタム）を見せない */
-  let picking = $state.raw<{ id: string; set: Chosen } | null>(null);
   const groupOf = (key: string) => plugin.setting_groups.find(({ keys }) => keys.includes(key));
   const partsOf = (group: SettingGroup) => settings.filter(({ key }) => group.keys.includes(key));
-  const saved = (group: SettingGroup) => chosenSet(group, settings, project !== null);
-  const chosen = (group: SettingGroup) => (picking?.id === group.id ? picking.set : saved(group));
+  const chosen = (group: SettingGroup) => chosenSet(group, settings, project !== null);
   function setsOf(group: SettingGroup) {
     const sets: { value: Chosen; label: string; detail?: string }[] = group.sets.map((set, i) => ({ value: i, label: set.title, detail: set.detail }));
     const custom = { value: 'custom' as const, label: t('settings-plugin-group-custom') };
     const whole = chosenSet(group, settings, false);
     return [...(project === null ? [] : [{ value: null, label: inherited((typeof whole === 'number' ? group.sets[whole] : undefined)?.title ?? custom.label) }]), ...sets, ...(chosen(group) === 'custom' ? [custom] : [])];
   }
-  async function pick(group: SettingGroup, set: Chosen) {
+  function pick(group: SettingGroup, set: Chosen) {
     if (set === 'custom') return;
-    const mine = { id: group.id, set };
-    picking = mine;
-    const done = () => picking === mine && (picking = null);
-    await act(async () => {
-      try {
-        for (const key of group.keys) await (set === null ? port.reset(plugin.id, key, project) : port.set(plugin.id, key, group.sets[set].values[key], project));
-      } catch (e) {
-        done();
-        throw e;
-      }
-    });
-    // ふつうは、保存したものが読み直されて届いたときに消える（下の $effect）。届かなくても、いつまでも残さない
-    setTimeout(done, 5000);
+    // 保存を待つ間に対象を切り替えても、選んだときの対象にまとめて書く
+    const [id, target] = [plugin.id, project];
+    return act(() => port.setGroup(id, group, set, target));
   }
-  $effect(() => {
-    const group = plugin.setting_groups.find(({ id }) => id === picking?.id);
-    if (group && saved(group) === picking?.set) picking = null;
-  });
 </script>
 
 <Section {title}>
@@ -101,7 +84,10 @@
           <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
           <button type="button" tabindex="0" aria-expanded={open} onclick={() => (unfolded[group.id] = !open)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />{t('settings-plugin-group-parts')}</button>
         {/snippet}
-        <SelectField inline label={group.title} bind:value={() => chosen(group), (set) => void pick(group, set)} options={setsOf(group)} />
+        <!-- 開いている選択肢の番号を、別の対象や並べ替わったセットに使わない -->
+        {#key JSON.stringify([project, plugin.id, group])}
+          <SelectField inline label={group.title} bind:value={() => chosen(group), (set) => void pick(group, set)} options={setsOf(group)} />
+        {/key}
       </Row>
       {#if open}
         <div class="parts">

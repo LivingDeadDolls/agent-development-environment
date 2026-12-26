@@ -159,12 +159,11 @@ impl Core {
                 let by = ask.by;
                 let Remove { project, force } = ask.read()?;
                 self.known(project)?;
-                let tasks: Vec<_> = self.board()?.tasks.into_iter().filter(|task| task.project == project).collect();
-                // タスクが残っていれば断るので、動いているかは見なくてよい
-                if !force && !tasks.is_empty() {
-                    return Err(phrases::error_project_tasks(Arg::Number(tasks.len() as i64)));
+                if force {
+                    self.remove_project_by(project, by)?;
+                } else {
+                    self.tasks()?.remove_empty_project(project).map_err(task_error)?;
                 }
-                self.remove_project_by(project, by)?;
                 self.tell(Change::Board);
                 DONE
             }

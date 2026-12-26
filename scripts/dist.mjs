@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, globSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
+import { releaseUrl } from './release-url.mjs';
 
 const root = join(import.meta.dirname, '..');
 const out = join(root, 'target/dist');
@@ -23,20 +24,18 @@ const env = Object.fromEntries(Object.entries(process.env).filter(([, value]) =>
 if (env.APPLE_CERTIFICATE) env.APPLE_SIGNING_IDENTITY ??= 'Developer ID Application';
 const run = (command, args, options) => execFileSync(command, args, { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'], ...options });
 
-/** 配布先のリポジトリの URL。Actions では動かしているもの、手元では origin。 */
-const repository = env.GITHUB_REPOSITORY
-  ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`
-  : run('git', ['remote', 'get-url', 'origin'])
-      .trim()
-      .replace(/^git@([^:]+):/, 'https://$1/')
-      .replace(/\.git$/, '');
-
 const pubkey = existsSync(join(root, PUBLIC_KEY)) ? readFileSync(join(root, PUBLIC_KEY), 'utf8').trim() : null;
 const updates = pubkey && env.TAURI_SIGNING_PRIVATE_KEY;
 // 片方だけあるのは、登録の漏れ。気づかずに配ると、入れた人に次の版を届けられない
 if (!updates && env.GITHUB_ACTIONS && (pubkey || env.TAURI_SIGNING_PRIVATE_KEY)) fail(`更新用の鍵の片方が無い: ${pubkey ? 'Secrets の TAURI_SIGNING_PRIVATE_KEY' : PUBLIC_KEY}`);
 if (!updates) console.warn(`更新用の鍵（${PUBLIC_KEY} と TAURI_SIGNING_PRIVATE_KEY）が無いので、更新を確認しないアプリを作る。入れた人に、次の版は届かない`);
 if (!env.APPLE_SIGNING_IDENTITY) console.warn('Apple の証明書が無いので、仮の署名で作る。開くときに、macOS の警告が出る');
+
+// 更新を配るときだけ、Actions では実行中のリポジトリ、手元では origin を使う
+const repository = updates && releaseUrl(env.GITHUB_REPOSITORY
+  ? `${env.GITHUB_SERVER_URL}/${env.GITHUB_REPOSITORY}`
+  : run('git', ['remote', 'get-url', 'origin']));
+if (updates && !repository) fail('更新の配布先を決められません。リポジトリの URL を確認してください');
 
 const config = {
   version,

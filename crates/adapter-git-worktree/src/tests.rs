@@ -323,6 +323,44 @@ fn nothing_is_lost_without_being_told() {
 }
 
 #[test]
+fn marked_files_cannot_hide_a_change_of_mode_kind_or_link_target() {
+    use std::{
+        fs,
+        os::unix::fs::{PermissionsExt, symlink},
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let file = "packages/a/x";
+    let link = "packages/a/link";
+    symlink("missing", project.join(link)).unwrap();
+    run(&project, &["add", link]);
+    commit(&project);
+
+    let tree = near(&project, "marked");
+    run(&tree, &["update-index", "--assume-unchanged", file, link]);
+    assert_eq!(check(&project, &tree), Ok(()), "元から切れたリンクは、そのままならよい");
+    let refused = || assert_eq!(remove(&project, &tree), Err(WorktreeError::Changed(text(&tree))));
+    fs::set_permissions(tree.join(file), PermissionsExt::from_mode(0o755)).unwrap();
+    refused();
+    fs::remove_file(tree.join(file)).unwrap();
+    symlink("missing", tree.join(file)).unwrap();
+    refused();
+    assert_eq!(fs::read_link(tree.join(file)).unwrap(), Path::new("missing"));
+    fs::remove_file(tree.join(file)).unwrap();
+    refused();
+    fs::write(tree.join(file), "1").unwrap();
+    fs::remove_file(tree.join(link)).unwrap();
+    symlink("missing\n", tree.join(link)).unwrap();
+    refused();
+
+    let sparse = near(&project, "sparse");
+    run(&sparse, &["sparse-checkout", "set", "elsewhere"]);
+    assert!(!sparse.join(file).exists());
+    remove(&project, &sparse).unwrap();
+}
+
+#[test]
 fn a_submodule_is_kept_only_when_it_was_fetched() {
     let root = tempfile::tempdir().unwrap();
     let project = repository(root.path());
@@ -337,6 +375,101 @@ fn a_submodule_is_kept_only_when_it_was_fetched() {
     assert!(!plain.exists());
     run(&fetched, &[&allow[..], &["submodule", "update", "-q", "--init"]].concat());
     assert_eq!(remove(&project, &fetched), Err(WorktreeError::Submodule(text(&fetched))));
+}
+
+#[test]
+fn old_discarded_changes_survive_removal_even_if_their_numbers_collide() {
+    use std::{fs, os::unix::fs::MetadataExt};
+
+    for linked in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let main = repository(root.path());
+        let project = if linked { near(&main, "parent") } else { main.clone() };
+        let child = near(&project, "child");
+        let shelf = |tree: &Path| PathBuf::from(run(tree, &["rev-parse", "--absolute-git-dir"])).join("discarded");
+        let (shared, owner, mine) = (shelf(&main), shelf(&project), shelf(&child));
+        for (folder, text) in [(&shared, "main"), (&mine, "task")] {
+            fs::create_dir_all(folder.join("1")).unwrap();
+            fs::write(folder.join("1/list.json"), "[]").unwrap();
+            fs::write(folder.join("1/0"), text).unwrap();
+        }
+        let registered = trees(&project).unwrap().into_iter().find(|tree| tree.real == child).unwrap();
+        // 登録を外せなければ、一覧も元に戻る
+        assert!(shelf::pass_on(&project, &registered, || Err("busy".into())).is_err());
+        assert!(!shared.join("2").exists() && !owner.join("2").exists());
+        assert_eq!(fs::read_to_string(mine.join("1/0")).unwrap(), "task");
+        if linked {
+            // 引き継ぎ先にリンクを作れなければ、登録も作業フォルダも消さない
+            fs::remove_dir(&owner).unwrap();
+            fs::write(&owner, "busy").unwrap();
+            assert!(matches!(remove(&project, &child), Err(WorktreeError::Stuck { .. })));
+            assert!(child.exists() && mine.join("1/0").exists());
+            fs::remove_file(&owner).unwrap();
+        } else {
+            // 作業フォルダだけは先に消してある
+            fs::remove_dir_all(&child).unwrap();
+        }
+        remove(&project, &child).unwrap();
+        assert_eq!(fs::read_to_string(shared.join("1/0")).unwrap(), "main");
+        assert_eq!(fs::read_to_string(shared.join("2/0")).unwrap(), "task");
+        if linked {
+            assert_eq!(
+                fs::metadata(owner.join("2")).unwrap().ino(),
+                fs::metadata(shared.join("2/list.json")).unwrap().ino()
+            );
+        }
+    }
+}
+
+#[test]
+fn a_shelf_link_must_be_releasable_before_git_starts_deleting_the_registration() {
+    use std::{
+        fs,
+        os::unix::fs::{MetadataExt, PermissionsExt},
+    };
+    let root = tempfile::tempdir().unwrap();
+    let main = repository(root.path());
+    let child = near(&main, "child");
+    let record = PathBuf::from(run(&child, &["rev-parse", "--absolute-git-dir"]));
+    let mine = record.join("discarded");
+    let shared = main.join(".git/discarded/1");
+    fs::create_dir_all(&shared).unwrap();
+    let list = shared.join("list.json");
+    fs::write(&list, "[]").unwrap();
+    fs::create_dir_all(&mine).unwrap();
+    fs::hard_link(&list, mine.join("1")).unwrap();
+    fs::set_permissions(&mine, PermissionsExt::from_mode(0o555)).unwrap();
+    assert!(matches!(remove(&main, &child), Err(WorktreeError::Stuck { .. })));
+    fs::set_permissions(&mine, PermissionsExt::from_mode(0o755)).unwrap();
+    assert!(child.exists() && record.join("HEAD").exists() && record.join("index").exists());
+    let registered = trees(&main).unwrap().into_iter().find(|tree| tree.real == child).unwrap();
+    assert!(shelf::pass_on(&main, &registered, || Err("busy".into())).is_err());
+    assert_eq!(fs::metadata(&list).unwrap().nlink(), 2);
+    // git が登録を壊してから失敗しても、本体からは戻せる
+    let broken = || {
+        fs::remove_file(record.join("HEAD")).unwrap();
+        Err("broken".into())
+    };
+    assert!(shelf::pass_on(&main, &registered, broken).is_err());
+    assert_eq!(fs::metadata(&list).unwrap().nlink(), 1);
+}
+
+#[test]
+fn an_unrelated_shelf_with_the_same_number_cannot_be_claimed() {
+    use std::fs;
+    let root = tempfile::tempdir().unwrap();
+    let main = repository(root.path());
+    let project = near(&main, "parent");
+    let child = near(&project, "child");
+    let shelf = |tree: &Path| PathBuf::from(run(tree, &["rev-parse", "--absolute-git-dir"])).join("discarded");
+    let (shared, owner, mine) = (shelf(&main), shelf(&project), shelf(&child));
+    fs::create_dir_all(shared.join("1")).unwrap();
+    fs::write(shared.join("1/list.json"), "[]").unwrap();
+    fs::create_dir_all(&mine).unwrap();
+    fs::write(mine.join("1"), "[]").unwrap();
+    assert!(matches!(remove(&project, &child), Err(WorktreeError::Stuck { .. })));
+    assert!(child.exists() && mine.join("1").exists() && !owner.join("1").exists());
+    assert!(shared.join("1/list.json").exists());
 }
 
 #[test]
