@@ -366,7 +366,7 @@ impl Core {
     }
 
     /// 新しいタブを開いて、ターミナルならシェルを起動する。`from` は、分けるタブの名前。
-    fn open_behind(
+    pub(super) fn open_behind(
         &self,
         task: TaskId,
         from: &str,

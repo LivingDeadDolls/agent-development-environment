@@ -1,5 +1,6 @@
 import type { Config, CustomTheme } from './config.ts';
 import type { Plugin } from './plugin.ts';
+import { STANDARD } from './standard-themes.ts';
 
 /** 画面の色。配色の色の名前（crates/kernel/src/theme.rs の COLORS）→ app.css の変数と、その値（ライト、ダーク） */
 const SCREEN: Record<string, [variable: string, light: string, dark: string]> = {
@@ -50,8 +51,9 @@ export const standardColors = (base: CustomTheme['base']): Record<string, string
 /** 配色で決めた色。枠は、書いていなければ、強調の色にそろえる。 */
 export const written = (colors: Record<string, string>): Record<string, string> => (colors.accent ? { focus: colors.accent, ...colors } : colors);
 
-/** ライトかダークのときに選べる配色。id は、設定に書く名前。 */
+/** ライトかダークのときに選べる配色。id は、設定に書く名前。標準のものの title は、文言のキー（theme-choices.ts が文にする）。 */
 export const themesFor = (base: CustomTheme['base'], custom: Config['themes'], plugins: Plugin[]): { id: string; title: string; colors: Record<string, string> }[] => [
+  ...STANDARD.filter((theme) => theme.base === base),
   ...plugins.flatMap((plugin) => plugin.themes.filter((theme) => theme.base === base).map(({ id, title, colors }) => ({ id: `${plugin.id}.${id}`, title, colors }))),
   ...Object.entries(custom).flatMap(([id, theme]) => (theme.base === base ? [{ id, title: theme.title, colors: theme.colors }] : [])),
 ];

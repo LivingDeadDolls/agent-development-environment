@@ -16,12 +16,21 @@ const OPTIONS: &[&str] = &[
     "agent", "path", "commit", "note",
 ];
 /// 値を取らない引数。
-const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "skip-cleanup", "staged"];
+const FLAGS: &[&str] = &["enter", "force", "worktree", "wait", "keep", "inside", "skip-cleanup", "staged", "fresh"];
 /// 書かなければ、今いるタブになるもの。打ち込む先や閉じるものは、書き忘れると困るので入れない。
 const THIS_TAB: &[&str] = &["tab.split", "tab.read"];
 /// 書かなければ、今いるタスクになるもの。
-const THIS_TASK: &[&str] =
-    &["tab.open", "tab.equalize", "diff.open", "note.list", "note.add", "note.edit", "note.remove", "note.send"];
+const THIS_TASK: &[&str] = &[
+    "tab.open",
+    "tab.equalize",
+    "diff.open",
+    "note.list",
+    "note.add",
+    "note.edit",
+    "note.remove",
+    "note.send",
+    "browser.open",
+];
 
 /// パスを、呼んだフォルダから見たものとして受け取るもの。
 const IN_FOLDER: &[&str] = &["diff.open", "note.add"];

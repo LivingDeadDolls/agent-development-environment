@@ -104,6 +104,8 @@ pub struct General {
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+    /// ターミナルに出たファイルを開くエディター（アプリの ID か、コマンドの名前）。空なら、既定のアプリ
+    pub editor: String,
 }
 
 /// 画面・メニュー・通知・CLI の言語。英語を出すのはリリースのときなので、それまで初めの値は日本語で、設定の画面でも日本語しか選べない。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -249,7 +251,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::default(), confirm_close: true, check_updates: true }
+        Self { language: Language::default(), confirm_close: true, check_updates: true, editor: String::new() }
     }
 }
 

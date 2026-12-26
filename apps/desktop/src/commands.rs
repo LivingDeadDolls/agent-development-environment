@@ -5,6 +5,7 @@
 use std::{collections::BTreeMap, path::PathBuf};
 
 use app_core::{Active, Cleanup, Core, LoadedConfig, Opened, Running, Shortcut};
+use browser::{Hole, PageId, Rect};
 use changes::{
     Act, Branch, Changes, Commit, Discarded, Listing as Differing, Patch, Point, Review, ReviewAct, Scope, Wanted,
 };
@@ -417,6 +418,12 @@ pub fn unwatch_files(core: State<Core>, id: u64) {
     core.unwatch_files(id);
 }
 
+/// 設定で選べるエディター。（設定に書く値、名前）
+#[command(async)]
+pub fn editors(core: State<Core>) -> Vec<(String, String)> {
+    core.editors()
+}
+
 /// 既定のアプリで開く。`open_link` と同じ理由で、別のスレッドで動かす。
 #[command]
 pub async fn open_file(handle: AppHandle, task: TaskId, path: String) -> Result<(), Message> {
@@ -651,6 +658,18 @@ pub fn write_terminal(core: State<Core>, listener: ListenerId, data: Vec<u8>, re
 #[command]
 pub fn resize_terminal(core: State<Core>, listener: ListenerId, size: Size) {
     core.resize_terminal(listener, size);
+}
+
+/// 画面に開けた穴に、ブラウザーのページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
+#[command]
+pub fn place_pages(core: State<Core>, holes: Vec<Hole>, over: Vec<Rect>, covered: bool) {
+    core.place_pages(&holes, &over, covered);
+}
+
+/// キーボードを、そのペインのページに渡す。無ければ、画面に戻す。
+#[command]
+pub fn focus_page(core: State<Core>, task: Option<TaskId>, pane: Option<u32>) {
+    core.focus_page(task.zip(pane).map(|(task, pane)| PageId { task, pane }));
 }
 
 /// 前の版で開いたターミナルを全部、中の作業ごと止める。

@@ -13,6 +13,7 @@
   import { textOf } from '../../domain/shortcut.ts';
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import EditorRow from './EditorRow.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
   import NotificationsPage from './NotificationsPage.svelte';
   import PluginsPage from './PluginsPage.svelte';
@@ -145,6 +146,7 @@
     <Section title={t('settings-section-confirm')}>
       {@render toggle(t('settings-confirm-close'), general.confirm_close, (confirm_close) => setGeneral({ confirm_close }))}
     </Section>
+    <Section title={t('settings-section-open')}><EditorRow /></Section>
     <Section title={t('settings-section-file')}>
       <Row label={t('settings-file')} detail={t('settings-file-detail')}><Button label={t('settings-file-open')} size="small" onclick={settings.open} /></Row>
     </Section>

@@ -1,5 +1,6 @@
 //! macOS に頼むこと。
 
+mod editors;
 pub mod notice;
 mod reading;
 
@@ -128,6 +129,18 @@ impl System for MacOs {
 
     fn reveal(&self, path: &Path) -> Result<(), String> {
         run([OsStr::new("-R"), path.as_os_str()])
+    }
+
+    fn editors(&self) -> Vec<(String, String)> {
+        editors::all()
+    }
+
+    fn open_in(&self, editor: &str, path: &Path, at: &[u32]) -> Result<Option<Vec<String>>, String> {
+        // 画像などは、エディターでは読めない
+        if !is_text(path) {
+            return Err("not a text file".into());
+        }
+        editors::open(editor, path, at)
     }
 }
 

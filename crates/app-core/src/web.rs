@@ -1,0 +1,315 @@
+//! アプリの中のブラウザーを、ペインの並び・画面・CLI につなぐ。
+
+use std::{
+    ffi::c_void,
+    path::Path,
+    sync::{PoisonError, mpsc::Receiver},
+};
+
+use browser::{Asking, Hole, News, PageId, Rect, Refused, State};
+use kernel::{Arg, Message};
+use layout::{Content, Layout};
+use serde::Serialize;
+use serde_json::{Value, json};
+
+use crate::{Change, Core, commands, errors::page_error, events::By, panes::BROWSER, phrases};
+
+/// アドレスの欄に打たれた言葉を探すサービス。
+const SEARCH: &str = "https://www.google.com/search?q=%s";
+
+/// ページの今。画面と CLI に、この形で出す。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Page {
+    /// タブの名前（`<タスク>.<ペイン>`）
+    pub tab: String,
+    pub url: String,
+    pub title: String,
+    pub loading: bool,
+    /// 読み込みの進み（%）
+    pub progress: u8,
+    pub back: bool,
+    pub forward: bool,
+    /// 開けない理由
+    pub problem: Option<Message>,
+    /// ページが聞いていること（確認など）。答えるまで、ページは止まっている
+    pub asking: Option<Asking>,
+}
+
+/// ページで起きたこと。画面が受け取る。
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum PageNews {
+    State(Page),
+    /// キーボードを受け取るページが替わった。null なら、画面
+    Focus {
+        tab: Option<String>,
+    },
+}
+
+pub(crate) fn name(PageId { task, pane }: PageId) -> String {
+    commands::name(terminal::TerminalId { task, number: pane })
+}
+
+/// ペインの data に残してある文字。
+fn kept(data: &Value, key: &str) -> String {
+    data[key].as_str().unwrap_or_default().into()
+}
+
+/// アプリを開き直しても、また開けるもの。ページが作ったもの（`blob:`）と空の窓は、そのタブと一緒に無くなる。
+pub(crate) fn lasts(url: &str) -> bool {
+    url.starts_with("http://") || url.starts_with("https://")
+}
+
+impl Core {
+    /// ページを、画面（Tauri の webview）の下に敷けるようにする。画面のスレッドで、起動のときに 1 回だけ呼ぶ。
+    ///
+    /// # Safety
+    /// `screen` は、窓に入っている WKWebView。
+    pub unsafe fn attach_browser(&self, screen: *mut c_void) {
+        // SAFETY: 呼ぶ側が約束している
+        unsafe { self.webkit.attach(screen) }
+    }
+
+    /// ページで起きたことを受け取り、保存して、画面に知らせる。アプリが終わるまで戻らない。
+    pub fn serve_pages(&self, tell: impl Fn(PageNews)) {
+        let news: Option<Receiver<News>> = self.page_news.lock().unwrap_or_else(PoisonError::into_inner).take();
+        for one in news.into_iter().flatten() {
+            match one {
+                News::State(page, state) => {
+                    let Some(changed) = self.browser.heard(page, &state) else { continue };
+                    if changed {
+                        self.keep_page(page, &state);
+                    }
+                    tell(PageNews::State(self.page(page, state)));
+                }
+                News::Focus(page) => tell(PageNews::Focus { tab: page.map(name) }),
+                News::Open { from, url, behind, made } => self.open_from(from, &url, behind, made),
+                News::Closed { page, opener } => self.close_from(page, opener),
+                News::Downloaded { page, file, done } => {
+                    page.into_iter().for_each(|page| self.tell_download(page, &file, done));
+                }
+            }
+        }
+    }
+
+    fn page(&self, page: PageId, state: State) -> Page {
+        let State { url, title, loading, progress, back, forward, problem, asking } = state;
+        let problem = problem.map(page_error);
+        Page { tab: name(page), url, title, loading, progress, back, forward, problem, asking }
+    }
+
+    /// 開き直しても残るように、ペインに書いておく。書けなくても、次に開いたときに前の URL に戻るだけなので、知らせない。
+    fn keep_page(&self, PageId { task, pane }: PageId, State { url, title, .. }: &State) {
+        if !lasts(url) {
+            return;
+        }
+        let write = |layout: &mut Layout| {
+            let data = layout.panes().iter().find(|one| one.id == pane).map(|one| one.data.clone());
+            let mut data = data.filter(Value::is_object).unwrap_or_else(|| json!({}));
+            data["url"] = url.as_str().into();
+            data["title"] = title.as_str().into();
+            layout.set_data(pane, data);
+        };
+        if let Err(e) = self.arrange(task, write) {
+            log::error!("could not keep an address: {}", e.key);
+        }
+    }
+
+    /// 打たれたものを、開く URL にする。
+    pub(crate) fn address(&self, typed: &str) -> Result<String, Message> {
+        browser::address(typed, SEARCH).map_err(|Refused| phrases::error_browser_address(Arg::Text(typed.into())))
+    }
+
+    /// ペインに入れる、ブラウザーの中身。URL が無ければ、何も開いていないもの。
+    pub(crate) fn web_content(&self, mut data: Value) -> Result<Content, Message> {
+        let url = kept(&data, "url");
+        if !url.is_empty() {
+            data["url"] = self.address(&url)?.into();
+        }
+        Ok(Content { kind: BROWSER.into(), data })
+    }
+
+    /// ページが頼んだタブを、隣に開く。
+    fn open_from(&self, from: PageId, url: &str, behind: bool, made: Option<u32>) {
+        let opened = self.open_page(from.task, url, &By::default(), |page| match made {
+            Some(made) => self.browser.adopt(made, page, url),
+            None => self.browser.load(page, url),
+        });
+        match opened {
+            // 見ていないページ（CLI が操作しているなど）が開いたものは、前に出さない
+            Ok(page) if !behind && self.in_front(from) => {
+                if self.focus_pane(page.task, page.pane).is_ok() {
+                    self.tell(Change::Layout { task: page.task });
+                }
+            }
+            Ok(_) => {}
+            Err(e) => {
+                log::error!("could not open a tab for a page: {}", e.key);
+                made.into_iter().for_each(|made| self.browser.refuse(made));
+            }
+        }
+    }
+
+    /// 前に出ているグループの中にあるか。
+    fn in_front(&self, PageId { task, pane }: PageId) -> bool {
+        let layout = self.layout(task).unwrap_or_default();
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active);
+        front.is_some_and(|group| group.panes().iter().any(|one| one.id == pane))
+    }
+
+    /// ページが開いたタブが、自分を閉じた。使っていたなら、開いた元のタブに戻る。
+    fn close_from(&self, page: PageId, opener: PageId) {
+        // 元のタブが無ければ、閉じない。隣のタブが前に出て、打っている続きが、そこに入る
+        if !self.is_page(page) || !self.is_page(opener) {
+            return;
+        }
+        let layout = self.layout(page.task).unwrap_or_default();
+        let front = layout.groups.iter().find(|group| Some(group.id) == layout.active);
+        if front.is_some_and(|group| group.focused == page.pane) {
+            let _ = self.focus_pane(opener.task, opener.pane);
+        }
+        if self.close_pane(page.task, page.pane).is_ok() {
+            self.tell(Change::Layout { task: page.task });
+        }
+    }
+
+    /// ダウンロードが終わったことを、知らせの設定に沿って出す。
+    fn tell_download(&self, page: PageId, file: &Path, done: bool) {
+        let title = if done { phrases::browser_downloaded() } else { phrases::browser_download_failed() };
+        let detail = file.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if let Err(e) = self.show_notice(page.task, &name(page), self.text(&title), detail) {
+            log::error!("could not tell about a download: {}", e.key);
+        }
+    }
+
+    /// そのブラウザーのタブが、並びにあるか。
+    pub(crate) fn is_page(&self, PageId { task, pane }: PageId) -> bool {
+        let layout = self.layout(task).unwrap_or_default();
+        layout.panes().iter().any(|one| one.id == pane && one.kind == BROWSER)
+    }
+
+    /// ページの今。まだ見せていないものは、残してある URL と題。
+    pub(crate) fn page_of(&self, page: PageId, data: &Value) -> Page {
+        let saved = || State { url: kept(data, "url"), title: kept(data, "title"), ..State::default() };
+        let state = self.browser.state(page).unwrap_or_else(saved);
+        self.page(page, state)
+    }
+
+    /// 画面に開けた穴に、ページを置く。`over` は、穴の上に出している画面の部品。`covered` は、ダイアログなどを出している間。
+    pub fn place_pages(&self, holes: &[Hole], over: &[Rect], covered: bool) {
+        // 閉じたばかりのタブの穴が、遅れて届くことがある。動かし直さない
+        let here = |hole: &&Hole| self.browser.state(hole.page()).is_some() || self.is_page(hole.page());
+        let holes: Vec<_> = holes.iter().filter(here).cloned().collect();
+        self.browser.place(&holes, over, covered);
+    }
+
+    /// キーボードを、ページに渡す。None なら、画面に戻す。
+    pub fn focus_page(&self, page: Option<PageId>) {
+        self.browser.focus(page);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Cleanup;
+
+    /// WebKit を持たないアプリと、最初のタスク。ページは動かない。
+    fn core(data: &tempfile::TempDir) -> (Core, kernel::TaskId) {
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        (core, task)
+    }
+
+    fn id(tab: &Value) -> PageId {
+        let (task, pane) = tab.as_str().unwrap().split_once('.').unwrap();
+        PageId { task: kernel::TaskId(task.parse().unwrap()), pane: pane.parse().unwrap() }
+    }
+
+    #[test]
+    fn a_browser_tab_remembers_the_page_and_opens_only_the_web() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let key = |id: &str, args: Value| core.run(id, args).unwrap_err().key;
+        let tab = run("browser.open", json!({ "task": task, "url": "localhost:3000" })).unwrap();
+        let shown = |tab: &Value| {
+            let all = run("browser.list", Value::Null).unwrap();
+            let page = all.as_array().unwrap().iter().find(|page| page["tab"] == *tab).unwrap().clone();
+            (page["url"].clone(), page["title"].clone(), page["loading"].clone())
+        };
+        assert_eq!(shown(&tab), (json!("http://localhost:3000/"), json!(""), json!(true)));
+        for (id, args) in [
+            ("browser.open", json!({ "task": task, "url": "file:///etc/passwd" })),
+            ("browser.go", json!({ "tab": tab, "url": "javascript:alert(1)" })),
+            ("tab.open", json!({ "task": task, "kind": "browser", "data": { "url": "file:///etc/passwd" } })),
+        ] {
+            assert_eq!(key(id, args), "error-browser-address", "{id}");
+        }
+        let terminal = format!("{}.1", task.0);
+        assert_eq!(key("browser.go", json!({ "tab": terminal, "url": "a.example" })), "error-tab-not-browser");
+
+        // 読み終えたものが残り、アプリを開き直しても、そこから始まる。ほかの種類が書いたものは消さない
+        core.arrange(task, |l| l.set_data(id(&tab).pane, json!({ "url": "http://localhost:3000/", "more": 1 })))
+            .unwrap();
+        let page = State { url: "http://localhost:3000/a".into(), title: "A".into(), ..State::default() };
+        core.keep_page(id(&tab), &page);
+        let kept = core.layout(task).unwrap().panes().iter().find(|pane| pane.kind == BROWSER).unwrap().data.clone();
+        assert_eq!(kept, json!({ "url": "http://localhost:3000/a", "title": "A", "more": 1 }));
+        core.browser.close(id(&tab));
+        assert_eq!(shown(&tab), (json!("http://localhost:3000/a"), json!("A"), json!(false)));
+        run("browser.reload", json!({ "tab": tab })).unwrap();
+        assert_eq!(shown(&tab).2, true, "まだ動いていなければ、残してあるものを読み込む");
+        let blob = State { url: "blob:http://localhost:3000/1".into(), title: "B".into(), ..State::default() };
+        core.keep_page(id(&tab), &blob);
+        core.browser.close(id(&tab));
+        assert_eq!(shown(&tab).1, "A", "開き直せないものは、残さない");
+        run("tab.close", json!({ "tab": tab })).unwrap();
+        assert_eq!(core.browser.state(id(&tab)), None);
+        let PageId { task: of, pane } = id(&tab);
+        let at = Rect { x: 0.0, y: 0.0, width: 9.0, height: 9.0 };
+        core.place_pages(&[Hole { task: of, pane, url: "http://localhost:3000/a".into(), at }], &[], false);
+        assert_eq!(core.browser.state(id(&tab)), None, "閉じた後に届いた穴");
+        let empty = run("tab.open", json!({ "task": task, "kind": "browser" })).unwrap();
+        assert_eq!(shown(&empty).0, "");
+    }
+
+    #[test]
+    fn a_tab_opened_by_a_page_comes_to_the_front_only_when_the_page_is_in_use() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, task) = core(&data);
+        let page = core.open_page(task, "http://a.example/", &By::default(), |_| {}).unwrap();
+        let front = || {
+            core.layout(task)
+                .unwrap()
+                .groups
+                .iter()
+                .find(|g| core.layout(task).unwrap().active == Some(g.id))
+                .unwrap()
+                .focused
+        };
+        let first = front();
+        assert_ne!(first, page.pane, "後ろで開く");
+        core.open_from(page, "http://b.example/", false, None);
+        assert_eq!(front(), first, "見ていないページが開いた");
+        core.focus_pane(task, page.pane).unwrap();
+        core.open_from(page, "http://c.example/", true, None);
+        assert_eq!(front(), page.pane, "⌘ を押しながらのクリック");
+        core.open_from(page, "http://d.example/", false, None);
+        assert_ne!(front(), page.pane);
+        let made = PageId { task, pane: front() };
+        assert_eq!(core.browser.state(made).unwrap().url, "http://d.example/");
+
+        // 自分を閉じたら、開いた元のタブに戻る。元のタブが無ければ、閉じない
+        core.close_from(made, page);
+        assert_eq!((front(), core.is_page(made)), (page.pane, false));
+        core.open_from(page, "blob:http://a.example/1", false, None);
+        let made = PageId { task, pane: front() };
+        core.close_pane(task, page.pane).unwrap();
+        core.close_from(made, page);
+        assert!(core.is_page(made));
+        core.remove_task(task, true, &Cleanup::default()).unwrap();
+        assert_eq!(core.browser.state(made), None);
+    }
+}

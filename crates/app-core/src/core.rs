@@ -2,7 +2,10 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs::File,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
+    sync::{
+        Arc, Mutex, OnceLock, PoisonError,
+        mpsc::{Receiver, channel},
+    },
 };
 
 use adapter_config_fs::TomlFile;
@@ -13,6 +16,8 @@ use adapter_macos::MacOs;
 use adapter_pty::INHERITED;
 use adapter_sqlite::{Database, take_turn};
 use adapter_terminal_host::{Client, Found, Launcher};
+use adapter_webkit::WebKit;
+use browser::{Browser, News, PageId};
 use changes::Reviews;
 use config::{Config, Language, Settings};
 use files::Files;
@@ -100,6 +105,10 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) browser: Browser,
+    pub(crate) webkit: WebKit,
+    /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
+    pub(crate) page_news: Mutex<Option<Receiver<News>>>,
     pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
@@ -167,6 +176,8 @@ impl Core {
         let host = if !cfg!(debug_assertions) && host.exists() { host } else { program.clone() };
         // データの置き場所の名前が、アプリの ID
         let app = data.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let (pages, page_news) = channel();
+        let webkit = WebKit::new(pages);
         let launcher = Launcher { program: host, argument: TERMINAL_HOST, environment: INHERITED, app };
         Self {
             saved: repository.map_err(|e| open_store_error(e, &database)).map(|r| Saved {
@@ -179,6 +190,9 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            browser: Browser::new(Box::new(webkit.clone())),
+            webkit,
+            page_news: Mutex::new(Some(page_news)),
             acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
@@ -391,7 +405,9 @@ impl Core {
         for terminal in self.terminals_in(task, &[pane]) {
             self.terminals.close(terminal).map_err(host_error)?;
         }
-        self.arrange(task, |l| l.close(pane))
+        let left = self.arrange(task, |l| l.close(pane))?;
+        self.browser.close(PageId { task, pane });
+        Ok(left)
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -518,7 +534,9 @@ impl Core {
 
     /// 出力にあるリンク（URL かファイルのパス）を開く。`at` は、パスに付いていた行と桁。
     pub fn open_link(&self, terminal: TerminalId, link: &str, at: &[u32]) -> Result<(), Message> {
-        let chosen = |path: &Path| self.open_with_plugin(terminal.task, path, at);
+        let chosen = |path: &Path| {
+            self.open_with_plugin(terminal.task, path, at) || self.open_with_editor(terminal.task, path, at)
+        };
         self.links.open(&self.folders_of(terminal)?, link, chosen).map_err(open_error)
     }
 

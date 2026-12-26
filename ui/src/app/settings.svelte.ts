@@ -60,6 +60,9 @@ export class Settings {
   /** 空なら外し、null なら標準に戻す。付けられなければ Message で reject する。変わったことは、外からの変更と同じく届く */
   setShortcut = (id: string, keys: string | null): Promise<void> => this.#port.setShortcut(id, keys);
 
+  /** 選べるエディター。[設定に書く値, 名前] */
+  editors = (): Promise<[value: string, name: string][]> => this.#port.editors();
+
   /** 窓の背景にする画像を選んでもらう。 */
   chooseBackground(): Promise<void> {
     return this.#queue(async () => {

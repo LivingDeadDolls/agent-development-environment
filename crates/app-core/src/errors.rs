@@ -7,6 +7,7 @@ use std::{
 };
 
 use adapter_terminal_host::HostError;
+use browser::Problem;
 use changes::ChangeError;
 use files::FileError;
 use kernel::{Arg, Message, StoreError};
@@ -157,6 +158,23 @@ pub fn open_error(e: OpenError) -> Message {
         log::error!("open failed: {detail}");
     }
     phrases::error_link()
+}
+
+/// ページを開けない理由。
+pub fn page_error(problem: Problem) -> Message {
+    match problem {
+        Problem::Address => phrases::browser_problem_address(),
+        Problem::Unknown => phrases::browser_problem_unknown(),
+        Problem::Refused => phrases::browser_problem_refused(),
+        Problem::Offline => phrases::browser_problem_offline(),
+        Problem::Timeout => phrases::browser_problem_timeout(),
+        Problem::Certificate => phrases::browser_problem_certificate(),
+        Problem::Crashed => phrases::browser_problem_crashed(),
+        Problem::Failed(detail) => {
+            log::error!("could not open a page: {detail}");
+            phrases::browser_problem_failed()
+        }
+    }
 }
 
 fn pty_error(e: PtyError) -> Message {

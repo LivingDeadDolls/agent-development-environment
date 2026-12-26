@@ -25,6 +25,7 @@ impl Core {
             }
         }
         self.terminals.close_tasks(&removed);
+        self.browser.close_tasks(&removed);
     }
 
     /// タスクを作った。worktree を作るなら、できた後。待たない。返すものは、`run_hooks` と同じ。

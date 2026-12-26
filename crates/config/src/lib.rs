@@ -49,14 +49,29 @@ fn failed(e: impl std::fmt::Display) -> StoreError {
 }
 
 fn parse(text: &str) -> Result<Config, toml_edit::de::Error> {
-    toml_edit::de::from_str(text).map(Config::checked)
+    toml_edit::de::from_str(text).map(|config| editor_from_plugin(config).checked())
+}
+
+/// 前の版では、エディターは組み込みのプラグインだった。有効にして選んであったものを、標準の設定に移す（次に保存するときに、書かれる）。
+fn editor_from_plugin(mut config: Config) -> Config {
+    const OLD: &str = "editor";
+    let enabled = config.plugins.enabled.len();
+    config.plugins.enabled.retain(|id| id != OLD);
+    if enabled != config.plugins.enabled.len() && config.general.editor.is_empty() {
+        let app = config.plugins.settings.get(OLD).and_then(|settings| settings.get("app")?.as_str());
+        config.general.editor = app.unwrap_or_default().to_owned();
+    }
+    config
 }
 
 /// 変わった項目だけを書き換える。既定に戻した項目は消す。
 fn rewrite(text: &str, config: &Config) -> Result<String, Box<dyn std::error::Error>> {
     let mut document: DocumentMut = text.parse().map_err(|e: TomlError| e.to_string())?;
-    let [before, after, default] =
-        [&parse(text)?, config, &Config::default()].map(toml_edit::ser::to_document).map(Result::unwrap_or_default);
+    // 移す前の、書いてあるとおりのもの（parse だと、移した分が「変わっていない」になり、書かれない）
+    let written: Config = toml_edit::de::from_str(text)?;
+    let [before, after, default] = [&written.checked(), config, &Config::default()]
+        .map(toml_edit::ser::to_document)
+        .map(Result::unwrap_or_default);
     merge(document.as_table_mut(), Some(before.as_table()), after.as_table(), Some(default.as_table()));
     // 消した配色は、知らない項目が残っていても、丸ごと消す。残すと、必須の項目が足りず、設定の全体が読めなくなる
     if let Some(themes) = document.get_mut("themes").and_then(Item::as_table_like_mut) {
@@ -291,6 +306,24 @@ mod tests {
         assert!(config.shortcuts.is_empty());
         settings.save(config).unwrap();
         assert!(!file.read().unwrap().contains("cmd"), "{}", file.read().unwrap());
+    }
+
+    #[test]
+    fn the_editor_chosen_in_the_old_plugin_is_taken_over() {
+        let old = "[plugins]\nenabled = [\"editor\", \"x\"]\n\n[plugins.editor]\napp = \"vim\"\n";
+        let config = parse(old).unwrap();
+        assert_eq!((config.general.editor.as_str(), config.plugins.enabled.as_slice()), ("vim", &["x".to_owned()][..]));
+        let text = rewrite(old, &config).unwrap();
+        assert!(!text.contains("\"editor\"") && text.contains("[general]\neditor = \"vim\""), "{text}");
+        // 移した後に「既定のアプリ」に戻しても、前のものには戻らない
+        let mut config = parse(&text).unwrap();
+        config.general.editor.clear();
+        assert_eq!(parse(&rewrite(&text, &config).unwrap()).unwrap().general.editor, "");
+        assert_eq!(
+            parse("[plugins.editor]\napp = \"vim\"\n").unwrap().general.editor,
+            "",
+            "有効でなければ、使っていない"
+        );
     }
 
     #[test]

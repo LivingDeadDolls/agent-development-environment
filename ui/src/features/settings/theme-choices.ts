@@ -1,5 +1,6 @@
 import type { AppearanceConfig, Config, CustomTheme } from '../../domain/config.ts';
 import type { Plugin } from '../../domain/plugin.ts';
+import { STANDARD } from '../../domain/standard-themes.ts';
 import { themesFor } from '../../domain/theme.ts';
 import type { Translate } from '../../domain/translate.ts';
 
@@ -10,7 +11,10 @@ export const CHOSEN = { light: 'light_theme', dark: 'dark_theme' } as const;
 /** ライトかダークのときに選べる配色。標準のもの（値は空）から並べる。 */
 export const choicesFor = (t: Translate, base: Base, themes: Config['themes'], plugins: Plugin[]) => [
   { value: '', label: base === 'light' ? t('settings-theme-light') : t('settings-theme-dark') },
-  ...themesFor(base, themes, plugins).map(({ id, title }) => ({ value: id, label: title })),
+  ...themesFor(base, themes, plugins).map(({ id, title }) => {
+    const standard = STANDARD.find((one) => one.id === id);
+    return { value: id, label: standard ? t(standard.title) : title };
+  }),
 ];
 
 /** 「テーマ」の選択肢と、今の値。値は「system」か、明るさと配色の名前。 */

@@ -10,4 +10,4 @@ pub use event::Event;
 pub use id::TaskId;
 pub use message::{Arg, Message};
 pub use store::StoreError;
-pub use theme::{Base, Colors};
+pub use theme::{Base, Colors, STANDARD as STANDARD_THEMES};

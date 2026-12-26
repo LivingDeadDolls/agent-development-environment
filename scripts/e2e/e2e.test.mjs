@@ -6,6 +6,7 @@ import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
+import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
 import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
 import { repository } from '../plugins/github/world.mjs';
@@ -690,11 +691,11 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   close();
   await gone('設定の分類');
   cli(['task', 'open', 2]);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code');
   await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
   await reads(front(2), '引数: --model|haiku');
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   // キーで横の一覧だけを閉じ、親の行からもう一度開ける
   key('right');
   await sees('会話を再開');
@@ -732,7 +733,7 @@ const badge = (tab, expected) => until(() => assert.equal(JSON.parse(cli(['tab',
 /** 「+」の隣のメニューから開き、前に出たタブ。横に開く一覧があれば、その行も渡す。 */
 async function openFrom(task, ...items) {
   const before = front(task);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   for (const item of items) click('menuitem', item);
   return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
 }
@@ -767,7 +768,7 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   const stopped = talk(second);
   cli(['tab', 'send', second, '\x03']);
   await idle(second);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await reads(second, `引数: --model|haiku|--resume|${stopped}`);
@@ -878,7 +879,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await idle(work);
   await idle(forked);
   await badge(work, null);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await accounts(work, '.claude-work', '.claude-work');
@@ -897,7 +898,7 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   for (const tab of [work, usual, forked, named, resumed]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['config_dir', 'accounts']) cli(['config', 'reset', `plugins.claude.${item}`]);
   // 選べるものが無くなれば、メニューに並べない
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code のほかの項目');
   await sees('会話を再開');
   await gone('アカウント選択');
@@ -1126,6 +1127,45 @@ test('入りきらないタブは、状態の印と一緒に一覧に出る', as
   say(tab, 'idle');
 });
 
+/** ブラウザーの試験のサイトと、開いたタブ */
+let site;
+let web;
+test('アプリの中のブラウザーで、ページを開き、進み、戻り、別のタブで開く', async () => {
+  site = await serve({
+    '/': '<title>はじめ</title><h1>最初のページ</h1><a href=/next>次へ進む</a> <a href=/aside target=_blank>別のタブで開く</a>',
+    '/next': '<title>次</title><h1>2 つ目のページ</h1>',
+    '/aside': '<title>脇</title><h1>脇のページ</h1>',
+  });
+  cli(['task', 'open', 1]);
+  const before = front(1);
+  click('popupbutton', '種類を選んでタブを開く');
+  click('menuitem', 'ブラウザー');
+  web = await until(() => (front(1) === before ? assert.fail('タブが開かない') : front(1)));
+  act({ set_value: { role: 'textfield', name: 'アドレス', value: site.url('/') } });
+  key('return');
+  await sees('最初のページ');
+  await sees('はじめ を閉じる');
+  click('link', '次へ進む');
+  await sees('2 つ目のページ');
+  click('button', '戻る');
+  await sees('最初のページ');
+  shot('ブラウザー');
+  click('link', '別のタブで開く');
+  await sees('脇のページ');
+  assert.notEqual(front(1), web);
+  key('w', 'cmd');
+  await gone('脇のページ');
+  cli(['tab', 'focus', web]);
+  // 動いていないサーバー。理由が出て、前のページに戻れる
+  const dead = await serve({});
+  await dead.close();
+  cli(['browser', 'go', web, dead.url('/')]);
+  await sees('サーバーに接続できません');
+  click('button', '戻る');
+  await sees('最初のページ');
+  assert.throws(() => cli(['browser', 'go', web, 'file:///etc/hosts']), /この URL は開けません/);
+});
+
 test('アプリを開き直しても、動いているものと並びが残る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   say(tab, 'working');
@@ -1149,6 +1189,15 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
+});
+
+test('ブラウザーのタブは、開き直すと、見ていたページから始まる', async () => {
+  assert.deepEqual(rows('browser', 'list').filter(([tab]) => tab === web), [[web, site.url('/'), 'はじめ', 'false']]);
+  cli(['tab', 'focus', web]);
+  await sees('最初のページ');
+  cli(['tab', 'close', web]);
+  await gone('最初のページ');
+  await site.close();
 });
 
 test('Codex も、設定した引数を付けて開き、会話を再開できる', async () => {
@@ -1182,7 +1231,7 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   await reads(started, `引数: ${options}|--|review`);
   await until(() => assert.equal(rows('tab', 'list', '--task', 1).find(([tab]) => tab === started)[2], 'codex'));
   cli(['task', 'open', 1]);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Codex のほかの項目');
   click('menuitem', '会話を再開');
   await until(() => assert.notEqual(front(1), started));
@@ -1216,7 +1265,7 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   const stopped = talk(forked);
   cli(['tab', 'send', forked, '\x03']);
   await idle(forked);
-  click('popupbutton', 'プラグインで開く');
+  click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Codex のほかの項目');
   click('menuitem', '中断した会話をすべて再開');
   await accounts(forked, '.codex-work', '.codex-work');
@@ -1236,15 +1285,12 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   const folder = join(home, 'work/web-app/src');
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'メモ a.md'), 'x\n');
-  await settings('プラグイン');
-  click('checkbox', 'エディター');
-  await until(() => assert.match(config(), /enabled = \[[^\]]*"editor"/));
-  click('button', 'エディター バージョン');
-  click('popupbutton', 'エディター');
+  await settings('一般');
+  click('popupbutton', 'ファイルを開くアプリ');
   await sees('Vim');
   shot('エディターの設定');
   click('statictext', 'Vim');
-  await until(() => assert.match(config(), /app = "vim"/));
+  await until(() => assert.match(config(), /editor = "vim"/));
   close();
   await gone('設定の分類');
   const shell = cli(['tab', 'open', '--task', 1]);
@@ -1266,7 +1312,8 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
   await until(() => assert.ok(!left() || screen().includes('シェルが終了しました')));
   if (left()) cli(['tab', 'close', opened]);
   cli(['tab', 'close', shell, '--force']);
-  cli(['plugin', 'disable', 'editor']);
+  assert.throws(() => cli(['config', 'set', 'general.editor', 'no-such']), /vim/);
+  cli(['config', 'reset', 'general.editor']);
 });
 
 test('言語を変えると、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
@@ -1336,7 +1383,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   const shell = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'focus', shell]);
   const before = tabs().length;
-  act({ click: { role: 'popupbutton', name: 'プラグインで開く' } }, { click: { role: 'menuitem', name: 'メモ帳' } });
+  act({ click: { role: 'popupbutton', name: '種類を選んでタブを開く' } }, { click: { role: 'menuitem', name: 'メモ帳' } });
   await sees('動いた plugin://memo');
   await sees('メモ帳 を閉じる');
   const page = tabs().find(({ front }) => front);

@@ -9,5 +9,6 @@ export const tauriConfig: ConfigPort = {
   setShortcut: (id, keys) => invoke('run_command', { id: 'config.set', args: { key: `shortcuts.${id}`, value: keys } }),
   chooseBackground: () => invoke('choose_background'),
   background: () => invoke('background'),
+  editors: () => invoke('editors'),
   open: () => invoke('open_config'),
 };

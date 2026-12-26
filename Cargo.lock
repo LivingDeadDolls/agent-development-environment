@@ -143,6 +143,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "adapter-webkit"
+version = "0.0.0"
+dependencies = [
+ "block2",
+ "browser",
+ "dispatch2",
+ "kernel",
+ "log",
+ "objc2",
+ "objc2-app-kit",
+ "objc2-foundation",
+ "objc2-web-kit",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -204,6 +221,8 @@ dependencies = [
  "adapter-skill-folder",
  "adapter-sqlite",
  "adapter-terminal-host",
+ "adapter-webkit",
+ "browser",
  "changes",
  "config",
  "files",
@@ -353,6 +372,16 @@ checksum = "968e28b51837a735d00f25c8d10cca6ab376cec4813a65bb8eab1bbce97502c2"
 dependencies = [
  "alloc-no-stdlib",
  "alloc-stdlib",
+]
+
+[[package]]
+name = "browser"
+version = "0.0.0"
+dependencies = [
+ "kernel",
+ "serde",
+ "serde_json",
+ "url",
 ]
 
 [[package]]
@@ -803,6 +832,7 @@ version = "0.0.0"
 dependencies = [
  "app-core",
  "block2",
+ "browser",
  "changes",
  "cli",
  "config",

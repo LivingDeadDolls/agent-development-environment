@@ -48,7 +48,8 @@
     void plugins.askPicks(project);
   });
   /** プラグインごとに 1 行。1 つ目のコマンドが行そのもので、残りは、右端の「›」で横に開く */
-  const openers = $derived([
+  const openers = $derived<MenuItem[]>([
+    { label: t('browser-title'), icon: 'globe', onclick: () => void tabs.add({ kind: 'browser' }) },
     ...[...new Set(plugins.openers.map(({ plugin }) => plugin))].flatMap((id): MenuItem[] => {
       const all = items(plugins.openers.filter(({ plugin }) => plugin === id));
       const [first, ...rest] = all;
@@ -276,10 +277,10 @@
     {/each}
   </div>
   <IconButton icon="plus" label={t('tab-new')} onclick={() => tabs.add()} />
-  {#if openers.length}<Menu icon="chevron-down" label={t('tab-new-other')} items={steady} onopen={() => {
+  <Menu icon="chevron-down" label={t('tab-new-other')} items={steady} onopen={() => {
         opened = openers;
         void plugins.askPicks(project);
-      }} />{/if}
+      }} />
   {#if crowded}<TabList {kindOf} {tabs} />{/if}
 </div>
 

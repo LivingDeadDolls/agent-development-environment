@@ -40,6 +40,8 @@ export interface GeneralConfig {
   language: 'system' | 'ja' | 'en';
   confirm_close: boolean;
   check_updates: boolean;
+  /** ターミナルに出たファイルを開くエディター。空なら、既定のアプリ */
+  editor: string;
 }
 
 export interface AppearanceConfig {

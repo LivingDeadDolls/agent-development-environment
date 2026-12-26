@@ -104,7 +104,7 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   const closed: number[] = [];
   let [busy, confirm] = [true, true];
   const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
-  const tabs = new Tabs(1, port, assert.fail, () => confirm);
+  const tabs = new Tabs(1, port, assert.fail, () => confirm, () => true);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   layout.groups.push({ id: 12, root: pane(4), focused: 4 });

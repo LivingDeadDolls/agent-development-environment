@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import type { Config, CustomTheme } from './config.ts';
 import type { Plugin } from './plugin.ts';
+import { STANDARD } from './standard-themes.ts';
 import { ANSI, pageCss, standardColors, themeCss, themesFor } from './theme.ts';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -50,9 +51,17 @@ test('枠の色は、書いていなければ強調の色になる', () => {
 });
 
 test('明るさの合うものだけを選べ、選んでいなければ何も変えない', () => {
-  assert.deepEqual(themesFor('light', own(all), [plugin('dark')]), []);
-  assert.deepEqual(themesFor('dark', own(all), [plugin('dark')]).map(({ id, title }) => [id, title]), [['x.one', 'One'], ['mine', 'Mine']]);
+  assert.deepEqual(themesFor('light', own(all), [plugin('dark')]).map(({ id }) => id), ['colors.cream']);
+  assert.deepEqual(themesFor('dark', own(all), [plugin('dark')]).map(({ id, title }) => [id, title]), [['colors.blue-gray', 'theme-blue-gray'], ['x.one', 'One'], ['mine', 'Mine']]);
   for (const chosen of ['', 'x.two', 'x.one', 'mine']) {
     assert.doesNotMatch(css(chosen, '', own(all), [plugin('dark')]), /#123456/);
   }
+});
+
+test('標準のテーマは、Rust の側の表と同じで、決まった名前の色だけを使う', () => {
+  const rust = readFileSync(new URL('../../../crates/kernel/src/theme.rs', import.meta.url), 'utf8');
+  const listed = [.../const STANDARD[^;]*;/.exec(rust)![0].matchAll(/\("([^"]+)", Base::(\w+)\)/g)].map(([, id, base]) => [id, base.toLowerCase()]);
+  assert.deepEqual(STANDARD.map(({ id, base }) => [id, base]), listed);
+  const names = Object.keys(standardColors('dark'));
+  for (const { id, colors } of STANDARD) for (const [name, color] of Object.entries(colors)) assert.ok(names.includes(name) && /^#[0-9a-f]{6}$/.test(color), `${id} ${name}`);
 });

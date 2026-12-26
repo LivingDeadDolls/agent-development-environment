@@ -8,11 +8,13 @@ use crate::{Core, phrases};
 
 /// 標準の種類。足すときは、画面の表（ui/src/App.svelte）にも、同じ名前で足す。
 /// 「.」の入ったものは、プラグインのページ（`<プラグイン>.<ページ>`）。
-pub const KINDS: &[&str] = &["terminal", "diff"];
+pub const KINDS: &[&str] = &["terminal", "diff", "browser"];
 /// ターミナル。中のターミナルの番号には、ペインの番号を使う。
 pub const TERMINAL: &str = KINDS[0];
 /// 差分。何を見せているかは `changes.rs` の `DiffData`。
 pub const DIFF: &str = KINDS[1];
+/// アプリの中のブラウザー。data は、開いている URL と題（`{ url, title }`。web.rs）。
+pub const BROWSER: &str = KINDS[2];
 
 /// ペインが覚えておけるもの（`Pane::data`）の大きさの上限（バイト）。並びを変えるたびに、まとめて書くため。
 const DATA: usize = 64 * 1024;
@@ -32,6 +34,9 @@ impl Core {
     pub fn content(&self, content: Option<Content>) -> Result<Content, Message> {
         let content = content.unwrap_or_else(|| TERMINAL.into());
         check_size(&content.data)?;
+        if content.kind == BROWSER {
+            return self.web_content(content.data);
+        }
         if KINDS.contains(&content.kind.as_str()) || self.has_page(&content.kind) {
             return Ok(content);
         }

@@ -16,6 +16,8 @@ export interface ConfigPort {
   chooseBackground(): Promise<[config: Config, url: string] | null>;
   /** 窓の背景にする画像の URL。選んでいなければ null。読めなければ Message で reject する */
   background(): Promise<string | null>;
+  /** この Mac にあるエディター。値は、設定の `general.editor` に書くもの */
+  editors(): Promise<[value: string, name: string][]>;
   /** 設定ファイルを、文字を編集するアプリで開く。失敗したら Message で reject する */
   open(): Promise<void>;
 }

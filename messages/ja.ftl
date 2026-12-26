@@ -14,6 +14,7 @@ settings-file-words = 設定ファイル 書き出し バックアップ 編集
 settings-cli-words = コマンドライン スクリプト 自動化
 settings-skill-words = エージェント 使い方 コマンドライン
 settings-version-words = 更新 アップデート バージョンアップ 最新
+settings-editor-words = エディター エディタ VS Code Cursor Vim 開く
 settings-theme-words = 配色 カラー 色 外観 見た目 ダークモード ライトモード
 settings-background-words = 壁紙 写真
 settings-transparency-words = 透明 半透明 不透明度 ぼかし
@@ -64,6 +65,7 @@ settings-shortcut-taken = { $keys } は「{ $title }」で使っています
 settings-project-note = 「{ $project }」だけに使う設定です。ほかの項目は「すべてのプロジェクト」で変更します。
 settings-section-language = 言語
 settings-section-confirm = 確認
+settings-section-open = ファイル
 settings-section-file = 設定ファイル
 settings-section-cli = コマンドライン
 settings-section-update = アップデート
@@ -96,6 +98,11 @@ update-title = バージョン { $version } にアップデートしますか？
 update-detail = アプリを再起動します。実行中のコマンドは継続します。何も実行していない場合は、ターミナルの表示が消えることがあります。
 update-submit = アップデート
 update-downloading = ダウンロード中… { $percent }%
+settings-editor = ファイルを開くアプリ
+settings-editor-detail = ターミナルのファイル名を ⌘ を押しながらクリックしたときに使います。
+settings-editor-default = 既定のアプリ
+theme-blue-gray = ブルーグレー
+theme-cream = クリーム
 settings-confirm-close = 動いているタブを閉じる前に確認
 settings-file = config.toml
 settings-file-detail = 設定はこのファイルに保存しています。直接書き換えると、このアプリに戻ったときに反映されます。
@@ -359,7 +366,7 @@ palette-more = ほか { $count } 件
 palette-task-new = 新しいタスク「{ $title }」を作成…
 
 tab-new = 新しいタブ
-tab-new-other = プラグインで開く
+tab-new-other = 種類を選んでタブを開く
 tab-new-more = { $name } のほかの項目
 meter-label = { $title }: { $text }
 tab-terminal = { $number ->
@@ -390,6 +397,27 @@ tab-close-detail = { $count ->
 tab-close-submit = 閉じる
 tab-none = タブがありません。「+」で開けます
 page-missing = 「{ $page }」を表示できません。プラグインが有効か確認してください
+browser-title = ブラウザー
+menu-browser-new = 新しいブラウザーのタブ
+menu-page-address = アドレスを入力
+browser-back = 戻る
+browser-forward = 進む
+browser-reload = 再読み込み
+browser-stop = 読み込みを中止
+browser-address = アドレス
+browser-address-example = URL を入力するか、言葉で検索
+browser-problem-address = この種類の URL は開けません
+browser-problem-unknown = サイトが見つかりません。URL を確認してください
+browser-problem-refused = サーバーに接続できません。動いているか確認してください
+browser-problem-offline = インターネットに接続していません
+browser-problem-timeout = サーバーから応答がありません
+browser-problem-certificate = 証明書を確認できないため、開いていません
+browser-problem-crashed = ページが応答しなくなり、終了しました
+browser-problem-failed = ページを開けませんでした
+browser-asking = { $site } の内容
+browser-asking-ok = OK
+browser-downloaded = ダウンロードしました
+browser-download-failed = ダウンロードできませんでした
 side-right = 右
 side-left = 左
 side-down = 下
@@ -700,6 +728,15 @@ cli-usage =
     note send [--tab タブ] [--agent プラグイン] [--note 番号] [--task 番号]
                                         まだ送っていないメモを、エージェントのタブに送る。--agent を付けると、新しく始めて送る
 
+    browser list [--task 番号]          ブラウザーのタブの一覧（番号、URL、題、読み込み中か）
+    browser open <URL> [--task 番号]    ブラウザーのタブを開き、その番号を出す
+    browser go <タブ> <URL>             そのタブで、別のページを開く
+    browser back <タブ>                 前のページに戻る
+    browser forward <タブ>              次のページに進む
+    browser reload <タブ> [--fresh]     再読み込みする。--fresh を付けると、キャッシュを使わない
+    browser stop <タブ>                 読み込みを中止する
+    browser answer <タブ> <yes|no> [--text 文字]
+                                        ページが出した確認に答える。--text は、入力の欄に入れる文字
     panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
@@ -728,8 +765,8 @@ cli-usage =
 
 
     <タブ> は「3.7」のような番号、<向き> は right・left・up・down です。
-    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open と tab equalize の --task は今いるタスク
-    （tab list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
+    省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
+    （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
     config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.setup・
     worktree.run・worktree.cleanup で使えます）。
@@ -766,6 +803,8 @@ error-tab-elsewhere = 別のタスクのタブとは並べられません
 error-tab-data = タブに保存する内容が大きすぎます（64 KB まで）
 error-tab-kind = この種類のタブは開けません: { $kind }
 error-tab-not-terminal = ターミナルのタブではありません: { $tab }（{ $kind }）
+error-tab-not-browser = ブラウザーのタブではありません: { $tab }
+error-browser-address = この URL は開けません: { $url }
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください

@@ -10,6 +10,9 @@ pub enum Base {
     Dark,
 }
 
+/// 標準のテーマのうち、選べる名前のあるもの。色は ui/src/domain/standard-themes.ts。
+pub const STANDARD: &[(&str, Base)] = &[("colors.blue-gray", Base::Dark), ("colors.cream", Base::Light)];
+
 /// 変えられる色。画面の変数との対応は ui/src/domain/theme.ts。
 #[rustfmt::skip]
 const COLORS: &[&str] = &[

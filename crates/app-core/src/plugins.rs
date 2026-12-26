@@ -63,8 +63,11 @@ impl Core {
         on.flat_map(one).collect()
     }
 
-    /// 利用者が作った配色か、`<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
+    /// 標準の配色か、利用者が作った配色か、`<プラグイン>.<配色>` の指す配色が、`base` のときに使うものか。
     pub(crate) fn has_theme(&self, config: &Config, name: &str, base: Base) -> bool {
+        if let Some((_, own)) = kernel::STANDARD_THEMES.iter().find(|(id, _)| *id == name) {
+            return *own == base;
+        }
         if let Some(theme) = config.themes.get(name) {
             return theme.base == base;
         }

@@ -182,6 +182,12 @@ impl Core {
         if value.as_str().is_some_and(missing) {
             return Err(wrong(key, &value, false, &[]));
         }
+        if let Some(editor) = value.as_str().filter(|id| key == "general.editor" && !id.is_empty()) {
+            let all: Vec<_> = self.editors().into_iter().map(|(id, _)| id).collect();
+            if !all.iter().any(|id| id == editor) {
+                return Err(wrong(key, &value, false, &all));
+            }
+        }
         if let Some(path) = value.as_str().filter(|path| key == "appearance.background_image" && !path.is_empty()) {
             background(path)?;
         }

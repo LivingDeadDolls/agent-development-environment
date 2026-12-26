@@ -14,6 +14,7 @@ settings-file-words = edit export backup
 settings-cli-words = command line script automation
 settings-skill-words = agent command line
 settings-version-words = upgrade latest release
+settings-editor-words = editor vs code cursor vim open
 settings-theme-words = color scheme colour look dark mode light mode
 settings-background-words = wallpaper picture photo
 settings-transparency-words = opacity translucent blur
@@ -64,6 +65,7 @@ settings-shortcut-taken = { $keys } is used by “{ $title }”
 settings-project-note = These settings apply only to “{ $project }”. Everything else is under “All projects”.
 settings-section-language = Language
 settings-section-confirm = Confirmation
+settings-section-open = Files
 settings-section-file = Settings file
 settings-section-cli = Command line
 settings-section-update = Updates
@@ -96,6 +98,11 @@ update-title = Update to version { $version }?
 update-detail = The app will restart. Running commands keep going. If nothing is running, the terminals may be cleared.
 update-submit = Update
 update-downloading = Downloading… { $percent }%
+settings-editor = App for opening files
+settings-editor-detail = Used when you ⌘-click a file name in the terminal.
+settings-editor-default = Default app
+theme-blue-gray = Blue Gray
+theme-cream = Cream
 settings-confirm-close = Ask before closing a tab that’s running something
 settings-file = config.toml
 settings-file-detail = Your settings are saved in this file. If you edit it directly, changes apply when you return to this app.
@@ -360,7 +367,7 @@ palette-more = { $count } more
 palette-task-new = New task “{ $title }”…
 
 tab-new = New Tab
-tab-new-other = Open with a Plugin
+tab-new-other = Open Another Kind of Tab
 tab-new-more = More for { $name }
 meter-label = { $title }: { $text }
 tab-terminal = { $number ->
@@ -391,6 +398,27 @@ tab-close-detail = { $count ->
 tab-close-submit = Close
 tab-none = No tabs. Click “+” to open one.
 page-missing = Couldn’t show “{ $page }”. Check that its plugin is enabled.
+browser-title = Browser
+menu-browser-new = New Browser Tab
+menu-page-address = Enter Address
+browser-back = Back
+browser-forward = Forward
+browser-reload = Reload
+browser-stop = Stop Loading
+browser-address = Address
+browser-address-example = Enter a URL or search terms
+browser-problem-address = This kind of URL can’t be opened.
+browser-problem-unknown = Couldn’t find this site. Check the URL.
+browser-problem-refused = Couldn’t connect to the server. Check that it’s running.
+browser-problem-offline = You’re not connected to the internet.
+browser-problem-timeout = The server didn’t respond.
+browser-problem-certificate = This page wasn’t opened because its certificate couldn’t be verified.
+browser-problem-crashed = The page stopped responding and was ended.
+browser-problem-failed = Couldn’t open the page.
+browser-asking = { $site } says:
+browser-asking-ok = OK
+browser-downloaded = Downloaded
+browser-download-failed = Couldn’t download
 side-right = Right
 side-left = Left
 side-down = Down
@@ -730,6 +758,15 @@ cli-usage =
                                         Send the notes not sent yet to the tab of a running agent. --agent starts a new
                                         one and sends them
 
+    browser list [--task number]        List browser tabs (number, URL, title, whether it's loading)
+    browser open <url> [--task number]  Open a browser tab and print its number
+    browser go <tab> <url>              Open another page in the tab
+    browser back <tab>                  Go back to the previous page
+    browser forward <tab>               Go forward to the next page
+    browser reload <tab> [--fresh]      Reload the page. --fresh ignores the cache
+    browser stop <tab>                  Stop loading
+    browser answer <tab> <yes|no> [--text text]
+                                        Answer a dialog shown by the page. --text goes into its text field
     panel open <name>                   Open the side panel and show that view (files: Files, changes: Source Control)
     panel close                         Close the side panel
     notice show <title> [--detail text] [--tab tab | --task number]
@@ -759,8 +796,9 @@ cli-usage =
 
 
     <tab> is a number like "3.7". <side> is right, left, up, or down.
-    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open and tab equalize means
-    the current task (tab list shows the tabs of every task), [folder] means the current folder,
+    When omitted, [tab] and --tab of notice show mean the current tab, --task of tab open, tab equalize, and
+    browser open means the current task (tab list and browser list show the tabs of every task), [folder] means the
+    current folder,
     and --project of task add means the project of the current folder.
     --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.setup,
     worktree.run and worktree.cleanup).
@@ -799,6 +837,8 @@ error-tab-elsewhere = A tab can’t be placed beside a tab of another task
 error-tab-data = The data to save in the tab is too large (up to 64 KB)
 error-tab-kind = Couldn’t open this kind of tab: { $kind }
 error-tab-not-terminal = This tab isn’t a terminal: { $tab } ({ $kind })
+error-tab-not-browser = Not a browser tab: { $tab }
+error-browser-address = Can’t open this URL: { $url }
 error-tab-label = This tab can’t be labeled. A label needs a running command: { $tab }
 error-tab-agent = No agent that takes instructions is running in tab { $tab }
 error-tab-blocked = The agent in tab { $tab } is waiting for your answer. Answer it first, then try again

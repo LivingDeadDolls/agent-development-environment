@@ -25,6 +25,10 @@ pub trait System: Send + Sync {
     fn edit(&self, path: &Path) -> Result<(), String>;
     /// Finder で場所を示す。
     fn reveal(&self, path: &Path) -> Result<(), String>;
+    /// この Mac にあるエディター。（`open_in` に渡す値、名前）
+    fn editors(&self) -> Vec<(String, String)>;
+    /// 選んだエディターで、その行（`at` は行と桁。無いことがある）を開く。ターミナルで使うものなら、開かずに、動かすコマンドを返す。
+    fn open_in(&self, editor: &str, path: &Path, at: &[u32]) -> Result<Option<Vec<String>>, String>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +84,15 @@ impl Links {
             Kind::Program => self.system.reveal(path),
         };
         opened.map_err(OpenError::Failed)
+    }
+
+    pub fn editors(&self) -> Vec<(String, String)> {
+        self.system.editors()
+    }
+
+    /// `System::open_in` と同じ。渡すのは、`open` の `chosen` が受け取ったファイルだけ。
+    pub fn open_in(&self, editor: &str, path: &Path, at: &[u32]) -> Result<Option<Vec<String>>, String> {
+        self.system.open_in(editor, path, at)
     }
 
     /// Finder で場所を示す。
@@ -148,6 +161,12 @@ mod tests {
         }
         fn reveal(&self, path: &Path) -> Result<(), String> {
             self.did(format!("reveal {}", path.display()))
+        }
+        fn editors(&self) -> Vec<(String, String)> {
+            vec![]
+        }
+        fn open_in(&self, _: &str, _: &Path, _: &[u32]) -> Result<Option<Vec<String>>, String> {
+            Err("no editor".into())
         }
     }
 

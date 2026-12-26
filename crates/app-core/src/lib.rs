@@ -16,6 +16,7 @@ mod routes;
 mod setup;
 mod shortcuts;
 mod tidy;
+mod web;
 
 /// 文言の表の文を、1 つの関数で 1 つずつ呼ぶ。キーの誤りと、差し込む値の不足がコンパイルで分かる。
 /// 使っている文を検査が数えるので、`phrases::名前()` の形で呼ぶ。
@@ -31,6 +32,7 @@ pub use language::{language, table};
 pub use notices::Notice;
 pub use setup::Cleanup;
 pub use shortcuts::{Label, OPERATIONS, Shortcut};
+pub use web::{Page, PageNews};
 
 use std::path::Path;
 

@@ -140,6 +140,7 @@ mod tests {
             let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
             core.run("project.add", json!({ "folder": data.path() })).unwrap();
             core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
+            core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
             core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
             // この Mac に入っている本物を、動かさない
             core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
@@ -156,6 +157,7 @@ mod tests {
                 "key" => "permission_mode",
                 "page" => "accounts",
                 "percent" => "50",
+                "answer" if command.id == "browser.answer" => "yes",
                 _ => "1",
             };
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);

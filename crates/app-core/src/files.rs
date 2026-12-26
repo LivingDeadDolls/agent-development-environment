@@ -9,9 +9,11 @@ use std::{
 use adapter_files::{changes, watch};
 use files::{FileError, Listing, Mark, marks};
 use kernel::{Arg, Message, TaskId};
+use serde_json::json;
 
 use crate::{
     Core,
+    control::quote,
     errors::{file_error, open_error, task_error},
     phrases,
 };
@@ -67,6 +69,39 @@ impl Core {
     /// 既定のアプリで開く。
     pub fn open_file(&self, task: TaskId, path: &str) -> Result<(), Message> {
         self.links.open_path(&self.work_folder(task)?.join(Path::new(path))).map_err(open_error)
+    }
+
+    /// 設定で選べるエディター。（設定に書く値、名前）
+    pub fn editors(&self) -> Vec<(String, String)> {
+        self.links.editors()
+    }
+
+    /// ターミナルに出たファイルを、設定で選んだエディターで開く。選んでいないか、開けなければ false。`at` は、行と桁。
+    pub(crate) fn open_with_editor(&self, task: TaskId, path: &Path, at: &[u32]) -> bool {
+        let editor = self.load_config().config.general.editor;
+        if editor.is_empty() {
+            return false;
+        }
+        let opened = self.links.open_in(&editor, path, at).is_ok_and(|words| match words {
+            Some(words) => self.edit_in_tab(task, &words).is_ok(),
+            None => true,
+        });
+        // 理由には、ターミナルに出たパスが入ることがある
+        if !opened {
+            log::warn!("{editor} did not open a file");
+        }
+        opened
+    }
+
+    /// ターミナルで使うエディターを、新しいタブで動かす。
+    fn edit_in_tab(&self, task: TaskId, words: &[String]) -> Result<(), Message> {
+        let tab = self.run("tab.open", json!({ "task": task }))?;
+        self.run("tab.focus", json!({ "tab": tab }))?;
+        let command: Vec<_> = words.iter().map(|word| quote(word)).collect();
+        // ⌃U: 先に打たれていた文字を消す。残すと、コマンドの前に混ざって動かない。空白で始めると、履歴に残らない。
+        // エディターを終えたら、タブも閉じる
+        let text = format!("\u{15} {} && exit", command.join(" "));
+        self.run("tab.send", json!({ "tab": tab, "text": text, "enter": true })).map(drop)
     }
 
     /// Finder で場所を示す。

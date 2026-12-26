@@ -77,8 +77,7 @@ impl Control {
 
     /// CLI を置く。中身は、アプリの実行ファイルを引数付きで呼ぶだけ。
     fn install(&self, program: &Path) -> io::Result<()> {
-        let quote = |path: &Path| format!("'{}'", path.display().to_string().replace('\'', r"'\''"));
-        let (program, socket) = (quote(program), quote(&self.socket));
+        let (program, socket) = (quote(&program.to_string_lossy()), quote(&self.socket.to_string_lossy()));
         std::fs::create_dir_all(&self.bin)?;
         // 動いている最中に読まれることがあるので、書き終えてから名前を付け替える
         let new = self.bin.join(".new");
@@ -120,6 +119,11 @@ impl Core {
 /// 動いているアプリに、1 つ頼む（CLI から呼ぶ）。アプリが動いていなければ None。`socket` は、環境変数 `SOCKET` の値。
 pub fn ask_app(socket: &Path, id: &str, args: Value) -> Option<Result<Value, Message>> {
     adapter_control_socket::call(socket, id, args)
+}
+
+/// シェルに、1 つの引数として渡せる形。
+pub(crate) fn quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', r"'\''"))
 }
 
 #[cfg(test)]
