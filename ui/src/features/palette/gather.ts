@@ -1,6 +1,6 @@
 import type { PickGroup, PickRow } from '../../components/PickDialog.svelte';
 import type { Found, Source } from '../../app/sources.ts';
-import { plain } from '../../domain/project-filter.ts';
+import { plain } from '../../domain/plain.ts';
 import { guess, search, type Reading } from '../../domain/search.ts';
 
 /** 1 つの見出しに出す数。いくつも見出しがあるときは、1 つの元のものが、ほかを下へ押しやらないように、少なくする */

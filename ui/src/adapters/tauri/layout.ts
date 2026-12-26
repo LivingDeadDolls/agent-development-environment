@@ -22,5 +22,5 @@ export const tauriLayout: LayoutPort = {
   tabs: () => invoke('tabs'),
   panesBusy: (task, panes) => invoke('panes_busy', { task, panes }),
   paneFronts: (task, panes, seen) => invoke('pane_fronts', { task, panes, seen }),
-  statuses: () => invoke('statuses'),
+  active: () => invoke('active'),
 };

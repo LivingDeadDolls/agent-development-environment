@@ -35,9 +35,10 @@ pub enum Act {
     Push,
     /// 取り込んでから push する
     Sync,
-    /// 書き換えた後の push。`tip` は、見ていた `Upstream::tip`
+    /// 書き換えた後の push。確認したときの `Upstream` の先端と印
     Replace {
         tip: String,
+        lease: String,
     },
     /// ブランチを切り替える
     Switch {
