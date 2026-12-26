@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changesIn, diffRows, type Patch } from './patch.ts';
+import { changeIn, diffRows, type Patch } from './patch.ts';
 import { pickedIn, withNotes, type Note, type Places, type ShownRow } from './review.ts';
 
 const patch: Patch = {
@@ -36,7 +36,8 @@ test('メモは、付いている行の下に出て、行を直しても書い�
   const places: Places = { 1: [4, 4], 2: [9, 9], 3: null };
   const all = withNotes(rows, notes, places, null);
   assert.deepEqual(shown(all), ['…', 'b', 'c', 'd', 1, 'C', 'e', '…', 'h', 'i', 2, 4, 'j'], '行が見つからないものは、出さない。まだ聞いていないものは、付けた行に出す');
-  assert.deepEqual(changesIn(all), [2, 9], 'メモで分かれても、1 つの変更箇所');
+  assert.equal(changeIn(all, 2, 1), 9, 'メモで分かれても、1 つの変更箇所');
+  assert.equal(changeIn(all, 9, -1), 2);
   const writing = { old: false, from: 9, to: 9, quote: '', before: [], after: [], note: 2 };
   assert.deepEqual(shown(withNotes(rows, notes, places, writing)).slice(8), ['h', 'i', 4, '_', 'j']);
   assert.deepEqual(shown(withNotes(rows, [], {}, { ...writing, to: 50 })).slice(0, 2), ['_', '…']);
