@@ -24,13 +24,31 @@ if [ $# != 0 ]; then
   export FOLDER INTO
   exec "$here/open.sh" --resume "$session"
 fi
+actions=$(printf '%s\n' "$tabs" | awk -F '\t' '
+  # 引数は保存したファイルの名前。中身は読まず、一覧だけを標準入力から読む
+  BEGIN { n = ARGC; ARGC = 1 }
+  NF >= 3 {
+    # ./ を付けて文字列で引く（3.1 と 3.10 は別）。同じ番号が複数行あれば再開しない
+    file = "./" $1
+    idle[file] = !(file in idle) && $3 == ""
+  }
+  END {
+    for (i = 1; i < n; i++) {
+      file = ARGV[i]
+      tab = substr(file, 3)
+      if (tab !~ /^[0-9]+\.[0-9]+$/) continue
+      if (!(file in idle)) print "closed:" tab
+      else if (idle[file]) print "idle:" tab
+    }
+  }' ./*)
 found=
-for tab in *; do
-  case $(state "$tab") in
+for action in $actions; do
+  tab=${action#*:}
+  case $action in
     # もう閉じたタブ
-    "") rm -f "$tab" ;;
+    closed:*) rm -f "$tab" ;;
     # 何も動いていない。設定は、そのタブのタスクのもの
-    "open:")
+    idle:*)
       found=1
       TASK_ID=${tab%.*} "$TASK_CLI" claude reopen "$tab"
       ;;
