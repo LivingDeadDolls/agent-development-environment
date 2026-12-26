@@ -43,6 +43,26 @@ test('変わった 1 行の、違う所だけが分かる', () => {
   assert.equal(part('a'.repeat(2000), 'b'), null);
 });
 
+test('前後に共通する文字と数字を合わせて UTF-16 で 2 単位あれば、違う所だけを示す', () => {
+  assert.deepEqual(changedPart('・あ、x。３！', '・あ、yz。３！'), { before: [3, 4], after: [3, 5] });
+  assert.deepEqual(changedPart('𠮷:x', '𠮷:y'), { before: [3, 4], after: [3, 4] });
+  assert.deepEqual(changedPart('x𝟘', 'yz𝟘'), { before: [0, 1], after: [0, 2] });
+  assert.equal(changedPart('。あ！x😀', '。あ！y😀'), null);
+  assert.equal(changedPart('  (x);', '  (y);'), null);
+  assert.deepEqual(changedPart('ab\ud800x\udc00', 'ab\ud800yz\udc00'), { before: [2, 5], after: [2, 6] });
+  // 孤立したサロゲートが前後の共通部分をつなぐと 1 文字になる場合も、つないでから数える。
+  assert.deepEqual(changedPart('\ud840\ud840x\udcb7\udcb7', '\ud840\ud840y\udcb7\udcb7'), { before: [1, 4], after: [1, 4] });
+});
+
+test('長い行でも前後の共通部分を重ねず、どちらかが 1000 を超えたら強調しない', () => {
+  const start = 'あ'.repeat(731);
+  const end = 'い'.repeat(268);
+  assert.deepEqual(changedPart(start + 'x' + end, start + end), { before: [731, 732], after: [731, 731] });
+  assert.deepEqual(changedPart(start, start + 'あ'), { before: [731, 731], after: [731, 732] });
+  assert.equal(changedPart(start + 'xy' + end, start + end), null);
+  assert.equal(changedPart(start + end, start + 'xy' + end), null);
+});
+
 test('CLI から渡された、形の違うものは、コミットしていない変更として見せる', () => {
   for (const data of [null, 'x', {}, { scope: 'staged' }, { scope: { kind: 'x' } }, { scope: { kind: 'commit' } }]) assert.deepEqual(diffData(data), { scope: { kind: 'uncommitted' }, path: null, turn: 0 });
   assert.deepEqual(diffData({ scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 }), { scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 });
@@ -50,6 +70,16 @@ test('CLI から渡された、形の違うものは、コミットしていな�
 
 const patch = (...hunks: Hunk[]): Patch => ({ hunks, binary: false, cut: false, modes: null, version: '' });
 const row = (one: DiffRow) => (one.type === 'gap' ? `⋯${one.gap.old}|${one.gap.new}|${one.gap.count ?? '?'}` : one.type === 'line' ? shown(one.line) : `${shown(one.pair.left)}  ${shown(one.pair.right)}`);
+
+test('長い行の途中の絵文字を、上下でも左右でも途中で切らずに強調する', () => {
+  const start = 'x'.repeat(457);
+  const end = 'あ'.repeat(540);
+  const one = patch(hunk(1, 1, `-${start}😀${end}`, `+${start}😁!${end}`));
+  const ranges = [[457, 459], [457, 460]];
+  assert.deepEqual(diffRows(one, false).map((r) => r.type === 'line' && r.part), ranges);
+  const [pair] = diffRows(one, true);
+  assert.deepEqual(pair.type === 'pair' && [pair.left, pair.right], ranges);
+});
 
 test('隠れている行を、上からも下からも、少しずつ開ける', () => {
   const text = Array.from({ length: 30 }, (_, i) => `${i + 1}`);
