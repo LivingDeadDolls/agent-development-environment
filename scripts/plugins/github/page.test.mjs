@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ago, clean, speak, t, took } from '../../../plugins/github/page/base.js';
 import { wordsOf } from '../../../plugins/github/page/list.js';
 import { linkOf, rebuild } from '../../../plugins/github/page/markup.js';
-import { checksOf, countsOf, firstWords, goesOn, isView, mergeOf, paceOf, pullOf, reviewersOf, rollupOf, stateOf, viewOf } from '../../../plugins/github/page/pull.js';
+import { checksOf, countsOf, firstWords, goesOn, isView, mergeOf, paceOf, pullOf, reviewersOf, rollupOf, stateOf, stopOf, viewOf } from '../../../plugins/github/page/pull.js';
 import { eventOf, joined, stepsOf } from '../../../plugins/github/page/talk.js';
 import { answer, first, REPO } from './github.mjs';
 import { plugin } from './world.mjs';
@@ -45,6 +45,24 @@ test('今いるブランチの PR は、同じ持ち主のもののうち、開�
   assert.equal(pullOf({ ...repository(login), pullRequest: draft }, here).number, 10, 'gh pr checkout で取り出したもの');
   assert.equal(pullOf(null, here), null);
   assert.deepEqual([goesOn(merged, here), goesOn(login, here), goesOn(merged, { ...here, work: { oid: merged.headRefOid, count: 2 } })], [true, false, false]);
+});
+
+test('4 つのボタンは、今できることだけを押せる', () => {
+  const repository = { defaultBranchRef: { name: 'main' } };
+  const say = (act, more = {}, { pull = null, place = repository, ...where } = {}) => {
+    const work = { base: 'main', oid: 'x', count: 2, unsent: 2, behind: 0, ...more, tree: { changed: 1, staged: 0, conflicted: 0, ...more.tree } };
+    const word = stopOf(act, { from: 'example/web-app', repo: 'example/web-app', branch: 'fix/login', head: 'fix/login', ...where, work }, place, pull);
+    assert.ok(word === null || `stop-${word}` in texts.ja, word);
+    return word;
+  };
+  assert.deepEqual(['commit', 'push', 'pull'].map((act) => say(act)), [null, null, null]);
+  assert.deepEqual([say('commit', { tree: { changed: 0 } }), say('commit', { tree: { conflicted: 1 } }), say('commit', {}, { branch: '' })], ['no-changes', 'conflicted', null]);
+  assert.deepEqual([say('push', { unsent: 0 }), say('push', { behind: 1 }), say('push', {}, { branch: '' }), say('push', { unsent: null }), say('push', { unsent: null, count: 0 })], ['nothing-to-push', 'behind', 'no-branch', null, 'nothing-to-push']);
+  // PR に無いコミットがあっても、開いている PR があれば、プッシュだけでよい
+  assert.deepEqual([say('pull', {}, { pull: login }), say('pull', {}, { pull: merged }), say('pull', { oid: merged.headRefOid }, { pull: merged })], ['has-pull', null, 'no-new-commits']);
+  assert.deepEqual([say('pull', { count: 0 }), say('pull', {}, { head: 'main' }), say('pull', {}, { head: 'main', from: 'example-aoi/web-app' }), say('pull', {}, { place: null }), say('pull', {}, { branch: '' })], ['no-commits', 'on-base', null, 'no-place', 'no-branch']);
+  // GitHub につながらなくても、コミットとプッシュはできる
+  assert.deepEqual(['commit', 'push'].map((act) => say(act, {}, { place: undefined })), [null, null]);
 });
 
 test('マージできない理由を、分かるものから言い当てる', () => {

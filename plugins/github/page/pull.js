@@ -89,6 +89,20 @@ export function pullOf(repository, here) {
 /** 終わった PR の後に、同じブランチで続きをしている。次の PR を作れる */
 export const goesOn = (pull, here) => pull.state !== 'OPEN' && !!here.work?.oid && here.work.oid !== pull.headRefOid && here.work.count > 0;
 
+/** ボタン（commit・push・pull）を押せない理由。texts.json の「stop-<これ>」。押せるなら null */
+export function stopOf(act, here, repository, pull) {
+  const { work } = here;
+  if (act === 'commit') return work.tree.conflicted ? 'conflicted' : work.tree.changed ? null : 'no-changes';
+  if (!here.branch) return 'no-branch';
+  // 1 度も送っていなければ、unsent は null
+  if (act === 'push') return work.behind > 0 ? 'behind' : (work.unsent ?? work.count) === 0 ? 'nothing-to-push' : null;
+  if (!repository) return 'no-place';
+  if (pull?.state === 'OPEN') return 'has-pull';
+  if (same(here.from, here.repo) && here.head === (work.base || repository.defaultBranchRef?.name)) return 'on-base';
+  if (work.count === 0) return 'no-commits';
+  return pull && !goesOn(pull, here) ? 'no-new-commits' : null;
+}
+
 /** レビューをする人と、その答え。[{ name, word }]。word は texts.json の「review-<これ>」 */
 export function reviewersOf({ latestOpinionatedReviews, reviewRequests }) {
   const answers = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes', DISMISSED: 'dismissed' };

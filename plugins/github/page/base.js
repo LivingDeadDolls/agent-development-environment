@@ -114,7 +114,7 @@ export function useLoad(pace, name, ...words) {
         asking = null;
         if (!live) return;
         setBusy(false);
-        // 上限に当たったら、戻るまで聞かない。ほかの理由なら、直した（サインインした、つながった）ことに気づけるように、少し待って聞く
+        // 上限に当たったら、戻るまで聞かない。ほかの理由なら、直した（ログインした、つながった）ことに気づけるように、少し待って聞く
         const { problem } = answer;
         next = problem?.until ? problem.until * 1000 : Date.now() + 1000 * (problem ? 20 : pace(answer));
         setGot({ key, ...answer });

@@ -255,12 +255,6 @@ dialog h2 {
   font-size: 14px;
 }
 
-dialog footer {
-  display: flex;
-  gap: 8px;
-  justify-content: flex-end;
-}
-
 /* 文字の見せ方 */
 .muted,
 .note,
@@ -576,11 +570,32 @@ label {
   font-size: var(--small);
 }
 
-label.check {
-  flex-direction: row;
-  align-items: center;
-  color: var(--fg);
-  font-size: var(--middle);
+.four {
+  display: grid;
+  grid-template-columns: repeat(4, auto);
+  gap: 6px;
+  margin-block: 6px 4px;
+}
+
+.four .button {
+  padding-inline: 4px;
+}
+
+.four [aria-expanded='true'] {
+  border-color: var(--focus);
+  background: var(--raised);
+}
+
+.card {
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+:is(dialog, .card) footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
 }
 
 /* タブの画面 */

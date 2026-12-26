@@ -1,7 +1,7 @@
 // GitHub のプラグインのスクリプト（Perl）を、偽の gh と偽のアプリの CLI で動かす。外には何も届かない
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, describe, test } from 'node:test';
 import { askedOf, writtenTo } from './gh.mjs';
@@ -27,12 +27,13 @@ test('今いるブランチの PR と、まだ送っていないコミットが�
   assert.deepEqual([here.host, here.repo, here.from, here.branch, here.head, here.to], ['github.com', REPO, REPO, 'fix/login', 'fix/login', 'origin']);
   assert.equal(said.data.repository.pullRequests.nodes[0].number, 12);
   assert.deepEqual(here.work.commits, [{ title: '戻り先を覚える', body: '前のページの URL を、クエリで渡す。' }, { title: '試験を足す', body: '' }]);
-  assert.deepEqual([here.work.base, here.work.count, here.work.unsent, here.work.behind, here.work.changed], ['main', 2, null, null, 0]);
+  assert.deepEqual([here.work.base, here.work.count, here.work.unsent, here.work.behind, here.work.tree.changed], ['main', 2, null, null, 0]);
   // 聞いたばかりのものは、聞き直さない。手元のことは、いつも今のもの
   writeFileSync(join(one.work.folder, 'b.txt'), '');
-  assert.equal((await one.load(60, 'side')).here.work.changed, 1);
+  assert.equal((await one.load(60, 'side')).here.work.tree.changed, 1);
   assert.equal((await one.load('kept', 'side')).said.data.viewer.login, 'example-aoi');
-  assert.deepEqual((await one.load(0, 'head')).said, { branch: 'fix/login', oid: here.work.oid });
+  const { tree, ...head } = (await one.load(0, 'head', 'origin', 'fix/login')).said;
+  assert.deepEqual([head, tree.changed], [{ branch: 'fix/login', oid: here.work.oid, sent: null }, 1]);
   assert.equal(askedOf(one.gh).length, 1);
   assert.deepEqual(writtenTo(one.gh), [], '読むだけでは、何も書き込まない');
 });
@@ -41,7 +42,7 @@ test('聞けない理由を見分け、前の返事があれば、それも渡�
   const one = fresh();
   const why = async () => (await one.load(0, 'side')).problem?.kind;
   one.change((state) => (state.signedOut = true));
-  assert.deepEqual((await one.load(0, 'side')).problem, { kind: 'signin', host: 'github.com', text: 'GitHub CLI（gh）でサインインしていません（github.com）' });
+  assert.deepEqual((await one.load(0, 'side')).problem, { kind: 'signin', host: 'github.com', text: 'GitHub CLI（gh）でログインしていません（github.com）' });
   one.change((state) => Object.assign(state, { signedOut: false, expired: true }));
   assert.equal(await why(), 'expired');
   one.change((state) => Object.assign(state, { expired: false }));
@@ -76,8 +77,8 @@ test('GitHub でないホストには、何も送らない', async () => {
   one.work.git('remote', 'set-url', 'origin', 'https://gitlab.example.com/a/b.git');
   const { problem } = await one.load(0, 'side');
   assert.deepEqual([problem.kind, problem.host], ['host', 'gitlab.example.com']);
-  assert.deepEqual(askedOf(one.gh).map(({ args }) => args[0]), ['auth'], 'サインインしてあるホストを、手元の gh に聞くだけ');
-  // サインインしてある、企業向けの GitHub
+  assert.deepEqual(askedOf(one.gh).map(({ args }) => args[0]), ['auth'], 'ログインしてあるホストを、手元の gh に聞くだけ');
+  // ログインしてある、企業向けの GitHub
   one.change((state) => (state.hosts = { 'ghe.example.com': [] }));
   one.work.git('remote', 'set-url', 'origin', 'git@ghe.example.com:a/b.git');
   const other = fresh();
@@ -195,6 +196,130 @@ test('送れなければ作らない。送った後に作れなければ、そ�
   assert.equal(JSON.parse((await one.run('draft.pl')).out).title, '途中');
 });
 
+/** 見せたものを、そのまま頼む */
+const ask = (act, { work, ...here }, more = {}) => ({ act, ...here, oid: work.oid, seen: work.tree.seen, ...more });
+
+test('コミットは、ステージしたものがあればそれだけ、無ければ全部。見せた後に変わっていたら断る', async () => {
+  const one = fresh();
+  for (const [key, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) one.work.git('config', key, value);
+  const here = async () => (await one.load(0, 'side')).here;
+  const refused = async (what) => (await one.write(what)).error;
+  assert.equal(await refused(ask('commit', await here(), { message: 'x' })), 'コミットする変更がありません');
+  mkdirSync(join(one.work.folder, 'new'));
+  for (const name of ['a.txt', 'new/b.txt', 'new/c.txt']) writeFileSync(join(one.work.folder, name), '変更');
+  const before = await here();
+  assert.deepEqual([before.work.tree.changed, before.work.tree.staged], [3, 0]);
+  one.work.git('add', 'new/b.txt');
+  assert.match(await refused(ask('commit', before, { message: 'x' })), /^表示した後に/);
+  const staged = await here();
+  assert.deepEqual([staged.work.tree.changed, staged.work.tree.staged], [3, 1]);
+  assert.equal((await one.write(ask('commit', staged, { message: '# 見出し\n\n本文 `x`\n' }))).error, '');
+  assert.equal(one.work.git('log', '-1', '--format=%B'), '# 見出し\n\n本文 `x`');
+  assert.equal(one.work.git('show', '--name-only', '--format='), 'new/b.txt');
+  // 前の様子で頼んでも、コミットは増えない
+  assert.match(await refused(ask('commit', staged, { message: 'x' })), /^表示した後に/);
+  // コミットの前に動くもの（pre-commit）が断った
+  writeFileSync(join(one.work.folder, '.git/hooks/pre-commit'), '#!/bin/sh\necho 整形していない >&2\nexit 1\n', { mode: 0o755 });
+  assert.match(await refused(ask('commit', await here(), { message: 'x' })), /^コミットできませんでした\n[^]*整形していない/);
+  rmSync(join(one.work.folder, '.git/hooks/pre-commit'));
+  assert.equal((await one.write(ask('commit', await here(), { message: '全部' }))).error, '');
+  assert.equal((await here()).work.tree.changed, 0);
+  assert.deepEqual(writtenTo(one.gh), []);
+});
+
+test('プッシュは、見せたコミットだけを送る。PR は作らない', async () => {
+  const one = fresh();
+  const { here } = await one.load(0, 'side');
+  one.work.commit('エージェントの続き');
+  assert.match((await one.write(ask('push', here))).error, /^表示した後に/);
+  const next = (await one.load(0, 'side')).here;
+  assert.equal((await one.write(ask('push', next))).error, '');
+  const after = (await one.load(0, 'side')).here;
+  assert.deepEqual([after.work.unsent, after.work.sent], [0, next.work.oid]);
+  one.work.commit('もう 1 つ');
+  writeFileSync(join(one.work.folder, '.git/hooks/pre-push'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  assert.match((await one.write(ask('push', (await one.load(0, 'side')).here))).error, /^プッシュできませんでした/);
+  assert.deepEqual(writtenTo(one.gh), []);
+});
+
+/** アカウントを試す。設定は、偽のアプリの CLI ではなく、ここに覚える */
+function accounts(t, options) {
+  const one = fresh(options);
+  const bin = join(one.folder, 'bin');
+  mkdirSync(bin);
+  // 本物のクリップボードとブラウザーに触れない
+  writeFileSync(join(bin, 'pbcopy'), '#!/bin/sh\ncat >> "$HOME/copied"\n', { mode: 0o755 });
+  writeFileSync(join(bin, 'open'), '#!/bin/sh\nprintf %s "$1" >> "$HOME/opened"\n', { mode: 0o755 });
+  const kept = join(one.folder, 'config');
+  mkdirSync(kept);
+  writeFileSync(join(bin, 'cli'), `#!/bin/sh
+case "$1 $2" in
+  "config list") for key in accounts config_dir; do printf 'plugins.github.%s\\t%s\\n' $key "$(cat '${kept}'/$key 2> /dev/null)"; done ;;
+  "config set") printf %s "$5" > '${kept}'/"\${3##*.}" ;;
+esac
+`, { mode: 0o755 });
+  const setting = (name) => (existsSync(join(kept, name)) ? readFileSync(join(kept, name), 'utf8') : '');
+  const set = (name, value) => writeFileSync(join(kept, name), value);
+  const run = async (...words) => one.run('account.pl', words, { more: { PATH: `${bin}:${one.env.PATH}`, TASK_CLI: join(bin, 'cli'), PLUGIN_ACCOUNTS: setting('accounts'), PLUGIN_CONFIG_DIR: setting('config_dir') } });
+  const rows = async (...words) => (await run(...words)).out.split('\n').filter(Boolean).map((line) => line.split('\t'));
+  const read = (name) => (existsSync(join(one.folder, name)) ? readFileSync(join(one.folder, name), 'utf8') : '');
+  return { one, run, rows, set, setting, read, added: () => (existsSync(join(one.folder, 'data/accounts')) ? readdirSync(join(one.folder, 'data/accounts')) : []) };
+}
+
+test('アカウントを、ログインして足し、切り替え、名前を付け、並べ替え、外す', async (t) => {
+  const { one, run, rows, setting, read, added } = accounts(t);
+  assert.deepEqual(await rows(), [['', 'example-aoi', '', '', 'current', 'rename']]);
+  assert.equal((await run('add')).error, '');
+  assert.deepEqual([read('copied'), read('opened'), added().length], ['AB12-CD34', 'https://github.com/login/device', 1]);
+  const folder = `~/data/accounts/${added()[0]}`;
+  assert.deepEqual(await rows(), [['', 'example-aoi', '', '', 'current', 'rename'], [folder, 'example-new', '', '', '', 'use rename remove']]);
+  await run('use', folder);
+  assert.equal((await run('rename', folder, ' 仕事\t用 ')).error, '');
+  assert.deepEqual([setting('config_dir'), setting('accounts')], [folder, `仕事 用=${folder}`]);
+  for (const name of ['a,b', 'a=b', '~a', '/a']) assert.match((await run('rename', '', name)).error, /使えません/, name);
+  assert.match((await run('rename', '', '仕事 用')).error, /^同じ名前のアカウントがあります/);
+  await run('move', '', '2');
+  assert.equal(setting('accounts'), `仕事 用=${folder}, =`);
+  assert.deepEqual(await rows(), [[folder, 'example-new', '仕事 用', '', 'current', 'rename remove'], ['', 'example-aoi', '', '', '', 'use rename']]);
+  assert.deepEqual(await rows('config_dir'), [[folder, 'example-new', '仕事 用'], ['', 'example-aoi', '']]);
+  // 選んだアカウントで、GitHub に聞く
+  assert.equal(askedOf(one.gh).every(({ args }) => args[0] === 'auth'), true);
+  // 使っていたものを外すと、普段のログインに戻る。フォルダは残る
+  await run('remove', folder);
+  assert.deepEqual([setting('config_dir'), setting('accounts'), added().length], ['', '', 1]);
+});
+
+test('アカウントの追加は、途中でやめても、失敗しても、何も残さない', async (t) => {
+  const { one, run, rows, read, added } = accounts(t);
+  one.change((state) => (state.hold = true));
+  const adding = run('add');
+  while (!read('opened')) await new Promise((done) => setTimeout(done, 50));
+  await run('cancel');
+  assert.deepEqual([(await adding).code, added()], [0, []]);
+  one.change((state) => Object.assign(state, { hold: false, refuse: 'expired_token' }));
+  const { code, error } = await run('add');
+  assert.equal(code, 1);
+  assert.match(error, /^ログインできませんでした。もう一度お試しください\n[^]*expired_token/);
+  assert.deepEqual([added(), (await rows()).length], [[], 1]);
+});
+
+test('前の版で「gh の設定フォルダ」に書いたものも並び、切り替えても残る。読めない項目は消さない', async (t) => {
+  const { one, run, rows, set, setting } = accounts(t);
+  mkdirSync(join(one.folder, 'gh-work'));
+  set('config_dir', '~/gh-work');
+  set('accounts', 'relative, 自宅=~/gone');
+  assert.deepEqual(await rows(), [['', 'example-aoi', '', '', '', 'use rename'], ['~/gone', '自宅', '', 'ログインしていません', '', 'use rename remove'], ['~/gh-work', 'gh-work', '', 'ログインしていません', 'current', 'rename remove']]);
+  assert.equal(existsSync(join(one.folder, 'gone')), false);
+  await run('use', '');
+  assert.deepEqual([setting('config_dir'), setting('accounts')], ['', '自宅=~/gone, ~/gh-work, relative']);
+});
+
+test('ログインの期限切れは、アカウントの一覧で分かる', async (t) => {
+  const { one, rows } = accounts(t);
+  one.change((state) => (state.expired = true));
+  assert.deepEqual(await rows(), [['', 'example-aoi', '', 'ログインの有効期限が切れています', 'current', 'rename']]);
+});
+
 test('エージェントは下書きを渡せるが、作ることはできない', async () => {
   const one = fresh();
   const { code, out } = await one.run('draft.pl', ['題', '本文\n2 行目', '--base', 'develop', '--draft']);
@@ -258,7 +383,7 @@ test('画像は、GitHub が配るものだけを読む', async () => {
   assert.equal((await one.run('media.pl', ['https://evil.example.com/a.png', 'http://camo.githubusercontent.com/a', 'https://githubusercontent.com.evil.example.com/a', 'file:///etc/hosts', 'https://evilgithubusercontent.com/a'])).out, '[null,null,null,null,null]');
 });
 
-test('サインインは、新しいタブの gh に任せる', async () => {
+test('ログインは、新しいタブの gh に任せる', async () => {
   const one = fresh({ settings: { PLUGIN_CONFIG_DIR: '~/gh work' } });
   await one.run('signin.pl', ['refresh', 'github.com; rm -rf ~']);
   const sent = one.told().at(-1);

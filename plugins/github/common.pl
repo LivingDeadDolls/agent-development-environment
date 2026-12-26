@@ -17,7 +17,7 @@ our $DATA = env('TASK_PLUGIN_DATA');
 our $JSON = JSON::PP->new->canonical->utf8;
 my $HERE = dirname(__FILE__);
 # gh が、入力を待って止まったり、版の知らせや色を混ぜたりしないように
-my %QUIET = (GH_PROMPT_DISABLED => 1, GH_NO_UPDATE_NOTIFIER => 1, GH_NO_EXTENSION_UPDATE_NOTIFIER => 1, NO_COLOR => 1, GIT_TERMINAL_PROMPT => 0);
+our %QUIET = (GH_PROMPT_DISABLED => 1, GH_NO_UPDATE_NOTIFIER => 1, GH_NO_EXTENSION_UPDATE_NOTIFIER => 1, NO_COLOR => 1, GIT_TERMINAL_PROMPT => 0);
 
 sub slurp {
   my ($path) = @_;
@@ -157,7 +157,7 @@ sub gh_path {
   return $place;
 }
 
-# どのアカウントで見るか。gh の設定のフォルダで分ける（トークンは読まない）
+# どのアカウントで動くか（account.pl）。gh の設定フォルダで分ける（トークンは読まない）
 sub account { return env('PLUGIN_CONFIG_DIR') eq '' ? {} : { GH_CONFIG_DIR => expand(env('PLUGIN_CONFIG_DIR')) } }
 
 # リモートの URL から、ホストと「持ち主/名前」。GitHub の形でなければ、空のリスト
@@ -219,6 +219,17 @@ sub here {
   return { host => $host, repo => $repo, remote => $base, branch => $branch, to => $to, head => $head, from => $from // $repo, pull => $pull && $pull + 0, base => $config{"branch.$branch.gh-merge-base"} };
 }
 
+# 手元の変更の数。seen は、見せた後にステージしたものが変わったかを見分けるためのもの
+sub tree {
+  my @lines = split /\n/, git('status', '--porcelain', '--untracked-files=all') // '';
+  return {
+    changed => scalar @lines,
+    staged => scalar(grep { /^[^ ?]/ } @lines),
+    conflicted => scalar(grep { /^(?:U.|.U|AA|DD)/ } @lines),
+    seen => md5_hex(encode_utf8(git('diff', '--cached', '--raw', '--no-abbrev') // '')),
+  };
+}
+
 # 今いるブランチの、PR の下書きの名前。kept の中の draft-<これ>（利用者が書いているもの）と handed-<これ>（エージェントが渡したもの）
 sub draft_name { my ($here) = @_; return md5_hex(encode_utf8("$$here{host}/$$here{from} $$here{head}")) }
 
@@ -226,7 +237,7 @@ sub draft_name { my ($here) = @_; return md5_hex(encode_utf8("$$here{host}/$$her
 sub known_host {
   my ($host) = @_;
   return 1 if $host eq 'github.com' || $host =~ /\.ghe\.com$/ || $host eq lc env('GH_HOST');
-  # サインインしてあるホスト。環境変数のトークンは、どのホストにも使えることになるので、除いて聞く
+  # ログインしてあるホスト。環境変数のトークンは、どのホストにも使えることになるので、除いて聞く
   my $known = "$DATA/hosts-" . md5_hex(encode_utf8(env('PLUGIN_CONFIG_DIR')));
   if (!fresh($known, 600)) {
     my ($code, $out) = run([gh_path(), 'auth', 'status', '--json', 'hosts'], env => { %{ account() }, map { $_ => '' } qw(GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN) });

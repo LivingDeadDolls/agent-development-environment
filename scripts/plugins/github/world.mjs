@@ -62,7 +62,7 @@ export function world({ folder = mkdtempSync(join(tmpdir(), 'github-')), answers
   // ログインシェルの代わり。本物だと、PATH を足して、本物の gh を見つけてしまう
   const shell = at('shell');
   writeFileSync(shell, '#!/bin/sh\nexec /bin/sh -c "$2"\n', { mode: 0o755 });
-  const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME: folder, SHELL: shell, TASK_PLUGIN_DATA: at('data'), TASK_CLI: cli, TASK_ID: '1', TASK_LANGUAGE: language, PLUGIN_COMMAND: gh, PLUGIN_CONFIG_DIR: '', PLUGIN_DRAFT: 'false', ...settings };
+  const env = { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', HOME: folder, SHELL: shell, TASK_PLUGIN_DATA: at('data'), TASK_CLI: cli, TASK_ID: '1', TASK_LANGUAGE: language, PLUGIN_COMMAND: gh, PLUGIN_CONFIG_DIR: '', PLUGIN_ACCOUNTS: '', ...settings };
   /** プラグインのスクリプトを動かす。{ code, out, error } */
   const run = (script, words = [], { cwd = work.folder, more = {} } = {}) =>
     new Promise((done) => {

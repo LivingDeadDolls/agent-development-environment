@@ -24,7 +24,8 @@ sub work {
     # まだ送っていないコミットと、送り先にだけあるコミット。1 度も送っていなければ undef
     unsent => $count->("$sent..HEAD"),
     behind => $count->("HEAD..$sent"),
-    changed => scalar(split /\n/, git('status', '--porcelain') // ''),
+    sent => git('rev-parse', '-q', '--verify', $sent),
+    tree => tree(),
   );
   return \%work unless defined $base;
   my $from = "refs/remotes/$$here{remote}/$base..HEAD";
@@ -50,14 +51,15 @@ my %LOADING = (
         $$here{place} = draft_name($here);
         my ($default) = $said =~ /"defaultBranchRef":\{"name":("(?:[^"\\]|\\.)*")\}/;
         $$here{work} = work($here, $default && $JSON->decode("[$default]")->[0]);
-        # 新しい PR を、初めから下書きにするか（設定）
-        $$here{draft} = env('PLUGIN_DRAFT') eq 'true' ? JSON::PP::true : JSON::PP::false;
       },
     };
   },
 
-  # 今いるブランチとコミット。何度も確かめるので、軽く
-  head => sub { return { host => '', key => [getcwd()], ask => sub { $JSON->encode({ branch => git('symbolic-ref', '--short', '-q', 'HEAD') // '', oid => git('rev-parse', '-q', '--verify', 'HEAD') }) } } },
+  # 今いるブランチとコミット、手元の変更。何度も確かめるので、GitHub には聞かない。引数は、送り先のリモートとブランチ
+  head => sub {
+    my ($to, $head) = @_;
+    return { host => '', key => [getcwd()], ask => sub { $JSON->encode({ branch => git('symbolic-ref', '--short', '-q', 'HEAD') // '', oid => git('rev-parse', '-q', '--verify', 'HEAD'), sent => git('rev-parse', '-q', '--verify', "refs/remotes/$to/$head"), tree => tree() }) } };
+  },
 
   # PR を作る画面で選ぶもの。引数は、ホスト・リポジトリ
   compose => sub {

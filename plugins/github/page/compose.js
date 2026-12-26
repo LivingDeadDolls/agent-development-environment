@@ -1,16 +1,17 @@
-// 今いるブランチから PR を作る画面。書きかけは、アプリを閉じても残る。エージェントが CLI で渡した下書きも、ここに出す
+// 今いるブランチから PR を作る欄（「Draft PR」か「PR」を押すと開く）。書きかけは、アプリを閉じても残る。エージェントが CLI で渡した下書きも、ここに出す
 import { useEffect, useRef, useState } from './vendor/hooks.js';
 import { html, keep, load, run, t } from './base.js';
 import { Area, Button } from './parts.js';
 import { firstWords } from './pull.js';
 
-const read = async (name) => JSON.parse((await run('keep', name).catch(() => '')) || 'null');
+/** 覚えたもの（keep.pl）。無ければ null */
+export const readKept = async (name) => JSON.parse((await run('keep', name).catch(() => '')) || 'null');
 
-/** 作れたら onMade。here は load.pl の side が返すもの（place は、下書きの名前） */
-export function Compose({ here, place, reload, onMade }) {
+/** asDraft なら、下書きの PR にする。作れたら onClose。here は load.pl の side が返すもの（place は、下書きの名前） */
+export function Compose({ asDraft, here, place, reload, onClose }) {
   const { work } = here;
   const [own, handed] = [`draft-${here.place}`, `handed-${here.place}`];
-  /** 画面に出しているもの。{ title, body, base, draft, at } */
+  /** 画面に出しているもの。{ title, body, base, at } */
   const [draft, setDraft] = useState(null);
   const now = useRef(null);
   const show = (next) => {
@@ -32,11 +33,11 @@ export function Compose({ here, place, reload, onMade }) {
     void (async () => {
       const asked = load(3600, 'compose', here.host, here.repo).then(({ said }) => said?.data?.repository ?? {});
       void asked.then((found) => live && setOptions(found));
-      const [mine, given] = await Promise.all([read(own), read(handed)]);
+      const [mine, given] = await Promise.all([readKept(own), readKept(handed)]);
       typed.current = !!mine;
       seen.current = given?.at ?? 0;
       // 書いたものも、渡されたものも無ければ、コミットとひな形から
-      const first = mine ?? given ?? { ...firstWords(here, (await asked).pullRequestTemplates?.[0]?.body), base: '', draft: here.draft };
+      const first = mine ?? given ?? { ...firstWords(here, (await asked).pullRequestTemplates?.[0]?.body), base: '' };
       if (!live) return;
       show(first);
       if (mine && given?.at > mine.at) setOther(given);
@@ -44,7 +45,7 @@ export function Compose({ here, place, reload, onMade }) {
     // エージェントが下書きを渡すのを待つ。ファイルを 1 つ読むだけで、GitHub には聞かない
     const timer = setInterval(async () => {
       if (!now.current || !(await plugin.visible())) return;
-      const given = await read(handed);
+      const given = await readKept(handed);
       if (!live || !(given?.at > seen.current)) return;
       seen.current = given.at;
       if (typed.current) return setOther(given);
@@ -72,15 +73,16 @@ export function Compose({ here, place, reload, onMade }) {
   const same = inside && here.head === base;
   // マージ先を自分で決めていれば、理由を出したうえで、直せるように残す
   const stop = !here.branch ? 'no-branch' : draft.base ? null : same ? 'on-base' : work.count === 0 ? 'no-commits' : null;
-  if (stop) return html`<p class="note">${t(`stop-${stop}`, { base })}</p>`;
+  const cancel = html`<${Button} label=${t('cancel')} disabled=${busy} onClick=${onClose} />`;
+  if (stop) return html`<div class="compose card"><p class="note">${t(`stop-${stop}`, { base })}</p><footer>${cancel}</footer></div>`;
 
   const create = async () => {
     setBusy(true);
     setError('');
     try {
-      const { title, body, draft: asDraft } = now.current;
-      await run('write', JSON.stringify({ act: 'create', host: here.host, repo: here.repo, from: here.from, to: here.to, id: place.id, head: here.head, base, oid: work.oid, title: title.trim(), body, draft: !!asDraft }));
-      onMade();
+      const { title, body } = now.current;
+      await run('write', JSON.stringify({ act: 'create', host: here.host, repo: here.repo, from: here.from, to: here.to, id: place.id, head: here.head, base, oid: work.oid, title: title.trim(), body, draft: asDraft }));
+      onClose();
     } catch (e) {
       setError(e.message);
     }
@@ -93,23 +95,23 @@ export function Compose({ here, place, reload, onMade }) {
   // 1 度も送っていなければ null。送り先のほうが先に進んでいれば 0
   const pushes = work.unsent !== 0;
   const count = work.unsent ?? (base === natural ? work.count : null);
+  const goes = { repo: here.repo, head: inside ? here.head : `${owner}:${here.head}`, base };
   // form にしない。題の欄で Enter を押しただけで、公開してしまう
   return html`
-    <div class="compose">
+    <div class="compose card">
       ${other && html`<div class="band"><p>${t('draft-other')}</p><${Button} small label=${t('draft-use')} disabled=${busy} onClick=${() => (setOther(null), change(other))} /><${Button} small label=${t('draft-ignore')} disabled=${busy} onClick=${() => setOther(null)} /></div>`}
       <label>${t('pull-title')}<input value=${draft.title} onInput=${(event) => change({ title: event.currentTarget.value })} disabled=${busy} autocomplete="off" spellcheck=${false} /></label>
       <label>${t('pull-body')}<${Area} value=${draft.body} onInput=${(body) => change({ body })} disabled=${busy} rows="6" /></label>
       <label>${t('pull-base')}<input value=${base} list="branches" onChange=${(event) => change({ base: event.currentTarget.value.trim() })} disabled=${busy} autocomplete="off" spellcheck=${false} /></label>
       <datalist id="branches">${branches.map((name) => html`<option value=${name} />`)}</datalist>
       ${under && html`<p class="note">${t('stacks-on', { number: under.number, title: under.title })}</p>`}
-      <label class="check"><input type="checkbox" checked=${!!draft.draft} onChange=${(event) => change({ draft: event.currentTarget.checked })} disabled=${busy} />${t('as-draft')}</label>
       ${work.behind > 0 && html`<p class="note warning">${t('sent-elsewhere', { count: work.behind })}</p>`}
-      ${work.changed > 0 && html`<p class="note warning">${t('uncommitted', { count: work.changed })}</p>`}
+      ${work.tree.changed > 0 && html`<p class="note warning">${t('uncommitted', { count: work.tree.changed })}</p>`}
       ${same
         ? html`<p class="note warning">${t('problem-same-branch')}</p>`
-        : html`<p class="note">${t('will-create', { repo: here.repo, head: inside ? here.head : `${owner}:${here.head}`, base })}${pushes && html`<br />${count === null ? t('will-push-some', { remote: here.to, repo: here.from }) : t('will-push', { count, remote: here.to, repo: here.from })}`}</p>`}
+        : html`<p class="note">${asDraft ? t('will-create-draft', goes) : t('will-create', goes)}${pushes && html`<br />${count === null ? t('will-push-some', { remote: here.to, repo: here.from }) : t('will-push', { count, remote: here.to, repo: here.from })}`}</p>`}
       ${error && html`<p class="error" role="alert">${error}</p>`}
-      <${Button} primary label=${busy ? t('creating') : pushes ? t('push-and-create') : t('create-pull')} disabled=${busy || swapped || same || !draft.title.trim() || !base} onClick=${create} />
+      <footer>${cancel}<${Button} primary label=${busy ? t('creating') : asDraft ? t('create-draft') : t('create-pull')} disabled=${busy || swapped || same || !draft.title.trim() || !base} onClick=${create} /></footer>
     </div>
   `;
 }

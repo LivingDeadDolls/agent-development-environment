@@ -56,7 +56,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
 
   const { answer } = await import('./github.mjs');
   if (state.offline) fail(1, 'error connecting to api.github.com\ncheck your internet connection or https://githubstatus.com');
-  else if (args[0] === 'auth') process.stdout.write(JSON.stringify({ hosts: { 'github.com': [], ...state.hosts } }));
+  else if (args[0] === 'auth' && args[1] === 'login') {
+    process.stderr.write('! First copy your one-time code: AB12-CD34\nOpen this URL to continue in your web browser: https://github.com/login/device\n');
+    // hold がある間は、ブラウザーでの操作を待っているふり
+    while (gitHub(folder).hold) await new Promise((done) => setTimeout(done, 50));
+    if (state.refuse) fail(1, `error: ${state.refuse}`);
+    else writeFileSync(join(process.env.GH_CONFIG_DIR, 'who'), 'example-new');
+  } else if (args[0] === 'auth') {
+    // 誰でログインしているかは、設定フォルダの who。普段のログインは example-aoi
+    const login = process.env.GH_CONFIG_DIR ? text(join(process.env.GH_CONFIG_DIR, 'who')) : 'example-aoi';
+    const one = { state: 'success', active: true, host: 'github.com', login, ...(state.expired && { state: 'error', error: 'non-200 OK status code: 401 Unauthorized' }) };
+    process.stdout.write(JSON.stringify({ hosts: { ...(login && { 'github.com': [one] }), ...state.hosts } }));
+  }
   else if (args[0] !== 'api') fail(1, `unknown command "${args[0]}" for "gh"`);
   else if (state.signedOut) fail(4, 'To get started with GitHub CLI, please run:  gh auth login\nAlternatively, populate the GH_TOKEN environment variable with a GitHub API authentication token.');
   else if (state.expired) reply(401, { message: 'Bad credentials', status: '401' });

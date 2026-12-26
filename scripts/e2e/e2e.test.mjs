@@ -1471,15 +1471,40 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
     assert.throws(() => cli(['github', 'write', '{"act":"create"}'], inside), /プラグインの画面で操作したときだけ実行できます/);
     act({ click: { role: 'button', name: '更新', nth: 1 } });
-    await sees('プッシュして PR を作成');
-    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない'], inside);
+    await sees('プッシュしていないコミット 2 件');
+    // 変更は、GitHub に聞き直さなくても出る
+    writeFileSync(join(app.folder, 'b.txt'), '追加');
+    await sees('変更 1 件・プッシュしていないコミット 2 件');
+    for (const [name, value] of [['user.name', 't'], ['user.email', 't@example.com'], ['commit.gpgsign', 'false']]) app.git('config', name, value);
+    click('button', 'コミット');
+    await sees('変更した 1 件をすべてコミットします。');
+    type('extra');
+    shot('GitHub のコミット');
+    click('button', 'コミット', { nth: 1 });
+    await sees('プッシュしていないコミット 3 件');
+    assert.equal(app.git('log', '-1', '--format=%s'), 'extra');
+    click('button', 'プッシュ');
+    await gone('プッシュしていないコミット');
+    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+    // エージェントの下書きは、欄を開いて見せる
+    cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない', '--draft'], inside);
     await sees('外のサイトには戻さない');
+    await sees('下書きの PR を作成します。');
+    click('button', 'PR');
+    await gone('下書きの PR を作成します。');
     shot('GitHub の PR を作る');
     assert.deepEqual(writtenTo(gh), []);
-    click('button', 'プッシュして PR を作成');
+    click('button', 'PR を作成');
     await sees('#12・たった今');
-    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName }]) => [name, title, body, headRefName, baseRefName]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main']]);
-    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+    assert.deepEqual(writtenTo(gh).map(([name, { title, body, headRefName, baseRefName, draft }]) => [name, title, body, headRefName, baseRefName, draft]), [['createPullRequest', '戻り先を覚える', '外のサイトには戻さない', 'fix/login', 'main', false]]);
+    // アカウントのページは、Claude Code と同じ形
+    await settings('プラグイン');
+    click('button', 'GitHub バージョン');
+    click('button', 'アカウント');
+    await sees('"example-aoi"');
+    await sees('ログイン中のアカウント');
+    shot('GitHub のアカウント');
+    close();
   } finally {
     cli(['panel', 'close']);
     cli(['project', 'remove', added, '--force']);
