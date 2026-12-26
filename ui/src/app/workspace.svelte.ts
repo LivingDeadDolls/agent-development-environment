@@ -1,6 +1,8 @@
 import { message, type Message } from '../domain/translate.ts';
 import type { Board, Cleanup, Project } from '../domain/workspace.ts';
 import type { WorkspacePort } from '../ports/workspace.ts';
+import { SidebarView } from './sidebar-view.svelte.ts';
+import { Tidy } from './tidy.svelte.ts';
 import { toMessage } from './to-message.ts';
 
 /** 一覧と、選んでいるもの。 */
@@ -9,6 +11,12 @@ export class Workspace {
   #task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
+  // 一覧の各行から読むので、タスクの所属先は一度だけ探す
+  #project = $derived.by(() => {
+    const task = this.#task;
+    if (task === null) return this.#picked;
+    return this.board.tasks.find((t) => t.id === task)?.project ?? this.#picked;
+  });
   /** 開いたタスク。新しく開いた順 */
   // shortcut: アプリを開き直すと、最後に開いたものだけになる。前の順が要るようになったら、一覧と一緒に保存する
   recent: number[] = [];
@@ -23,9 +31,14 @@ export class Workspace {
   /** 最後に頼んだ画像 */
   readonly #asked = new Map<number, Promise<string | null>>();
   readonly #port: WorkspacePort;
+  /** ピン留めや片付けと、それを元に戻すこと */
+  readonly tidy: Tidy;
+  readonly view: SidebarView;
 
   constructor(port: WorkspacePort) {
     this.#port = port;
+    this.tidy = new Tidy(port, this);
+    this.view = new SidebarView(port);
   }
 
   /** 開いているタスク。開くと、次に起動したときのために覚える。 */
@@ -42,7 +55,7 @@ export class Workspace {
 
   /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
   get project(): number | null {
-    return this.board.tasks.find((t) => t.id === this.task)?.project ?? this.#picked;
+    return this.#project;
   }
   set project(project: number | null) {
     this.task = null;
@@ -58,7 +71,7 @@ export class Workspace {
   /** 一覧を読み、最後に開いていたタスクを開く。 */
   async load(): Promise<void> {
     try {
-      this.board = await this.#port.board();
+      [this.board] = await Promise.all([this.#port.board(), this.view.load()]);
       this.#task = this.board.opened;
       this.recent = this.#task === null ? [] : [this.#task];
     } catch (e) {
