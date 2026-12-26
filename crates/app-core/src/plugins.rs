@@ -126,12 +126,14 @@ pub(crate) fn own(config: &Config, project: &str, plugin: &str, setting: &Settin
 }
 
 /// 値を変える。None なら消す（既定か、全体の設定に戻る）。空になった入れ物も消す。
-pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, key: &str, value: Option<Value>) {
+pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, setting: &Setting, value: Option<Value>) {
+    // 全体の設定では、既定の値は書かない。プロジェクトでは、全体の設定と違うかもしれないので書く
+    let value = value.filter(|v| project.is_some() || *v != setting.default);
     let change = |settings: &mut PluginSettings| {
         let items = settings.entry(plugin.into()).or_default();
         match value {
-            Some(value) => drop(items.insert(key.into(), value)),
-            None => drop(items.remove(key)),
+            Some(value) => drop(items.insert(setting.key.clone(), value)),
+            None => drop(items.remove(&setting.key)),
         }
         settings.retain(|_, items| !items.is_empty());
     };
@@ -155,7 +157,7 @@ mod tests {
         // 濁点の分かれた文字（Finder で作ったフォルダ）と、引用符
         let path = "/w/フ\u{309a}ロ it's \"a\"";
         let mut config = Config::default();
-        put(&mut config, Some(path), "hi", "word", Some(1.into()));
+        put(&mut config, Some(path), "hi", setting, Some(1.into()));
         let (place, _) = misused(&config, Some(path), "hi", setting).unwrap();
         let folder = tempfile::tempdir().unwrap();
         let file = folder.path().join("config.toml");

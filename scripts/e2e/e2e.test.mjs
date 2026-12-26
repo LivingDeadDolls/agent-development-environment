@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { serve } from './site.mjs';
@@ -1584,9 +1585,26 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   key('a');
   await reads(beside, '% a');
   shot('ページ');
-  // 右のサイドパネルにも出せる
+  // 右のサイドパネルは、同じプラグインのタブとは別に覚える
   const manifest = join(folder, 'plugin.toml');
-  writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/メモ.html"\nmenu = "panel"\n`);
+  writeFileSync(manifest, `${readFileSync(manifest, 'utf8')}[[pages]]\nid = "side"\ntitle = "横のメモ"\nfile = "./page/横.html"\nmenu = "panel"\n`);
+  writeFileSync(join(folder, 'page/横.html'), '<!doctype html><h1></h1><button>横に保存</button><p></p><script type="module" src="side.js"></script>');
+  writeFileSync(
+    join(folder, 'page/side.js'),
+    `document.querySelector('h1').textContent = '動いた ' + location.origin;
+const kept = document.querySelector('p');
+const count = async () => (await plugin.load())?.count ?? 0;
+kept.textContent = '横の前の値 ' + await count();
+document.querySelector('button').onclick = async () => {
+  const next = (await count()) + 1;
+  try {
+    await plugin.save({ count: next });
+    kept.textContent = '横に覚えた ' + await count();
+  } catch {
+    kept.textContent = '保存できず、横の値は ' + await count();
+  }
+};`,
+  );
   cli(['panel', 'open', 'memo.side']);
   key('l', 'cmd');
   cli(['plugin', 'enable', 'memo']);
@@ -1594,11 +1612,28 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   await sees('横のメモ');
   // 左のページは、打ったので「書いた …」に変わっている
   await sees('動いた plugin://memo');
+  await sees('横の前の値 0');
+  click('button', '横に保存');
+  await sees('横に覚えた 1');
+  // 試験用の DB でパネルへの書き込みだけを断る。失敗はページに届き、開閉や再起動で失敗した値が復活しない。
+  {
+    using db = new DatabaseSync(join(data(), 'state.db'), { timeout: 5000 });
+    db.exec("CREATE TRIGGER reject_panel BEFORE INSERT ON screen WHEN NEW.part = 'panel' BEGIN SELECT RAISE(ABORT, 'full'); END");
+    try {
+      click('button', '横に保存');
+      await sees('保存できず、横の値は 1');
+    } finally {
+      db.exec('DROP TRIGGER reject_panel');
+    }
+  }
   shot('サイドパネルのページ');
   cli(['panel', 'close']);
   restart();
   await sees('動いた plugin://memo');
   await sees('前に覚えた: 1');
+  cli(['panel', 'open', 'memo.side']);
+  await sees('横の前の値 1');
+  cli(['panel', 'close']);
   cli(['plugin', 'disable', 'memo']);
   await sees('「memo.main」を表示できません');
   // キーボードを受け取らない中身に移ったら、前に使っていたターミナルにも入らない
@@ -1824,6 +1859,24 @@ test('ソース管理で、変更をステージしてコミットし、差分�
     await sees('プッシュ（1 件）');
     click('button', 'プッシュ（1 件）');
     await until(() => assert.equal(git('rev-parse', 'origin/main'), git('rev-parse', 'HEAD')));
+
+    // 取り込む先と送る先が別。確認中に、自分が前に持っていた別の先端に進んでも、確認対象をすり替えない。
+    git('init', '-q', '--bare', join(home, 'fork.git'));
+    git('remote', 'add', 'fork', join(home, 'fork.git'));
+    git('push', '-q', 'fork', 'main');
+    git('config', 'branch.main.pushRemote', 'fork');
+    git('commit', '-q', '--allow-empty', '-m', 'held-before');
+    const held = git('rev-parse', 'HEAD');
+    git('reset', '-q', '--soft', 'HEAD^');
+    git('commit', '-q', '--amend', '-m', 'edited');
+    await sees('fork/main は、書き換える前のコミットのままです');
+    click('button', '強制プッシュ…');
+    await sees('fork/main に強制プッシュしますか？');
+    await sees('second');
+    git('push', '-q', 'fork', `${held}:refs/heads/main`);
+    await sees('表示していた内容から変わっています');
+    assert.ok(!screen().includes('held-before'));
+    close();
   } finally {
     cli(['panel', 'close']);
   }

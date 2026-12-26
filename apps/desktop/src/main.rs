@@ -138,6 +138,7 @@ fn main() {
             commands::load_config,
             commands::editors,
             commands::change_config,
+            commands::set_plugin_group,
             commands::choose_background,
             commands::background,
             commands::open_config,

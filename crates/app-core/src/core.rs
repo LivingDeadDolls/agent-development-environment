@@ -122,7 +122,7 @@ pub struct Core {
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
     pub(crate) language: Mutex<Language>,
-    /// 設定を読んで、変えて、書き終えるまで持つ
+    /// 設定やパネルを読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
     // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
@@ -423,7 +423,13 @@ impl Core {
     }
 
     pub fn set_panel(&self, panel: &Panel) -> Result<(), Message> {
-        self.layouts()?.set_panel(panel).map_err(store_error)
+        self.write_panel(|layouts| layouts.set_panel(panel))
+    }
+
+    /// CLI が開閉だけを変える間に、画面から保存した中身を古い値で上書きさせない。
+    pub(crate) fn write_panel(&self, write: impl FnOnce(&Layouts) -> Result<(), StoreError>) -> Result<(), Message> {
+        let _turn = self.changing.lock().unwrap_or_else(PoisonError::into_inner);
+        write(self.layouts()?).map_err(store_error)
     }
 
     /// シェルを止めてから、並びから消す（逆にすると、途中で落ちたときに、戻れないシェルが残る）。
