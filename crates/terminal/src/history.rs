@@ -418,12 +418,16 @@ pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     plain_text(output, size, lines).unwrap_or_else(|| screen_text(output, size, lines))
 }
 
-/// 印字できる ASCII と CRLF だけで、どの行も右端に届かないなら、1 行が画面のちょうど 1 行になる。
-/// 途中に大きさの印や制御文字があれば、先頭から vt100 に任せる。
+/// 印字できる ASCII と改行だけで、どの行も右端に届かないなら、1 行が画面のちょうど 1 行になる。
+/// 大きさの印や改行以外の制御文字があれば、先頭から vt100 に任せる。
 fn plain_text(output: &[u8], size: Size, lines: Option<usize>) -> Option<String> {
     let output = std::str::from_utf8(output).ok()?;
-    let fits = |line: &str| line.len() < usize::from(size.cols) && line.bytes().all(|b| (b' '..=b'~').contains(&b));
-    if size.rows == 0 || !output.split("\r\n").all(fits) {
+    // PTY が CRLF の CR を重ねても、同じ行頭に戻るだけ。末尾が CR のままなら vt100 に任せる。
+    let fits = |line: &str| {
+        let line = line.trim_end_matches('\r');
+        line.len() < usize::from(size.cols) && line.bytes().all(|b| (b' '..=b'~').contains(&b))
+    };
+    if size.rows == 0 || output.ends_with('\r') || !output.split("\r\n").all(fits) {
         return None;
     }
 
@@ -970,7 +974,16 @@ mod tests {
     #[test]
     fn short_plain_lines_match_the_screen_including_blank_rows() {
         let size = Size { cols: 6, rows: 2 };
-        for output in ["", "  ", " !~  ", "\r\na\r\n\r\n b  ", "a\r\nb\r\n", "a\r\nb\r\n \r\n\r\n\r\n"] {
+        for output in [
+            "",
+            "  ",
+            " !~  ",
+            "\r\na\r\n\r\n b  ",
+            "a\r\nb\r\n",
+            "a\r\nb\r\n \r\n\r\n\r\n",
+            "abcde\r\r\nb",
+            " a  \r\r\r\n\r\r\nb\r\n",
+        ] {
             for lines in [None, Some(0), Some(1), Some(2), Some(9)] {
                 let bytes = output.as_bytes();
                 assert_eq!(
@@ -994,6 +1007,10 @@ mod tests {
             b"a\nb",
             b"a\rb",
             b"b\r",
+            b"a\r\r\nb\r\r",
+            b"a\rb\r\r\n",
+            b"a\r \r\r\n",
+            b"abcd\r\r\n",
             b"\x1b[H\r\na\r\nb\r\nc\r\nd",
             b"\t",
             b"\x7f",
