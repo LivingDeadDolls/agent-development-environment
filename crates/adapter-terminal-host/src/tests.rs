@@ -383,6 +383,47 @@ fn reasons_for_not_opening_reach_the_app() {
 }
 
 #[test]
+fn watching_never_combines_shells_from_two_connections() {
+    let place = Place::new();
+    let app = place.client();
+    let narrow = |opened| opened > 0;
+    assert_eq!(app.watch_fronts(narrow, |_| unreachable!()), None);
+    let open = |id| app.open(id, home, SIZE, false, new_screen().0).unwrap();
+    open(FIRST);
+    let direct = app.watch_fronts(
+        |_| false,
+        |running| {
+            assert!(running.is_empty());
+            vec![FIRST]
+        },
+    );
+    assert!(direct.unwrap()[0].1.busy);
+
+    // 動いているものを調べた直後に、1 つ閉じて、別の 1 つが始まる。
+    let ended = app.watch_fronts(narrow, |running| {
+        assert_eq!(running, [FIRST]);
+        app.close::<()>(FIRST).unwrap();
+        open(SECOND);
+        running.to_vec()
+    });
+    assert_eq!(ended, Some(vec![(FIRST, Front::default())]));
+
+    // 今度は調べている途中で接続ごと替わる。古い一覧で新しい相手に聞かない。
+    let lost = app.watch_fronts(narrow, |running| {
+        assert_eq!(running, [SECOND]);
+        app.find().unwrap().unwrap().stop().unwrap();
+        until(|| app.fronts(&[], &[]).is_none());
+        open(FIRST);
+        running.to_vec()
+    });
+    assert_eq!(lost, None);
+    let fronts = app.watch_fronts(narrow, |running| running.to_vec()).unwrap();
+    assert_eq!(fronts.len(), 1);
+    assert_eq!(fronts[0].0, FIRST);
+    assert!(fronts[0].1.busy);
+}
+
+#[test]
 fn a_stopped_host_ends_every_screen_and_the_next_one_can_start() {
     let place = Place::new();
     let app = place.client();
