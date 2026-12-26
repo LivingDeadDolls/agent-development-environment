@@ -54,7 +54,7 @@ test('前後に共通する文字と数字を合わせて UTF-16 で 2 単位あ
   assert.deepEqual(changedPart('\ud840\ud840x\udcb7\udcb7', '\ud840\ud840y\udcb7\udcb7'), { before: [1, 4], after: [1, 4] });
 });
 
-test('長い行でも前後の共通部分を重ねず、どちらかが 1000 を超えたときだけ探索を省く', () => {
+test('長い行でも前後の共通部分を重ねず、どちらかが 1000 を超えたら強調しない', () => {
   const start = 'あ'.repeat(731);
   const end = 'い'.repeat(268);
   assert.deepEqual(changedPart(start + 'x' + end, start + end), { before: [731, 732], after: [731, 731] });
@@ -70,6 +70,16 @@ test('CLI から渡された、形の違うものは、コミットしていな�
 
 const patch = (...hunks: Hunk[]): Patch => ({ hunks, binary: false, cut: false, modes: null, version: '' });
 const row = (one: DiffRow) => (one.type === 'gap' ? `⋯${one.gap.old}|${one.gap.new}|${one.gap.count ?? '?'}` : one.type === 'line' ? shown(one.line) : `${shown(one.pair.left)}  ${shown(one.pair.right)}`);
+
+test('長い行の途中の絵文字を、上下でも左右でも途中で切らずに強調する', () => {
+  const start = 'x'.repeat(457);
+  const end = 'あ'.repeat(540);
+  const one = patch(hunk(1, 1, `-${start}😀${end}`, `+${start}😁!${end}`));
+  const ranges = [[457, 459], [457, 460]];
+  assert.deepEqual(diffRows(one, false).map((r) => r.type === 'line' && r.part), ranges);
+  const [pair] = diffRows(one, true);
+  assert.deepEqual(pair.type === 'pair' && [pair.left, pair.right], ranges);
+});
 
 test('隠れている行を、上からも下からも、少しずつ開ける', () => {
   const text = Array.from({ length: 30 }, (_, i) => `${i + 1}`);

@@ -138,6 +138,8 @@ export function pairsOf(lines: Line[]): Pair[] {
 
 /** これより長い行は、変わった所を探さない（時間がかかり、見ても分からない） */
 const LONG = 1000;
+/** 短い行では部分文字列を作るよりも、端から直接比べるほうが速い */
+const SHORT = 24;
 
 /** 端から同じ部分の長さ。長い行を 1 文字ずつ比べず、まだ確かめていない範囲を半分ずつ調べる。 */
 function commonLength(before: string, after: string, side: 'start' | 'end', limit: number): number {
@@ -159,17 +161,24 @@ function commonLength(before: string, after: string, side: 'start' | 'end', limi
 export function changedPart(before: string, after: string): { before: [number, number]; after: [number, number] } | null {
   if (before === after || before.length > LONG || after.length > LONG) return null;
   const least = Math.min(before.length, after.length);
-  let start = commonLength(before, after, 'start', least);
-  let end = commonLength(before, after, 'end', least - start);
+  let start = 0;
+  let end = 0;
+  if (least <= SHORT) {
+    while (start < least && before[start] === after[start]) start++;
+    while (end < least - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  } else {
+    start = commonLength(before, after, 'start', least);
+    end = commonLength(before, after, 'end', least - start);
+  }
   // 絵文字などの、2 つで 1 文字になるものを、途中で切らない
   if (start && /[\ud800-\udbff]/.test(before[start - 1]!)) start--;
   if (end && /[\udc00-\udfff]/.test(before[before.length - end]!)) end--;
   // 共通部分に文字・数字が UTF-16 で 2 単位あれば十分（補助平面の文字なら 1 つ）。
   if (start + end < 2) return null;
   const same = before.slice(0, start) + before.slice(before.length - end);
-  const word = /[\p{L}\p{N}]/gu;
-  const first = word.exec(same);
-  if (!first || (first[0].length === 1 && !word.test(same))) return null;
+  const letterOrNumber = /[\p{L}\p{N}]/gu;
+  const first = letterOrNumber.exec(same);
+  if (!first || (first[0].length === 1 && !letterOrNumber.test(same))) return null;
   return { before: [start, before.length - end], after: [start, after.length - end] };
 }
 
