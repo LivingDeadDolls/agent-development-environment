@@ -16,12 +16,30 @@ pub trait Worktrees: Send + Sync {
     /// 起点にするコミット。`from` は、ブランチかコミットで、空なら origin の既定のブランチ。
     /// ネットワークの先に聞くので、時間がかかることがある。
     fn base(&self, project: &Path, from: &str, stop: &AtomicBool) -> Result<Base, WorktreeError>;
+    /// 名前の案を、新しく作るときにそのまま使える形にする（使えない文字を除き、もうあれば番号を付ける）。
+    fn usable(&self, project: &Path, names: Names) -> Result<Names, WorktreeError>;
     /// ブランチとフォルダを作り、git が無視しているもののうち、写すと決めてあるものを写す。失敗したら、何も残さない。
-    fn create(&self, project: &Path, base: &Base, branch: Branch, stop: &AtomicBool) -> Result<Made, WorktreeError>;
+    /// `name` は、フォルダの名前。空なら、ブランチの名前から付ける。
+    fn create(
+        &self,
+        project: &Path,
+        base: &Base,
+        branch: Branch,
+        name: &str,
+        stop: &AtomicBool,
+    ) -> Result<Made, WorktreeError>;
     /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
     /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
     fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
+}
+
+/// 新しい worktree に付ける名前。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Names {
+    /// フォルダの名前
+    pub worktree: String,
+    pub branch: String,
 }
 
 /// 今あるブランチ 1 つ。
@@ -71,6 +89,10 @@ pub enum WorktreeError {
     BranchName(String),
     /// もうあるブランチ
     BranchTaken(String),
+    /// フォルダに使えない名前
+    FolderName(String),
+    /// もうあるフォルダ
+    FolderTaken(String),
     /// 別の作業フォルダで使っているブランチ
     BranchInUse(String),
     /// 起点にするブランチかコミットが無い

@@ -90,7 +90,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
   const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, ...state });
-  assert.match(await newTask(), /⟦task-project⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-worktree⟧.*⟦task-details⟧.*⟦task-create⟧/s);
+  assert.match(await newTask(), /⟦task-project⟧.*⟦task-base⟧.*⟦task-base-example⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-worktree⟧.*⟦task-folder⟧.*⟦task-name-example⟧.*⟦task-branch⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-create⟧/s);
   assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };

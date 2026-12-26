@@ -140,11 +140,7 @@ impl Core {
 
     fn make(&self, task: TaskId, maker: &mut Maker, asked: &Asked) -> Result<bool, Message> {
         let settled = maker.plan.place == Place::Project;
-        // origin に最新のものを聞いている間に、名前を付けてもらう
-        let naming = maker.unnamed().map(|(project, title)| self.name_branch(project, title));
-        let suggest = |stop: &_| naming.and_then(|wait| wait(stop));
-        let Finished { stale, incomplete } =
-            maker.make_worktree(suggest, || self.tell(Change::Board)).map_err(task_error)?;
+        let Finished { stale, incomplete } = maker.make_worktree(|| self.tell(Change::Board)).map_err(task_error)?;
         if stale || incomplete {
             self.tell(Change::Made { stale, incomplete });
         }
@@ -205,7 +201,7 @@ pub struct Added {
 impl Core {
     /// 使えるようになるまで待つ。`worktree` は、作る worktree のブランチの名前（空なら、題名から）。
     pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
-        let place = |branch: &str| Place::New { branch: branch.into(), base: String::new() };
+        let place = |branch: &str| Place::New { branch: branch.into(), base: String::new(), folder: String::new() };
         let place = worktree.map(place).unwrap_or_default();
         let id = self.new_task(project, title, Plan { place, launch: None })?.id;
         self.make_task(id)?;
@@ -301,7 +297,7 @@ mod tests {
     }
 
     fn new(branch: &str, base: &str) -> Place {
-        Place::New { branch: branch.into(), base: base.into() }
+        Place::New { branch: branch.into(), base: base.into(), folder: String::new() }
     }
 
     #[test]

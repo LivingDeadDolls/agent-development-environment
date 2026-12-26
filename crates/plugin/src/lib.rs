@@ -50,8 +50,8 @@ pub struct Manifest {
     /// このコマンドが動いているタブに、プラグインのアイコンを出す
     #[serde(default)]
     pub programs: Vec<String>,
-    /// worktree を作るとき、タスクの名前からブランチの名前を付けるファイル（プラグインのフォルダから見たパス）
-    pub branch_run: Option<String>,
+    /// 新しいタスクの画面のボタンで、ワークツリー名とブランチ名を付けるもの
+    pub names: Option<Names>,
     /// ターミナルに出たファイルを開くファイル（プラグインのフォルダから見たパス）
     pub open_run: Option<String>,
     /// このエージェントがスキルを読むフォルダ（`~/` で始まる）。共通の場所（`~/.agents/skills`）を読まないものだけが書く
@@ -73,6 +73,16 @@ pub struct Manifest {
     pub themes: Vec<Theme>,
     #[serde(default)]
     pub pages: Vec<Page>,
+}
+
+/// タスクの名前（引数）から、ワークツリー名とブランチ名を付けるもの。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Names {
+    /// 名前を 1 行ずつ出すファイル（プラグインのフォルダから見たパス）
+    pub run: String,
+    /// 使うかを決める、オン・オフの設定
+    pub setting: String,
 }
 
 /// タブとして開く HTML のページ 1 つ。ペインの中身の種類としては、`<プラグイン>.<id>` と呼ぶ。
@@ -343,7 +353,18 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             && text.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
     };
     let Manifest {
-        id, name, skill_folder, env, commands, settings, setting_groups, setting_pages, themes, pages, ..
+        id,
+        name,
+        names,
+        skill_folder,
+        env,
+        commands,
+        settings,
+        setting_groups,
+        setting_pages,
+        themes,
+        pages,
+        ..
     } = &mut manifest;
     if !word(id) || reserved.contains(&id.as_str()) {
         return Err(format!("id {id:?} cannot be used"));
@@ -356,6 +377,10 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     }
     if skill_folder.as_ref().is_some_and(|at| !at.starts_with("~/") || at.split('/').any(|part| part == "..")) {
         return Err("skill_folder must be a folder in the home folder, like \"~/.x/skills\"".into());
+    }
+    let switches = |key: &str| settings.iter().any(|setting| setting.key == key && setting.default.is_bool());
+    if names.as_ref().is_some_and(|names| !switches(&names.setting)) {
+        return Err("setting of names must be the key of a setting that is true or false".into());
     }
     // 使えない名前を渡すと、シェルが起動しない
     let plain = |name: &str| {

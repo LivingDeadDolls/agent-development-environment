@@ -42,7 +42,7 @@ fn make(project: &Path, branch: Branch) -> Result<PathBuf, WorktreeError> {
 
 fn make_from(project: &Path, from: &str, branch: Branch) -> Result<PathBuf, WorktreeError> {
     let trees = GitWorktrees::default();
-    let made = trees.create(project, &trees.base(project, from, &GO)?, branch, &GO)?;
+    let made = trees.create(project, &trees.base(project, from, &GO)?, branch, "", &GO)?;
     assert!(!made.incomplete);
     Ok(made.folder.into())
 }
@@ -252,13 +252,50 @@ fn work_goes_on_in_a_branch_that_exists_and_the_branch_stays() {
 }
 
 #[test]
+fn the_folder_can_have_a_name_of_its_own() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    let trees = GitWorktrees::default();
+    let base = trees.base(&project, "", &GO).unwrap();
+    let create = |branch, name: &str| trees.create(&project, &base, branch, name, &GO);
+    let made = |branch, name: &str| PathBuf::from(create(branch, name).unwrap().folder);
+    let [own, near] = [made(Branch::Exact("fix/a"), "検索"), made(Branch::Near("n"), "b c")];
+    let name = |folder: &Path| text(Path::new(folder.file_name().unwrap()));
+    assert_eq!([&own, &near].map(|folder| name(folder)), ["検索", "b c"]);
+    assert_eq!([&own, &near].map(|folder| run(folder, &["branch", "--show-current"])), ["fix/a", "n"]);
+    for odd in ["a/b", ".a", "-a", "a:b", "a\nb"] {
+        assert_eq!(create(Branch::Near("x"), odd), Err(WorktreeError::FolderName(odd.into())));
+    }
+    let place = |folder: &str| Place::New { branch: String::new(), base: String::new(), folder: folder.into() };
+    let taken = WorktreeError::FolderTaken("検索".into());
+    assert_eq!(trees.check_place(&project, &place(" 検索 ")), Err(taken.clone()));
+    assert_eq!(trees.check_place(&project, &place("新しい")), Ok(()));
+    assert_eq!(create(Branch::Near("x"), "検索"), Err(taken));
+    assert!(!has(&project, "x"), "断ったときは、ブランチも作らない");
+    let usable = |worktree: &str, branch: &str| {
+        let names = Names { worktree: worktree.into(), branch: branch.into() };
+        trees.usable(&project, names).map(|names| [names.worktree, names.branch])
+    };
+    assert_eq!(usable("B/ C!", "Fix/A"), Ok(["b-c".into(), "fix/a-2".into()]));
+    std::fs::create_dir(own.with_file_name("b-c")).unwrap();
+    assert_eq!(usable("b c", "feat/z"), Ok(["b-c-2".into(), "feat/z".into()]));
+    // フォルダの名前が違っても、作ったブランチは一緒に消える
+    remove(&project, &own).unwrap();
+    assert!(!has(&project, "fix/a"));
+    // 途中で切り替えたブランチは、このタスクのために作ったものではない
+    run(&near, &["switch", "-q", "-c", "other"]);
+    remove(&project, &near).unwrap();
+    assert!(has(&project, "other") && has(&project, "n"));
+}
+
+#[test]
 fn mistakes_that_can_be_seen_at_once_are_told_before_anything_is_made() {
     let root = tempfile::tempdir().unwrap();
     let (project, _) = with_origin(root.path());
     let trees = GitWorktrees::default();
     let check = |place: Place| trees.check_place(&project, &place);
-    let new = |branch: &str, base: &str| Place::New { branch: branch.into(), base: base.into() };
-    let existing = |branch: &str| Place::Existing { branch: branch.into() };
+    let new = |branch: &str, base: &str| Place::New { branch: branch.into(), base: base.into(), folder: String::new() };
+    let existing = |branch: &str| Place::Existing { branch: branch.into(), folder: String::new() };
     for fine in [Place::Project, new("", ""), new(" x ", " main "), new("", "HEAD"), new("", "origin/not-yet")] {
         assert_eq!(check(fine.clone()), Ok(()), "{fine:?}");
     }
@@ -302,7 +339,7 @@ fn making_can_be_stopped_and_leaves_nothing_behind() {
     let stop = AtomicBool::new(false);
     let start = std::time::Instant::now();
     let made = std::thread::scope(|scope| {
-        let making = scope.spawn(|| trees.create(&project, &base, Branch::Near("x"), &stop));
+        let making = scope.spawn(|| trees.create(&project, &base, Branch::Near("x"), "", &stop));
         while std::fs::read_to_string(&started).unwrap_or_default().is_empty() {
             std::thread::sleep(Duration::from_millis(10));
         }
@@ -392,7 +429,7 @@ fn what_cannot_be_copied_is_told_and_nothing_is_overwritten() {
     let trees = GitWorktrees::default();
     let make = |listed: &str| {
         std::fs::write(project.join(".worktreeinclude"), listed).unwrap();
-        trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("x"), &GO).unwrap()
+        trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("x"), "", &GO).unwrap()
     };
     let kept = make("local\n");
     assert_eq!(
@@ -787,7 +824,7 @@ fn a_copied_secret_never_shows_up_as_something_to_commit() {
     // 自分で写したものではないものは、消さない
     hook(&project, "echo hook > made");
     let trees = GitWorktrees::default();
-    let made = trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("a"), &GO).unwrap();
+    let made = trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Near("a"), "", &GO).unwrap();
     let folder = PathBuf::from(made.folder);
     assert_eq!(run(&folder, &["status", "--porcelain"]), "?? made");
     assert_eq!(std::fs::read_to_string(folder.join(".env")).unwrap(), "secret");

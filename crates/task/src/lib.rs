@@ -8,7 +8,7 @@ mod worktree;
 pub use making::{Finished, Launch, Maker, Making, Place, Plan, Step};
 pub use model::{Board, Project, ProjectId, Task, TaskChange};
 pub use repository::{ProjectImages, TaskRepository};
-pub use worktree::{Base, Branch, Known, Made, WorktreeError, Worktrees};
+pub use worktree::{Base, Branch, Known, Made, Names, WorktreeError, Worktrees};
 
 use std::path::Path;
 
@@ -119,6 +119,11 @@ impl Tasks {
     /// worktree の起点に選べるブランチ。
     pub fn branches(&self, project: ProjectId) -> Result<Vec<Known>, TaskError> {
         Ok(self.worktrees.branches(Path::new(&self.project_path(project)?))?)
+    }
+
+    /// 名前の案を、そのまま使える形にする。
+    pub fn usable_names(&self, project: ProjectId, names: Names) -> Result<Names, TaskError> {
+        Ok(self.worktrees.usable(Path::new(&self.project_path(project)?), names)?)
     }
 
     /// 一覧に足す。`plan` があれば、それが済むまで使えない（続きは `make`）。名前が空なら、最初の指示の 1 行目から付ける。
@@ -428,11 +433,16 @@ mod tests {
             (from != "gone").then(|| Base { commit: from.into(), stale: from.is_empty() }).ok_or_else(gone)
         }
 
+        fn usable(&self, _: &Path, names: Names) -> Result<Names, WorktreeError> {
+            Ok(names)
+        }
+
         fn create(
             &self,
             project: &Path,
             base: &Base,
             branch: Branch,
+            name: &str,
             stop: &AtomicBool,
         ) -> Result<Made, WorktreeError> {
             while branch == Branch::Exact("slow") {
@@ -441,7 +451,8 @@ mod tests {
                 }
                 std::thread::yield_now();
             }
-            let folder = format!("{} {branch:?}{}", project.display(), base.commit);
+            let named = if name.is_empty() { String::new() } else { format!(" {name}") };
+            let folder = format!("{} {branch:?}{}{named}", project.display(), base.commit);
             self.0.lock().unwrap().push(folder.clone());
             Ok(Made { folder, incomplete: true })
         }
@@ -472,9 +483,9 @@ mod tests {
 
     /// worktree を、作り終わるまで。`branch` が空なら、名前から付ける。
     pub(crate) fn add_made(t: &Tasks, project: ProjectId, title: &str, branch: &str) -> Task {
-        let place = Place::New { branch: branch.into(), base: String::new() };
+        let place = Place::New { branch: branch.into(), base: String::new(), folder: String::new() };
         let task = t.add_task(project, title, Plan { place, launch: None }).unwrap().id;
-        t.make(task).unwrap().unwrap().make_worktree(|_| None, || {}).unwrap();
+        t.make(task).unwrap().unwrap().make_worktree(|| {}).unwrap();
         t.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap()
     }
 

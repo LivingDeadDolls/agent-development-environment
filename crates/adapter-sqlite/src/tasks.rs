@@ -10,7 +10,7 @@ use crate::{Database, failed};
 
 /// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
 pub(crate) fn unknown() -> Plan {
-    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+    Plan { place: Place::New { branch: String::new(), base: String::new(), folder: String::new() }, launch: None }
 }
 
 fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {

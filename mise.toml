@@ -53,7 +53,7 @@ run = "node --test scripts/release-url.test.mjs"
 
 [tasks."check:plugins"]
 hide = true
-run = "node --test scripts/account-rows.test.mjs"
+run = "node --test scripts/account-rows.test.mjs scripts/names.test.mjs"
 
 [tasks."check:rules"]
 description = "規約の検査だけ（CI が動かすもの。依存の向き、文言の置き場所、製品名など）"

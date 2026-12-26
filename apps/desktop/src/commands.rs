@@ -16,7 +16,7 @@ use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
+use task::{Board, Names, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -332,6 +332,24 @@ pub async fn can_have_worktrees(handle: AppHandle, project: ProjectId) -> Result
 #[command]
 pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<Vec<app_core::Branch>, Message> {
     spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
+}
+
+/// ワークツリー名とブランチ名を生成できるプラグイン。
+#[command(async)]
+pub fn namers(core: State<Core>, project: ProjectId) -> Result<Vec<String>, Message> {
+    core.namers(project)
+}
+
+/// 終わるまで待つ。
+#[command]
+pub async fn generate_names(
+    handle: AppHandle,
+    project: ProjectId,
+    plugin: String,
+    title: String,
+) -> Result<Names, Message> {
+    let ask = move || handle.state::<Core>().generate_names(project, &plugin, &title);
+    spawn_blocking(ask).await.expect("generate_names panicked")
 }
 
 /// 一覧に足す。残っていること（worktree を作るなど）は、返事をした後も裏で続く。

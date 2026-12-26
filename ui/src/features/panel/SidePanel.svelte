@@ -55,13 +55,12 @@
     /* 窓を狭めても、タブの側に 200px は残す（左の帯とサイドバーが 300px） */
     width: min(var(--width), max(200px, 100vw - 500px));
     border-inline-start: 1px solid var(--line);
-    background: var(--panel-veil);
+    background: var(--bg-veil);
   }
 
   .title-row {
     box-sizing: border-box;
     padding-inline: var(--space-1) 36px;
-    background: var(--bg-veil);
   }
 
   .tabs {

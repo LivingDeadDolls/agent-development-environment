@@ -22,11 +22,12 @@ use branch::Target;
 use git::{
     LOOK, Tree, default_branch, exists, fetch, git, git_offline, git_until, real, split, stopped, tracked, trees,
 };
-use task::{Base, Branch, Known, Made, Place, WorktreeError, Worktrees};
+use task::{Base, Branch, Known, Made, Names, Place, WorktreeError, Worktrees};
 
 /// 置き場所の名前の終わり。`<リポジトリ>.worktrees`
 const ROOT: &str = ".worktrees";
-/// 登録の置き場所に置く、ブランチの覚え書き。作ったものなら、起点のコミット。初めからあったものなら、空。
+/// 登録の置き場所に置く、ブランチの覚え書き。作ったものなら、起点のコミットとブランチの名前を 1 行ずつ。初めからあったものなら、空。
+/// 前の版で作ったものには、名前が無い（フォルダが、ブランチの名前のとおり）。
 const BRANCH: &str = "task-branch";
 
 #[derive(Default)]
@@ -90,6 +91,13 @@ struct Found {
     here: bool,
 }
 
+/// リポジトリの一番上のフォルダと、worktree を置くフォルダ。
+fn places(project: &Path) -> Result<[PathBuf; 2], WorktreeError> {
+    let top = PathBuf::from(git(project, &["rev-parse", "--show-toplevel"]).map_err(WorktreeError::Failed)?);
+    let root = top.with_file_name(format!("{}{ROOT}", top.file_name().unwrap_or_default().to_string_lossy()));
+    Ok([top, root])
+}
+
 impl GitWorktrees {
     /// `folder` のある worktree を見つけ、消してよいかを確かめる。
     fn look(project: &Path, folder: &Path) -> Result<Found, WorktreeError> {
@@ -143,13 +151,17 @@ impl Worktrees for GitWorktrees {
     }
 
     fn check_place(&self, project: &Path, place: &Place) -> Result<(), WorktreeError> {
-        let (branch, base) = match place {
+        let (branch, base, folder) = match place {
             Place::Project => return Ok(()),
-            Place::New { branch, base } => (branch.trim(), base.trim()),
-            Place::Existing { branch } => ("", branch.trim()),
+            Place::New { branch, base, folder } => (branch.trim(), base.trim(), folder.trim()),
+            Place::Existing { branch, folder } => ("", branch.trim(), folder.trim()),
         };
         if !self.available(project) {
             return Err(WorktreeError::Unavailable);
+        }
+        if !folder.is_empty() {
+            let [_, root] = places(project)?;
+            branch::check_folder(folder, |name| root.join(name).exists())?;
         }
         if !branch.is_empty() {
             branch::check_new(project, branch)?;
@@ -187,15 +199,26 @@ impl Worktrees for GitWorktrees {
         Ok(Base { commit, stale })
     }
 
-    fn create(&self, project: &Path, base: &Base, branch: Branch, stop: &AtomicBool) -> Result<Made, WorktreeError> {
+    fn usable(&self, project: &Path, names: Names) -> Result<Names, WorktreeError> {
+        let [_, root] = places(project)?;
+        Ok(branch::usable(project, &names, |name| root.join(name).exists()))
+    }
+
+    fn create(
+        &self,
+        project: &Path,
+        base: &Base,
+        branch: Branch,
+        name: &str,
+        stop: &AtomicBool,
+    ) -> Result<Made, WorktreeError> {
         let ask = |args: &[&str]| git(project, args).map_err(WorktreeError::Failed);
-        let top = PathBuf::from(ask(&["rev-parse", "--show-toplevel"])?);
+        let [top, root] = places(project)?;
         // プロジェクトがリポジトリの中のフォルダなら、worktree でも同じ所で作業する
         let inside = ask(&["rev-parse", "--show-prefix"])?;
-        let root = top.with_file_name(format!("{}{ROOT}", top.file_name().unwrap_or_default().to_string_lossy()));
         let used = |name: &str| root.join(name).exists();
         let turn = wait_for(&self.turn, stop).ok_or(WorktreeError::Stopped)?;
-        let Target { branch, folder, make } = Target::choose(project, base, branch, used)?;
+        let Target { branch, folder, make } = Target::choose(project, base, branch, name, &used)?;
         let folder = root.join(folder);
         let shown = folder.display().to_string();
         let failed = |e: std::io::Error| WorktreeError::Failed(e.to_string());
@@ -212,7 +235,7 @@ impl Worktrees for GitWorktrees {
                 return Err(WorktreeError::Stopped);
             }
             let note = git(&folder, &["rev-parse", "--path-format=absolute", "--git-path", BRANCH]);
-            let start = if new { &*base.commit } else { "" };
+            let start = if new { format!("{}\n{branch}", base.commit) } else { String::new() };
             std::fs::write(note.map_err(WorktreeError::Failed)?, start).map_err(failed)?;
             // origin にまだ入っていないフォルダは、worktree には無い
             let place = folder.join(inside).canonicalize();
@@ -243,10 +266,13 @@ impl Worktrees for GitWorktrees {
         let stuck = |detail: String| WorktreeError::Stuck { folder: tree.path.clone(), detail };
         let path = Path::new(&tree.path);
         // 途中で切り替えたブランチと、初めからあったものは、このタスクのために作ったものではない。覚え書きは、前の版で作ったものには無い
-        let start = registration(project, &tree).map(|at| std::fs::read_to_string(at.join(BRANCH)).ok());
-        let keep = start.as_ref().is_none_or(|start| start.as_deref() == Some(""));
+        let note = registration(project, &tree).map(|at| std::fs::read_to_string(at.join(BRANCH)).ok());
+        let keep = note.as_ref().is_none_or(|note| note.as_deref() == Some(""));
+        let note = note.flatten().unwrap_or_default();
+        let (start, made) = note.split_once('\n').map_or((note.as_str(), None), |(start, made)| (start, Some(made)));
         let own = tree.branch.as_deref().and_then(|branch| branch.strip_prefix("refs/heads/"));
-        let own = own.filter(|branch| !keep && path.file_name().is_some_and(|name| *name == *branch::folder(branch)));
+        let same = |branch: &str| path.file_name().is_some_and(|name| *name == *branch::folder(branch));
+        let own = own.filter(|branch| !keep && made.map_or_else(|| same(branch), |made| made == *branch));
         // 隣に移してから、登録を外す
         let aside = here.then(|| set_aside(path)).transpose().map_err(|e| stuck(e.to_string()))?;
         // 登録は、この 1 件だけを外す（prune は、今見えていないほかの worktree の登録まで消す）
@@ -261,7 +287,7 @@ impl Worktrees for GitWorktrees {
         }
         aside.as_deref().map(discard);
         if let Some(own) = own {
-            Self::remove_merged(project, own, start.flatten());
+            Self::remove_merged(project, own, Some(start.to_owned()).filter(|start| !start.is_empty()));
         }
         Ok(())
     }

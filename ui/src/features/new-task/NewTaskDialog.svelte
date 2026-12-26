@@ -2,8 +2,8 @@
   import { untrack } from 'svelte';
   import { getAttempt, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
+  import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
-  import Disclosure from '../../components/Disclosure.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import SwitchField from '../../components/SwitchField.svelte';
   import TextAreaField from '../../components/TextAreaField.svelte';
@@ -29,18 +29,39 @@
   const { draft } = $derived(workspace);
   const named = $derived(draft.title.trim() !== '' || (starter !== '' && draft.prompt.trim() !== ''));
 
-  let detailed = $state(false);
   let base = $state('');
+  let folder = $state('');
   let branch = $state('');
   let fresh = $state(true);
   let branches = $state.raw<Branch[]>([]);
+  /** 名前を生成できるプラグイン */
+  let namers = $state.raw<string[]>([]);
   $effect(() => {
-    if (!detailed) return;
     const asked = chosen;
     void workspace.branches(asked).then((all) => {
       if (asked === chosen) branches = all;
     });
+    void plugins.port.namers(asked).then(
+      (all) => {
+        if (asked === chosen) namers = all;
+      },
+      () => {},
+    );
   });
+  /** 生成を頼むもの。選んだエージェントができなければ、先に有効にしたもの */
+  const namer = $derived(plugins.all.find(({ id }) => id === (namers.find((one) => starter.startsWith(`${one}.`)) ?? namers[0])));
+  let generating = $state(false);
+  let failure = $state<string | null>(null);
+  async function generate() {
+    if (!namer) return;
+    const asked = chosen;
+    generating = true;
+    failure = await attempt(async () => {
+      const names = await plugins.port.generateNames(asked, namer.id, draft.title);
+      if (asked === chosen) [folder, branch] = [names.worktree, names.branch];
+    });
+    generating = false;
+  }
   /** 起点に選んだ、今あるブランチ。コミットを打ち込んだときは無い */
   const from = $derived(branches.find(({ name }) => name === base.trim()));
   const goingOn = $derived(!fresh && from !== undefined);
@@ -52,14 +73,14 @@
     if (id === chosen) return;
     chosen = id;
     // ほかのプロジェクトのブランチは使えない
-    [base, branch, fresh, branches] = ['', '', true, []];
+    [base, folder, branch, fresh, branches, namers, failure] = ['', '', '', true, [], [], null];
   }
 
   const run = () =>
     attempt(async () => {
       if (already !== undefined && from) return void (opening = from.task);
       // 調べ終わる前に押しても、作れるなら作る
-      const place: Place = !worktree || !(await possible) ? { kind: 'project' } : goingOn ? { kind: 'existing', branch: base } : { kind: 'new', branch, base };
+      const place: Place = !worktree || !(await possible) ? { kind: 'project' } : goingOn ? { kind: 'existing', branch: base, folder } : { kind: 'new', branch, base, folder };
       opening = await workspace.addTask(chosen, draft.title, { place, launch: starter ? { command: starter, prompt: draft.prompt } : null });
     });
 
@@ -72,27 +93,38 @@
 <Dialog title={t('task-new')} submit={already === undefined ? t('task-create') : t('task-open')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={!named && already === undefined} {run} onClose={close}>
   <div class="row">
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects) }))} />
-    {#if starters.length}
-      <SelectField label={t('task-agent')} bind:value={() => starter, (command) => workspace.view.change({ starter: command })} options={[{ value: '', label: t('task-agent-none') }, ...starters.map(({ command, title }) => ({ value: command, label: title }))]} />
-    {/if}
+    {#await possible then can}
+      {#if can && worktree}
+        <ComboField label={t('task-base')} bind:value={base} placeholder={t('task-base-example')} options={branches.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
+      {/if}
+    {/await}
   </div>
   <TextField label={t('task-title')} bind:value={workspace.draft.title} autofocus placeholder={starter ? t('task-title-from-prompt') : t('task-title-example')} />
-  {#if starter}<TextAreaField label={t('task-prompt')} bind:value={workspace.draft.prompt} placeholder={t('task-prompt-example')} />{/if}
   {#await possible then can}
     {#if can}
       <SwitchField label={t('task-worktree')} bind:checked={worktree} />
       {#if worktree}
-        <Disclosure label={t('task-details')} bind:open={detailed}>
+        <div class="names">
           <div class="row">
-            <ComboField label={t('task-base')} bind:value={base} placeholder={t('task-base-example')} options={branches.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
-            {#if !goingOn}<TextField label={t('task-branch')} bind:value={branch} placeholder={t('task-branch-example')} />{/if}
+            <TextField label={t('task-folder')} bind:value={folder} placeholder={t('task-name-example')} disabled={generating} />
+            {#if !goingOn}<TextField label={t('task-branch')} bind:value={branch} placeholder={t('task-name-example')} disabled={generating} />{/if}
           </div>
-          {#if from}<SwitchField label={t('task-branch-new')} bind:checked={fresh} />{/if}
-          {#if already !== undefined}<p>{t('task-branch-used', { task: already })}</p>{/if}
-        </Disclosure>
+          {#if namer}
+            <div class="generate">
+              <Button label={generating ? t('task-names-generating') : t('task-names-generate')} icon="sparkles" size="small" disabled={generating || !draft.title.trim()} data-tooltip={t('task-names-by', { name: namer.name })} onclick={generate} />
+            </div>
+          {/if}
+        </div>
+        {#if failure}<p class="failure" role="alert">{failure}</p>{/if}
+        {#if from}<SwitchField label={t('task-branch-new')} bind:checked={fresh} />{/if}
+        {#if already !== undefined}<p>{t('task-branch-used', { task: already })}</p>{/if}
       {/if}
     {/if}
   {/await}
+  {#if starters.length}
+    <SelectField label={t('task-agent')} bind:value={() => starter, (command) => workspace.view.change({ starter: command })} options={[{ value: '', label: t('task-agent-none') }, ...starters.map(({ command, title }) => ({ value: command, label: title }))]} />
+  {/if}
+  {#if starter}<TextAreaField label={t('task-prompt')} bind:value={workspace.draft.prompt} placeholder={t('task-prompt-example')} />{/if}
 </Dialog>
 
 <style>
@@ -101,6 +133,21 @@
     grid-auto-columns: minmax(0, 1fr);
     grid-auto-flow: column;
     gap: var(--space-3);
+  }
+
+  .names {
+    position: relative;
+  }
+
+  /* 右の欄の見出しと同じ行に置く */
+  .generate {
+    position: absolute;
+    top: -7px;
+    right: 0;
+  }
+
+  .failure {
+    color: var(--err);
   }
 
   p {

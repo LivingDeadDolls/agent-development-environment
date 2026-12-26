@@ -138,17 +138,35 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['plugin', 'enable', 'claude']);
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
-  await sees('ワークツリーを作成');
+  await sees('ワークツリー名');
+  await sees('AI で生成');
   type('tree');
+  // 失敗したら、理由を出し、欄は変えない。押しただけでは作られない
+  writeFileSync(join(home, 'bin/no-names'), '');
+  click('button', 'AI で生成');
+  await sees('名前を生成できませんでした: not today');
+  rmSync(join(home, 'bin/no-names'));
+  click('button', 'AI で生成');
+  await sees('named-tree');
+  await sees('fix/named');
+  await gone('名前を生成できませんでした');
+  shot('名前を生成');
+  assert.equal(rows('task', 'list').length, 4);
+  // 作る前に直せる
+  click('textfield', 'ワークツリー名');
+  key('right', 'cmd');
+  type('-x');
+  click('textfield', 'タスク');
   key('return');
   await until(() => assert.equal(rows('task', 'list').length, 5));
   const [id, folder] = await made();
-  assert.ok(folder.endsWith('日本語 フォルダ.worktrees/fix-named'), folder);
+  assert.ok(folder.endsWith('日本語 フォルダ.worktrees/named-tree-x'), folder);
+  assert.equal(execFileSync('git', ['-C', folder, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'fix/named');
   assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
   assert.ok(!existsSync(join(folder, '.other')));
   const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
   cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
-  await reads(tab, 'worktrees/fix-named');
+  await reads(tab, 'worktrees/named-tree-x');
   await until(() => assert.ok(existsSync(join(folder, 'new'))));
   const ask = async () => {
     menu('AXButton', 'tree');
@@ -171,6 +189,15 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await remove();
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
+  assert.equal(git('branch', '--list', 'fix/named'), '', 'フォルダの名前が違っても、作ったブランチは一緒に消える');
+  // 設定でオフにすると、ボタンは出ない
+  cli(['config', 'set', 'plugins.claude.generate_names', 'false']);
+  cli(['task', 'open', 3]);
+  click('button', '新しいタスク');
+  await sees('ワークツリー名');
+  await gone('AI で生成');
+  key('escape');
+  cli(['config', 'reset', 'plugins.claude.generate_names']);
   cli(['plugin', 'disable', 'claude']);
 });
 
@@ -187,7 +214,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
   const ask = async () => {
     cli(['task', 'open', 3]);
     click('button', '新しいタスク');
-    await sees('詳細');
+    await sees('ベースブランチ');
   };
   try {
     await ask();
@@ -195,7 +222,6 @@ test('選んだブランチから、エージェントへの最初の指示を�
     click('statictext', 'Claude Code');
     click('textarea', '最初の指示');
     type('fix it');
-    click('button', '詳細');
     click('combobox', 'ベースブランチ');
     type('dev');
     shot('新しいタスク');
@@ -223,7 +249,7 @@ test('選んだブランチから、エージェントへの最初の指示を�
     await sees('ワークツリーを作成');
     click('button', 'キャンセル');
     await until(() => assert.equal(rows('task', 'list').length, count));
-    assert.equal(git('branch', '--list', 'slow', 'fix/named'), '');
+    assert.equal(git('branch', '--list', 'slow'), '');
   } finally {
     // 待たせているものを、先へ進める
     writeFileSync(go, '');

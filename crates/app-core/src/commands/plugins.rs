@@ -3,11 +3,7 @@
 use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
-    sync::{
-        PoisonError,
-        atomic::{AtomicBool, Ordering},
-        mpsc::{RecvTimeoutError, channel},
-    },
+    sync::PoisonError,
     time::{Duration, Instant},
 };
 
@@ -16,7 +12,7 @@ use kernel::{Arg, Message, TaskId};
 use plugin::{Manifest, Setting, Text};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use task::ProjectId;
+use task::{Names, ProjectId};
 
 use super::{Ask, Change, DONE, Nothing, config::wrong};
 use crate::{
@@ -32,8 +28,8 @@ const PLUGIN_DATA: &str = "TASK_PLUGIN_DATA";
 /// 画面の言語（`ja` など）。スクリプトが、エラーの文を合わせる。
 const LANGUAGE: &str = "TASK_LANGUAGE";
 
-/// ブランチの名前が付くのを待つ時間。
-const NAMING: Duration = Duration::from_secs(10);
+/// 名前が付くのを待つ時間。
+const NAMING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -257,35 +253,43 @@ impl Core {
         found.ok_or_else(|| phrases::error_command_unknown(Arg::Text(name.into())))
     }
 
-    /// ブランチの名前を付けてもらい始める。返す関数は、付くか、印が立つまで待つ。付けるものが無いか、間に合わなければ None。
-    pub(crate) fn name_branch(
-        &self,
-        project: ProjectId,
-        title: &str,
-    ) -> impl FnOnce(&AtomicBool) -> Option<String> + use<> {
-        let (tell, named) = channel();
-        let start = Instant::now();
-        if let Some((script, folder, env)) = self.branch_namer(project) {
-            let title = title.to_owned();
-            // 間に合わなければ、待たずに置いていく
-            std::thread::spawn(move || match adapter_plugin_folder::run(&script, &[title], &folder, &env) {
-                Ok(name) => drop(tell.send(name)),
-                Err(e) => log::warn!("could not name a branch: {e}"),
-            });
-        }
-        move |stop| {
-            let mut name = Err(RecvTimeoutError::Timeout);
-            while name == Err(RecvTimeoutError::Timeout) && start.elapsed() < NAMING && !stop.load(Ordering::Relaxed) {
-                name = named.recv_timeout(Duration::from_millis(50));
-            }
-            name.ok().filter(|name| !name.is_empty())
-        }
+    /// ワークツリー名とブランチ名を付けられるプラグイン。設定でオフにしたものは除く。先に有効にしたものから。
+    pub fn namers(&self, project: ProjectId) -> Result<Vec<String>, Message> {
+        let config = self.config_now()?;
+        let path = self.project_path(project)?;
+        let able = |id: &&String| {
+            let manifest = self.plugin(id).and_then(|plugin| plugin.manifest.ok());
+            manifest.is_some_and(|Manifest { names, settings, .. }| {
+                let setting = names.and_then(|names| settings.into_iter().find(|one| one.key == names.setting));
+                let on = |one| own(&config, &path, id, &one).unwrap_or_else(|| shared(&config, id, &one));
+                setting.is_some_and(|one| on(one).as_bool() == Some(true))
+            })
+        };
+        Ok(config.plugins.enabled.iter().filter(able).cloned().collect())
     }
 
-    /// ブランチの名前を付けるもの。いくつもあれば、先に有効にしたプラグインのもの。
-    fn branch_namer(&self, project: ProjectId) -> Option<Script> {
-        let project = self.project_path(project).ok()?;
-        self.scripts(&project, None, |manifest| manifest.branch_run.as_ref()).into_iter().next()
+    /// タスクの名前から、ワークツリー名とブランチ名を付けてもらう。返すものは、そのまま作れる名前。
+    pub fn generate_names(&self, project: ProjectId, plugin: &str, title: &str) -> Result<Names, Message> {
+        if !self.namers(project)?.iter().any(|id| id == plugin) {
+            return Err(phrases::error_plugin_off(Arg::Text(plugin.into())));
+        }
+        let failed = |detail: String| {
+            log::warn!("{plugin} could not name a task: {detail}");
+            phrases::error_names_failed(Arg::Text(detail))
+        };
+        let path = self.project_path(project)?;
+        let run = |manifest: &Manifest| manifest.names.as_ref().map(|names| names.run.clone());
+        let found = self.scripts(&path, None, |id, manifest| run(manifest).filter(|_| id == plugin)).into_iter().next();
+        let (script, folder, env) = found.ok_or_else(|| unknown(plugin))?;
+        let start = Instant::now();
+        let said = adapter_plugin_folder::read_within(NAMING, &script, &[title.trim()], &folder, &env);
+        let said =
+            said.map_err(|detail| if start.elapsed() < NAMING { failed(detail) } else { phrases::error_names_late() })?;
+        let mut lines = said.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned);
+        let (Some(worktree), Some(branch), None) = (lines.next(), lines.next(), lines.next()) else {
+            return Err(failed(said));
+        };
+        self.tasks()?.usable_names(project, Names { worktree, branch }).map_err(task_error)
     }
 
     /// 有効なプラグインの、`which` が選ぶファイル。先に有効にしたものから。`project` は、設定を引くプロジェクトのフォルダ。
@@ -293,13 +297,13 @@ impl Core {
         &self,
         project: &str,
         task: Option<TaskId>,
-        which: impl Fn(&Manifest) -> Option<&String>,
+        which: impl Fn(&str, &Manifest) -> Option<String>,
     ) -> Vec<Script> {
         let config = self.load_config().config;
         let one = |id: &String| {
             let Installed { folder, manifest, .. } = self.plugin(id)?;
             let manifest = manifest.ok()?;
-            let script = folder.join(which(&manifest)?);
+            let script = folder.join(which(id, &manifest)?);
             let mut env = self.control.env(task, None);
             env.extend(self.given(&config, Some(project), id, &manifest.settings));
             Some((script, folder, env))
@@ -312,7 +316,8 @@ impl Core {
         let project = self.tasks().and_then(|tasks| tasks.project_folder(task).map_err(task_error));
         let place = at.iter().map(u32::to_string);
         let args: Vec<_> = std::iter::once(path.to_string_lossy().into_owned()).chain(place).collect();
-        let scripts = project.map(|project| self.scripts(&project, Some(task), |manifest| manifest.open_run.as_ref()));
+        let scripts =
+            project.map(|project| self.scripts(&project, Some(task), |_, manifest| manifest.open_run.clone()));
         scripts.unwrap_or_default().iter().any(|(script, folder, env)| {
             let opened = adapter_plugin_folder::run(script, &args, folder, env);
             // 理由には、ターミナルに出たパスが入ることがある

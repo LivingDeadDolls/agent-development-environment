@@ -1,0 +1,34 @@
+// 名前を生成するスクリプト（plugins/*/names.sh）を、偽物の claude と codex で試す。mise run check:plugins
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+const names = (worktree, branch) => ({ worktree, branch });
+
+for (const plugin of ['claude', 'codex']) {
+  test(`${plugin}: 返事から、ワークツリー名とブランチ名を 1 行ずつ出す。名前でなければ、理由を出して失敗する`, (t) => {
+    const home = mkdtempSync(join(tmpdir(), 'names-'));
+    t.after(() => rmSync(home, { recursive: true, force: true }));
+    const command = join(home, 'mock');
+    writeFileSync(command, '#!/bin/sh\nfor one in "$@"; do last=$one; done\necho "$last" > "$HOME/asked"\n[ "$last" != - ] || cat > "$HOME/asked"\ncat "$HOME/said"\n[ ! -e "$HOME/bad" ] || { echo "no login" >&2; exit 1; }\n', { mode: 0o755 });
+    const run = (said) => {
+      writeFileSync(join(home, 'said'), typeof said === 'string' ? said : JSON.stringify(plugin === 'claude' ? { structured_output: said } : said));
+      const env = { HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', SHELL: '/bin/sh', TASK_LANGUAGE: 'ja', PLUGIN_COMMAND: command, PLUGIN_ACCOUNTS: '', PLUGIN_CONFIG_DIR: '', PLUGIN_USAGE: 'false' };
+      const { status, stdout, stderr } = spawnSync(`plugins/${plugin}/names.sh`, ['検索を "速く" する'], { env, encoding: 'utf8' });
+      return [status, stdout.trim(), stderr.trim()];
+    };
+    assert.deepEqual(run(names('speed-up', 'feat/speed-up')), [0, 'speed-up\nfeat/speed-up', '']);
+    assert.match(readFileSync(join(home, 'asked'), 'utf8'), /検索を "速く" する\n$/);
+    for (const odd of [names('a b', 'x'), names('ok', '名前'), {}]) {
+      const [status, out, why] = run(odd);
+      assert.deepEqual([status, out], [1, ''], JSON.stringify(odd));
+      assert.ok(why.includes(JSON.stringify(odd)), why);
+    }
+    writeFileSync(join(home, 'bad'), '');
+    assert.deepEqual(run(''), [1, '', 'no login']);
+    if (plugin === 'claude') assert.deepEqual(run('{"is_error":true,"result":"Please run /login"}').slice(0, 2), [1, '']);
+  });
+}

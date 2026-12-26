@@ -1365,8 +1365,24 @@ pub fn task_branch() -> Message {
     Message { key: "task-branch".into(), args: [].into() }
 }
 
-pub fn task_branch_example() -> Message {
-    Message { key: "task-branch-example".into(), args: [].into() }
+pub fn task_folder() -> Message {
+    Message { key: "task-folder".into(), args: [].into() }
+}
+
+pub fn task_name_example() -> Message {
+    Message { key: "task-name-example".into(), args: [].into() }
+}
+
+pub fn task_names_generate() -> Message {
+    Message { key: "task-names-generate".into(), args: [].into() }
+}
+
+pub fn task_names_generating() -> Message {
+    Message { key: "task-names-generating".into(), args: [].into() }
+}
+
+pub fn task_names_by(arg_name: Arg) -> Message {
+    Message { key: "task-names-by".into(), args: [("name".into(), arg_name)].into() }
 }
 
 pub fn task_create() -> Message {
@@ -1399,10 +1415,6 @@ pub fn task_prompt() -> Message {
 
 pub fn task_prompt_example() -> Message {
     Message { key: "task-prompt-example".into(), args: [].into() }
-}
-
-pub fn task_details() -> Message {
-    Message { key: "task-details".into(), args: [].into() }
 }
 
 pub fn task_base() -> Message {
@@ -3999,6 +4011,22 @@ pub fn error_worktree_branch_name(arg_branch: Arg) -> Message {
 
 pub fn error_worktree_branch_taken(arg_branch: Arg) -> Message {
     Message { key: "error-worktree-branch-taken".into(), args: [("branch".into(), arg_branch)].into() }
+}
+
+pub fn error_names_failed(arg_detail: Arg) -> Message {
+    Message { key: "error-names-failed".into(), args: [("detail".into(), arg_detail)].into() }
+}
+
+pub fn error_names_late() -> Message {
+    Message { key: "error-names-late".into(), args: [].into() }
+}
+
+pub fn error_worktree_folder_name(arg_name: Arg) -> Message {
+    Message { key: "error-worktree-folder-name".into(), args: [("name".into(), arg_name)].into() }
+}
+
+pub fn error_worktree_folder_taken(arg_name: Arg) -> Message {
+    Message { key: "error-worktree-folder-taken".into(), args: [("name".into(), arg_name)].into() }
 }
 
 pub fn error_worktree_branch_in_use(arg_folder: Arg) -> Message {

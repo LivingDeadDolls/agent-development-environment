@@ -217,7 +217,8 @@ export function prepare() {
     exit ;;
   # ブラウザーでログインするふり。bin/hold がある間は、終わらない
   "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
-  *--system-prompt*) echo fix/named; exit ;;
+  # 名前の生成。bin/no-names がある間は、断る
+  *--json-schema*) [ ! -e ${bin}/no-names ] || { echo '{"is_error":true,"result":"not today"}'; exit 1; }; echo '{"structured_output":{"worktree":"named-tree","branch":"fix/named"}}'; exit ;;
   *stream-json*)
     read -r request
     case $request in

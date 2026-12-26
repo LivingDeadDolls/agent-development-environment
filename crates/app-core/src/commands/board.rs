@@ -131,13 +131,15 @@ impl AddTask {
     fn place(&self) -> Option<Place> {
         match self {
             Self { checkout: Some(branch), branch: None, base: None, .. } => {
-                Some(Place::Existing { branch: branch.clone() })
+                Some(Place::Existing { branch: branch.clone(), folder: String::new() })
             }
             Self { checkout: Some(_), .. } | Self { prompt: Some(_), agent: None, .. } => None,
             Self { worktree: false, branch: None, base: None, .. } => Some(Place::Project),
-            Self { branch, base, .. } => {
-                Some(Place::New { branch: branch.clone().unwrap_or_default(), base: base.clone().unwrap_or_default() })
-            }
+            Self { branch, base, .. } => Some(Place::New {
+                branch: branch.clone().unwrap_or_default(),
+                base: base.clone().unwrap_or_default(),
+                folder: String::new(),
+            }),
         }
     }
 }

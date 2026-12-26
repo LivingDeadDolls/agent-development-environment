@@ -82,16 +82,17 @@ pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, S
     said(program, command(program, cwd, env).args(args).output())
 }
 
-/// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める（決めた間隔で動かすものが、たまっていかないように）。
+/// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める。
 pub fn read_within(
     limit: Duration,
     program: &Path,
+    args: &[&str],
     cwd: &Path,
     env: &BTreeMap<String, String>,
 ) -> Result<String, String> {
     let mut command = command(program, cwd, env);
     // 止めるときに、中で動かしたものを、まとめて指せるように
-    command.process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.args(args).process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
     let output = command.spawn().and_then(|script| {
         let id = script.id();
         let (ended, end) = channel::<()>();
@@ -300,7 +301,7 @@ mod tests {
         let go = |body: &str, limit| {
             std::fs::write(&script, format!("#!/bin/sh\n{body}")).unwrap();
             std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
-            read_within(Duration::from_secs(limit), &script, root.path(), &env)
+            read_within(Duration::from_secs(limit), &script, &[], root.path(), &env)
         };
         assert_eq!(go("echo a", 60), Ok("a".into()));
         assert_eq!(go("echo why >&2; exit 1", 60), Err("why".into()));

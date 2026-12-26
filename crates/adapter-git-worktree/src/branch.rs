@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use task::{Base, Branch, Known, WorktreeError};
+use task::{Base, Branch, Known, Names, WorktreeError};
 
 use crate::git::{exists, git, git_offline, split, tracked, trees};
 
@@ -16,13 +16,20 @@ pub struct Target {
 }
 
 impl Target {
-    /// `used` は、もう使っているフォルダの名前か。名前が使えなければ断る。
+    /// `named` は、決めてあるフォルダの名前。空なら、ブランチの名前から付ける。`used` は、もう使っているフォルダの名前か。
+    /// 名前が使えなければ断る。
     pub fn choose(
         project: &Path,
         base: &Base,
         branch: Branch,
-        used: impl Fn(&str) -> bool,
+        named: &str,
+        used: &dyn Fn(&str) -> bool,
     ) -> Result<Self, WorktreeError> {
+        if !named.is_empty() {
+            check_folder(named, used)?;
+            let any = Self::choose(project, base, branch, "", &|_| false)?;
+            return Ok(Self { folder: named.into(), ..any });
+        }
         let new = |branch: String, folder| {
             let make = ["branch", "--no-track", "--", &branch, &base.commit].map(str::to_owned).to_vec();
             Self { branch, folder, make: Some(make) }
@@ -33,9 +40,7 @@ impl Target {
                 Ok(new(name.into(), free(&folder(name), used)))
             }
             Branch::Near(text) => {
-                let near = slug(text);
-                let near = if blocked(project, &near) { folder(&near) } else { near };
-                let name = free(&near, |name| taken(project, name) || used(&folder(name)));
+                let name = near(project, text, |name| used(&folder(name)));
                 let folder = folder(&name);
                 Ok(new(name, folder))
             }
@@ -70,6 +75,27 @@ pub fn check_new(project: &Path, branch: &str) -> Result<(), WorktreeError> {
         return Err(WorktreeError::BranchName(branch.into()));
     }
     if taken(project, branch) { Err(WorktreeError::BranchTaken(branch.into())) } else { Ok(()) }
+}
+
+/// `text` を元にした、新しく作れるブランチの名前。
+fn near(project: &Path, text: &str, used: impl Fn(&str) -> bool) -> String {
+    let near = slug(text);
+    let near = if blocked(project, &near) { folder(&near) } else { near };
+    free(&near, |name| taken(project, name) || used(name))
+}
+
+/// 名前の案を、そのまま作れる形にする。
+pub fn usable(project: &Path, names: &Names, used: impl Fn(&str) -> bool) -> Names {
+    Names { worktree: free(&folder(&slug(&names.worktree)), used), branch: near(project, &names.branch, |_| false) }
+}
+
+/// 新しいフォルダに使える名前か。「.」で始まるものは隠れてしまい、「:」は Finder で「/」に見える。
+pub fn check_folder(name: &str, used: impl Fn(&str) -> bool) -> Result<(), WorktreeError> {
+    let odd = |c: char| c.is_control() || matches!(c, '/' | ':');
+    if name.starts_with(['.', '-']) || name.contains(odd) || name.len() > 200 {
+        return Err(WorktreeError::FolderName(name.into()));
+    }
+    if used(name) { Err(WorktreeError::FolderTaken(name.into())) } else { Ok(()) }
 }
 
 /// ブランチの名前に使える部分だけを残す。日本語だけの題名などで空になったら task。

@@ -392,7 +392,7 @@ mod tests {
         assert_eq!(db.set_project_icon(api, Some("/w/logo.png")), Ok(true));
         assert_eq!(db.add_project("/w/web").unwrap(), web);
         let launch = task::Launch { command: "x.start".into(), prompt: "直して\n\"急ぎ\"".into() };
-        let place = task::Place::New { branch: "fix/a".into(), base: "origin/dev".into() };
+        let place = task::Place::New { branch: "fix/a".into(), base: "origin/dev".into(), folder: "見本".into() };
         let plan = Plan { place, launch: Some(launch) };
         let task = db.add_task(api, "ログインを直す", Some(&plan)).unwrap();
         let folder = "/w/api.worktrees/a";

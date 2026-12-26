@@ -480,17 +480,23 @@ mod tests {
         run("plugin.enable", json!({ "plugin": "x" })).unwrap();
         run("config.set", json!({ "key": "plugins.x.word", "value": "own", "project": project })).unwrap();
         assert_eq!(run("x.go", json!({ "task": task })).unwrap(), json!(format!("own {}", folder.display())));
-        // ブランチの名前を付けるプラグインがあれば、付けてもらう。使えない文字は直す
+        // 名前を付けるプラグインは、設定がオンの間だけ使える。使えない文字は直し、もうある名前には番号を付ける
+        let of = serde_json::from_value(project.clone()).unwrap();
+        assert_eq!(core.namers(of).unwrap(), Vec::<String>::new());
+        let names = "[names]\nrun = 'go.sh'\nsetting = 'ai'\n[[settings]]\nkey = 'ai'\ntitle = 'A'\ndefault = true\nproject = true\n";
+        std::fs::write(plugin.join("plugin.toml"), format!("{manifest}{names}")).unwrap();
         let namer = |body: &str| {
-            std::fs::write(plugin.join("plugin.toml"), format!("branch_run = 'go.sh'\n{manifest}")).unwrap();
             std::fs::write(plugin.join("go.sh"), format!("#!/bin/sh\n{body}")).unwrap();
-            let named = run("task.add", json!({ "title": "n", "project": project, "worktree": true })).unwrap();
-            let all = run("task.list", Value::Null).unwrap();
-            run("task.remove", json!({ "task": named })).unwrap();
-            all.as_array().unwrap().last().unwrap()["folder"].as_str().unwrap().rsplit('/').next().unwrap().to_owned()
+            let named = core.generate_names(of, "x", " n ");
+            named.map(|names| [names.worktree, names.branch]).map_err(|e| e.key)
         };
-        assert_eq!(namer("echo \"$PLUGIN_WORD/$1 x\""), "own-n-x");
-        assert_eq!([namer("exit 1"), namer("")], ["n", "n"], "付けられなければ、題名から");
+        assert_eq!(core.namers(of).unwrap(), ["x"]);
+        assert_eq!(namer("echo \"Fix/A\"; echo \"$PLUGIN_WORD/$1 x\""), Ok(["fix-a-2".into(), "own/n-x".into()]));
+        assert_eq!(namer("echo a; echo fix/a"), Ok(["a".into(), "fix/a-2".into()]));
+        assert_eq!([namer("echo no >&2; exit 1"), namer("echo a")], [(); 2].map(|()| Err("error-names-failed".into())));
+        assert_eq!(namer("sleep 60"), Err("error-names-late".into()));
+        run("config.set", json!({ "key": "plugins.x.ai", "value": "false", "project": project })).unwrap();
+        assert_eq!((core.namers(of).unwrap().len(), namer("echo a; echo b")), (0, Err("error-plugin-off".into())));
         // 失うものがあれば、タスクも残る
         std::fs::write(folder.join("new"), "").unwrap();
         let refused = run("task.remove", json!({ "task": task, "force": true }));

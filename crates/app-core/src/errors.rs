@@ -36,6 +36,8 @@ fn worktree_error(e: WorktreeError) -> Message {
         WorktreeError::Unavailable => phrases::error_worktree_unavailable(),
         WorktreeError::BranchName(name) => phrases::error_worktree_branch_name(Arg::Text(name)),
         WorktreeError::BranchTaken(name) => phrases::error_worktree_branch_taken(Arg::Text(name)),
+        WorktreeError::FolderName(name) => phrases::error_worktree_folder_name(Arg::Text(name)),
+        WorktreeError::FolderTaken(name) => phrases::error_worktree_folder_taken(Arg::Text(name)),
         WorktreeError::BranchInUse(folder) => phrases::error_worktree_branch_in_use(Arg::Text(folder)),
         WorktreeError::UnknownBase(name) => phrases::error_worktree_base(Arg::Text(name)),
         WorktreeError::NotCommitted(folder) => phrases::error_worktree_not_committed(Arg::Text(folder)),

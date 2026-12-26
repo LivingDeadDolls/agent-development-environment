@@ -3,8 +3,12 @@ name = "Claude Code"
 version = "1.0.0"
 detail = { ja = "Claude Code をタブで開きます。", en = "Opens Claude Code in a tab." }
 programs = ["claude"]
-branch_run = "./branch.sh"
 skill_folder = "~/.claude/skills"
+
+# 「新しいタスク」で、名前を生成するボタン
+[names]
+run = "./names.sh"
+setting = "generate_names"
 
 # タブの claude に、このアプリの操作のしかた（スキル）と、会話を覚える hook を読ませる。利用者の ~/.claude は変えない。
 # mod（hooks.json の modules）は入れない。claude は、読み込んだ mod のフォルダに型の宣言を書くので、.app の署名が壊れる
@@ -98,9 +102,9 @@ detail = { ja = "アカウントのページとメニューに、利用枠の使
 default = true
 
 [[settings]]
-key = "name_branches"
-title = { ja = "ブランチ名を自動生成", en = "Name branches" }
-detail = { ja = "ワークツリーの作成時に、タスク名を Claude に送って生成します。", en = "Sends the task name to Claude to name the branch of a new worktree." }
+key = "generate_names"
+title = { ja = "AI で名前を生成", en = "Generate names with AI" }
+detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名を生成するボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
 default = true
 project = true
 
