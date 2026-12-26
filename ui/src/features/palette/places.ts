@@ -4,7 +4,7 @@ import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
 import { nameOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
-import { projectLabel, type Task } from '../../domain/workspace.ts';
+import { projectLabel } from '../../domain/workspace.ts';
 
 /** 打つ前に出す数 */
 const FIRST = 6;
@@ -78,7 +78,7 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
     async load() {
       const { projects, tasks } = workspace.board;
       const all = await layouts.tabs();
-      const byTask = new Map<number, Task>();
+      const byTask = new Map<number, (typeof tasks)[number]>();
       for (const task of tasks) byTask.set(task.id, task);
       const byProject = new Map(projects.map((project) => [project.id, project]));
 
