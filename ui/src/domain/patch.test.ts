@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changedPart, changesIn, diffData, diffRows, gapsOf, linesOf, pairsOf, type DiffRow, type Hunk, type Line, type Opened, type Patch } from './patch.ts';
+import { changedPart, changeIn, diffData, diffRows, gapsOf, isChanged, linesOf, pairsOf, type DiffRow, type Hunk, type Line, type Opened, type Patch } from './patch.ts';
 
 const hunk = (old: number, now: number, ...lines: string[]): Hunk => ({ old, new: now, title: 'f()', lines });
 const shown = (line: Line | null) => (line ? `${line.old ?? ''}|${line.new ?? ''}|${line.kind === 'same' ? ' ' : line.kind === 'add' ? '+' : '-'}${line.text}${line.open ? '⏎' : ''}` : '');
@@ -64,9 +64,37 @@ test('隠れている行を、上からも下からも、少しずつ開ける',
   assert.deepEqual(diffRows(one, true, [{ from: 9, to: 9 }], text).slice(0, 2).map(row), ['⋯1|1|8', '9|9| 9  9|9| 9']);
 });
 
+/** どこから送っても、今の行を除いた一番近い始まりに移る。読み直す前の、もう無い行からも。 */
+function checkSteps(rows: Parameters<typeof changeIn>[0], starts: number[]) {
+  assert.equal(rows.some(isChanged), starts.length > 0);
+  for (const from of [-1, ...rows.keys(), rows.length + 10, Infinity]) {
+    assert.equal(changeIn(rows, from, 1), starts.find((i) => i > from), `${from} →`);
+    assert.equal(changeIn(rows, from, -1), starts.findLast((i) => i < from), `${from} ←`);
+  }
+}
+
 test('変更箇所の始まりが分かり、行の終わりの CR は、片方だけにあるときに見せる', () => {
   const rows = diffRows(patch(hunk(1, 1, ' a\r', '-b\r', '+B\r', ' c', '-d', '+d\r')), false);
   assert.deepEqual(rows.map(row), ['1|1| a', '2||-b', '|2|+B', '3|3| c', '4||-d', '|4|+d\r']);
-  assert.deepEqual(changesIn(rows), [1, 4]);
-  assert.deepEqual(changesIn(diffRows(patch(hunk(1, 1, ' a', '-b', '+B', ' c', '-d')), true)), [1, 3]);
+  checkSteps(rows, [1, 4]);
+  checkSteps(diffRows(patch(hunk(1, 1, ' a', '-b', '+B', ' c', '-d')), true), [1, 3]);
+});
+
+test('変更箇所を前後に移るとき、メモと書く欄は飛ばし、隠れた行で区切る', () => {
+  checkSteps([], []);
+  for (const split of [false, true]) {
+    const rows = diffRows(patch(hunk(1, 1, '+a', '+b'), hunk(10, 12, '-c')), split);
+    checkSteps(rows, [0, 3]);
+    checkSteps([{ type: 'write' }, rows[0]!, { type: 'note' }, { type: 'write' }, ...rows.slice(1)], [1, 6]);
+    checkSteps([...diffRows(patch(hunk(2, 2, ' a')), split), { type: 'note' }, { type: 'write' }], []);
+  }
+});
+
+test('近くに変更箇所があれば、ファイルの端まで探さない', () => {
+  const rows = diffRows(patch(hunk(1, 1, ' a', ' b', '+c', ' d', '+e', ' f')), false);
+  const outside = { get: () => assert.fail('移動先より遠い行を読んだ') };
+  Object.defineProperty(rows, 0, outside);
+  Object.defineProperty(rows, rows.length - 1, outside);
+  assert.equal(changeIn(rows, 2, 1), 4);
+  assert.equal(changeIn(rows, 4, -1), 2);
 });
