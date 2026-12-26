@@ -20,6 +20,12 @@ pub trait Worktrees: Send + Sync {
     /// 起点にするコミット。`from` は、ブランチかコミットで、空なら origin の既定のブランチ。
     /// ネットワークの先に聞くので、時間がかかることがある。
     fn base(&self, project: &Path, from: &str, stop: &AtomicBool) -> Result<Base, WorktreeError>;
+    /// これから `from`（`base` と同じ）で作りそうなので、先に用意しておく。使わなければ、しばらくして消す。
+    fn prepare(&self, _project: &Path, _from: &str) -> Result<(), WorktreeError> {
+        Ok(())
+    }
+    /// アプリを終える。用意しておいて、使わなかったものを片付ける。
+    fn end(&self) {}
     /// 名前の案を、新しく作るときにそのまま使える形にする（使えない文字を除き、もうあれば番号を付ける）。
     fn usable(&self, project: &Path, names: Names) -> Result<Names, WorktreeError>;
     /// ブランチとフォルダを作り、git が無視しているもののうち、写すと決めてあるものを写す。失敗したら、何も残さない。

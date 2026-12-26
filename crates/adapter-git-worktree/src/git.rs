@@ -71,6 +71,19 @@ fn read(mut git: Command) -> Result<Vec<u8>, String> {
     if out.status.success() { Ok(out.stdout) } else { Err(text(&out.stderr)) }
 }
 
+/// ファイルを並べて取り出すための引数（1 つずつの半分ほどの時間で済む）。利用者が数を決めていれば、そのまま。
+pub fn parallel(folder: &Path) -> Vec<&'static str> {
+    let chosen = git(folder, &["config", "--get", "checkout.workers"]).is_ok();
+    if chosen { vec![] } else { vec!["-c", "checkout.workers=4"] }
+}
+
+/// `git hook run` のある版（2.36 から）か。
+pub fn runs_hooks(folder: &Path) -> bool {
+    let version = git(folder, &["version"]).unwrap_or_default();
+    let mut numbers = version.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse::<u32>().ok());
+    (numbers.next(), numbers.next()) >= (Some(2), Some(36))
+}
+
 pub fn stopped(stop: &AtomicBool) -> bool {
     stop.load(Ordering::Relaxed)
 }

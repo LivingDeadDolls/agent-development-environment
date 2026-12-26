@@ -1,5 +1,6 @@
 //! タスクごとの作業フォルダを、git の worktree で用意する。
 
+mod ahead;
 mod branch;
 mod git;
 mod include;
@@ -9,19 +10,21 @@ mod shelf;
 mod source;
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::{Mutex, MutexGuard, TryLockError, atomic::AtomicBool},
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Mutex, MutexGuard, PoisonError, TryLockError, atomic::AtomicBool},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 pub use scripts::{CLEANUP, SETUP, Script, Scripts, Setup};
 pub use source::{CloneError, clone, init, name_of, repositories};
 
+use ahead::Ahead;
 use branch::Target;
 use git::{
-    LOOK, Tree, default_branch, exists, fetch, fetch_all, git, git_offline, git_until, real, split, stopped, tracked,
-    trees,
+    LOOK, Tree, default_branch, exists, fetch, fetch_all, git, git_offline, git_until, parallel, real, split, stopped,
+    tracked, trees,
 };
 use task::{Base, Branch, Known, Made, Names, Place, WorktreeError, Worktrees};
 
@@ -30,6 +33,9 @@ const ROOT: &str = ".worktrees";
 /// 登録の置き場所に置く、ブランチの覚え書き。作ったものなら、起点のコミットとブランチの名前を 1 行ずつ。初めからあったものなら、空。
 /// 前の版で作ったものには、名前が無い（フォルダが、ブランチの名前のとおり）。
 const BRANCH: &str = "task-branch";
+
+/// これより前に取ったものは、最新とみなさず、取り直す。
+const FRESH: Duration = Duration::from_secs(60);
 
 /// プロジェクトのフォルダ → worktree を置くと決めてある場所。
 type Chosen = Box<dyn Fn(&Path) -> Option<PathBuf> + Send + Sync>;
@@ -41,10 +47,13 @@ pub struct GitWorktrees {
     turn: Mutex<()>,
     /// 同時に取りに行くと、片方が失敗する
     fetching: Mutex<()>,
+    /// 最新のものを取れたとき。プロジェクトのフォルダと、手元での名前（全部を取ったなら空）ごと
+    fetched: Mutex<HashMap<(PathBuf, String), Instant>>,
+    ahead: Ahead,
 }
 
 /// 順番を待つ。やめさせられたら None。
-fn wait_for<'a>(turn: &'a Mutex<()>, stop: &AtomicBool) -> Option<MutexGuard<'a, ()>> {
+fn wait_for<'a, T>(turn: &'a Mutex<T>, stop: &AtomicBool) -> Option<MutexGuard<'a, T>> {
     loop {
         match turn.try_lock() {
             Ok(turn) => return Some(turn),
@@ -88,6 +97,19 @@ fn registration(project: &Path, tree: &Tree) -> Option<PathBuf> {
     std::fs::read_dir(all).ok()?.flatten().map(|entry| entry.path()).find(mine)
 }
 
+/// 用意してあったものを、ブランチ `branch` の worktree にする。`git worktree add` と同じになるように、フックも動かす。
+/// やめさせられたら false。
+fn adopt(folder: &Path, branch: &str, stop: &AtomicBool) -> Result<bool, String> {
+    let name = format!("refs/heads/{branch}");
+    let commit = git(folder, &["rev-parse", &format!("{name}^{{commit}}")])?;
+    if !ahead::settle(folder, &commit, stop)? {
+        return Ok(false);
+    }
+    git(folder, &["symbolic-ref", "HEAD", &name])?;
+    let hook = ["hook", "run", "--ignore-missing", "post-checkout", "--", &"0".repeat(commit.len()), &commit, "1"];
+    git_until(folder, &hook, stop, None, |_| {})
+}
+
 /// 片付けるもの。
 struct Found {
     /// 登録。もう手で外されていれば None
@@ -100,6 +122,22 @@ impl GitWorktrees {
     /// `chosen` は、プロジェクトのフォルダから、worktree を置く場所を引くもの。無ければ、リポジトリの隣に置く。
     pub fn new(chosen: impl Fn(&Path) -> Option<PathBuf> + Send + Sync + 'static) -> Self {
         Self { chosen: Some(Box::new(chosen)), ..Self::default() }
+    }
+
+    /// 取れたら、始めたときを覚える。`name` は、手元での名前。
+    fn fetched(&self, project: &Path, name: &str, start: Instant, done: bool) -> bool {
+        if done {
+            let mut all = self.fetched.lock().unwrap_or_else(PoisonError::into_inner);
+            all.insert((project.into(), name.into()), start);
+        }
+        done
+    }
+
+    /// 取ったばかりか。
+    fn is_fresh(&self, project: &Path, name: &str) -> bool {
+        let all = self.fetched.lock().unwrap_or_else(PoisonError::into_inner);
+        let recent = |name: &str| all.get(&(project.into(), name.into())).is_some_and(|at| at.elapsed() < FRESH);
+        recent(name) || recent("")
     }
 
     /// リポジトリの一番上のフォルダと、worktree を置くフォルダ。決めてある場所には、いくつものリポジトリのものが
@@ -176,7 +214,17 @@ impl Worktrees for GitWorktrees {
     fn refresh(&self, project: &Path) -> bool {
         let on = AtomicBool::new(false);
         let _turn = wait_for(&self.fetching, &on);
-        fetch_all(project, &on)
+        self.fetched(project, "", Instant::now(), fetch_all(project, &on))
+    }
+
+    fn prepare(&self, project: &Path, from: &str) -> Result<(), WorktreeError> {
+        let base = self.base(project, from, &AtomicBool::new(false))?;
+        let [top, root] = self.places(project)?;
+        self.ahead.prepare(&top, &root, &base)
+    }
+
+    fn end(&self) {
+        self.ahead.end();
     }
 
     fn check_place(&self, project: &Path, place: &Place) -> Result<(), WorktreeError> {
@@ -219,13 +267,15 @@ impl Worktrees for GitWorktrees {
             return Ok(Base { commit: branch::commit(project, from).ok_or_else(unknown)?, stale: false });
         };
         let turn = wait_for(&self.fetching, stop).ok_or(WorktreeError::Stopped)?;
-        let stale = !fetch(project, &remote, &branch, stop);
+        let name = tracked(&remote, &branch);
+        let latest = self.is_fresh(project, &name)
+            || self.fetched(project, &name, Instant::now(), fetch(project, &remote, &branch, stop));
         drop(turn);
         if stopped(stop) {
             return Err(WorktreeError::Stopped);
         }
-        let commit = branch::commit(project, &tracked(&remote, &branch)).ok_or_else(unknown)?;
-        Ok(Base { commit, stale })
+        let commit = branch::commit(project, &name).ok_or_else(unknown)?;
+        Ok(Base { commit, stale: !latest })
     }
 
     fn usable(&self, project: &Path, names: Names) -> Result<Names, WorktreeError> {
@@ -262,7 +312,14 @@ impl Worktrees for GitWorktrees {
         drop(turn);
         let fill = || {
             branched.transpose()?;
-            let added = git_until(project, &["worktree", "add", "--quiet", &shown, &branch], stop, None, |_| {});
+            let added = if self.ahead.take(&top, &folder, stop) {
+                adopt(&folder, &branch, stop)
+            } else if stopped(stop) {
+                Ok(false)
+            } else {
+                let add = [&parallel(project)[..], &["worktree", "add", "--quiet", &shown, &branch]].concat();
+                git_until(project, &add, stop, None, |_| {})
+            };
             if !added.map_err(WorktreeError::Failed)? {
                 return Err(WorktreeError::Stopped);
             }

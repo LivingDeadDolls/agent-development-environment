@@ -204,7 +204,7 @@
       </div>
     {/each}
   </div>
-  {#if !rows.length && none}<p role="status">{#if loading}<Spinner size={12} />{/if}{none}</p>{/if}
+  {#if !rows.length && none}<p role="status">{#if loading}<Spinner />{/if}{none}</p>{/if}
 </dialog>
 
 <style>

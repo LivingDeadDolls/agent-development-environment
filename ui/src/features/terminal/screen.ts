@@ -74,8 +74,8 @@ const LARGEST = 1000;
 /** 描画を失ったときに、すぐ作り直してよい間隔（ms）。見えている画面だけで上限を超えていると、作り直すたびにほかの画面が失われる */
 const RETRY = 10_000;
 
-// shortcut: 日本語の大きさは Menlo の幅に合わせてある（app.css の Terminal CJK）。幅の違うフォントでは、日本語の字間が変わる
-const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: font_size, lineHeight: line_height });
+/** 設定のフォントが無ければ、app.css の --mono */
+const fonts = ({ font, font_size, line_height }: TerminalConfig) => ({ fontFamily: `${font && `'${font}', `}${getComputedStyle(document.documentElement).getPropertyValue('--mono')}`, fontSize: font_size, lineHeight: line_height });
 /** 描画を作り直さずに変えられるもの。遡れる行が 0 だと、xterm.js は、幅を狭めたときに最後の行を見せない */
 const options = ({ option_as_alt, cursor, cursor_blink, scrollback }: TerminalConfig) => ({ macOptionIsMeta: option_as_alt, cursorStyle: cursor, cursorBlink: cursor_blink, scrollback: Math.max(scrollback, 1) });
 
@@ -129,6 +129,9 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
   const term = new Terminal({
     ...fonts(config),
     ...options(config),
+    // 変換中の文字（Terminal.svelte の composition-view）も、同じ太さにする
+    fontWeight: 500,
+    fontWeightBold: 700,
     rightClickSelectsWord: false,
     theme: theme(),
     // 塗らない分、描くのが重くなるので、要るときだけ

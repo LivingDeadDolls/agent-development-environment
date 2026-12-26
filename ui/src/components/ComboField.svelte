@@ -143,7 +143,7 @@
         <span>{option.value}</span>{#if option.detail}<small>{option.detail}</small>{/if}
       </button>
     {/each}
-    {#if note}<p role="status">{#if loading}<Spinner size={12} />{/if}{note}</p>{/if}
+    {#if note}<p role="status">{#if loading}<Spinner />{/if}{note}</p>{/if}
   {/if}
 </div>
 

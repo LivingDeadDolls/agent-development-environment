@@ -508,6 +508,7 @@ impl Core {
         self.cloning.stop(None);
         if let Ok(tasks) = self.tasks() {
             tasks.stop_making(None);
+            tasks.end();
         }
     }
 

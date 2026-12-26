@@ -94,7 +94,7 @@
   }
 
   .hit {
-    font-family: Menlo, 'Terminal CJK', monospace;
+    font-family: var(--mono);
     font-size: var(--text-s);
   }
 

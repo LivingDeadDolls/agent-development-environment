@@ -415,7 +415,7 @@ impl Default for Terminal {
         Self {
             shell: String::new(),
             font: String::new(),
-            font_size: 12,
+            font_size: 14,
             line_height: 1.0,
             padding: 8,
             cursor: Cursor::Block,

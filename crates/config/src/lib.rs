@@ -201,12 +201,12 @@ mod tests {
         assert_eq!(config, Config::default());
         settings.save(config.clone()).unwrap();
         assert_eq!(file.read().unwrap(), "");
-        config.terminal.font_size = 14;
+        config.terminal.font_size = 12;
         config.terminal.font = "SF Mono".into();
         settings.save(config.clone()).unwrap();
-        assert_eq!(file.read().unwrap(), "[terminal]\nfont = \"SF Mono\"\nfont_size = 14\n");
+        assert_eq!(file.read().unwrap(), "[terminal]\nfont = \"SF Mono\"\nfont_size = 12\n");
         assert_eq!(settings.get().unwrap(), config);
-        config.terminal.font_size = 12;
+        config.terminal.font_size = 14;
         settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), "[terminal]\nfont = \"SF Mono\"\n");
     }

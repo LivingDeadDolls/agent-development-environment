@@ -131,6 +131,16 @@ impl Tasks {
         Ok(self.worktrees.refresh(Path::new(&self.project_path(project)?)))
     }
 
+    /// これから worktree を作りそうなので、先に用意しておく。
+    pub fn prepare(&self, project: ProjectId, from: &str) -> Result<(), TaskError> {
+        Ok(self.worktrees.prepare(Path::new(&self.project_path(project)?), from.trim())?)
+    }
+
+    /// アプリを終える。用意しておいて、使わなかったものを片付ける。
+    pub fn end(&self) {
+        self.worktrees.end();
+    }
+
     /// 名前の案を、そのまま使える形にする。
     pub fn usable_names(&self, project: ProjectId, names: Names) -> Result<Names, TaskError> {
         Ok(self.worktrees.usable(Path::new(&self.project_path(project)?), names)?)

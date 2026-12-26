@@ -209,6 +209,9 @@ fn work_starts_from_the_newest_default_branch_of_origin() {
     assert_eq!(run(&near(&project, "a"), &["rev-parse", "HEAD"]), newest);
     // つながらない
     std::fs::rename(&origin, root.path().join("moved")).unwrap();
+    let again = trees.base(&project, "", &GO);
+    assert_eq!(again, Ok(Base { commit: newest.clone(), stale: false }), "取ったばかりなら、取り直さない");
+    trees.fetched.lock().unwrap().clear();
     assert_eq!(trees.base(&project, "", &GO), Ok(Base { commit: newest, stale: true }));
     // origin が無い
     let alone = root.path().join("alone");
@@ -904,4 +907,97 @@ fn looking_at_a_project_never_runs_a_program_it_names() {
     std::fs::remove_file(project.join(".git/objects").join(&tree[..2]).join(&tree[2..])).unwrap();
     assert!(!GitWorktrees::default().available(&project));
     assert!(!ran.exists());
+}
+
+/// 用意してあるもの。
+fn prepared(project: &Path) -> Vec<PathBuf> {
+    let root = project.with_file_name("web app.worktrees");
+    let all = std::fs::read_dir(root).into_iter().flatten().flatten().map(|entry| entry.path());
+    all.filter(|path| path.file_name().unwrap().to_str().unwrap().starts_with(".preparing-")).collect()
+}
+
+#[test]
+fn what_was_prepared_becomes_the_same_as_one_made_from_scratch() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    hook(
+        &project,
+        "echo \"$1 $2 $3 $(pwd -P) $(git branch --show-current)\" >> \"$(git rev-parse --git-common-dir)/ran\"",
+    );
+    let ran = || std::fs::read_to_string(project.join(".git/ran")).unwrap_or_default();
+    let trees = GitWorktrees::default();
+    let make = |from: &str, branch| {
+        let made = trees.create(&project, &trees.base(&project, from, &GO).unwrap(), branch, "", &GO).unwrap();
+        PathBuf::from(made.folder)
+    };
+    let scratch = make("", Branch::Exact("a"));
+    let line = ran();
+    std::fs::remove_file(project.join(".git/ran")).unwrap();
+
+    trees.prepare(&project, "").unwrap();
+    let ready = prepared(&project);
+    assert_eq!((ready.len(), ran().as_str()), (1, ""), "フックは、使うときまで動かさない");
+    trees.prepare(&project, "origin/main").unwrap();
+    assert_eq!(prepared(&project), ready, "同じものを使い回す");
+    let taken = make("", Branch::Exact("b"));
+    assert_eq!(prepared(&project), Vec::<PathBuf>::new());
+    assert_eq!(ran(), line.replace("/a b\n", "/b b\n").replace("/a a\n", "/b b\n"));
+    for tree in [&scratch, &taken] {
+        assert_eq!(run(tree, &["status", "--porcelain"]), "");
+        assert_eq!(std::fs::read_to_string(tree.join("packages/a/x")).unwrap(), "1");
+    }
+    check(&project, &taken).unwrap();
+    trees.remove(&project, &taken).unwrap();
+    assert!(!exists(&project, "refs/heads/b"), "作ったブランチとして、一緒に消える");
+}
+
+#[test]
+fn what_was_prepared_is_brought_to_the_commit_it_is_made_from() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, origin) = with_origin(root.path());
+    run(&project, &["checkout", "-q", "-b", "dev"]);
+    std::fs::write(project.join("packages/a/x"), "2").unwrap();
+    std::fs::write(project.join("new"), "n").unwrap();
+    run(&project, &["add", "."]);
+    run(&project, &["commit", "-qm", "second"]);
+    let trees = GitWorktrees::default();
+    trees.prepare(&project, "").unwrap();
+    // 別のブランチの続きをする
+    run(&project, &["checkout", "-q", "main"]);
+    let base = trees.base(&project, "dev", &GO).unwrap();
+    let made = PathBuf::from(trees.create(&project, &base, Branch::Existing("dev"), "", &GO).unwrap().folder);
+    let read = |name: &str| std::fs::read_to_string(made.join(name)).unwrap();
+    assert_eq!(
+        (read("packages/a/x"), read("new"), run(&made, &["status", "--porcelain"])),
+        ("2".into(), "n".into(), String::new())
+    );
+    assert_eq!(run(&made, &["branch", "--show-current"]), "dev");
+    // 用意した後で origin が進んだ。取ってから時間がたっていれば、取り直して、そこに合わせる
+    trees.prepare(&project, "").unwrap();
+    run(&project, &["push", "-q", origin.to_str().unwrap(), "dev:main"]);
+    trees.fetched.lock().unwrap().clear();
+    let made = trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Exact("late"), "", &GO);
+    assert_eq!(std::fs::read_to_string(PathBuf::from(made.unwrap().folder).join("new")).unwrap(), "n");
+}
+
+#[test]
+fn what_was_prepared_and_not_used_leaves_nothing() {
+    let root = tempfile::tempdir().unwrap();
+    let project = repository(root.path());
+    let trees = GitWorktrees::default();
+    trees.prepare(&project, "").unwrap();
+    let left = prepared(&project).remove(0);
+    // 落ちたアプリが残したもの（使われていないプロセスの番号）
+    let old = left.with_file_name(".preparing-999999-1");
+    run(&project, &["worktree", "add", "-q", "--detach", old.to_str().unwrap()]);
+    trees.create(&project, &trees.base(&project, "", &GO).unwrap(), Branch::Exact("a"), "", &GO).unwrap();
+    trees.prepare(&project, "").unwrap();
+    assert_eq!(prepared(&project).len(), 1, "落ちたアプリのものは、次に用意するときに消す");
+    trees.end();
+    assert_eq!(prepared(&project), Vec::<PathBuf>::new());
+    let registered = run(&project, &["worktree", "list"]);
+    assert_eq!(registered.lines().count(), 2, "{registered}");
+    // 終えた後は、もう用意しない
+    trees.prepare(&project, "").unwrap();
+    assert_eq!(prepared(&project), Vec::<PathBuf>::new());
 }

@@ -14,6 +14,7 @@ export const tauriWorkspace: WorkspacePort = {
   defaultBase: (project) => invoke('default_base', { project }),
   homeTask: (project) => invoke('home_task', { project }),
   fetchBranches: (project) => invoke('fetch_branches', { project }),
+  prepareWorktree: (project, base) => invoke('prepare_worktree', { project, base }),
   addTask: (project, title, plan) => invoke('add_task', { project, title, plan }),
   resumeTask: (task, skip) => invoke('resume_task', { task, skip }),
   renameTask: (task, title) => invoke('rename_task', { task, title }),

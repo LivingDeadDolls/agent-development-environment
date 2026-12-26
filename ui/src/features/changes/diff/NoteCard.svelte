@@ -68,7 +68,7 @@
     border-radius: var(--radius-s);
     background: var(--raised);
     color: var(--muted);
-    font-family: Menlo, 'Terminal CJK', monospace;
+    font-family: var(--mono);
     font-size: var(--text-s);
     tab-size: 4;
   }

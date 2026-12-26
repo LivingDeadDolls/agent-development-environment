@@ -87,6 +87,11 @@ impl Core {
         self.tasks()?.fetch_branches(project).map_err(task_error)
     }
 
+    /// これから、`base` から worktree を作りそうなので、先に用意しておく。
+    pub fn prepare_worktree(&self, project: ProjectId, base: &str) -> Result<(), Message> {
+        self.tasks()?.prepare(project, base).map_err(task_error)
+    }
+
     /// 一覧に足す。`making` のあるものは、まだ使えない。続けて、別のスレッドで `make_task` を呼ぶ。
     pub fn new_task(&self, project: ProjectId, title: &str, plan: Plan) -> Result<Task, Message> {
         self.new_task_by(project, title, plan, &By::default()).map(|(task, _)| task)

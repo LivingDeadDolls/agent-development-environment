@@ -214,6 +214,11 @@ export class Workspace {
     return done;
   }
 
+  /** これから worktree を作りそうなので、先に用意しておく。できなくても、作るときに分かるので、知らせない。 */
+  prepareWorktree(project: number, base: string): void {
+    this.#port.prepareWorktree(project, base).catch(() => {});
+  }
+
   /** タスクを一覧に足し、番号を返す。worktree などは、裏で用意される（Task.making）。失敗したら Message で reject する。 */
   async addTask(project: number, title: string, plan: Plan): Promise<number> {
     const task = await this.#port.addTask(project, title, plan);

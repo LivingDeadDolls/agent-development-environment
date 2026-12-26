@@ -18,7 +18,7 @@
 
 <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
 <button {type} tabindex={0} class={[size, { primary, danger }]} disabled={disabled || busy} aria-busy={busy || undefined} {...rest}>
-  {#if busy}<Spinner size={size === 'tiny' ? 10 : 12} />{:else if icon}<Icon name={icon} size={size === 'tiny' ? 12 : 14} />{/if}{label}
+  {#if busy}<Spinner />{:else if icon}<Icon name={icon} size={size === 'tiny' ? 12 : 14} />{/if}{label}
 </button>
 
 <style>

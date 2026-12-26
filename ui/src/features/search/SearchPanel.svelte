@@ -97,7 +97,7 @@
     <Toggle text="ab|" label={t('find-word')} bind:on={() => query.word, (word) => search.change({ word })} />
     <Toggle text=".*" label={t('find-regex')} bind:on={() => query.regex, (regex) => search.change({ regex })} />
     <span class="count" role="status">
-      {#if search.running && !search.error}<Spinner size={11} />{/if}
+      {#if search.running && !search.error}<Spinner />{/if}
       {#if search.error}{:else if search.count.lines}{t('search-count', search.count)}{:else if search.running}{t('search-running')}{:else if search.done && !search.rows.length}{t('find-none')}{/if}
     </span>
     <IconButton icon="sliders" label={t('search-narrow')} aria-expanded={narrowing} onclick={() => (narrowing = !narrowing)} />

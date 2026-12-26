@@ -52,6 +52,13 @@
   let branch = $state('');
   let fresh = $state(true);
   const branches = new BranchList(workspace);
+  // 名前を決めている間に、裏で用意しておく。起点を打っている途中のものでは、用意しない
+  $effect(() => {
+    const [project, from] = [chosen, base.trim()];
+    if (!worktree || !from) return;
+    const timer = setTimeout(async () => (await possible) && workspace.prepareWorktree(project, from), 300);
+    return () => clearTimeout(timer);
+  });
   /** 名前を生成できるプラグイン */
   let namers = $state.raw<string[]>([]);
   $effect(() => {

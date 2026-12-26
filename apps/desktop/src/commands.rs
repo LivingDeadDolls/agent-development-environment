@@ -356,6 +356,13 @@ pub async fn fetch_branches(handle: AppHandle, project: ProjectId) -> Result<boo
     spawn_blocking(move || handle.state::<Core>().fetch_branches(project)).await.expect("fetch_branches panicked")
 }
 
+/// これから、`base` から worktree を作りそうなので、先に用意しておく。用意できるまで戻らない。
+#[command]
+pub async fn prepare_worktree(handle: AppHandle, project: ProjectId, base: String) -> Result<(), Message> {
+    let prepare = move || handle.state::<Core>().prepare_worktree(project, &base);
+    spawn_blocking(prepare).await.expect("prepare_worktree panicked")
+}
+
 /// ワークツリー名とブランチ名を生成できるプラグイン。
 #[command(async)]
 pub fn namers(core: State<Core>, project: ProjectId) -> Result<Vec<String>, Message> {

@@ -48,7 +48,7 @@
       <ol>
         {#each steps as [name, label], i (name)}
           <li class={{ waiting: i > now }} aria-current={i === now ? 'step' : undefined}>
-            <span>{#if i < now}<Icon name="check" size={13} />{:else if i === now}<Spinner label={t('tab-working')} size={13} />{/if}</span>{label}
+            <span>{#if i < now}<Icon name="check" size={13} />{:else if i === now}<Spinner label={t('tab-working')} />{/if}</span>{label}
           </li>
         {/each}
       </ol>

@@ -297,6 +297,7 @@
   .screen :global(.composition-view) {
     background: var(--panel);
     color: var(--fg);
+    font-weight: 500;
     text-decoration: underline;
     text-underline-offset: 2px;
     /* 既定の nowrap は、端の空白を詰める */
@@ -317,6 +318,10 @@
 
   .screen :global(.composition-tail[hidden]) {
     display: none;
+  }
+
+  .screen :global(.letter) {
+    position: relative;
   }
 
   .screen :global(.clause) {

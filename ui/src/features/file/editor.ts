@@ -79,7 +79,7 @@ const comparing = new Compartment();
 const fonts = (editor: EditorConfig, terminal: TerminalConfig): Extension => {
   const font = editor.font || terminal.font;
   return [
-    EditorView.theme({ '.cm-scroller': { fontFamily: `${font && `'${font}', `}Menlo, 'Terminal CJK', monospace`, fontSize: `${editor.font_size || terminal.font_size}px` } }),
+    EditorView.theme({ '.cm-scroller': { fontFamily: `${font && `'${font}', `}var(--mono)`, fontSize: `${editor.font_size || terminal.font_size}px` } }),
     editor.wrap ? EditorView.lineWrapping : [],
     editor.whitespace ? highlightWhitespace() : [],
   ];

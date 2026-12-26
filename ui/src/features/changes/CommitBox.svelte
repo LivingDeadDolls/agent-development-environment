@@ -73,7 +73,7 @@
     <div class="message"><TextArea label={t('change-message')} placeholder={t('change-message-hint')} bind:value={changes.message} disabled={changes.busy === 'commit'} {onkeydown} /></div>
   {/if}
   {#if doing}
-    <div class="doing" role="status"><Spinner size={12} /><span>{doing}</span><Button label={t('change-stop')} size="small" onclick={changes.stop} /></div>
+    <div class="doing" role="status"><Spinner /><span>{doing}</span><Button label={t('change-stop')} size="small" onclick={changes.stop} /></div>
   {:else if amending || next}
     <Button label={amending || !next ? t('change-amend-submit') : labels(next)} size="wide" primary disabled={!ready} onclick={run} />
   {/if}

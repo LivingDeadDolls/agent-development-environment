@@ -50,7 +50,7 @@
           <div class="text">
             <button type="button" class="name" disabled={saving.now !== 'done'} data-tooltip={saving.file} onclick={() => attempt(pages.port.download('open', saving.id))}>{nameOf(saving)}</button>
             <small>{said[saving.now](saving)}</small>
-            {#if saving.now === 'going' && saving.percent !== null}<Meter ratio={saving.percent} />{:else if saving.now === 'going'}<Spinner size={11} />{/if}
+            {#if saving.now === 'going' && saving.percent !== null}<Meter ratio={saving.percent} />{:else if saving.now === 'going'}<Spinner />{/if}
           </div>
           {#if saving.now === 'going'}
             <IconButton icon="close" size={12} label={t('download-stop')} onclick={() => attempt(pages.port.download('stop', saving.id))} />

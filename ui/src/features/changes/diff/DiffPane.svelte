@@ -245,7 +245,7 @@
       role="region"
       aria-label={scopeLabel(t, at.scope, base)}
       tabindex="-1"
-      style:font-family="{font && `'${font}', `}Menlo, 'Terminal CJK', monospace"
+      style:font-family="{font && `'${font}', `}var(--mono)"
       style:font-size="{size}px"
       onscroll={() => (view.scroll = box?.scrollTop ?? 0)}
       onwheel={() => (spot = null)}

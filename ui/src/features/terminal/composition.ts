@@ -39,6 +39,21 @@ export function installComposition(term: Terminal, signal: AbortSignal): void {
 
   const cell = () => ({ width: screen.clientWidth / term.cols, height: screen.clientHeight / term.rows });
 
+  /** 下の端が、並べた文字の下の線（英字の足もと）に来る、大きさの無いもの */
+  const foot = document.createElement('span');
+  foot.style.display = 'inline-block';
+  const ruler = new OffscreenCanvas(1, 1).getContext('2d')!;
+  const core = (term as unknown as { _core: { unicodeService?: { getStringCellWidth(text: string): number }; _renderService?: { dimensions: { device: { char: { height: number; top: number } } } } } })._core;
+  /** WebGL の描画が文字を置く、下の線の高さ（ますの上から）。文字の高さも下の線も、画素に丸めて決めているので、同じように求める。 */
+  function baseline(): number | null {
+    const char = core._renderService?.dimensions.device.char;
+    if (!char) return null;
+    const { fontSize = 0, fontFamily, fontWeight } = term.options;
+    ruler.font = `${fontWeight} ${fontSize * devicePixelRatio}px ${fontFamily}`;
+    ruler.textBaseline = 'ideographic';
+    return (char.top + char.height - Math.abs(ruler.measureText('W').alphabeticBaseline)) / devicePixelRatio;
+  }
+
   /** 変換中の文字を、今の文節に印を付けて出し直す。 */
   function mark(from = 0, to = 0) {
     const text = view!.textContent;
@@ -51,17 +66,20 @@ export function installComposition(term: Terminal, signal: AbortSignal): void {
 
   /**
    * 字送りを、確定した後のます目に合わせる。ます目は画素に合わせて切り捨てた幅なので、文字の本来の幅で並べると、
-   * 1 文字ごとに右へずれていく。
+   * 1 文字ごとに右へずれていく。縦も、確定した後と同じ高さ（baseline）にそろえる。
    * shortcut: ますの数は xterm.js の内部に聞く。聞けないときは、本来の幅のまま並ぶ
    */
   function align() {
-    const { unicodeService } = (term as unknown as { _core: { unicodeService?: { getStringCellWidth(text: string): number } } })._core;
+    const { unicodeService } = core;
     if (!unicodeService) return;
     const { width } = cell();
     const spans = [...view!.querySelectorAll<HTMLElement>('.letter')];
     // 測り終えてから変える。交互にすると、1 文字ごとに配置の計算が走る
     const natural = spans.map((span) => span.getBoundingClientRect().width);
-    spans.forEach((span, i) => (span.style.letterSpacing = `${unicodeService.getStringCellWidth(span.textContent) * width - natural[i]!}px`));
+    view!.append(foot);
+    const rise = foot.getBoundingClientRect().bottom - view!.getBoundingClientRect().top - (baseline() ?? NaN);
+    foot.remove();
+    spans.forEach((span, i) => Object.assign(span.style, { letterSpacing: `${unicodeService.getStringCellWidth(span.textContent) * width - natural[i]!}px`, bottom: `${rise || 0}px` }));
   }
 
   function place() {
