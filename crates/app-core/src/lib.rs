@@ -1,5 +1,6 @@
 //! 組み立て役。責務の crate と adapter をつなぐ。ロジックは持たない。
 
+mod changes;
 mod commands;
 mod control;
 mod core;

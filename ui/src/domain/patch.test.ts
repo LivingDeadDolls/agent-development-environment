@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { changedPart, changesIn, diffData, diffRows, gapsOf, linesOf, pairsOf, type DiffRow, type Hunk, type Line, type Opened, type Patch } from './patch.ts';
+
+const hunk = (old: number, now: number, ...lines: string[]): Hunk => ({ old, new: now, title: 'f()', lines });
+const shown = (line: Line | null) => (line ? `${line.old ?? ''}|${line.new ?? ''}|${line.kind === 'same' ? ' ' : line.kind === 'add' ? '+' : '-'}${line.text}${line.open ? '⏎' : ''}` : '');
+
+test('行に、両側の番号が付く', () => {
+  const lines = linesOf(hunk(3, 4, ' a', '-b', '-c', '+x', ' d', '+y', '\\ No newline at end of file'));
+  assert.deepEqual(lines.map(shown), ['3|4| a', '4||-b', '5||-c', '|5|+x', '6|6| d', '|7|+y⏎']);
+  assert.deepEqual(pairsOf(lines).map(({ left, right }) => [shown(left), shown(right)]), [
+    ['3|4| a', '3|4| a'],
+    ['4||-b', '|5|+x'],
+    ['5||-c', ''],
+    ['6|6| d', '6|6| d'],
+    ['', '|7|+y⏎'],
+  ]);
+});
+
+test('まとまりの間と、ファイルの前後の、隠れている行が分かる', () => {
+  const hunks = [hunk(3, 3, ' a', '-b', ' c'), hunk(10, 9, ' a', '+b', ' 1', ' 2', ' 3')];
+  const gaps = (after: number | null) => gapsOf(hunks, after).map((gap) => gap && [gap.old, gap.new, gap.count]);
+  assert.deepEqual(gaps(20), [[1, 1, 2], [6, 5, 4], [14, 14, 7]]);
+  assert.deepEqual(gaps(13), [[1, 1, 2], [6, 5, 4], null]);
+  assert.deepEqual(gaps(null).at(-1), [14, 14, null], 'まだ中身を読んでいない');
+  assert.equal(gapsOf([hunk(3, 3, ' 1', ' 2', ' 3', '-b', ' 4', ' 5')], null).at(-1), null, '後ろが 3 行より少なければ、終わりまで出ている');
+  // 新しいファイル、全部を消したファイル、差分の無いファイル
+  assert.deepEqual(gapsOf([hunk(0, 1, '+a', '+b')], 2), [null, null]);
+  assert.deepEqual(gapsOf([hunk(1, 0, '-a')], 0), [null, null]);
+  assert.deepEqual(gapsOf([], 5), [null]);
+});
+
+test('変わった 1 行の、違う所だけが分かる', () => {
+  const part = (before: string, after: string) => {
+    const found = changedPart(before, after);
+    return found && [before.slice(...found.before), after.slice(...found.after)];
+  };
+  assert.deepEqual(part('const a = 1;', 'const a = 23;'), ['1', '23']);
+  assert.deepEqual(part('foo(bar)', 'foo(bar, baz)'), ['', ', baz']);
+  assert.deepEqual(part('色は赤です', '色は青です'), ['赤', '青']);
+  assert.deepEqual(part('ab😀', 'ab😁'), ['😀', '😁']);
+  assert.equal(part('  return a;', '  let x = 5;'), null, '別の行');
+  assert.equal(part('a'.repeat(2000), 'b'), null);
+});
+
+test('CLI から渡された、形の違うものは、コミットしていない変更として見せる', () => {
+  for (const data of [null, 'x', {}, { scope: 'staged' }, { scope: { kind: 'x' } }, { scope: { kind: 'commit' } }]) assert.deepEqual(diffData(data), { scope: { kind: 'uncommitted' }, path: null, turn: 0 });
+  assert.deepEqual(diffData({ scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 }), { scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 });
+});
+
+const patch = (...hunks: Hunk[]): Patch => ({ hunks, binary: false, cut: false, modes: null, version: '' });
+const row = (one: DiffRow) => (one.type === 'gap' ? `⋯${one.gap.old}|${one.gap.new}|${one.gap.count ?? '?'}` : one.type === 'line' ? shown(one.line) : `${shown(one.pair.left)}  ${shown(one.pair.right)}`);
+
+test('隠れている行を、上からも下からも、少しずつ開ける', () => {
+  const text = Array.from({ length: 30 }, (_, i) => `${i + 1}`);
+  const one = patch(hunk(10, 10, ' 10', ' 11', ' 12', '+x', ' 13', ' 14', ' 15'));
+  const rows = (opened: Opened[], lines: string[] | null = text) => diffRows(one, false, opened, lines).map(row);
+  assert.deepEqual(rows([], null), ['⋯1|1|9', '10|10| 10', '11|11| 11', '12|12| 12', '|13|+x', '13|14| 13', '14|15| 14', '15|16| 15', '⋯16|17|?']);
+  assert.equal(rows([]).at(-1), '⋯16|17|14');
+  assert.deepEqual(rows([{ from: 1, to: 2 }, { from: 8, to: 9 }]).slice(0, 5), ['1|1| 1', '2|2| 2', '⋯3|3|5', '8|8| 8', '9|9| 9']);
+  assert.deepEqual(rows([{ from: 5, to: 40 }]).slice(0, 7), ['⋯1|1|4', '5|5| 5', '6|6| 6', '7|7| 7', '8|8| 8', '9|9| 9', '10|10| 10']);
+  assert.equal(rows([{ from: 5, to: 40 }]).at(-1), '29|30| 30');
+  assert.deepEqual(rows([{ from: 1, to: 3 }], null)[0], '⋯1|1|9', '中身を読むまでは、開かない');
+  assert.deepEqual(diffRows(one, true, [{ from: 9, to: 9 }], text).slice(0, 2).map(row), ['⋯1|1|8', '9|9| 9  9|9| 9']);
+});
+
+test('変更箇所の始まりが分かり、行の終わりの CR は、片方だけにあるときに見せる', () => {
+  const rows = diffRows(patch(hunk(1, 1, ' a\r', '-b\r', '+B\r', ' c', '-d', '+d\r')), false);
+  assert.deepEqual(rows.map(row), ['1|1| a', '2||-b', '|2|+B', '3|3| c', '4||-d', '|4|+d\r']);
+  assert.deepEqual(changesIn(rows), [1, 4]);
+  assert.deepEqual(changesIn(diffRows(patch(hunk(1, 1, ' a', '-b', '+B', ' c', '-d')), true)), [1, 3]);
+});

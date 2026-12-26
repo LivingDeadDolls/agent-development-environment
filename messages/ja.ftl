@@ -380,6 +380,7 @@ panel-label = サイドパネル
 panel-open = サイドパネルを開く
 panel-close = サイドパネルを閉じる
 panel-files = ファイル
+panel-changes = ソース管理
 panel-no-task = タスクを開くと、ここに表示されます
 
 file-tree = ファイルの一覧
@@ -396,6 +397,163 @@ file-open = 開く
 file-reveal = Finder で表示
 file-copy-path = パスをコピー
 file-copy-relative = 相対パスをコピー
+
+change-list = 変更の一覧
+change-none = 変更はありません
+change-filter = ファイル名で絞り込む
+change-filter-none = 一致するファイルはありません
+change-menu = ソース管理のメニュー
+change-unmanaged = Git で管理していないフォルダです
+change-start = リポジトリを初期化
+change-as-tree = ツリーで表示
+change-as-list = リストで表示
+change-area-conflicted = 競合
+change-area-staged = ステージ済み
+change-area-unstaged = 変更
+change-area-untracked = 追跡対象外
+change-area-committed = コミット済み
+change-kind-added = 追加
+change-kind-changed = 変更
+change-kind-deleted = 削除
+change-kind-renamed = 名前を変更（元: { $old }）
+change-kind-copied = コピー（元: { $old }）
+change-kind-retyped = 種類を変更
+change-open = 変更を開く
+change-open-file = ファイルを開く
+change-stage = ステージ
+change-stage-one = { $file } をステージ
+change-stage-all = すべてステージ
+change-unstage = ステージングを解除
+change-unstage-one = { $file } のステージングを解除
+change-unstage-all = すべてのステージングを解除
+change-discard = 変更を破棄…
+change-discard-one = { $file } の変更を破棄…
+change-discard-all = すべての変更を破棄…
+change-discard-title = { $count ->
+    [1] 「{ $file }」の変更を破棄しますか？
+   *[other] { $count } 件のファイルの変更を破棄しますか？
+  }
+change-discard-fresh = 追跡対象外のファイル { $count } 件は、フォルダから削除します。
+change-discard-detail = 30 日間は、ソース管理のメニューから元に戻せます。
+change-discard-submit = 破棄
+change-discarded = { $count } 件の変更を破棄しました
+change-restore = 元に戻す
+change-restore-kept = 破棄した変更を元に戻す
+change-kept = { $count ->
+    [0] { $time } { $file }
+   *[other] { $time } { $file } ほか { $count } 件
+  }
+change-message = コミットメッセージ
+change-message-hint = コミットメッセージ（⌘↩ でコミット）
+change-commit = コミット
+change-commit-all = すべてコミット
+change-committing = コミット中…
+change-amend = 直前のコミットを修正
+change-amend-submit = コミットを修正
+change-amend-stop = 修正をやめる
+change-amend-detail = { $count ->
+    [0] メッセージだけを修正します。
+   *[other] ステージ済みの { $count } 件も、直前のコミットに加えます。
+  }
+change-amend-pushed = プッシュ済みのコミットです。修正すると、次は強制プッシュが必要です。
+change-publish = ブランチを発行
+change-push = プッシュ（{ $count } 件）
+change-push-now = プッシュ
+change-pushing = プッシュ中…
+change-pull = プル（{ $count } 件）
+change-pull-now = プル
+change-pulling = プル中…
+change-sync = 変更を同期（↓{ $behind } ↑{ $ahead }）
+change-sync-now = 同期
+change-syncing = 同期中…
+change-fetch = フェッチ
+change-fetching = フェッチ中…
+change-stop = 中止
+change-branch = ブランチ: { $branch }
+change-branch-none = どのブランチにもいません
+change-branch-title = ブランチを切り替え
+change-branch-search = ブランチを検索、または新しい名前を入力
+change-branch-switch = 切り替え
+change-branch-create = 作成
+change-branch-new = 新しいブランチ「{ $name }」を作成
+change-branch-current = 使用中
+change-branch-elsewhere = ほかのワークツリーで使用中
+change-branch-carry = コミットしていない変更は、切り替え先に持っていきます。
+change-base = { $branch } から ↑{ $ahead } ↓{ $behind }
+change-base-detail = { $branch } より { $ahead } 件進み、{ $behind } 件遅れています
+change-update = { $branch } を取り込む…
+change-update-short = 取り込む…
+change-update-title = { $branch } の新しいコミットを取り込みますか？
+change-update-how = 取り込み方
+change-update-rebase = リベース
+change-update-rebase-detail = このブランチのコミット { $count } 件を、最新のコミットの上に付け直します。
+change-update-merge = マージ
+change-update-merge-detail = マージコミットを作って取り込みます。
+change-update-pushed = プッシュ済みのコミットがあれば、次は強制プッシュが必要です。
+change-update-submit = 取り込む
+change-updating = 取り込み中…
+change-rewritten = { $branch } は、書き換える前のコミットのままです
+change-replace = 強制プッシュ…
+change-replace-title = { $branch } に強制プッシュしますか？
+change-replace-detail = 次の { $count } 件のコミットが、リモートのブランチから外れます。
+change-replace-submit = 強制プッシュ
+change-doing-merge = マージの途中です
+change-doing-rebase = リベースの途中です
+change-doing-pick = チェリーピックの途中です
+change-doing-revert = コミットの取り消しの途中です
+change-doing-bisect = git bisect の途中です
+change-doing-step = { $now } / { $all }
+change-doing-conflicts = { $count } 件のファイルが競合しています
+change-take-current = 現在のブランチの内容を使う
+change-take-incoming = 取り込む側の内容を使う
+change-take-onto = 取り込み先の内容を使う
+change-take-own = このブランチのコミットの内容を使う
+change-take-both = 両方の行を残す
+change-resolve = 解決済みにする
+change-resolve-one = { $file } を解決済みにする
+change-continue = 続行
+change-skip = スキップ
+change-abort = 中止…
+change-abort-title = 途中の操作を中止しますか？
+change-abort-detail = 始める前の状態に戻します。今直しているファイルは、30 日間は元に戻せます。
+change-abort-steps = 続行済みのコミットで解決した内容は、失われます。
+change-abort-submit = 中止
+change-stepping = 処理中…
+
+diff-scope = 比較する範囲
+diff-scope-uncommitted = コミットしていない変更
+diff-scope-staged = ステージ済みの変更
+diff-scope-unstaged = ステージしていない変更
+diff-scope-base = 既定のブランチとの差分
+diff-scope-branch = { $branch } との差分
+diff-scope-commit = コミット { $commit }
+diff-scope-commits = コミットを選択
+diff-none = 変更はありません
+diff-files = { $count } 件のファイル
+diff-menu = 差分の表示
+diff-inline = インラインで表示
+diff-split = 左右に並べて表示
+diff-wrap = 右端で折り返す
+diff-spaces = 空白だけの変更を隠す
+diff-fold-all = すべて折りたたむ
+diff-unfold-all = すべて展開
+diff-fold = { $file } を折りたたむ
+diff-unfold = { $file } を展開
+diff-next = 次の変更箇所
+diff-previous = 前の変更箇所
+diff-gap = { $count } 行を表示
+diff-gap-rest = 続きを表示
+diff-gap-above = 上の { $count } 行を表示
+diff-gap-below = 下の { $count } 行を表示
+diff-gap-sealed = 大きいファイルのため、隠れている行は表示できません
+diff-large = 大きい差分です
+diff-large-show = 表示
+diff-failed = 差分を読み込めませんでした
+diff-cut = 大きすぎるため、途中まで表示しています
+diff-binary = テキストファイルではないため、差分を表示できません
+diff-same = 中身は変わっていません
+diff-modes = ファイルの種類: { $before } → { $after }
+diff-no-newline = ファイルの終わりに改行がありません
 
 terminal-input = ターミナルの入力
 terminal-none = タスクを開いていません。サイドバーでタスクを選択してください
@@ -461,7 +619,7 @@ cli-usage =
     tab equalize [--task 番号]          分割の大きさをそろえる
     tab close <タブ> [--force]          タブを閉じる
 
-    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル）
+    panel open <名前>                   サイドパネルを開き、その画面を出す（files: ファイル、changes: ソース管理）
     panel close                         サイドパネルを閉じる
     notice show <タイトル> [--detail 本文] [--tab タブ | --task 番号]
                                         通知を出す。出す場所と音は、設定の「通知」に従う。押すと、そのタブかタスクに移る
@@ -546,6 +704,28 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-change-unmanaged = Git で管理していないフォルダです
+error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
+error-change-doing = マージやリベースの途中です。続行するか中止してから、もう一度お試しください
+error-change-moved = 表示していた内容から変わっています。確認して、もう一度お試しください
+error-change-stopped = 中止しました
+error-change-nothing = コミットする変更がありません
+error-change-nameless = Git に名前とメールアドレスが設定されていません。ターミナルで git config --global の user.name と user.email を設定してください
+error-change-behind = リモートに、まだ取り込んでいないコミットがあります
+error-change-no-remote = リモートが設定されていません
+error-change-conflicted = 競合しています。競合したファイルを解決してください
+error-change-dirty = コミットしていない変更があります。先にコミットするか、破棄してください
+error-change-detached = ブランチに切り替えてから、もう一度お試しください
+error-change-alone = どのブランチにも入っていないコミットが { $count } 件あります。先に、新しいブランチを作成してください
+error-change-binary = テキストファイルではないため、両方の変更は残せません
+error-change-no-base = 比較するブランチが見つかりません
+error-change-unknown = 見つかりません: { $name }
+error-change-overlaps =
+    コミットしていない変更と重なるため、できません。先にコミットするか、破棄してください
+    { $files }
+error-change-failed =
+    git でエラーが発生しました
+    { $detail }
 error-task-unprepared = タスク { $task } は作成しましたが、準備が失敗しました。理由は、タスクのタブか log.txt にあります
 error-cleanup-failed =
     クリーンアップコマンドが失敗したため、削除できませんでした: { $command }
@@ -630,6 +810,7 @@ menu-pane-zoom = タブを広げる・元に戻す
 menu-pane-equalize = 分割の大きさをそろえる
 menu-panel = サイドパネルを開く・閉じる
 menu-panel-files = ファイルの一覧
+menu-panel-changes = ソース管理
 menu-window = ウインドウ
 menu-minimize = しまう
 menu-fullscreen = フルスクリーンにする
