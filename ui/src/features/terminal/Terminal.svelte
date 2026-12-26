@@ -1,11 +1,6 @@
-<script module lang="ts">
-  /** ほかのタブへ移る前に、下から何行さかのぼって読んでいたか（ペインごと） */
-  const readings = new Map<string, number>();
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate } from '../../app/context.ts';
+  import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
   import { elementAt } from '../../app/element-at.ts';
   import { toMessage } from '../../app/to-message.ts';
   import LinkCard from '../../components/LinkCard.svelte';
@@ -25,6 +20,7 @@
   let { task, pane, focused, onExit }: { task: number; pane: number; focused: boolean; onExit: () => void } = $props();
   const t = getTranslate();
   const terminals = getTerminals();
+  const workspace = getWorkspace();
   const appHost = getHost();
   const settings = getSettings();
   const plugins = getPlugins();
@@ -83,9 +79,9 @@
     const opened = performance.now();
     /** 利用者が打った */
     let used = false;
-    const place = `${task}.${pane}`;
+    const position = workspace.terminalPosition(task, pane);
     const screen = createScreen(host, {
-      reading: restart ? 0 : (readings.get(place) ?? 0),
+      reading: restart ? 0 : position.reading,
       label: t('terminal-input'),
       config: settings.config.terminal,
       seeThrough: isSeeThrough(settings.config.appearance),
@@ -114,7 +110,7 @@
     shown = screen;
     close = () => {
       closed = true;
-      readings.set(place, screen.reading());
+      position.reading = screen.reading();
       screen.dispose();
       session?.detach();
     };

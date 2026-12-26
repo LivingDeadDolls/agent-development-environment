@@ -198,7 +198,10 @@ settings-plugin-folder = Open Folder
 settings-plugin-problem = There’s a mistake in plugin.toml: { $problem }
 settings-plugins-none = None of the enabled plugins have per-project settings. You can enable plugins under “All projects”.
 settings-plugin-page-current = Default
-settings-plugin-page-count = { $count } items
+settings-plugin-page-count = { $count ->
+    [one] { $count } item
+   *[other] { $count } items
+}
 settings-plugin-page-more = More actions for { $name }
 settings-plugin-group-custom = Custom
 settings-plugin-group-parts = Set individually
@@ -1113,11 +1116,11 @@ cli-usage =
     config reset <key> [--project number]
                                         Reset a setting
 
-    plugin list                         List plugins (name, enabled, version, display name)
+    plugin list                         List plugins (name, enabled, version, display name, problem)
     plugin choices <name> <key>         List the choices for a setting (value, display name, short text)
     plugin page <name> <page> [--action action] [--row value] [--text text]
                                         List the rows of a settings page of a plugin (value, title, short text, detail,
-                                        whether it's the current one, actions). --action does that action on the row
+                                        whether it's the current one, actions, meters). --action runs an action on the row
     plugin enable <name>                Enable a plugin
     plugin disable <name>               Disable a plugin
     skills install [--force]            Put the skill that explains this command where agents read it. Refused if you
@@ -1134,15 +1137,18 @@ cli-usage =
     browser open means the current task (tab list and browser list show the tabs of every task), [folder] means the
     current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.setup,
-    worktree.run, worktree.cleanup, browser.profile and browser.automation).
+    Use config with --project for settings that apply only to that project.
+    changes.base, worktree.setup, worktree.run and worktree.cleanup require --project.
+    It's optional for browser.profile, browser.automation and plugin settings that allow per-project values.
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
     to remove the shortcut.
     Deleting and tab close are refused while a command is running. Add --force to stop it and go ahead.
     New tabs open in the background. Use tab focus to show one on the screen.
-    Put "--" before a value that starts with "--" (e.g. tab send 3.7 -- --help).
-    Add --json to print the result as JSON.
+    For built-in commands, put "--" before a positional argument that starts with "--" (e.g. tab send 3.7 -- --help).
+    Pass option values directly (e.g. notice show msg --detail --help).
+    Add --json to built-in commands such as tab list and plugin list to print the result as JSON.
+    Commands provided by plugins and the quote command receive -- and --json as literal arguments.
     Exit codes: 0 for success, 1 for failure (such as a wrong value), 2 for wrong usage, 3 when the app isn't running.
     The running command in tab list is also empty before it starts and between commands. Create a temporary
     directory for each run. This example waits up to 10 minutes for the result.

@@ -195,7 +195,7 @@ show_account() {
     [ -n "$name" ] || exit 0
     for _ in $(seq 50); do
       [ "$(running "$1")" != "$program" ] || {
-        "$TASK_CLI" tab label "$1" "$name"
+        "$TASK_CLI" tab label "$1" -- "$name"
         break
       }
       sleep 0.2

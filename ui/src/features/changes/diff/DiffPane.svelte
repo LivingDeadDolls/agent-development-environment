@@ -109,13 +109,14 @@
 
   /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
   async function step(by: 1 | -1) {
-    const open = view.files.filter((one) => !one.folded && !one.large);
+    const files = view.files;
     const top = topRow();
-    const from = open.findIndex(({ key }) => key === (spot?.key ?? top.key));
+    const from = files.findIndex(({ key }) => key === (spot?.key ?? top.key));
     // 送ってあれば、見えている一番上の行から
     let [i, row] = [Math.max(from, 0), spot ? (spot.row ?? -1) : by === 1 ? top.row - 1 : top.row];
-    for (; open[i]; i += by, row = by === 1 ? -1 : Infinity) {
-      const one = open[i]!;
+    for (; files[i]; i += by, row = by === 1 ? -1 : Infinity) {
+      const one = files[i]!;
+      if (one.folded || one.large) continue;
       const rows = await rowsOf(one);
       const next = changeIn(rows, row, by);
       // 変わった行が無いファイルは、見出しに一度だけ止まる

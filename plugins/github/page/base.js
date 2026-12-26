@@ -1,5 +1,5 @@
 // ページの土台。文、日付、スクリプトの呼び方、開いている間の読み直し
-import { h, render } from './vendor/preact.js';
+import { cloneElement, h, render } from './vendor/preact.js';
 import { useEffect, useRef, useState } from './vendor/hooks.js';
 import htm from './vendor/htm.js';
 
@@ -24,13 +24,16 @@ export function t(key, values = {}) {
 /** ページを始める。言語はアプリが、開いた後に付ける */
 export async function begin(view) {
   const root = document.documentElement;
-  const language = await new Promise((done) => {
-    const look = () => root.lang && done(root.lang);
-    new MutationObserver(look).observe(root, { attributeFilter: ['lang'] });
-    look();
-  });
-  speak(await (await fetch('/texts.json')).json(), language);
-  render(await view(), document.body);
+  const all = await (await fetch('/texts.json')).json();
+  const page = await view();
+  // 言語が変わっても、開いた詳細や書きかけの文はそのままにする。
+  const show = () => {
+    if (!root.lang) return;
+    speak(all, root.lang);
+    render(cloneElement(page, {}), document.body);
+  };
+  new MutationObserver(show).observe(root, { attributeFilter: ['lang'] });
+  show();
 }
 
 const UNITS = [['year', 31536000], ['month', 2592000], ['week', 604800], ['day', 86400], ['hour', 3600], ['minute', 60]];

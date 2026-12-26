@@ -478,6 +478,15 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
 mod tests {
     use super::*;
 
+    #[test]
+    fn the_example_in_the_plugin_guide_loads_as_written() {
+        let guide = include_str!("../../../plugins/README.md");
+        let (_, example) = guide.split_once("```toml\n").unwrap();
+        let (text, _) = example.split_once("\n```").unwrap();
+        let manifest = read(text, "hello", &[]).unwrap();
+        assert_eq!(manifest.pages[0].menu, Some(Menu::TabNew));
+    }
+
     const FULL: &str = r##"
         id = "x-1"
         env = { X_1 = "./a" }

@@ -2,6 +2,7 @@
   import type { Replacement, TaskChanges } from '../../app/changes.svelte.ts';
   import { onMount, untrack } from 'svelte';
   import { getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { toMessage } from '../../app/to-message.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -36,8 +37,18 @@
   onMount(() => void review.ready.then(() => review.now.branch === null && remember(branch)));
   const timeOf = (time: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(time);
 
-  /** メニューを開くときに聞く */
-  const look = async () => void (kept = await changes.port.discarded(changes.task).catch(() => []));
+  /** 開き直す前に頼んだ控えは使わない。 */
+  let asked = 0;
+  async function look() {
+    const turn = ++asked;
+    kept = [];
+    try {
+      const list = await changes.port.discarded(changes.task);
+      if (turn === asked) kept = list;
+    } catch (e) {
+      if (turn === asked) changes.failure = toMessage(e);
+    }
+  }
   const act = (what: 'fetch' | 'pull' | 'push' | 'sync') => void changes.act({ do: what });
   const replace = () => void (replacing = changes.replacement());
 
@@ -71,8 +82,8 @@
     <Icon name="chevron-down" size={11} />
   </button>
   <IconButton icon="search" label={t('change-filter')} aria-pressed={filtering} onclick={onFilter} />
-  <IconButton icon="more" label={t('change-menu')} popovertarget={id} aria-haspopup="menu" onpointerdown={look} />
-  <MenuList {id} label={t('change-menu')} {items} />
+  <IconButton icon="more" label={t('change-menu')} popovertarget={id} aria-haspopup="menu" />
+  <MenuList {id} label={t('change-menu')} {items} onopen={look} />
 </div>
 {#if before}
   <div class="base">

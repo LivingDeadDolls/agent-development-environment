@@ -68,6 +68,11 @@ test('CLI から渡された、形の違うものは、コミットしていな�
   assert.deepEqual(diffData({ scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 }), { scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 });
 });
 
+test('CLI で渡したブランチの起点は、文字列か指定なしだけを受け取る', () => {
+  for (const scope of [{ kind: 'branch' }, { kind: 'branch', base: null }, { kind: 'branch', base: 'main' }]) assert.deepEqual(diffData({ scope }).scope, scope);
+  for (const base of [1, true, [], {}]) assert.deepEqual(diffData({ scope: { kind: 'branch', base }, path: 'b', turn: 2 }), { scope: { kind: 'uncommitted' }, path: 'b', turn: 2 });
+});
+
 const patch = (...hunks: Hunk[]): Patch => ({ hunks, binary: false, cut: false, modes: null, version: '' });
 const row = (one: DiffRow) => (one.type === 'gap' ? `⋯${one.gap.old}|${one.gap.new}|${one.gap.count ?? '?'}` : one.type === 'line' ? shown(one.line) : `${shown(one.pair.left)}  ${shown(one.pair.right)}`);
 
