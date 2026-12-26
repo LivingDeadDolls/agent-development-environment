@@ -167,6 +167,19 @@ export class Workspace {
     return this.#port.branches(project).catch(() => []);
   }
 
+  /** プロジェクトごとの、最後に取りに行ったもの */
+  readonly #fetches = new Map<number, { at: number; done: Promise<boolean> }>();
+
+  /** リモートのブランチの、最新のものを取る。取れたら true。1 分以内に取っていれば、取り直さない。 */
+  fetchBranches(project: number): Promise<boolean> {
+    const last = this.#fetches.get(project);
+    if (last && performance.now() - last.at < 60_000) return last.done;
+    const done = this.#port.fetchBranches(project).catch(() => false);
+    this.#fetches.set(project, { at: performance.now(), done });
+    void done.then((fetched) => fetched || this.#fetches.delete(project));
+    return done;
+  }
+
   /** タスクを一覧に足し、番号を返す。worktree などは、裏で用意される（Task.making）。失敗したら Message で reject する。 */
   async addTask(project: number, title: string, plan: Plan): Promise<number> {
     const task = await this.#port.addTask(project, title, plan);

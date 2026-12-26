@@ -16,6 +16,8 @@ use std::{
 
 /// 最新のものを取りに行って、待つ時間。
 const FETCH: Duration = Duration::from_secs(10);
+/// 全部のブランチを取りに行って、待つ時間。
+const FETCH_ALL: Duration = Duration::from_secs(20);
 /// 終わったか、やめさせられたかを見る間隔。
 pub const LOOK: Duration = Duration::from_millis(20);
 /// やめるように頼んでから、止めるまでの時間。
@@ -195,6 +197,11 @@ pub fn fetch(folder: &Path, remote: &str, branch: &str, stop: &AtomicBool) -> bo
     let what = format!("+refs/heads/{branch}:{}", tracked(remote, branch));
     // 失敗の理由は、記録に残さない。リモートの URL に、秘密が書かれていることがある
     git_until(folder, &["fetch", "--quiet", "--no-tags", remote, &what], stop, Some(FETCH), |_| {}).unwrap_or(false)
+}
+
+/// どのリモートの、どのブランチも、最新のものを取る。取れたら true。リモートが無ければ、することが無い。
+pub fn fetch_all(folder: &Path, stop: &AtomicBool) -> bool {
+    git_until(folder, &["fetch", "--quiet", "--no-tags", "--all"], stop, Some(FETCH_ALL), |_| {}).unwrap_or(false)
 }
 
 /// 登録されている worktree 1 つ。

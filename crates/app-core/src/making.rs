@@ -77,6 +77,11 @@ impl Core {
         Ok(all.map(one).collect())
     }
 
+    /// リモートのブランチの、最新のものを取る。取れたら true。
+    pub fn fetch_branches(&self, project: ProjectId) -> Result<bool, Message> {
+        self.tasks()?.fetch_branches(project).map_err(task_error)
+    }
+
     /// 一覧に足す。`making` のあるものは、まだ使えない。続けて、別のスレッドで `make_task` を呼ぶ。
     pub fn new_task(&self, project: ProjectId, title: &str, plan: Plan) -> Result<Task, Message> {
         self.new_task_by(project, title, plan, &By::default()).map(|(task, _)| task)

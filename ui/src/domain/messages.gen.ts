@@ -365,6 +365,8 @@ export type MessageCall =
   | [key: 'task-base']
   | [key: 'task-base-example']
   | [key: 'task-base-usual', args: { branch: string | number }]
+  | [key: 'task-base-fetching']
+  | [key: 'task-base-stale']
   | [key: 'task-branch-new']
   | [key: 'task-branch-used', args: { task: string | number }]
   | [key: 'task-making', args: { task: string | number }]

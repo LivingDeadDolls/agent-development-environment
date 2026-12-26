@@ -1,9 +1,11 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
+  import { BranchList } from '../../app/branch-list.svelte.ts';
   import { getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import ValueField from '../../components/ValueField.svelte';
-  import type { Branch, Project } from '../../domain/workspace.ts';
+  import type { Project } from '../../domain/workspace.ts';
   import Row from './Row.svelte';
   import Section from './Section.svelte';
 
@@ -13,9 +15,11 @@
   const settings = getSettings();
   const own = $derived(settings.config.projects[project.path]?.worktree ?? {});
 
-  const workspace = getWorkspace();
-  let branches = $state.raw<Branch[]>([]);
-  $effect(() => void workspace.branches(project.id).then((all) => (branches = all)));
+  const branches = new BranchList(getWorkspace());
+  $effect(() => {
+    const { id } = project;
+    untrack(() => void branches.load(id));
+  });
   const base = $derived(settings.config.projects[project.path]?.base ?? '');
   /** 打っている途中のもの */
   let typed = $state<string | null>(null);
@@ -27,7 +31,7 @@
 
 <Section>
   <Row label={t('settings-worktree-base')} detail={t('settings-worktree-base-detail')}>
-    <ComboField inline label={t('settings-worktree-base')} bind:value={() => typed ?? base, (name) => (typed = name)} placeholder={t('settings-worktree-base-auto')} options={branches.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
+    <ComboField inline label={t('settings-worktree-base')} bind:value={() => typed ?? base, (name) => (typed = name)} placeholder={t('settings-worktree-base-auto')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} onopen={() => void branches.refresh()} options={branches.all.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
   </Row>
   <Row label={t('settings-worktree-setup')} detail={t('settings-worktree-setup-detail')}>
     {#snippet wide()}<ValueField code label={t('settings-worktree-setup')} value={own.setup ?? ''} commit={(text) => settings.setWorktree(project.id, 'setup', text)} />{/snippet}

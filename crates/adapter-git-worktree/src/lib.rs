@@ -20,7 +20,8 @@ pub use source::{CloneError, clone, init, name_of, repositories};
 
 use branch::Target;
 use git::{
-    LOOK, Tree, default_branch, exists, fetch, git, git_offline, git_until, real, split, stopped, tracked, trees,
+    LOOK, Tree, default_branch, exists, fetch, fetch_all, git, git_offline, git_until, real, split, stopped, tracked,
+    trees,
 };
 use task::{Base, Branch, Known, Made, Names, Place, WorktreeError, Worktrees};
 
@@ -148,6 +149,12 @@ impl Worktrees for GitWorktrees {
             return Err(WorktreeError::Unavailable);
         }
         branch::all(project).map_err(WorktreeError::Failed)
+    }
+
+    fn refresh(&self, project: &Path) -> bool {
+        let on = AtomicBool::new(false);
+        let _turn = wait_for(&self.fetching, &on);
+        fetch_all(project, &on)
     }
 
     fn check_place(&self, project: &Path, place: &Place) -> Result<(), WorktreeError> {

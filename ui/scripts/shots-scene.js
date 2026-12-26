@@ -55,6 +55,8 @@ const workspace = new Workspace({
   saveView: async () => {},
   changeTasks: async (ids, change) => ({ ...board, tasks: board.tasks.map((task) => (ids.includes(task.id) ? { ...task, ...change } : task)) }),
   canHaveWorktrees: async () => true,
+  // 候補を開いたときは、取りに行っている途中
+  fetchBranches: () => new Promise(() => {}),
   branches: async () => [{ name: 'fix/login', remote: false, folder: '/work/web-app.worktrees/fix-login', task: 1 }, { name: 'main', remote: false, folder: '/work/web-app', task: null }, { name: 'origin/main', remote: true, folder: null, task: null }, { name: 'origin/feature/a-long-name-of-a-branch', remote: true, folder: null, task: null }],
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
   removeTask: () => Promise.reject(scene === 'remove-refused' ? { key: 'error-cleanup-refused', args: { file: '.worktreecleanup', content: 'docker compose down --volumes\nrm -rf tmp/cache\n' } } : { key: 'error-cleanup-failed', args: { command: 'docker compose down', detail: 'Cannot connect to the Docker daemon.\nIs the docker daemon running?' } }),

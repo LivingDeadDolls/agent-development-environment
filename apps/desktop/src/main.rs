@@ -186,6 +186,7 @@ fn main() {
             commands::project_image,
             commands::can_have_worktrees,
             commands::project_branches,
+            commands::fetch_branches,
             commands::namers,
             commands::generate_names,
             commands::add_task,

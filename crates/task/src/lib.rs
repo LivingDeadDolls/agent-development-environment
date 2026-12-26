@@ -121,6 +121,11 @@ impl Tasks {
         Ok(self.worktrees.branches(Path::new(&self.project_path(project)?))?)
     }
 
+    /// リモートのブランチの、最新のものを取る。取れたら true。
+    pub fn fetch_branches(&self, project: ProjectId) -> Result<bool, TaskError> {
+        Ok(self.worktrees.refresh(Path::new(&self.project_path(project)?)))
+    }
+
     /// 名前の案を、そのまま使える形にする。
     pub fn usable_names(&self, project: ProjectId, names: Names) -> Result<Names, TaskError> {
         Ok(self.worktrees.usable(Path::new(&self.project_path(project)?), names)?)
@@ -419,6 +424,10 @@ mod tests {
 
         fn branches(&self, _: &Path) -> Result<Vec<Known>, WorktreeError> {
             Ok(vec![])
+        }
+
+        fn refresh(&self, _: &Path) -> bool {
+            true
         }
 
         fn check_place(&self, _: &Path, place: &Place) -> Result<(), WorktreeError> {

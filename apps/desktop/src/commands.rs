@@ -334,6 +334,12 @@ pub async fn project_branches(handle: AppHandle, project: ProjectId) -> Result<V
     spawn_blocking(move || handle.state::<Core>().project_branches(project)).await.expect("project_branches panicked")
 }
 
+/// リモートのブランチの、最新のものを取る。取れたら true。
+#[command]
+pub async fn fetch_branches(handle: AppHandle, project: ProjectId) -> Result<bool, Message> {
+    spawn_blocking(move || handle.state::<Core>().fetch_branches(project)).await.expect("fetch_branches panicked")
+}
+
 /// ワークツリー名とブランチ名を生成できるプラグイン。
 #[command(async)]
 pub fn namers(core: State<Core>, project: ProjectId) -> Result<Vec<String>, Message> {

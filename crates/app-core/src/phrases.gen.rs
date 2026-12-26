@@ -1461,6 +1461,14 @@ pub fn task_base_usual(arg_branch: Arg) -> Message {
     Message { key: "task-base-usual".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
+pub fn task_base_fetching() -> Message {
+    Message { key: "task-base-fetching".into(), args: [].into() }
+}
+
+pub fn task_base_stale() -> Message {
+    Message { key: "task-base-stale".into(), args: [].into() }
+}
+
 pub fn task_branch_new() -> Message {
     Message { key: "task-branch-new".into(), args: [].into() }
 }

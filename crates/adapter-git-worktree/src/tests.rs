@@ -289,6 +289,23 @@ fn the_folder_can_have_a_name_of_its_own() {
 }
 
 #[test]
+fn branches_made_on_the_remote_are_found_after_asking_for_them() {
+    let root = tempfile::tempdir().unwrap();
+    let (project, _) = with_origin(root.path());
+    let trees = GitWorktrees::default();
+    let has = |name: &str| trees.branches(&project).unwrap().iter().any(|branch| branch.name == name);
+    // ほかの人が、origin にだけ作った
+    let origin = PathBuf::from(run(&project, &["remote", "get-url", "origin"]));
+    run(&origin, &["branch", "theirs-new", "main"]);
+    assert!(!has("origin/theirs-new"));
+    assert!(trees.refresh(&project) && has("origin/theirs-new"));
+    run(&project, &["remote", "set-url", "origin", "/no/such/place"]);
+    assert!(!trees.refresh(&project) && has("origin/theirs-new"), "取れなくても、手元にあるものは残る");
+    run(&project, &["remote", "remove", "origin"]);
+    assert!(trees.refresh(&project), "リモートが無ければ、することが無い");
+}
+
+#[test]
 fn mistakes_that_can_be_seen_at_once_are_told_before_anything_is_made() {
     let root = tempfile::tempdir().unwrap();
     let (project, _) = with_origin(root.path());

@@ -11,6 +11,8 @@ pub trait Worktrees: Send + Sync {
     fn available(&self, project: &Path) -> bool;
     /// 起点に選べるブランチ。最後のコミットが新しい順。
     fn branches(&self, project: &Path) -> Result<Vec<Known>, WorktreeError>;
+    /// リモートのブランチの、最新のものを取る。取れたら true。
+    fn refresh(&self, project: &Path) -> bool;
     /// 作れそうか。すぐに分かる間違い（使えない名前など）だけを、通信せずに見る。
     fn check_place(&self, project: &Path, place: &Place) -> Result<(), WorktreeError>;
     /// 起点にするコミット。`from` は、ブランチかコミットで、空なら origin の既定のブランチ。

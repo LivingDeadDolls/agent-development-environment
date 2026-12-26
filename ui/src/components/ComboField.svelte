@@ -13,6 +13,7 @@
 
   /**
    * 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。
+   * onopen は、候補を開いたときに呼ばれる。note は、候補の下に出す短い文（調べている途中など）。
    * inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。commit は、選んだときと、打って離れたときに呼ばれる。
    */
   interface Props {
@@ -23,8 +24,10 @@
     icon?: IconName;
     inline?: boolean;
     commit?: (value: string) => void;
+    onopen?: () => void;
+    note?: string;
   }
-  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit }: Props = $props();
+  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note }: Props = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -50,6 +53,7 @@
     place();
     open = true;
     list.showPopover();
+    onopen?.();
   }
 
   function hide() {
@@ -117,7 +121,7 @@
 <div
   id="{id}-list"
   bind:this={list}
-  class={['list', { empty: !shown.length }]}
+  class={['list', { empty: !shown.length && !note }]}
   popover="manual"
   role="listbox"
   aria-label={label}
@@ -133,6 +137,7 @@
         <span>{option.value}</span>{#if option.detail}<small>{option.detail}</small>{/if}
       </button>
     {/each}
+    {#if note}<p role="status">{note}</p>{/if}
   {/if}
 </div>
 
@@ -212,6 +217,13 @@
     color: var(--fg);
     /* 下に収まらないときだけ、欄の上に出す（MenuList の choice と同じ計算） */
     translate: 0 max(-100% - var(--height) - 2 * var(--gap), min(0px, (100vh - 100% - var(--y) - 2 * var(--gap)) * 9999));
+  }
+
+  p {
+    margin: 0;
+    padding: 6px var(--space-3);
+    color: var(--muted);
+    font-size: var(--text-s);
   }
 
   .empty {

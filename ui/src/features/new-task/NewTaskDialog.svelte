@@ -2,13 +2,14 @@
   import { untrack } from 'svelte';
   import { getAttempt, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
+  import { BranchList } from '../../app/branch-list.svelte.ts';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import SelectField from '../../components/SelectField.svelte';
   import TextAreaField from '../../components/TextAreaField.svelte';
   import TextField from '../../components/TextField.svelte';
   import type { PluginChoice, PluginSetting } from '../../domain/plugin.ts';
-  import { projectLabel, type Branch, type Place, type Project } from '../../domain/workspace.ts';
+  import { projectLabel, type Place, type Project } from '../../domain/workspace.ts';
 
   /** project は、最初に選んでおくもの。 */
   let { project, onClose }: { project: Project; onClose: () => void } = $props();
@@ -36,14 +37,12 @@
   let folder = $state('');
   let branch = $state('');
   let fresh = $state(true);
-  let branches = $state.raw<Branch[]>([]);
+  const branches = new BranchList(workspace);
   /** 名前を生成できるプラグイン */
   let namers = $state.raw<string[]>([]);
   $effect(() => {
     const asked = chosen;
-    void workspace.branches(asked).then((all) => {
-      if (asked === chosen) branches = all;
-    });
+    untrack(() => void branches.load(asked));
     void plugins.port.namers(asked).then(
       (all) => {
         if (asked === chosen) namers = all;
@@ -102,7 +101,7 @@
     generating = false;
   }
   /** 起点に選んだ、今あるブランチ。コミットを打ち込んだときは無い */
-  const from = $derived(branches.find(({ name }) => name === base.trim()));
+  const from = $derived(branches.all.find(({ name }) => name === base.trim()));
   const goingOn = $derived(!fresh && from !== undefined);
   const titleOf = (task: number | null) => workspace.board.tasks.find(({ id }) => id === task)?.title;
   /** 続きをするブランチで、もう作業しているタスク */
@@ -112,7 +111,7 @@
     if (id === chosen) return;
     chosen = id;
     // ほかのプロジェクトのブランチは使えない
-    [base, folder, branch, fresh, branches, namers, failure, picked] = ['', '', '', true, [], [], null, {}];
+    [base, folder, branch, fresh, namers, failure, picked] = ['', '', '', true, [], null, {}];
   }
 
   const run = () =>
@@ -134,7 +133,7 @@
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects), icon: { project: p.name, image: workspace.images[p.id] ?? null } }))} />
     {#await possible then can}
       {#if can && worktree}
-        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={usual ? t('task-base-usual', { branch: usual }) : t('task-base-example')} options={branches.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
+        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={usual ? t('task-base-usual', { branch: usual }) : t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} onopen={() => void branches.refresh()} options={branches.all.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
       {/if}
     {/await}
   </div>
