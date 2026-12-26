@@ -146,6 +146,30 @@ fn commits_that_no_branch_has_are_not_left_behind() {
 }
 
 #[test]
+fn a_local_branch_created_after_listing_is_checked_before_switching() {
+    let place = Place::new();
+    place.write(".gitignore", ".env\n");
+    place.commit("first");
+    place.publish();
+    place.git(&["push", "-q", "origin", "main:feature"]);
+    let remote = place.repository().branches().unwrap().into_iter().find(|b| b.name == "origin/feature").unwrap();
+    // 一覧を開いてから、手元だけで .env を管理する同名のブランチができた
+    place.git(&["switch", "-q", "-c", "feature"]);
+    place.write(".env", "theirs\n");
+    place.git(&["add", "-f", ".env"]);
+    place.commit("track");
+    place.git(&["switch", "-q", "main"]);
+    place.write(".env", "mine\n");
+    let switch = || place.does(|hand| hand.switch(&remote.name, remote.remote));
+    assert_eq!(switch(), Err(ChangeError::Overlaps(".env".into())));
+    assert_eq!(fs::read_to_string(place.at(".env")).unwrap(), "mine\n");
+    assert_eq!(place.git(&["branch", "--show-current"]), "main");
+    fs::remove_file(place.at(".env")).unwrap();
+    switch().unwrap();
+    assert_eq!(fs::read_to_string(place.at(".env")).unwrap(), "theirs\n");
+}
+
+#[test]
 fn a_file_that_is_ignored_here_is_not_overwritten() {
     let place = Place::new();
     place.write("a", "1\n");

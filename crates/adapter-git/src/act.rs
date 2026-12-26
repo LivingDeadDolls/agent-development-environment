@@ -91,11 +91,14 @@ impl Hand<'_> {
 
     /// ほかの git が使っている間は、少し待って、やり直す。
     pub(crate) fn patiently<T>(&self, act: impl Fn() -> Result<T, ChangeError>) -> Result<T, ChangeError> {
-        let end = Instant::now() + PATIENCE;
+        // 送信前の照合やフックにかかった分は、ロックを待つ時間に数えない
+        let mut waiting = None;
         loop {
             match act() {
                 Err(ChangeError::Locked(_)) if self.at.let_go() => {}
-                Err(ChangeError::Locked(_)) if Instant::now() < end => thread::sleep(Duration::from_millis(200)),
+                Err(ChangeError::Locked(_)) if waiting.get_or_insert_with(Instant::now).elapsed() < PATIENCE => {
+                    thread::sleep(Duration::from_millis(200));
+                }
                 done => return done,
             }
         }
@@ -154,27 +157,50 @@ impl Hand<'_> {
     /// コミットし、その番号を返す。`amend` は、直す前のコミット（無ければ、新しく作る）。`seen` は、見ていた `Changes::staged`。
     /// どちらも、見ていた後に変わっていたら断る。`seen` が無ければ、全部をステージしてからコミットする。
     pub(crate) fn commit(&self, message: &str, seen: Option<&str>, amend: Option<&str>) -> Result<String, ChangeError> {
-        let status = self.at.status()?;
-        // ほかの人（エージェントなど）が、その後にコミットしていると、そちらのメッセージを書き換えてしまう
-        if amend.is_some() && amend != status.head.as_deref() {
-            return Err(ChangeError::Moved);
-        }
-        let has = |area| status.files.iter().any(|file| file.area == area);
-        if has(Area::Conflicted) {
-            return Err(ChangeError::Conflicted);
-        }
-        match seen {
-            Some(seen) if seen != status.staged => return Err(ChangeError::Moved),
-            None if has(Area::Unstaged) || has(Area::Untracked) => self.stage(None)?,
+        let check = || {
+            let status = self.at.status()?;
+            // ほかの人が、その後にコミットしていると、そちらのメッセージを書き換えてしまう
+            if amend.is_some() && amend != status.head.as_deref() {
+                return Err(ChangeError::Moved);
+            }
+            if status.files.iter().any(|file| file.area == Area::Conflicted) {
+                return Err(ChangeError::Conflicted);
+            }
+            Ok(status)
+        };
+        // 全部を選んだときも、ステージするのは初めの 1 回だけ
+        let expected = if let Some(seen) = seen {
+            seen.to_owned()
+        } else {
+            let mut status = check()?;
+            if status.files.iter().any(|file| matches!(file.area, Area::Unstaged | Area::Untracked)) {
+                self.stage(None)?;
+                status = check()?;
+            }
+            status.staged
+        };
+        let how: &[&str] = if amend.is_some() { &["--amend"] } else { &[] };
+        let args = [&["commit", "--file=-"], how].concat();
+        let lock = self.at.git.join("index.lock");
+        // ほかの git を待ったら、ステージと、直す前のコミットを確かめる所からやり直す
+        self.patiently(|| {
+            // ロックの間に読むと、書き換え中のものがまだ見えない
+            if lock.exists() {
+                return Err(ChangeError::Locked(lock.display().to_string()));
+            }
+            let status = check()?;
+            if status.staged != expected {
+                return Err(ChangeError::Moved);
+            }
             // マージの途中なら、変わったものが無くてもコミットする
-            _ if !has(Area::Staged) && amend.is_none() && self.at.doing().is_none() => {
+            let staged = status.files.iter().any(|file| file.area == Area::Staged);
+            if !staged && amend.is_none() && self.at.doing().is_none() {
                 return Err(ChangeError::Nothing);
             }
-            _ => {}
-        }
-        let amend: &[&str] = if amend.is_some() { &["--amend"] } else { &[] };
-        // 標準入力から渡すと、# で始まる行も残る
-        self.given(&[&["commit", "--file=-"], amend].concat(), message.as_bytes()).map_err(|e| match e {
+            // 標準入力から渡すと、# で始まる行も残る
+            self.once(&args, message.as_bytes())
+        })
+        .map_err(|e| match e {
             ChangeError::Failed(said) if said.contains("Please tell me who you are") => ChangeError::Nameless,
             e => e,
         })?;
