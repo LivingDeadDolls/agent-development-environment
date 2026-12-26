@@ -139,20 +139,20 @@ page = "accounts"
 # オフにすると、使用量を聞かない（accounts.sh の account_rows）
 [[settings]]
 key = "usage"
-title = { ja = "使用量を確認", en = "Check usage" }
+title = { ja = "使用量を表示", en = "Show usage" }
 detail = { ja = "アカウントのページとメニューに、利用枠の使用率を表示します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
 default = true
 
 [[settings]]
 key = "remember"
 title = { ja = "会話をタブごとに記憶", en = "Remember conversations per tab" }
-detail = { ja = "会話の分岐と再開に使います。初回は、Codex の確認が表示されます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
+detail = { ja = "会話の分岐と再開に使用します。初回は、Codex の確認が表示されます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
 default = false
 
 [[settings]]
 key = "generate_names"
-title = { ja = "AI で名前を生成", en = "Generate names with AI" }
-detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名を生成するボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
+title = { ja = "AI生成", en = "Generate names with AI" }
+detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名の生成ボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
 default = true
 project = true
 
@@ -183,7 +183,7 @@ code = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "未設定の場合は、PATH にある codex を使用します。", en = "Leave blank to use codex from the terminal." }
+detail = { ja = "未設定の場合は、PATH にある codex を使用します。", en = "If not set, codex on your PATH is used." }
 default = ""
 
 # 設定の子ページ。行と操作は account.sh が受け持つ

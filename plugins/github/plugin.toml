@@ -99,14 +99,14 @@ page = "accounts"
 
 [[settings]]
 key = "confirm_push"
-title = { ja = "プッシュ前に確認", en = "Confirm before pushing" }
+title = { ja = "プッシュする前に確認", en = "Confirm before pushing" }
 default = true
 project = true
 
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "未設定の場合は、PATH にある gh を使用します。", en = "Leave blank to use gh from the terminal." }
+detail = { ja = "未設定の場合は、PATH にある gh を使用します。", en = "If not set, gh on your PATH is used." }
 default = ""
 
 # 設定の子ページ。行と操作は account.pl が受け持つ

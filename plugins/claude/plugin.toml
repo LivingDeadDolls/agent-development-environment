@@ -98,14 +98,14 @@ page = "accounts"
 # オフにすると、使用量を聞かない（accounts.sh の account_rows）
 [[settings]]
 key = "usage"
-title = { ja = "使用量を確認", en = "Check usage" }
+title = { ja = "使用量を表示", en = "Show usage" }
 detail = { ja = "アカウントのページとメニューに、利用枠の使用率を表示します。", en = "Shows how much of your limits you’ve used on the Accounts page and in the menu." }
 default = true
 
 [[settings]]
 key = "generate_names"
-title = { ja = "AI で名前を生成", en = "Generate names with AI" }
-detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名を生成するボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
+title = { ja = "AI生成", en = "Generate names with AI" }
+detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名の生成ボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
 default = true
 project = true
 
@@ -136,7 +136,7 @@ code = true
 [[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
-detail = { ja = "未設定の場合は、PATH にある claude を使用します。", en = "Leave blank to use claude from the terminal." }
+detail = { ja = "未設定の場合は、PATH にある claude を使用します。", en = "If not set, claude on your PATH is used." }
 default = ""
 
 # 設定の子ページ。行と操作は account.sh が受け持つ
