@@ -1,16 +1,13 @@
 //! 出来事の配り先。何が起きたら何が動くかは、ここだけを見れば分かる（ほかの場所で受け手を登録しない）。
 //! `run_hooks` が、プラグインの宣言の `[[events]]` に書いたスクリプトを動かす。`by` は、したのが出来事のスクリプトなら、そこまでに動いたもの。
 
-use std::{
-    sync::mpsc::Receiver,
-    time::{Duration, Instant},
-};
+use std::time::{Duration, Instant};
 
 use kernel::{Event, TaskId};
 use plugin::On;
 use terminal::{Status, TerminalId};
 
-use crate::{Core, events::By};
+use crate::{Core, events::By, making::Preparing};
 
 /// タスクを消す前に、プラグインの片付けを待つ時間。
 const TIDYING: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 10 });
@@ -29,7 +26,7 @@ impl Core {
     }
 
     /// タスクを作った。worktree を作るなら、できた後。待たない。返すものは、`run_hooks` と同じ。
-    pub(crate) fn route_added(&self, task: TaskId, by: &By) -> [Receiver<()>; 2] {
+    pub(crate) fn route_added(&self, task: TaskId, by: &By) -> Preparing {
         [self.set_up(task, by), self.run_hooks(On::TaskAdded, task, None, by, true)]
     }
 

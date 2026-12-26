@@ -41,8 +41,11 @@ pub(crate) struct Asked {
     pub wait: bool,
 }
 
+/// 新しいタスクの準備（セットアップのコマンドと、プラグインのもの）。1 つ失敗するたびに届き、全部が終わると切れる。
+pub(crate) type Preparing = [Receiver<()>; 2];
+
 /// 全部が終わるまで待つ。失敗したものか、時間内に終わらないものがあれば false。
-pub(crate) fn ended_well(preparing: &[Receiver<()>]) -> bool {
+pub(crate) fn ended_well(preparing: &Preparing) -> bool {
     let start = Instant::now();
     let mut well = true;
     for one in preparing {
@@ -86,7 +89,7 @@ impl Core {
         title: &str,
         plan: Plan,
         by: &By,
-    ) -> Result<(Task, Option<[Receiver<()>; 2]>), Message> {
+    ) -> Result<(Task, Option<Preparing>), Message> {
         if let Some(launch) = &plan.launch {
             self.starter(&launch.command)?;
         }
