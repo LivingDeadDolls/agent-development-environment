@@ -4,6 +4,7 @@
 
 mod board;
 mod config;
+mod notes;
 mod notices;
 mod panel;
 mod plugins;
@@ -43,16 +44,22 @@ pub const COMMANDS: &[Command] = &[
     act("project.icon", &["project", "image"]),
     act("project.move", &["project", "place"]),
     act("project.remove", &["project"]),
-    list("task.list", &["id", "project", "title", "folder"]),
+    list("task.list", &["id", "project", "title", "folder", "place"]),
     act("task.add", &["title"]),
     act("task.rename", &["task", "title"]),
     act("task.open", &["task"]),
+    act("task.move", &["task", "place"]),
+    act("task.pin", &["task"]),
+    act("task.unpin", &["task"]),
+    act("task.archive", &["task"]),
+    act("task.restore", &["task"]),
     act("task.remove", &["task"]),
     list("tab.list", &["tab", "front", "command", "status"]),
     act("tab.open", &[]),
     act("tab.split", &["tab"]),
     act("tab.focus", &["tab"]),
     act("tab.send", &["tab", "text"]),
+    act("tab.prompt", &["tab", "text"]),
     act("tab.read", &["tab"]),
     act("tab.label", &["tab", "text"]),
     act("tab.move", &["tab", "place"]),
@@ -62,6 +69,12 @@ pub const COMMANDS: &[Command] = &[
     act("tab.resize", &["tab", "percent"]),
     act("tab.equalize", &[]),
     act("tab.close", &["tab"]),
+    act("diff.open", &[]),
+    list("note.list", &["note", "path", "range", "sent", "text"]),
+    act("note.add", &["path", "range", "text"]),
+    act("note.edit", &["note", "text"]),
+    act("note.remove", &["note"]),
+    act("note.send", &[]),
     act("panel.open", &["view"]),
     act("panel.close", &[]),
     act("notice.show", &["title"]),
@@ -105,6 +118,10 @@ pub enum Change {
     },
     /// 右のサイドパネル
     Panel,
+    /// 行に付けたメモ
+    Review {
+        task: TaskId,
+    },
 }
 
 /// 頼まれたこと 1 つ。
@@ -151,6 +168,8 @@ impl Core {
             Some(("project", action)) => self.project_command(action, ask),
             Some(("task", action)) => self.task_command(action, ask),
             Some(("tab", action)) => self.tab_command(action, ask),
+            Some(("diff", action)) => self.diff_command(action, ask),
+            Some(("note", action)) => self.note_command(action, ask),
             Some(("panel", action)) => self.panel_command(action, ask),
             Some(("notice", action)) => self.notice_command(action, ask),
             Some(("config", action)) => self.config_command(action, ask),
@@ -239,7 +258,7 @@ mod tests {
         run("task.rename", json!({ "task": task, "title": "z" })).unwrap();
         assert_eq!(
             run("task.list", Value::Null).unwrap()[0],
-            json!({ "id": task, "project": a, "title": "z", "folder": null })
+            json!({ "id": task, "project": a, "title": "z", "folder": null, "place": "" })
         );
         told.lock().unwrap().clear();
         run("task.open", json!({ "task": task })).unwrap();
@@ -251,6 +270,35 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
         assert_eq!(key("task.remove", json!({ "task": task })), "error-task-unknown");
         assert_eq!(key("project.remove", json!({ "project": b })), "error-project-unknown");
+    }
+
+    #[test]
+    fn tasks_are_arranged_and_put_away_by_name() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, told) = core(&data);
+        let run = |id: &str, args: Value| core.run(id, args);
+        let project = run("project.add", json!({ "folder": data.path() })).unwrap();
+        let [a, b, c] = ["a", "b", "c"]
+            .map(|title| run("task.add", json!({ "title": title, "project": project })).unwrap().as_i64().unwrap());
+        let shown = || {
+            let one = |t: &Value| (t["id"].as_i64().unwrap(), t["place"].as_str().unwrap().to_owned());
+            run("task.list", Value::Null).unwrap().as_array().unwrap().iter().map(one).collect::<Vec<_>>()
+        };
+        let usual = |id| (id, String::new());
+        told.lock().unwrap().clear();
+        run("task.move", json!({ "task": c, "place": 1 })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        run("task.pin", json!({ "task": b })).unwrap();
+        run("task.archive", json!({ "task": a })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board; 3]);
+        assert_eq!(shown(), [usual(c), (a, "archived".into()), (b, "pinned".into())]);
+        run("task.unpin", json!({ "task": b })).unwrap();
+        run("task.restore", json!({ "task": a })).unwrap();
+        assert_eq!(shown(), [usual(c), usual(a), usual(b)]);
+        for id in ["task.move", "task.pin", "task.unpin", "task.archive", "task.restore"] {
+            let args = if id == "task.move" { json!({ "task": 99, "place": 1 }) } else { json!({ "task": 99 }) };
+            assert_eq!(run(id, args).unwrap_err().key, "error-task-unknown", "{id}");
+        }
     }
 
     #[test]
@@ -796,6 +844,18 @@ mod tests {
         assert_eq!([&listed[0]["settings"][0]["value"], &listed[0]["settings"][0]["own"]], ["hey", "yo"]);
         let listed = run("config.list", json!({ "project": project })).unwrap();
         assert_eq!(listed.as_array().unwrap().last(), Some(&json!({ "key": "plugins.hi.word", "value": "yo" })));
+        // 起点のブランチは、プロジェクトごとにだけ決める
+        let base = || {
+            let all = run("config.list", json!({ "project": project })).unwrap();
+            all.as_array().unwrap().iter().find(|one| one["key"] == "changes.base").unwrap()["value"].clone()
+        };
+        assert_eq!(base(), json!(""));
+        run("config.set", json!({ "key": "changes.base", "value": "develop", "project": project })).unwrap();
+        assert_eq!(base(), json!("develop"));
+        run("config.reset", json!({ "key": "changes.base", "project": project })).unwrap();
+        assert_eq!(base(), json!(""));
+        let everywhere = run("config.set", json!({ "key": "changes.base", "value": "develop" }));
+        assert_eq!(everywhere.unwrap_err().key, "error-config-project");
         run("config.reset", json!({ "key": "plugins.hi.word", "project": project })).unwrap();
         run("config.reset", json!({ "key": "plugins.hi.word" })).unwrap();
         assert_eq!(say(json!({ "task": task })), Ok(format!("hello you true {task}").into()));
