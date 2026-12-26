@@ -270,6 +270,11 @@ mod tests {
         assert_eq!(run("task.list", Value::Null).unwrap(), json!([]));
         assert_eq!(key("task.remove", json!({ "task": task })), "error-task-unknown");
         assert_eq!(key("project.remove", json!({ "project": b })), "error-project-unknown");
+        run("project.remove", json!({ "project": a })).unwrap();
+        // コマンドが対象を確かめた直後に、ほかの接続から消された場合
+        let stale = ProjectId(a.as_i64().unwrap());
+        assert_eq!(core.add_task(stale, "x", None).unwrap_err().key, "error-project-unknown");
+        assert_eq!(run("project.list", Value::Null).unwrap(), json!([]));
     }
 
     #[test]
@@ -730,6 +735,94 @@ mod tests {
             assert_eq!(run("command.list", Value::Null)[0]["title"], texts[2]);
             assert_eq!(run("hi.say", Value::Null), language, "スクリプトにも渡る");
         }
+    }
+
+    fn grouped_settings(data: &tempfile::TempDir) {
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = r#"
+            id = "hi"
+            settings = [
+                { key = "word", title = "Word", default = "", project = true },
+                { key = "loud", title = "Loud", default = false, project = true },
+            ]
+            [[setting_groups]]
+            id = "both"
+            title = "Both"
+            keys = ["word", "loud"]
+            sets = [
+                { title = "Quiet", values = { word = "", loud = false } },
+                { title = "Loud", values = { word = "hey", loud = true } },
+            ]
+        "#;
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+    }
+
+    #[test]
+    fn a_setting_group_changes_only_the_chosen_project_and_notifies_once() {
+        let data = tempfile::tempdir().unwrap();
+        grouped_settings(&data);
+        let (core, told) = core(&data);
+        let a = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let b = core.add_project(data.path().join("plugins").to_str().unwrap()).unwrap();
+        let set = |values, project| core.set_plugin_group("hi", "both", values, project);
+        let loud = json!({ "word": "hey", "loud": true });
+        let quiet = json!({ "word": "", "loud": false });
+        set(loud.clone(), None).unwrap();
+        set(quiet.clone(), Some(a.id)).unwrap();
+        let saved = core.config_now().unwrap();
+        assert_eq!(json!(saved.plugins.settings["hi"]), loud);
+        assert_eq!(json!(saved.projects[&a.path].plugins["hi"]), quiet, "既定の値もプロジェクトには書く");
+        assert!(!saved.projects.contains_key(&b.path));
+        assert_eq!(*told.lock().unwrap(), [Change::Config; 2]);
+
+        // 項目や値が宣言と違うときは、途中の組み合わせを保存しない
+        for stale in
+            [json!({ "word": "hey", "loud": false }), json!({ "word": null }), json!({ "word": "hey", "loud": null })]
+        {
+            assert!(set(stale, Some(a.id)).is_err());
+        }
+        assert_eq!(core.config_now().unwrap(), saved);
+        assert_eq!(*told.lock().unwrap(), [Change::Config; 2]);
+
+        set(json!({ "word": null, "loud": null }), Some(a.id)).unwrap();
+        assert!(core.config_now().unwrap().projects.is_empty());
+        set(quiet, None).unwrap();
+        assert!(core.config_now().unwrap().plugins.settings.is_empty(), "全体の設定では、既定の値を書かない");
+        assert_eq!(*told.lock().unwrap(), [Change::Config; 4]);
+    }
+
+    #[test]
+    fn a_setting_group_is_written_in_one_go_and_a_failed_save_leaves_every_value_alone() {
+        use kernel::StoreError;
+
+        // 2 度目からは書き込めない。項目ごとに書くと 1 度目のセットで失敗する
+        struct Once(Mutex<String>);
+        impl ::config::ConfigFile for Once {
+            fn read(&self) -> Result<String, StoreError> {
+                Ok(self.0.lock().unwrap().clone())
+            }
+
+            fn write(&self, text: &str) -> Result<(), StoreError> {
+                let mut saved = self.0.lock().unwrap();
+                if !saved.is_empty() {
+                    return Err(StoreError::Failed("full".into()));
+                }
+                *saved = text.into();
+                Ok(())
+            }
+        }
+
+        let data = tempfile::tempdir().unwrap();
+        grouped_settings(&data);
+        let (mut core, told) = core(&data);
+        core.settings = ::config::Settings::new(Box::new(Once(Mutex::default())));
+        let set = |values| core.set_plugin_group("hi", "both", values, None);
+        let loud = json!({ "word": "hey", "loud": true });
+        set(loud.clone()).unwrap();
+        assert_eq!(set(json!({ "word": "", "loud": false })).unwrap_err().key, "error-settings");
+        assert_eq!(json!(core.config_now().unwrap().plugins.settings["hi"]), loud);
+        assert_eq!(*told.lock().unwrap(), [Change::Config]);
     }
 
     #[test]

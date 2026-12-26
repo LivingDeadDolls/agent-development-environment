@@ -147,7 +147,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   // ソース管理
   const changed = (area: string, more: object = {}) => ({ area, path: '1/2', old: null, kind: 'changed', added: 1, deleted: 2, submodule: false, sides: null, ...more });
   const files = [changed('conflicted'), changed('staged', { old: '3', kind: 'renamed' }), changed('staged', { path: '4', old: '3', kind: 'copied' }), changed('unstaged', { kind: 'deleted' }), changed('unstaged', { path: '4', kind: 'retyped' }), changed('untracked', { kind: 'added' })];
-  const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
+  const now = { top: '/1', prefix: '', branch: '1', head: '1', upstream: { name: '2', tip: '3', ahead: 1, behind: 1, rewritten: true, lease: '5' }, base: { name: '4', ahead: 1, behind: 1 }, doing: null, files, more: 2, staged: '', remote: true, next: 'commit' };
   const state = { task: 1, now, error: null, failure: null, discarded: null, busy: null, message: '', amending: false, closed: new Set(), selected: new Set(), current: null, follow: () => () => {}, port: { branches: async () => [] } };
   const note = { id: 1, path: '1/2', old: false, from: 1, to: 2, quote: '3', text: '4', sent: 1 };
   const review = { now: { base: '1', branch: '0', draft: '', viewed: ['5'], notes: [note, { ...note, id: 2, sent: null }] }, ready: Promise.resolve(), keep: () => {} };
@@ -170,7 +170,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await dialog('BranchDialog', {}), /⟦change-branch-title⟧.*⟦change-branch-search⟧.*⟦change-branch-carry⟧.*⟦change-branch-create⟧/s);
   assert.match(await dialog('BranchDialog', { base: true }), /⟦change-base-title⟧.*⟦change-base-search⟧.*⟦change-base-all⟧.*⟦change-base-auto⟧.*⟦change-base-submit⟧/s);
   assert.match(await dialog('DiscardDialog', { files }), /⟦change-discard-title⟧.*⟦change-discard-fresh⟧.*⟦change-discard-detail⟧.*⟦change-discard-submit⟧/s);
-  assert.match(await dialog('ReplaceDialog', { upstream: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
+  assert.match(await dialog('ReplaceDialog', { seen: now.upstream }), /⟦change-replace-title⟧.*⟦change-replace-detail⟧.*⟦change-replace-submit⟧/s);
+  assert.match(await dialog('ReplaceDialog', { seen: { ...now.upstream, lease: '6' } }), /⟦error-change-moved⟧.*disabled.*⟦change-replace-submit⟧/s);
   assert.match(await dialog('UpdateDialog', { now: { ...now, files: [] } }), /⟦change-update-title⟧.*⟦change-update-how⟧.*⟦change-update-rebase⟧.*⟦change-update-rebase-detail⟧.*⟦change-update-pushed⟧.*⟦change-update-submit⟧/s);
   // 差分
   const { DiffStore } = await vite.ssrLoadModule('/src/app/diffs.svelte.ts');

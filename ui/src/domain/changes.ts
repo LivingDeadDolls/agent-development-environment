@@ -35,6 +35,8 @@ export interface Upstream {
   behind: number;
   /** 手元で書き換えたので、取り込んでいないものは、どれも前に自分が持っていたもの */
   rewritten: boolean;
+  /** 強制プッシュを確認できるときだけ、手元のブランチと送信先、両方の先端の印 */
+  lease: string | null;
 }
 
 /** 起点のブランチとの差 */
@@ -110,7 +112,7 @@ export type ChangeAct =
   | { do: 'restore'; id: string }
   | { do: 'commit'; message: string; staged: string | null; amend: string | null }
   | { do: 'fetch' | 'pull' | 'push' | 'sync' }
-  | { do: 'replace'; tip: string }
+  | { do: 'replace'; tip: string; lease: string }
   | { do: 'switch'; branch: string; remote: boolean }
   | { do: 'branch'; name: string; from: string | null; switch: boolean }
   | { do: 'detach'; commit: string }

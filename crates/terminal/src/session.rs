@@ -98,7 +98,7 @@ pub struct Session {
     /// その後に動かした claude）を取り違える
     labels: BTreeMap<i32, String>,
     screens: Vec<Screen>,
-    /// 付いたときに直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）。打ち込める
+    /// 打ち込むか、直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）
     glances: Vec<ListenerId>,
     /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
     asker: Option<String>,
@@ -176,13 +176,17 @@ impl Session {
     }
 
     /// 画面として数えずに付く。数えると、端末への問い合わせが、答えない相手に渡ったことになる。
-    pub fn glance(&mut self, id: ListenerId, listener: Listener) {
-        let (seen, unseen) = self.history.replay();
-        listener(Output::Redraw { seen: &seen, unseen: &unseen });
-        if self.exited {
-            return listener(Output::Exit);
+    pub fn glance(&mut self, id: ListenerId, input_only: bool, listener: Listener) -> bool {
+        if !input_only {
+            let (seen, unseen) = self.history.replay();
+            listener(Output::Redraw { seen: &seen, unseen: &unseen });
         }
-        self.glances.push(id);
+        if self.exited {
+            listener(Output::Exit);
+        } else {
+            self.glances.push(id);
+        }
+        self.history.has_output()
     }
 
     fn command(&self) -> Option<String> {
@@ -352,7 +356,7 @@ mod tests {
         let last = || log.lock().unwrap().pop().unwrap();
         let mut session = Session::default();
         session.output(b"\x1b[c");
-        session.glance(1, screen());
+        session.glance(1, false, screen());
         assert_eq!(last(), b"\x1b[c");
         assert!(session.has(1) && !session.answers(1));
         session.output(b"\x1b[6n");
@@ -364,7 +368,8 @@ mod tests {
         let flood = vec![b'x'; AHEAD + 1];
         session.output(&flood);
         session.output(b"\x1b[5n");
-        session.glance(3, Box::new(|_| {}));
+        assert!(session.glance(3, true, Box::new(|_| unreachable!())));
+        assert!(session.has(3) && !session.answers(3));
         session.detach(3, 0);
         session.drawn(2, flood.len() + 7);
         assert_eq!(last(), b"\x1b[5n");

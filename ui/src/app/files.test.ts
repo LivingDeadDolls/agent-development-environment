@@ -59,6 +59,37 @@ test('開いたフォルダの中だけを読み、外で変わった所だけ�
   assert.deepEqual(shown(tree), ['b9'], '押す間に消えたフォルダ');
 });
 
+test('まとめて届いた変更で、読み直すフォルダと git に聞くかどうかを決める', async (t) => {
+  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
+  const { port, asked, folders } = disk({ '': ['src/', 'target/debug/-'], src: ['deep/', 'out/-'], 'src/deep': ['a'] });
+  const marks = t.mock.method(port, 'marks');
+  const tree = new FileTree(1, port);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await tree.load();
+  await tree.toggle(tree.rows[0]);
+  await tree.toggle(tree.rows[1]);
+  const check = async (paths: string[] | null, reads: string[][], git: number) => {
+    asked.length = 0;
+    marks.mock.resetCalls();
+    tree.changed(paths);
+    t.mock.timers.runAll(); // git に聞き直せるようになるまで進める
+    await new Promise((done) => setImmediate(done));
+    assert.deepEqual([asked, marks.mock.callCount()], [reads, git], JSON.stringify(paths));
+  };
+
+  const ignored = ['src/out/a', 'src/out/sub/b', 'target/debug/a', 'target/debug/b'];
+  await check(ignored, [], 0);
+  await check(['.git', ...ignored], [], 1);
+  // src はすでに読み直す予定でも、入れ替わった下のフォルダを忘れない
+  await check(['src/b', 'src/deep', ...ignored, 'target/debug2/x'], [['src', 'src/deep', '']], 1);
+  await check(['target/debug/a', 'target/debug'], [['']], 1);
+
+  // 無視の規則が変わったら、前の判定は使わない
+  folders[''] = ['src/', 'target/debug/'];
+  await check(null, [['', 'src', 'src/deep']], 1);
+  await check(['target/debug/b'], [['']], 1);
+});
+
 test('1 行につながっていたフォルダは、分かれても、開いたままになる', async () => {
   const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, folders } = disk({ '': ['src/main/java/'], 'src/main/java': ['A.java'] });
