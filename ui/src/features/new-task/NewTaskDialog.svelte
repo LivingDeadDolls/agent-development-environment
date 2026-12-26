@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { getAttempt, getPlugins, getTranslate, getWorkspace } from '../../app/context.ts';
+  import { getAttempt, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
@@ -16,6 +16,7 @@
   const attempt = getAttempt();
   const workspace = getWorkspace();
   const plugins = getPlugins();
+  const settings = getSettings();
 
   let chosen = $state(untrack(() => project.id));
   let worktree = $state(true);
@@ -29,6 +30,8 @@
   const { draft } = $derived(workspace);
   const named = $derived(draft.title.trim() !== '' || (starter !== '' && draft.prompt.trim() !== ''));
 
+  /** 設定で決めてある、このプロジェクトの起点 */
+  const usual = $derived(settings.config.projects?.[workspace.board.projects.find(({ id }) => id === chosen)?.path ?? '']?.base);
   let base = $state('');
   let folder = $state('');
   let branch = $state('');
@@ -131,7 +134,7 @@
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects), icon: { project: p.name, image: workspace.images[p.id] ?? null } }))} />
     {#await possible then can}
       {#if can && worktree}
-        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={t('task-base-example')} options={branches.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
+        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={usual ? t('task-base-usual', { branch: usual }) : t('task-base-example')} options={branches.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
       {/if}
     {/await}
   </div>

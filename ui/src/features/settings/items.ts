@@ -108,6 +108,7 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
   ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
   ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
+  ['worktree', 'settings-worktree-base', 'changes.base', 'settings-worktree-base-words'],
   ['worktree', 'settings-worktree-setup', 'worktree.setup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-cleanup', 'worktree.cleanup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-run', 'worktree.run', 'settings-worktree-words'],

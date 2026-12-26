@@ -184,6 +184,10 @@ settings-project-icon-detail = 未選択の場合は、フォルダ内の画像�
 settings-image-none = 未選択
 settings-image-choose = 画像を選択
 settings-image-remove = 画像を外す
+settings-worktree-base = ベースブランチ
+settings-worktree-base-detail = 新しいワークツリーの作成元と、差分の比較に使います。
+settings-worktree-base-auto = 既定のブランチ
+settings-worktree-base-words = 起点 ブランチ 作成元 比較 main develop
 settings-worktree-setup = セットアップコマンド
 settings-worktree-setup-detail = 作成後に実行。空欄なら .worktreesetup と .worktreecleanup を使用
 settings-worktree-run = セットアップの実行
@@ -360,6 +364,7 @@ task-prompt = 最初の指示
 task-prompt-example = 例: 原因を調べて修正してください
 task-base = ベースブランチ
 task-base-example = 空欄の場合は既定のブランチ
+task-base-usual = 空欄の場合は { $branch }
 task-branch-new = 新しいブランチを作成
 task-branch-used = このブランチは、タスク「{ $task }」で使用中です。
 task-making = 「{ $task }」を準備しています
@@ -978,8 +983,8 @@ cli-usage =
                                         起動し、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
     task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
                                         専用のワークツリーも作り、そこで作業する。--branch は、そのブランチの名前（省略すると
-                                        自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
-                                        ブランチ）。--checkout を付けると、既存のブランチのワークツリーを作る
+                                        自動）。--base は、ベースにするブランチかコミット（省略すると、設定の
+                                        changes.base か、origin の既定のブランチ）。--checkout を付けると、既存のブランチのワークツリーを作る
     task add … --wait                   準備（セットアップコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す

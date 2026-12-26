@@ -347,7 +347,7 @@ impl Core {
         self.project_path(project).map(|_| project)
     }
 
-    pub(super) fn project_path(&self, project: ProjectId) -> Result<String, Message> {
+    pub(crate) fn project_path(&self, project: ProjectId) -> Result<String, Message> {
         self.tasks()?.project_path(project).map_err(task_error)
     }
 

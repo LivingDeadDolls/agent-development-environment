@@ -249,6 +249,16 @@ test('選んだブランチから、エージェントへの最初の指示を�
     await wait(1500);
     assert.ok(!screen().includes('claude を閉じる'), '見ている所が変わった');
     cli(['task', 'remove', id, '--force']);
+    // 起点を設定で決めておくと、空欄のままで、そこから作られる
+    cli(['config', 'set', 'changes.base', 'dev', '--project', 2]);
+    const usual = cli(['task', 'add', 'usual', '--project', 2, '--worktree']);
+    const from = rows('task', 'list').find(([one]) => one === usual)[3];
+    assert.equal(execFileSync('git', ['-C', from, 'log', '-1', '--format=%s'], { encoding: 'utf8' }).trim(), 'from dev');
+    cli(['task', 'remove', usual, '--force']);
+    await ask();
+    await sees('空欄の場合は dev');
+    key('escape');
+    cli(['config', 'reset', 'changes.base', '--project', 2]);
     rmSync(go);
     await ask();
     type('slow');

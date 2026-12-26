@@ -741,6 +741,22 @@ pub fn settings_image_remove() -> Message {
     Message { key: "settings-image-remove".into(), args: [].into() }
 }
 
+pub fn settings_worktree_base() -> Message {
+    Message { key: "settings-worktree-base".into(), args: [].into() }
+}
+
+pub fn settings_worktree_base_detail() -> Message {
+    Message { key: "settings-worktree-base-detail".into(), args: [].into() }
+}
+
+pub fn settings_worktree_base_auto() -> Message {
+    Message { key: "settings-worktree-base-auto".into(), args: [].into() }
+}
+
+pub fn settings_worktree_base_words() -> Message {
+    Message { key: "settings-worktree-base-words".into(), args: [].into() }
+}
+
 pub fn settings_worktree_setup() -> Message {
     Message { key: "settings-worktree-setup".into(), args: [].into() }
 }
@@ -1439,6 +1455,10 @@ pub fn task_base() -> Message {
 
 pub fn task_base_example() -> Message {
     Message { key: "task-base-example".into(), args: [].into() }
+}
+
+pub fn task_base_usual(arg_branch: Arg) -> Message {
+    Message { key: "task-base-usual".into(), args: [("branch".into(), arg_branch)].into() }
 }
 
 pub fn task_branch_new() -> Message {

@@ -87,9 +87,16 @@ impl Core {
         &self,
         project: ProjectId,
         title: &str,
-        plan: Plan,
+        mut plan: Plan,
         by: &By,
     ) -> Result<(Task, Option<Preparing>), Message> {
+        // 決めていなければ、プロジェクトの設定のもの
+        if let Place::New { base, .. } = &mut plan.place
+            && base.trim().is_empty()
+            && let Some(own) = self.config_now()?.projects.get(&self.project_path(project)?)
+        {
+            base.clone_from(&own.base);
+        }
         if let Some(launch) = &plan.launch {
             self.starter(&launch.command)?;
         }
@@ -391,6 +398,16 @@ mod tests {
         ] {
             assert_eq!(room.add(args.clone()), Err(expected.into()), "{args}");
         }
+        // 起点を書かなければ、プロジェクトの設定のもの
+        let usual = |branch: &str| {
+            let value = json!({ "key": "changes.base", "value": branch, "project": room.project });
+            room.core.run("config.set", value).unwrap();
+        };
+        usual("typo");
+        assert_eq!(room.add(json!({ "title": "d", "worktree": true })), Err("error-worktree-base".into()));
+        let chosen = room.add(json!({ "title": "d", "base": "main" })).unwrap();
+        room.core.run("task.remove", json!({ "task": chosen })).unwrap();
+        usual("");
         room.script("exit 1");
         let failed = room.add(json!({ "title": "gone", "worktree": true, "agent": "x" }));
         assert_eq!(failed, Err("error-plugin-failed".into()));

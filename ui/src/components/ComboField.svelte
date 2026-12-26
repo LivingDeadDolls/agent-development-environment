@@ -11,8 +11,20 @@
   import Icon from './Icon.svelte';
   import type { IconName } from './icons.ts';
 
-  /** 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。 */
-  let { label, value = $bindable(), options, placeholder, icon }: { label: string; value: string; options: Option[]; placeholder?: string; icon?: IconName } = $props();
+  /**
+   * 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。
+   * inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。commit は、選んだときと、打って離れたときに呼ばれる。
+   */
+  interface Props {
+    label: string;
+    value: string;
+    options: Option[];
+    placeholder?: string;
+    icon?: IconName;
+    inline?: boolean;
+    commit?: (value: string) => void;
+  }
+  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit }: Props = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -49,6 +61,7 @@
   function choose(option: Option) {
     value = option.value;
     hide();
+    commit?.(option.value);
   }
 
   async function onkeydown(event: KeyboardEvent) {
@@ -67,13 +80,14 @@
     if (event.key === 'Escape' || shown[active]) event.preventDefault();
     if (event.key === 'Enter' && shown[active]) return choose(shown[active]);
     hide();
+    if (event.key === 'Enter') commit?.(value);
   }
 </script>
 
 <!-- 位置は開いたときに決めるので、スクロールで欄が動いたら閉じる -->
 <svelte:window onresize={place} onscrollcapture={({ target }) => target !== list && (target as Node).contains(list) && hide()} />
-<div class="field">
-  <label for={id}>{label}</label>
+<div class={["field", { inline }]}>
+  <label for={id} hidden={inline}>{label}</label>
   <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
   <span class="box">
     {#if icon}<Icon name={icon} size={14} />{/if}<input
@@ -92,7 +106,10 @@
       spellcheck={false}
       onclick={() => show()}
       oninput={() => show(true)}
-      onblur={hide}
+      onblur={() => {
+        hide();
+        commit?.(value);
+      }}
       {onkeydown}
     />
   </span>
@@ -166,6 +183,16 @@
 
   input:focus {
     border-color: var(--focus);
+  }
+
+  /* ValueField とそろえる */
+  .inline input {
+    box-sizing: border-box;
+    width: 200px;
+    max-width: 100%;
+    padding: var(--space-1) var(--space-2);
+    font-size: var(--text-m);
+    line-height: normal;
   }
 
   .list {

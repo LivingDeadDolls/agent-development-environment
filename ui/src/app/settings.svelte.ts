@@ -55,8 +55,8 @@ export class Settings {
     });
   }
 
-  /** ブラウザーの、このプロジェクトだけの値にする。null なら、全体の設定に戻す。 */
-  setOwn(project: number, key: 'browser.profile' | 'browser.automation', value: string | boolean | null): Promise<void> {
+  /** このプロジェクトだけの値にする。null なら、全体の設定か、決めていない形に戻す。 */
+  setOwn(project: number, key: 'browser.profile' | 'browser.automation' | 'changes.base', value: string | boolean | null): Promise<void> {
     return this.#queue(async () => {
       await this.#port.setOwn(project, key, value);
       this.#use((await this.#port.load()).config);

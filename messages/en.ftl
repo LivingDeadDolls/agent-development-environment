@@ -184,6 +184,10 @@ settings-project-icon-detail = If none is chosen, an image from the folder or th
 settings-image-none = None chosen
 settings-image-choose = Choose an image
 settings-image-remove = Remove the image
+settings-worktree-base = Base branch
+settings-worktree-base-detail = New worktrees start from it, and changes are compared with it.
+settings-worktree-base-auto = Default branch
+settings-worktree-base-words = start compare main develop
 settings-worktree-setup = Setup command
 settings-worktree-setup-detail = Runs after creation. If blank, uses .worktreesetup and .worktreecleanup
 settings-worktree-run = Run setup
@@ -360,6 +364,7 @@ task-prompt = First prompt
 task-prompt-example = e.g. Find out why this fails and fix it
 task-base = Base branch
 task-base-example = Blank for origin’s default branch
+task-base-usual = Blank for { $branch }
 task-branch-new = Create a new branch
 task-branch-used = This branch is already used by the task “{ $task }”.
 task-making = Getting “{ $task }” ready
@@ -1012,8 +1017,8 @@ cli-usage =
                                         passes it the text of --prompt (if the name is '', its first line is used)
     task add <name> --worktree [--branch name] [--base branch] [--checkout branch]
                                         Also create a worktree for the task and work there. --branch names the branch
-                                        (automatic if omitted). --base is the branch or commit to start from (the
-                                        default branch of origin if omitted). --checkout uses a branch that already exists
+                                        (automatic if omitted). --base is the branch or commit to start from (if
+                                        omitted, changes.base in the settings or the default branch of origin). --checkout uses a branch that already exists
     task add … --wait                   Wait until the task is prepared (such as by the setup command)
     task rename <number> <name>         Rename a task
     task open <number>                  Show a task on the screen
