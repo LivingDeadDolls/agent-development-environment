@@ -29,23 +29,29 @@ fn reserved() -> Vec<&'static str> {
 impl Core {
     /// 名前の順。聞かれるたびにフォルダを読む（置いたり直したりしたら、すぐ使えるように）。
     pub(crate) fn installed(&self) -> Vec<Installed> {
+        self.plugins(None).collect()
+    }
+
+    pub(crate) fn plugin(&self, id: &str) -> Option<Installed> {
+        self.plugins(Some(id)).next()
+    }
+
+    fn plugins(&self, only: Option<&str>) -> impl Iterator<Item = Installed> {
         let reserved = reserved();
-        let read = |(id, found): (String, adapter_plugin_folder::Found)| {
+        let read = move |(id, found): (String, adapter_plugin_folder::Found)| {
             let manifest = found.manifest.and_then(|text| plugin::read(&text, &id, &reserved));
             let builtin = found.folder.starts_with(&self.plugin_folders[0]);
             Installed { id, folder: found.folder, builtin, manifest }
         };
-        adapter_plugin_folder::find(&self.plugin_folders).into_iter().map(read).collect()
-    }
-
-    pub(crate) fn plugin(&self, id: &str) -> Option<Installed> {
-        self.installed().into_iter().find(|plugin| plugin.id == id)
+        adapter_plugin_folder::find(&self.plugin_folders, only).into_iter().map(read)
     }
 
     /// 有効なプラグインの、フォルダと宣言。
     pub(crate) fn enabled(&self, id: &str) -> Option<(PathBuf, Manifest)> {
-        let on = self.load_config().config.plugins.enabled.iter().any(|enabled| enabled == id);
-        let Installed { folder, manifest, .. } = self.plugin(id).filter(|_| on)?;
+        if !self.load_config().config.plugins.enabled.iter().any(|enabled| enabled == id) {
+            return None;
+        }
+        let Installed { folder, manifest, .. } = self.plugin(id)?;
         Some((folder, manifest.ok()?))
     }
 
@@ -146,6 +152,32 @@ pub(crate) fn put(config: &mut Config, project: Option<&str>, plugin: &str, sett
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_page_uses_the_current_manifest_and_never_falls_back_on_a_broken_override() {
+        let data = tempfile::tempdir().unwrap();
+        let bundled = data.path().join("bundled");
+        let own = data.path().join("plugins/sample");
+        let core = Core::open(data.path(), "".into(), bundled.clone());
+        let manifest = "id='sample'\n[[pages]]\nid='main'\ntitle='Main'\nfile='./index.html'\nmenu='tab-new'";
+        for (folder, text) in [(bundled.join("sample"), "bundled"), (own.clone(), "own")] {
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+            std::fs::write(folder.join("index.html"), text).unwrap();
+        }
+        std::fs::write(data.path().join("config.toml"), "[plugins]\nenabled=['sample']").unwrap();
+        let page = || core.page_file("sample", "/index.html");
+        assert_eq!(page().as_deref(), Some(&b"own"[..]));
+        let file = own.join("plugin.toml");
+        std::fs::write(&file, manifest.replace("sample", "other")).unwrap();
+        assert!(core.plugin("sample").unwrap().manifest.is_err());
+        assert_eq!(page(), None);
+        std::fs::write(&file, "id='sample'").unwrap();
+        assert_eq!(page(), None);
+        std::fs::remove_file(file).unwrap();
+        assert!(core.plugin("sample").unwrap().builtin);
+        assert_eq!(page().as_deref(), Some(&b"bundled"[..]));
+    }
 
     #[test]
     fn the_place_of_a_wrong_setting_can_be_written_back_as_it_is_shown() {
