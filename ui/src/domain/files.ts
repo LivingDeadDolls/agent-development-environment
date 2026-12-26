@@ -1,3 +1,5 @@
+import type { FilesConfig } from './config.ts';
+
 /** フォルダの中の 1 つ。パスは、作業フォルダから見たもの（区切りは /） */
 export interface Entry {
   path: string;
@@ -21,6 +23,9 @@ export interface Listing {
 export type Mark = 'added' | 'changed' | 'conflicted';
 /** パス → 状態。変わったものが入っているフォルダの分もある。末尾が / のものは、中がまるごと新しいフォルダ */
 export type Marks = Record<string, Mark>;
+
+/** constructor などもファイル名になる。辞書自身にあるものだけを見る。 */
+export const atPath = <T>(values: Record<string, T>, path: string): T | undefined => Object.hasOwn(values, path) ? values[path] : undefined;
 
 /** 木の 1 行 */
 export interface Row extends Entry {
@@ -57,18 +62,25 @@ function addedBetween(marks: Marks, parent: string, path: string): boolean {
   return false;
 }
 
+/** パスのうち、ほかのパスのフォルダに入っていないもの。フォルダと、その中のものを一緒に動かすと、中のものは 2 度目に見つからない */
+export const outermost = (paths: readonly string[]): string[] => {
+  const all = new Set(paths);
+  return paths.filter((path) => !foldersAbove(path).some((folder) => all.has(folder)));
+};
+
 /** 開いているフォルダの中身を、見える順の行にする。lists は、フォルダ → 中身（並べてあるもの）で、まだ読んでいないものは、閉じて見せる。空の名前が、一番上。marks は sameNames でそろえたもの。 */
-export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks): Row[] {
+export function rowsOf(lists: Record<string, Listing | undefined>, open: ReadonlySet<string>, marks: Marks, { hidden, ignored: others }: FilesConfig = { hidden: true, ignored: true }): Row[] {
   const rows: Row[] = [];
   /** まるごと無視されているか、まるごと新しいか（末尾が / の印）は、中の行に引き継ぐ。 */
   const visit = (folder: string, depth: number, ignored: boolean, inherited: boolean) => {
-    const list = lists[folder];
+    const list = atPath(lists, folder);
     const parent = same(folder);
     const allAdded = inherited || `${parent}/` in marks;
     for (const entry of list?.entries ?? []) {
+      if ((!hidden && /(^|\/)\./.test(entry.name)) || (!others && entry.ignored)) continue;
       const path = same(entry.path);
-      const direct = marks[path];
-      const expanded = entry.folder && open.has(entry.path) && !!lists[entry.path];
+      const direct = atPath(marks, path);
+      const expanded = entry.folder && open.has(entry.path) && !!atPath(lists, entry.path);
       // 開いた行は、自分の印があっても子に引き継ぐ分を調べる。
       const added = allAdded || (entry.folder && (!direct || expanded) && addedBetween(marks, parent, path));
       const row = { ...entry, depth, open: expanded, ignored: ignored || entry.ignored, mark: direct ?? (added ? 'added' : null) };

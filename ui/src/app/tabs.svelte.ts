@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, sameFronts, type Content, type Front, type Group, type Label, type Layout, type Pane, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -11,14 +11,16 @@ export class Tabs {
   #fronts = $state.raw<Record<number, Front>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
+  /** タブの名前を求めるたびに、分割の木をたどり直さずに済むようにする */
+  #all = $derived(this.layout?.groups.flatMap(panesOf) ?? []);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
   /** マウスを乗せているタブ */
   pointed = $state<number | null>(null);
   /** ドラッグしているものを、落とす所 */
   dropAt = $state.raw<{ pane: number; side: Side } | null>(null);
-  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき */
-  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean } | null>(null);
+  /** 閉じてよいかを確かめているペインと、閉じる操作。others は、1 つを残してほかを閉じるとき。unsaved は、閉じると直しが失われるファイルで、busy は、何かが動いている。dropped は、保存せずに閉じると決めたもの */
+  closing = $state.raw<{ panes: Pane[]; run: () => Promise<void>; others: boolean; unsaved: string[]; busy: boolean; dropped?: string[] } | null>(null);
   /** タブを押して選んでいる途中 */
   picking = $state(false);
   /** 確かめ終わって、閉じている途中 */
@@ -28,24 +30,33 @@ export class Tabs {
   readonly #fail: (error: Message) => void;
   /** 動いているものを閉じる前に、確かめるか */
   readonly #confirms: () => boolean;
+  /** 利用者が、この窓を使っているか */
+  readonly #used: () => boolean;
+  /** ペインのうち、閉じると直しが失われるファイル */
+  readonly #unsaved: (panes: number[]) => Promise<string[]>;
+  /** 保存せずに閉じたファイルを、忘れる */
+  readonly #drop: (paths: string[]) => void;
   /** 頼んだ順に受け取るための列。追い越されると、古い並びに戻ってしまう */
   #turn: Promise<unknown> = Promise.resolve();
 
-  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean) {
+  constructor(task: number, port: LayoutPort, fail: (error: Message) => void, confirms: () => boolean, used: () => boolean, unsaved: (panes: number[]) => Promise<string[]> = async () => [], drop: (paths: string[]) => void = () => {}) {
     this.#task = task;
     this.#port = port;
     this.#fail = fail;
     this.#confirms = confirms;
+    this.#used = used;
+    this.#unsaved = unsaved;
+    this.#drop = drop;
   }
 
   load = () => this.#change((port, task) => port.layout(task));
   /** content が無ければ、ターミナル。 */
   add = (content?: Content) => this.#change((port, task) => port.addGroup(task, content));
   /** 使っているペインを分ける。 */
-  splitFocused(side: Side): void {
-    if (this.front) void this.split(this.front.focused, side);
+  splitFocused(side: Side, content?: Content): void {
+    if (this.front) void this.split(this.front.focused, side, content);
   }
-  split = (pane: number, side: Side) => this.#change((port, task) => port.splitPane(task, pane, side));
+  split = (pane: number, side: Side, content?: Content) => this.#change((port, task) => port.splitPane(task, pane, side, content));
   merge = (group: number, pane: number, side: Side) => this.#change((port, task) => port.mergeGroup(task, group, pane, side));
   place = (pane: number, side: Side) => this.#change((port, task) => port.placePane(task, pane, side));
   placeBeside = (pane: number, to: number, side: Side) => this.#change((port, task) => port.placePaneBeside(task, pane, to, side));
@@ -88,7 +99,8 @@ export class Tabs {
   /** タブ列で隣のタブに移る。端の次は、反対の端。 */
   async step(by: 1 | -1): Promise<void> {
     const all = this.#all;
-    const at = all.findIndex(({ id }) => id === this.front?.focused);
+    const focused = this.front?.focused;
+    const at = all.findIndex(({ id }) => id === focused);
     if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
   }
 
@@ -109,10 +121,6 @@ export class Tabs {
     if (!front || this.zoomed !== front.focused || 'pane' in front.root) this.zoomed = null;
   }
 
-  get #all(): Pane[] {
-    return this.layout?.groups.flatMap(panesOf) ?? [];
-  }
-
   /** ペインの名前の元。 */
   label(pane: Pane): Label {
     const label = ({ id, number }: Pane) => ({ number, command: this.#fronts[id]?.command ?? null, title: this.#fronts[id]?.title ?? null });
@@ -128,7 +136,7 @@ export class Tabs {
 
   /** 利用者が見ているペイン。ダイアログを出している間は、後ろを見ていない。 */
   get #seen(): number[] {
-    if (!this.front || !document.hasFocus() || document.querySelector('dialog[open]')) return [];
+    if (!this.front || !this.#used() || document.querySelector('dialog[open]')) return [];
     return this.zoomed === null ? panesOf(this.front).map(({ id }) => id) : [this.zoomed];
   }
 
@@ -138,7 +146,8 @@ export class Tabs {
       const panes = this.#all.map((pane) => pane.id);
       // 名前と印が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
       const fronts = await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
-      if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
+      // 見たことは毎回伝え、表示が変わったときだけタブ列を描き直す
+      if (fronts && !sameFronts(this.#fronts, panes, fronts)) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
     });
 
   closeGroup = (group: Group): Promise<void> => this.#closeAll(panesOf(group));
@@ -169,22 +178,33 @@ export class Tabs {
     if (pane) await this.closePane(pane);
   }
 
-  /** 閉じる。何かが動いている途中なら、先に確かめる（closing に入る）。設定で、確かめずに閉じる。 */
+  /** 閉じる。何かが動いている途中か、保存していない直しがあれば、先に確かめる（closing に入る）。動いているものは、設定で、確かめずに閉じる。 */
   async #ask(panes: Pane[], run: () => Promise<void>, others = false): Promise<void> {
     try {
       const ids = panes.map(({ id }) => id);
       const busy = this.#confirms() && (await this.#port.panesBusy(this.#task, ids));
-      if (busy) this.closing = { panes, run, others };
+      const unsaved = await this.#unsaved(ids);
+      if (busy || unsaved.length) this.closing = { panes, run, others, unsaved, busy };
       else await run();
     } catch (e) {
       this.#fail(toMessage(e));
     }
   }
 
+  /** 直しを、保存したか、捨てると決めた（dropped）。何かが動いていれば、続けて確かめる。 */
+  unsavedDone = async (dropped: string[]): Promise<void> => {
+    if (!this.closing) return;
+    this.closing = { ...this.closing, dropped, ...(this.closing.busy && { unsaved: [] }) };
+    if (!this.closing.busy) await this.closeAsked();
+  };
+
   /** 確かめているものを閉じる。 */
   closeAsked = async (): Promise<void> => {
     this.#closingNow = true;
+    // 閉じる前に忘れると、閉じられなかったときに、直しが失われる
+    const dropped = this.closing?.dropped ?? [];
     await this.closing?.run();
+    this.#drop(dropped);
     this.#closingNow = false;
   };
 

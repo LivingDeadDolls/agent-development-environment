@@ -280,7 +280,7 @@ impl Terminals {
     pub fn write(&self, terminal: TerminalId, id: ListenerId, data: &[u8], reply: bool) {
         self.with(terminal, |s| {
             if let Some(process) = s.process().filter(|_| if reply { s.answers(id) } else { s.has(id) }) {
-                if reply && data.starts_with(SCHEME) && s.scheme_asker_ended() {
+                if reply && data.starts_with(SCHEME) && !s.wants_scheme() {
                     return;
                 }
                 process.write(data);
@@ -607,6 +607,29 @@ mod tests {
         clear();
         scheme();
         assert_eq!(typed(), "");
+    }
+
+    #[test]
+    fn scheme_requests_cross_output_boundaries_for_commands_and_the_shell() {
+        let (t, started) = terminals();
+        let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
+        let scheme = b"\x1b[?997;1n";
+        let output = |data: &[u8]| (started.lock().unwrap()[0].out)(data);
+        let take = || std::mem::take(&mut *started.lock().unwrap()[0].typed.lock().unwrap());
+        for size in 1..=16 {
+            t.write(FIRST, id, b"busy", false);
+            b"\x1b[?2031h".chunks(size).for_each(output);
+            t.write(FIRST, id, scheme, true);
+            assert_eq!(take(), b"busy\x1b[?997;1n", "{size}");
+            t.write(FIRST, id, scheme, true);
+            assert!(take().is_empty(), "{size}");
+            b"\x1b[?2004h\x1b[?2031h".chunks(size).for_each(output);
+            t.write(FIRST, id, scheme, true);
+            assert_eq!(take(), scheme, "{size}");
+        }
+        output(b"\x1b[?2004h\x1b[?2031h\x1b[?2031h");
+        t.write(FIRST, id, scheme, true);
+        assert!(take().is_empty(), "まとめて届いたときも最後の頼みを見る");
     }
 
     #[test]

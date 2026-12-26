@@ -26,6 +26,12 @@ test('画面の呼び出しと Rust のコマンドの食い違いを見つけ�
   assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:3:', 'a.ts:4:']);
 });
 
+test('本文を丸ごと渡すコマンドと、引数の無いコマンドを区別する', () => {
+  const rust = rustCommands("#[command] pub fn write(core: State<Core>, request: Request<'_>) {}\n#[command] pub fn stop() {}");
+  const calls = invocations('a.ts', "invoke('write', bytes, { headers });\ninvoke('write');\ninvoke('write', { bytes });\ninvoke('stop', bytes);");
+  assert.deepEqual(places(compareCommands(rust, calls)), ['a.ts:2:', 'a.ts:3:', 'a.ts:4:']);
+});
+
 test('画面と Rust のデータの形の食い違いを見つける', () => {
   const a = 'pub struct A {\n    /// 説明\n    pub id: Id,\n    pub done_at: String,\n}\n';
   const camel = '#[derive(Serialize)]\n#[serde(rename_all = "camelCase")]\n#[derive(Debug)]\n';
@@ -110,6 +116,9 @@ test('標準のコードにある、エージェントの名前を見つける',
   const at = (path, text) => ({ path, line: 1, text });
   const strings = [at('a.rs', 'claude'), at('b.ts', '/bin/Codex --x'), at('c.rs', 'claudette'), at('plugins/claude/choices.js', 'claude')];
   assert.deepEqual(places(agentNames(strings, ['claude', 'codex'])), ['a.rs:1:', 'b.ts:1:']);
+  assert.deepEqual(agentNames(strings, []), []);
+  const more = [at('a.rs', 'xay'), at('b.ts', '/bin/x.y'), at('c.rs', 'C++ --help'), at('d.rs', 'c++other')];
+  assert.deepEqual(places(agentNames(more, ['x.y', 'c++'])), ['b.ts:1:', 'c.rs:1:']);
 });
 
 test('画面に直に書かれた文章を、英語も属性も見つける', () => {

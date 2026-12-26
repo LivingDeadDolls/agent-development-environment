@@ -1,6 +1,8 @@
 //! 保存してある並びの読み込み。前の形も、今の形にして読む。
 //! 項目が足りないものや、つじつまの合わないものは、空の並びとみなさずに失敗にする（上書きして、タブを失わないように）。
 
+use std::collections::HashSet;
+
 use serde::{Deserialize, Deserializer};
 
 use crate::model::{Direction, Group, Layout, Node, Pane, Split};
@@ -60,7 +62,22 @@ impl TryFrom<Saved> for Layout {
         if !active || !layout.groups.iter().all(|group| group.has(group.focused)) {
             return Err("the layout points to something that is not there");
         }
+        // どの種類の番号も同じ続きから発行する。次にペインとグループを足しても、同じ番号を使わないこと
+        let mut used = HashSet::new();
+        let mut valid = |id| (1..=layout.last).contains(&id) && used.insert(id);
+        if layout.last.checked_add(2).is_none()
+            || !layout.groups.iter().all(|group| valid(group.id) && valid_ids(&group.root, &mut valid))
+        {
+            return Err("invalid layout ids");
+        }
         Ok(layout)
+    }
+}
+
+fn valid_ids(node: &Node, valid: &mut impl FnMut(u32) -> bool) -> bool {
+    match node {
+        Node::Pane(pane) => valid(pane.id),
+        Node::Split(split) => valid(split.id) && split.children.iter().all(|child| valid_ids(child, valid)),
     }
 }
 
@@ -68,19 +85,19 @@ impl TryFrom<Saved> for Layout {
 /// その後ろに 1 つずつ並べる。中身の番号は変えない（動いているターミナルとの対応）。
 fn converted(root: OldNode, focused: Option<u32>, mut last: u32) -> Result<Layout, &'static str> {
     let mut group = |root: Node, focused| {
-        last += 1;
-        Group { id: last, root, focused }
+        last = last.checked_add(1).ok_or("no more layout ids")?;
+        Ok(Group { id: last, root, focused })
     };
     let single = |pane: Pane| (pane.id, Node::Pane(pane));
     let (groups, active) = if let OldNode::Pane { tabs, active, .. } = root {
         let at = tabs.iter().position(|tab| tab.id == active).ok_or("the tab in front is not there")?;
-        (tabs.into_iter().map(single).map(|(id, root)| group(root, id)).collect::<Vec<_>>(), at)
+        (tabs.into_iter().map(single).map(|(id, root)| group(root, id)).collect::<Result<Vec<_>, _>>()?, at)
     } else {
         let (mut hidden, mut used) = (vec![], None);
         let root = visible(root, focused, &mut hidden, &mut used)?;
         let front = group(root, used.ok_or("the pane in use is not there")?);
         let hidden = hidden.into_iter().map(single).map(|(id, root)| group(root, id));
-        (std::iter::once(front).chain(hidden).collect(), 0)
+        (std::iter::once(front).chain(hidden).collect::<Result<Vec<_>, _>>()?, 0)
     };
     Ok(Layout { active: Some(groups[active].id), groups, last })
 }
@@ -200,6 +217,12 @@ mod tests {
             &format!(r#"{{"groups":[{}],"active":null,"last":7}}"#, group(1)),
             &format!(r#"{{"groups":[{}],"active":9,"last":7}}"#, group(1)),
             &format!(r#"{{"groups":[{}],"active":2,"last":7}}"#, group(9)),
+            &format!(r#"{{"groups":[{}],"active":2,"last":0}}"#, group(1)),
+            &format!(r#"{{"groups":[{}],"active":2,"last":1}}"#, group(1)),
+            &format!(r#"{{"groups":[{},{}],"active":2,"last":7}}"#, group(1), group(1)),
+            &format!(r#"{{"root":{one},"focused":2,"last":0}}"#),
+            &format!(r#"{{"root":{one},"focused":2,"last":4294967295}}"#),
+            &format!(r#"{{"root":{two},"focused":2,"last":7}}"#),
         ] {
             assert!(serde_json::from_str::<Layout>(broken).is_err(), "{broken}");
         }

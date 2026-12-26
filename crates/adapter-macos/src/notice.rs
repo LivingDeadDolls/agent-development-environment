@@ -78,10 +78,11 @@ impl Waiting {
         *last
     }
 
-    /// まだ待っていたら、外して true。
-    fn take(&self, number: u64) -> bool {
+    /// 許可・拒否のどちらでも待ちから外す。取り消されずに許可されたときだけ出す。
+    fn answered(&self, number: u64, allowed: bool) -> bool {
         let (_, all) = &mut *self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        all.extract_if(.., |(one, _)| *one == number).count() > 0
+        let waiting = all.extract_if(.., |(one, _)| *one == number).count() > 0;
+        waiting && allowed
     }
 
     fn drop(&self, ids: &[String]) {
@@ -116,9 +117,7 @@ pub fn on_open(act: impl Fn(String) + 'static) {
 
 /// 出す。
 pub fn show(notice: &Notice) {
-    if center().is_none() {
-        return;
-    }
+    let Some(center) = center() else { return };
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(notice.title));
     content.setSubtitle(&NSString::from_str(notice.subtitle));
@@ -129,8 +128,8 @@ pub fn show(notice: &Notice) {
     let id = NSString::from_str(notice.id);
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(&id, &content, None);
     let number = WAITING.add(notice.id);
-    ask(move || {
-        if !WAITING.take(number) {
+    request_permission(&center, move |allowed| {
+        if !WAITING.answered(number, allowed) {
             return;
         }
         let added = RcBlock::new(|error: *mut NSError| log_error("show", error));
@@ -142,11 +141,17 @@ pub fn show(notice: &Notice) {
 /// 許可されていれば `then` を行う。まだ聞いていなければ、macOS が利用者に聞く。Dock のアイコンの件数も、許可が無いと出ない。
 pub fn ask(then: impl Fn() + 'static) {
     let Some(center) = center() else { return };
-    let answered = RcBlock::new(move |allowed: Bool, error: *mut NSError| {
-        log_error("ask to show", error);
-        if allowed.as_bool() {
+    request_permission(&center, move |allowed| {
+        if allowed {
             then();
         }
+    });
+}
+
+fn request_permission(center: &UNUserNotificationCenter, then: impl Fn(bool) + 'static) {
+    let answered = RcBlock::new(move |allowed: Bool, error: *mut NSError| {
+        log_error("ask to show", error);
+        then(allowed.as_bool() && error.is_null());
     });
     let options = UNAuthorizationOptions::Alert | UNAuthorizationOptions::Sound | UNAuthorizationOptions::Badge;
     center.requestAuthorizationWithOptions_completionHandler(options, &answered);
@@ -187,9 +192,19 @@ mod tests {
     fn what_was_settled_while_waiting_for_the_permission_is_not_shown() {
         let waiting = Waiting::default();
         let [old, other, new] = ["1.1", "1.2", "1.1"].map(|id| waiting.add(id));
-        assert!(!waiting.take(old), "新しいものに替わった");
+        assert!(!waiting.answered(old, true), "新しいものに替わった");
         waiting.drop(&["1.2".into()]);
-        assert!(!waiting.take(other));
-        assert!(waiting.take(new) && !waiting.take(new));
+        assert!(!waiting.answered(other, true));
+        assert!(waiting.answered(new, true) && !waiting.answered(new, true));
+    }
+
+    #[test]
+    fn denied_notifications_do_not_keep_waiting() {
+        let waiting = Waiting::default();
+        let [old, other, new] = ["a", "b", "a"].map(|id| waiting.add(id));
+        assert!(!waiting.answered(old, false));
+        assert!(!waiting.answered(other, false));
+        assert!(!waiting.answered(other, true));
+        assert!(waiting.answered(new, true), "前の返事で新しい通知を外さない");
     }
 }

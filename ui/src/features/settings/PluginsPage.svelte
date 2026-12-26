@@ -15,7 +15,7 @@
   import { turnPage } from './turn-page.ts';
 
   /** プラグインの一覧と、選んだもの（opened）の詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
-  let { project, opened = $bindable(null) }: { project: number | null; opened?: string | null } = $props();
+  let { project, opened = $bindable(null), turned = $bindable(null) }: { project: number | null; opened?: string | null; turned?: string | null } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const plugins = getPlugins();
@@ -27,8 +27,6 @@
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
   /** 「コマンド」のページ。プラグインが足すページの id には使えない文字にする */
   const COMMANDS = ':commands';
-  /** 詳細の中で開いている子ページ */
-  let turned = $state<string | null>(null);
   // 無効なもののスクリプトは動かせないので、子ページも出さない
   const subpages = $derived(detailed?.enabled && !detailed.problem ? detailed.setting_pages : []);
   const subpage = $derived(subpages.find(({ id }) => id === turned));
@@ -71,9 +69,9 @@
   );
 </script>
 
-{#snippet toggle({ id, name, enabled, problem, programs, commands, events, settings, themes, pages }: Plugin)}
+{#snippet toggle({ id, name, enabled, problem, themes_only }: Plugin)}
   <!-- 配色だけのものは、有効にしなくても選べる -->
-  {#if !themes.length || programs.length || commands.length || events.length || settings.length || pages.length}
+  {#if !themes_only}
     <Switch label={name} checked={enabled} disabled={!!problem && !enabled} onchange={(on) => void act(() => plugins.port.enable(id, on))} />
   {/if}
 {/snippet}

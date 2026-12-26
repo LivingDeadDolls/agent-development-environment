@@ -123,7 +123,7 @@ impl Core {
             "list" => {
                 let Nothing {} = ask.read()?;
                 let one = |p: Project| json!({ "id": p.id, "name": p.name, "path": p.path, "icon": p.icon });
-                Ok(self.board()?.projects.into_iter().map(one).collect())
+                Ok(self.tasks()?.projects().map_err(task_error)?.into_iter().map(one).collect())
             }
             "add" => {
                 let Add { folder } = ask.read()?;

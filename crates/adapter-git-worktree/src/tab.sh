@@ -6,6 +6,8 @@ if [ "${1-}" != job ]; then
   set -m
   /bin/sh "$0" job
   export SHELL="$SETUP_SHELL"
+  # ここからは、出来事のスクリプトが頼んだものではなく、利用者が打ち込むコマンド
+  unset TASK_BY
   unset SETUP_SHELL SETUP_TITLE SETUP_FOLDER SETUP_COMMAND SETUP_FILES SETUP_ASK SETUP_REPOSITORY SETUP_ALLOWED
   exec "$SHELL" -l
 fi

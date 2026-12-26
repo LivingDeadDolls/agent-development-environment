@@ -25,6 +25,7 @@ tab=${INTO:-$("$TASK_CLI" tab open)}
 # 中のターミナルから呼ばれたときは、使っているタブを前に出したままにする。ほかのエージェントが呼んだときに替えると、打っている続きが新しいタブに入る
 [ -n "${TASK_TAB-}${INTO-}" ] || "$TASK_CLI" tab focus "$tab"
 # 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
-"$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
+# 再開先では、タブの一覧を見た後に別のコマンドが動き始めていないか、送る直前にも確かめる
+"$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter ${INTO:+--if-idle}
 show_account "$tab" "$dir"
 echo "$tab"

@@ -62,6 +62,7 @@ test('全部の言葉が要る。場所と別の言い方でも見つかり、�
   const places = (query: string) => search(items, query).map(({ item }) => items.indexOf(item));
   assert.deepEqual([places('login web'), places('web'), places('font'), places('fix cli font')], [[0], [3, 0], [2], []]);
   assert.deepEqual([places('"fix login"'), places('"login fix"'), places('login fix')], [[0, 1], [], [0, 1]]);
+  for (const query of ['"fix login" web', 'web "fix login"', '"fix login" "web-app"', 'web "fix log', '"" web "fix login"']) assert.deepEqual(places(query), [0], query);
   assert.equal(places('').length, 0);
 });
 
