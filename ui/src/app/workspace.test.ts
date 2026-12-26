@@ -82,6 +82,23 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
   assert.deepEqual(slow.images, { 1: 'new' });
 });
 
+test('前後のタブは、使っているペインを一度だけ調べ、分割も含めて端から端へ移る', async (t) => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
+  const split = { split: { id: 9, direction: 'right', ratio: 0.5, children: [pane(3), pane(1)] } };
+  const groups = [{ id: 10, root: split, focused: 3 }, { id: 11, root: pane(2), focused: 2 }];
+  const tabs = new Tabs(1, {}, assert.fail, () => false);
+  const front = t.mock.getter(tabs, 'front');
+  const focus = t.mock.method(tabs, 'focus', async () => {});
+  tabs.layout = { groups, active: 11 };
+  await tabs.step(1);
+  assert.equal(front.mock.callCount(), 1);
+  tabs.layout = { groups, active: 10 };
+  await tabs.step(-1);
+  await tabs.step(1);
+  assert.deepEqual(focus.mock.calls.map((call) => call.arguments[0]), [3, 2, 1]);
+});
+
 test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
   const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const layout = { groups: [], active: null };
