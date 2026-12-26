@@ -227,8 +227,7 @@ impl Core {
     }
 
     pub(super) fn project_path(&self, project: ProjectId) -> Result<String, Message> {
-        let found = self.board()?.projects.into_iter().find(|p| p.id == project);
-        found.map(|p| p.path).ok_or_else(|| phrases::error_project_unknown(Arg::Number(project.0)))
+        self.tasks()?.project_path(project).map_err(task_error)
     }
 
     /// `folder` の入っているプロジェクト。入れ子なら、一番内側。タスクの worktree の中からも分かる。

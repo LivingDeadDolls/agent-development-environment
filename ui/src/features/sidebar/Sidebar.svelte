@@ -6,7 +6,7 @@
   import IconButton from '../../components/IconButton.svelte';
   import { Reorder } from '../../components/reorder.svelte.ts';
   import SearchField from '../../components/SearchField.svelte';
-  import { mostUrgent, type Status } from '../../domain/layout.ts';
+  import { statusByTask, type Status } from '../../domain/layout.ts';
   import { filterProjects } from '../../domain/project-filter.ts';
   import type { SidebarDialog } from './dialog.ts';
   import NewTaskDialog from './NewTaskDialog.svelte';
@@ -28,12 +28,16 @@
   const unfold = (project: number) => (folded = folded.filter((id) => id !== project));
 
   const layouts = getLayouts();
-  let statuses = $state.raw<[number, Status][]>([]);
-  // 印が出ないだけなので、失敗は知らせない
-  onMount(() => everySecond(async () => void (statuses = await layouts.statuses().catch(() => []))));
-  /** タスクのどれかの中の状態。開いているタスクの完了とエラーは、タブの側だけに出す（見ている目の前で終わったものが、一瞬だけ出ないように） */
-  const statusOf = (tasks: number[]) =>
-    mostUrgent(statuses.filter(([task, status]) => tasks.includes(task) && (task !== workspace.task || status === 'working' || status === 'blocked')).map(([, status]) => status));
+  let paneStatuses = $state.raw<[number, Status][]>([]);
+  const statuses = $derived(statusByTask(paneStatuses, workspace.task));
+  onMount(() =>
+    everySecond(async () => {
+      // 印が出ないだけなので、失敗は知らせない
+      const next = await layouts.statuses().catch(() => []);
+      // 変わっていないときは、一覧の全行に読み直させない
+      if (next.length !== paneStatuses.length || next.some(([task, status], i) => task !== paneStatuses[i][0] || status !== paneStatuses[i][1])) paneStatuses = next;
+    }),
+  );
 
   let list: HTMLDivElement;
   const reorder = new Reorder(
@@ -108,7 +112,7 @@
   {/if}
   <div class="projects steady" bind:this={list}>
     {#each groups as { project, tasks, open } (project.id)}
-      <ProjectGroup {project} {tasks} {open} {searching} {reorder} {statusOf} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
+      <ProjectGroup {project} {tasks} {open} {searching} {reorder} {statuses} onToggle={() => (open ? (folded = [...folded, project.id]) : unfold(project.id))} onDialog={(d) => (dialog = d)} />
     {:else}
       {#if workspace.board.projects.length}
         <p>{t('sidebar-search-none')}</p>

@@ -163,7 +163,7 @@ impl Core {
         end
     }
 
-    /// 作ったときのコマンドが終わったかを見る。1 秒ごとに呼ぶ。`fronts` は、全部のタブ。
+    /// 作ったときのコマンドが終わったかを見る。1 秒ごとに呼ぶ。シェルの無いタブは `fronts` に無くてもよい。
     pub(crate) fn watch_setups(&self, fronts: &[(TerminalId, Front)]) {
         let mut watched = self.setups.watched.lock().unwrap_or_else(PoisonError::into_inner);
         watched.retain(|terminal, one| {
