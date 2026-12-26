@@ -172,12 +172,25 @@ impl Review {
 impl NewNote {
     /// 中身が `whole` のファイルの行に付けるもの。範囲が、ファイルに入っていなければ None。
     pub fn on(whole: &str, path: String, from: u32, to: u32, text: String) -> Option<Self> {
-        let lines: Vec<_> = whole.lines().collect();
         let start = (from as usize).checked_sub(1)?;
-        let quote = lines.get(start..to as usize).filter(|lines| !lines.is_empty())?.join("\n");
-        let own = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect();
-        let (before, after) = (own(&lines[start.saturating_sub(NEAR)..start]), own(&lines[to as usize..]));
-        let after: Vec<_> = Vec::into_iter(after).take(NEAR).collect();
+        let more = to.checked_sub(from)? as usize;
+        let mut lines = whole.lines();
+        if start > NEAR {
+            lines.nth(start - NEAR - 1)?;
+        }
+        let near = start.min(NEAR);
+        let before = lines.clone().take(near);
+        let first = lines.nth(near)?;
+        let quote = if more == 0 {
+            first.to_owned()
+        } else {
+            // 両端の行が見つかってから、間の改行を LF にそろえて写す。
+            let last = lines.nth(more - 1)?;
+            let range = whole.substr_range(first)?.start..whole.substr_range(last)?.end;
+            whole[range].replace("\r\n", "\n")
+        };
+        let before = before.map(str::to_owned).collect();
+        let after = lines.take(NEAR).map(str::to_owned).collect();
         Some(Self { path, old: false, from, to, quote, before, after, text })
     }
 }
@@ -317,6 +330,27 @@ mod tests {
         let mut review = Review::default();
         review.apply(ReviewAct::Note(NewNote::on(text, "a".into(), from, to, "x".into())?));
         review.notes.pop()
+    }
+
+    #[test]
+    fn a_note_keeps_the_selected_lines_and_only_three_on_either_side() {
+        let text = "0\na\r\n\r\nc \n🦀\r\n\nβ\nd\ne\nf\n9";
+        let mut expected = note(5, 7, "🦀\n\nβ");
+        expected.before = vec!["a".into(), "".into(), "c ".into()];
+        expected.after = vec!["d".into(), "e".into(), "f".into()];
+        assert_eq!(on(text, 5, 7), Some(expected));
+        assert_eq!(on(text, 1, 2).unwrap().after, ["", "c ", "🦀"]);
+        assert_eq!(on(text, 10, 11).unwrap().before, ["β", "d", "e"]);
+        assert_eq!(on("\r\n\n", 1, 2), Some(note(1, 2, "\n")));
+        assert_eq!(on("a\r\r\nb\r", 1, 2), Some(note(1, 2, "a\r\nb\r")));
+    }
+
+    #[test]
+    fn a_note_requires_the_entire_range_to_exist() {
+        assert_eq!(on("", 1, 1), None);
+        for (from, to) in [(1, 3), (3, 3), (1, u32::MAX), (u32::MAX, u32::MAX), (u32::MAX, 1)] {
+            assert_eq!(on("one\ntwo\n", from, to), None);
+        }
     }
 
     #[test]

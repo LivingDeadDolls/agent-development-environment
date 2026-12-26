@@ -1,10 +1,10 @@
 //! マージやリベースのように、途中で止まることのある操作。
 
-use std::{env::temp_dir, fs, path::Path};
+use std::{fs, path::Path};
 
 use changes::{Area, ChangeError, Operation, Point, Step, Take};
 
-use crate::{Repository, act::Hand, status::binary};
+use crate::{Repository, act::Hand, shelf::said, status::binary};
 
 /// ぶつかったファイルの、こちらの側と、相手の側の番号。
 const OURS: &str = "2";
@@ -166,28 +166,22 @@ impl Hand<'_> {
 
     /// 両方の行を残したもの。
     fn both(&self, path: &str) -> Result<Vec<u8>, ChangeError> {
-        let failed = |e: std::io::Error| ChangeError::Failed(e.to_string());
-        let folder = temp_dir().join(format!("merge-{}-{}", std::process::id(), crate::mark(path.as_bytes())));
-        fs::create_dir_all(&folder).map_err(failed)?;
-        let merge = || {
-            let mut names = vec![];
-            for (stage, name) in [(2, "ours"), (1, "base"), (3, "theirs")] {
-                // 両方が足したものには、元が無い
-                let blob = self.at.look.bytes(&["cat-file", "blob", &format!(":{stage}:{path}")]);
-                let blob = if stage == 1 { blob.unwrap_or_default() } else { blob.map_err(ChangeError::Failed)? };
-                if binary(&blob) {
-                    return Err(ChangeError::Binary);
-                }
-                let at = folder.join(name);
-                fs::write(&at, blob).map_err(failed)?;
-                names.push(at.display().to_string());
+        // 違うタスクで、同じ名前のファイルの衝突を同時に直すことがある
+        let folder = tempfile::tempdir().map_err(said)?;
+        let mut names = vec![];
+        for (stage, name) in [(2, "ours"), (1, "base"), (3, "theirs")] {
+            // 両方が足したものには、元が無い
+            let blob = self.at.look.bytes(&["cat-file", "blob", &format!(":{stage}:{path}")]);
+            let blob = if stage == 1 { blob.unwrap_or_default() } else { blob.map_err(ChangeError::Failed)? };
+            if binary(&blob) {
+                return Err(ChangeError::Binary);
             }
-            let names: Vec<_> = names.iter().map(String::as_str).collect();
-            let args = [&["merge-file", "-p", "--union", "-q"], &names[..]].concat();
-            self.at.look.bytes(&args).map_err(ChangeError::Failed)
-        };
-        let done = merge();
-        let _ = fs::remove_dir_all(&folder);
-        done
+            let at = folder.path().join(name);
+            fs::write(&at, blob).map_err(said)?;
+            names.push(at.display().to_string());
+        }
+        let names: Vec<_> = names.iter().map(String::as_str).collect();
+        let args = [&["merge-file", "-p", "--union", "-q"], &names[..]].concat();
+        self.at.look.bytes(&args).map_err(ChangeError::Failed)
     }
 }

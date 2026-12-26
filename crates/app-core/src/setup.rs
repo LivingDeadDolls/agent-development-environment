@@ -67,6 +67,11 @@ impl Setups {
         Self { scripts: Scripts(data.join("worktree")), starting: Mutex::default(), watched: Mutex::default() }
     }
 
+    /// セットアップの結果を待っているタブ。
+    pub fn watching(&self) -> Vec<TerminalId> {
+        self.watched.lock().unwrap_or_else(PoisonError::into_inner).keys().copied().collect()
+    }
+
     /// 作ったときのコマンドを動かすタブなら、それを先に動かす起動のしかたにする。
     pub fn start(&self, terminal: TerminalId, start: Start) -> Result<Start, Message> {
         let setup = self.starting.lock().unwrap_or_else(PoisonError::into_inner).remove(&terminal);
@@ -238,3 +243,5 @@ impl Core {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod watch;
