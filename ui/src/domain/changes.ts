@@ -188,11 +188,12 @@ export function changeRows(files: ChangedFile[], tree: boolean, closed: Readonly
     for (const file of folder.files) rows.push({ type: 'file', id: `${area} ${file.path}`, area, file, ...split(file.path), folder: '', depth, open: false });
   };
   for (const area of AREAS) {
-    const own = wanted.filter((file) => file.area === area).sort((a, b) => names.compare(split(a.path).name, split(b.path).name) || names.compare(a.path, b.path));
+    const own = wanted.filter((file) => file.area === area);
     if (!own.length) continue;
     const open = !closed.has(area);
     rows.push({ type: 'group', id: area, area, count: own.length, open });
     if (!open) continue;
+    own.sort((a, b) => names.compare(split(a.path).name, split(b.path).name) || names.compare(a.path, b.path));
     if (tree) add(area, branchOf(own), '', 0);
     else for (const file of own) rows.push({ type: 'file', id: `${area} ${file.path}`, area, file, ...split(file.path), depth: 0, open: false });
   }
