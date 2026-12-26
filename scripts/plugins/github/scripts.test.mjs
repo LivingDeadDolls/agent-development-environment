@@ -370,6 +370,15 @@ test('Issue を、題の言葉か番号で探して、タスクに紐付ける�
   const all = await list('');
   assert.ok(all.length > 1);
   assert.deepEqual([all[0], await list('ログイン'), await list('#7'), await list(' 7 '), await list('999')], [seven, [seven], [seven], [seven], []]);
+  // URL は、どのリポジトリのものでも、プロジェクトが GitHub のものでなくても
+  assert.deepEqual([await list(` ${url}#issuecomment-1 `), await list(`https://github.com/${REPO}/issues/999`)], [[seven], []]);
+  const outside = await one.run('issues.pl', ['list', url], { cwd: one.folder });
+  assert.equal(outside.out, `${url}\t${seven[1]}\t${REPO}#7\n`);
+  assert.deepEqual(await list('https://github.com/example/issues-only/issues/3'), []);
+  assert.deepEqual((({ owner, name, number }) => [owner, name, number])(askedOf(one.gh).at(-1).variables), ['example', 'issues-only', 3]);
+  const before = askedOf(one.gh).filter(({ query }) => query).length;
+  assert.equal((await one.run('issues.pl', ['list', 'https://evil.example.com/a/b/issues/1'])).code, 1);
+  assert.equal(askedOf(one.gh).filter(({ query }) => query).length, before, 'ログインしていないホストには、聞かない');
   await list('repo:other/x "a');
   assert.equal(askedOf(one.gh).at(-1).variables.words, `repo:${REPO} is:issue is:open sort:updated-desc "repo:other/x" a in:title`, '打った言葉を、検索の条件にしない');
   const links = async () => (await one.load(0, 'side')).here.links;

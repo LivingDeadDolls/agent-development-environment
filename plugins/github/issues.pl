@@ -1,6 +1,7 @@
 #!/usr/bin/perl
 # 新しいタスクの画面から、Issue を取り込む。GitHub には何も書かない。
-#   list <言葉>       今いるリポジトリの、開いている Issue。番号でも、題の言葉でも探せる。1 行に 1 つ「URL<タブ>題<タブ>#番号」
+#   list <言葉>       今いるリポジトリの、開いている Issue。番号でも、題の言葉でも探せる。URL なら、どのリポジトリのものでも。
+#                     1 行に 1 つ「URL<タブ>題<タブ>#番号」（ほかのリポジトリのものは「持ち主/名前#番号」）
 #   link <URL> <題>   TASK_ID のタスクに紐付ける
 #   unlink <URL>      外す
 use strict;
@@ -13,13 +14,21 @@ our $JSON;
 
 sub found {
   my ($words) = @_;
-  my $here = here();
-  my ($owner, $name) = split /\//, $$here{repo};
-  my ($number) = $words =~ /^\s*#?(\d+)\s*$/;
-  # 番号で頼まれたものは、閉じていても出す
+  my ($host, $repo, $number) = $words =~ m{^\s*https://([^/\s]+)/([\w.-]+/[\w.-]+)/issues/(\d+)(?:[/?\#]\S*)?\s*$};
+  # URL は、別のリポジトリのことも、プロジェクトが GitHub のものでないこともある
+  my $here = defined $number ? eval { here() } // {} : here();
+  ($number) = $words =~ /^\s*#?(\d+)\s*$/ unless defined $number;
+  # 1 つを指して頼まれたものは、閉じていても出す
   if (defined $number) {
-    my ($said) = eval { graphql($$here{host}, [qw(issue part-issue)], { owner => $owner, name => $name, number => $number + 0, before => undef }, partial => ['repository', 'issue']) };
-    return $JSON->decode($said)->{data}{repository}{issue} if defined $said;
+    ($host, $repo) = defined $host ? (lc $host, $repo) : @$here{qw(host repo)};
+    problem('host', host => $host) unless known_host($host);
+    my ($owner, $name) = split /\//, $repo;
+    my ($said) = eval { graphql($host, [qw(issue part-issue)], { owner => $owner, name => $name, number => $number + 0, before => undef }, partial => ['repository', 'issue']) };
+    if (defined $said) {
+      my $one = $JSON->decode($said)->{data}{repository}{issue};
+      my $same = $host eq ($$here{host} // '') && lc $repo eq lc($$here{repo} // '');
+      return { %$one, from => $same ? '' : $repo };
+    }
     # その番号が無いか、PR の番号
     return if ref $@ && $@->{kind} eq 'gone';
     die $@;
@@ -34,7 +43,7 @@ sub found {
 run_main(sub {
   my ($act, $word, $title) = map { $_ // '' } @ARGV[0 .. 2];
   if ($act eq 'list') {
-    print encode_utf8(join("\t", $$_{url}, plain($$_{title}), "#$$_{number}")), "\n" for found($word);
+    print encode_utf8(join("\t", $$_{url}, plain($$_{title}), ($$_{from} // '') . "#$$_{number}")), "\n" for found($word);
     return;
   }
   my $task = env('TASK_ID');

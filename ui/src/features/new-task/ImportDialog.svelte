@@ -49,7 +49,7 @@
 <PickDialog
   label={t('task-import-search')}
   bind:value={typed}
-  groups={[{ title: '', rows: found.map((one) => ({ id: one.value, label: one.title, detail: one.label, icon, one })) }]}
+  groups={found.length ? [{ title: '', rows: found.map((one) => ({ id: one.value, label: one.title, detail: one.label, icon, one })) }] : []}
   {none}
   {stale}
   onPick={({ one }) => onPick(one)}
