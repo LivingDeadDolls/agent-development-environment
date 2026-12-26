@@ -1,10 +1,12 @@
 # アカウント（設定ディレクトリ）を扱う。ほかのスクリプトが、初めに読み込む
-home() {
+# 一覧の中で 1 件ずつサブシェルを作らずに済むよう、expand_home は変数に入れる
+expand_home() {
   case $1 in
-    "~" | "~/"*) printf %s "$HOME${1#?}" ;;
-    *) printf %s "$1" ;;
+    "~" | "~/"*) expanded=$HOME${1#?} ;;
+    *) expanded=$1 ;;
   esac
 }
+home() { expand_home "$1"; printf %s "$expanded"; }
 
 # アカウントを、1 行に 1 つ「フォルダ<タブ>名前」で出す。普段のログインは、フォルダが空。名前は、付けていなければ空。
 # 設定には「仕事=~/.claude-work, ~/.claude-home, 自宅=」のように、並べる順に書いてある。最後のものは普段のログインで、名前が無ければ
@@ -37,8 +39,12 @@ listed() {
 # 使っている設定ディレクトリが一覧に無ければ（前の版の「設定ディレクトリ」に書いたものなど）、最後に足す
 adopt() {
   case $PLUGIN_CONFIG_DIR in *,*) return 0 ;; "~/"* | /*) ;; *) return 0 ;; esac
-  accounts | cut -f 1 | {
-    while IFS= read -r folder; do [ "$(home "$folder")" != "$(home "$PLUGIN_CONFIG_DIR")" ] || exit 0; done
+  active=$(home "$PLUGIN_CONFIG_DIR")
+  accounts | {
+    while IFS= read -r line; do
+      expand_home "${line%%	*}"
+      [ "$expanded" != "$active" ] || exit 0
+    done
     exit 1
   } || PLUGIN_ACCOUNTS="${PLUGIN_ACCOUNTS:+$PLUGIN_ACCOUNTS, }$PLUGIN_CONFIG_DIR"
 }
@@ -47,7 +53,7 @@ adopt() {
 saved_at() { printf '%s/%s-%s' "$TASK_PLUGIN_DATA" "$1" "$(printf %s "$2" | cksum | cut -d ' ' -f 1)"; }
 
 # 調べた結果を、保存しておいて出す。引数は、調べるもの・設定ディレクトリ・何分前までを新しいとみなすか・待つか。4 つ目は、
-# now なら、調べ終わるまで待つ。saved なら、調べずに、新しいものがあれば出す。無ければ、古いものを出しつつ、次のために裏で調べ直す
+# now なら、調べ終わるまで待つ。無ければ、古いものを出しつつ、次のために裏で調べ直す
 cached() (
   saved=$(saved_at "$1" "$2")
   renew() {
@@ -62,7 +68,6 @@ cached() (
   }
   if [ -z "$(find "$saved" -mmin "-$3" 2> /dev/null)" ]; then
     case ${4-} in
-      saved) exit 0 ;;
       now) renew "$1" "$2" ;;
       *) if [ -e "$saved" ]; then renew "$1" "$2" > /dev/null 2>&1 & else renew "$1" "$2"; fi ;;
     esac
@@ -70,52 +75,35 @@ cached() (
   cat "$saved"
 )
 
-# 設定ディレクトリ（引数。空なら、普段のログイン）でログインしている人を「メールアドレス<タブ>組織名<タブ>プラン」で出す。
-# ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空。2 つ目の引数は、cached の 4 つ目（saved なら、古くてもよい）
-who() {
-  case ${2-} in
-    saved) cached who "$1" 100000 saved ;;
-    *) cached who "$1" 2 "${2-}" ;;
-  esac
+# ログインと使用量を調べ直すまでの分数。一覧では、古くなったものだけを一度に調べる
+who_minutes=2
+used_minutes=4
+
+# 「メールアドレス<タブ>組織名<タブ>プラン」。ログインしていなければ「<タブ><タブ><タブ>out」、分からなければ空
+who() { cached who "$1" "$who_minutes" "${2-}"; }
+
+# 古いときだけ聞き直す。ログインしていなければ、使用量は聞かない
+refresh_account() {
+  [ "$(who "$1" now | cut -f 4)" = out ] || [ "$PLUGIN_USAGE" = false ] || cached used "$1" "$used_minutes" now > /dev/null
 }
 
-# 設定ディレクトリ（引数）の使用量を、枠ごとに「長さ（分）:使った割合:色:名前」で、タブで区切って出す。取れない枠は出さない。
-# 色は warning か error。名前は、特定のモデルだけの枠のもの（ほかの枠は空）。2 つ目の引数は、cached の 4 つ目（saved なら、1 時間前まで）。
-# 設定でオフにしていれば、聞かない
-used() {
-  [ "$PLUGIN_USAGE" = false ] || case $2 in
-    saved) cached used "$1" 60 saved ;;
-    *) cached used "$1" 4 "$2" ;;
-  esac
-}
-
-# 使用量（used の出力を標準入力に）を、棒の形「見出し=割合=文=色」にして、タブで区切る
-meters() {
-  case $TASK_LANGUAGE in
-    ja) spent="使用済み" ;;
-    *) spent="used" ;;
-  esac
-  awk -F '\t' -v spent="$spent" '{
-    for (i = 1; i <= NF; i++) {
-      split($i, one, ":")
-      span = one[4] != "" ? one[4] : one[1] % 1440 == 0 ? one[1] / 1440 "d" : one[1] / 60 "h"
-      printf "%s%s=%s=%s%% %s=%s", (i > 1 ? "\t" : ""), span, one[2], one[2], spent, one[3]
-    }
-  }'
-}
-
-# 使用量のうち、特定のモデルだけのものを除いて、いちばん上限に近い枠
-fullest() { tr '\t' '\n' | awk -F : '$2 != "" && $4 == "" && (best == "" || $2 + 0 > most) { best = $0; most = $2 + 0 } END { print best }'; }
-
-# どのアカウントも、一度に調べ始めて、終わるまで待つ。ログインしていなければ、使用量は聞かない
-look_up() {
-  accounts | cut -f 1 | {
+# 設定の子ページ（page）と、メニューの選択肢（choices）
+account_rows() {
+  adopt
+  lines=$(accounts)
+  printf '%s\n' "$lines" | perl "$here/rows.pl" stale "$who_minutes" "$used_minutes" | {
     while IFS= read -r folder; do
-      dir=$(home "$folder")
-      { [ "$(who "$dir" now | cut -f 4)" = out ] || used "$dir" now > /dev/null; } &
+      expand_home "$folder"
+      refresh_account "$expanded" &
     done
     wait
   }
+  # 聞けなければ、ログインは古くても、使用量は 1 時間前までのものを出す
+  case $TASK_LANGUAGE in
+    ja) usual="普段のログイン"; out="ログインしていません"; spent="使用済み" ;;
+    *) usual="Usual sign-in"; out="Not signed in"; spent="used" ;;
+  esac
+  printf '%s\n' "$lines" | perl "$here/rows.pl" "$1" 100000 60 "$usual" "$out" "$spent" "$(home "$PLUGIN_CONFIG_DIR")"
 }
 
 # 設定ディレクトリ（引数）の、タブに出す短い名前。付けていなければ、メールアドレスの @ より前。それも分からなければ、フォルダの名前。
@@ -142,26 +130,6 @@ folder_of() {
       done
       exit 1
     }
-}
-
-# アカウント（accounts の 1 行）を「フォルダ<タブ>見出し<タブ>短い文字」にする。見出しはメールアドレスで、名前は短い文字にする。
-# メールアドレスが分からなければ、名前を見出しにする。look_up の後に使う
-shown() {
-  folder=${1%%	*}
-  name=${1#*	}
-  title=$(who "$(home "$folder")" saved | cut -f 1)
-  if [ -z "$title" ]; then
-    title=$name
-    name=
-  fi
-  if [ -z "$title" ]; then
-    case $TASK_LANGUAGE in
-      ja) title="普段のログイン" ;;
-      *) title="Usual sign-in" ;;
-    esac
-    [ -z "$folder" ] || title=$(basename "$folder")
-  fi
-  printf '%s\t%s\t%s\n' "$folder" "$title" "$name"
 }
 
 # 誰でログインしているかを、claude に聞く。引数は、設定ディレクトリ。会話はしない

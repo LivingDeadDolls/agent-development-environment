@@ -89,7 +89,7 @@ title = { ja = "追加したアカウント", en = "Added accounts" }
 default = ""
 page = "accounts"
 
-# オフにすると、使用量を聞かない（accounts.sh の used）
+# オフにすると、使用量を聞かない（accounts.sh の account_rows）
 [[settings]]
 key = "usage"
 title = { ja = "使用量を確認", en = "Check usage" }
