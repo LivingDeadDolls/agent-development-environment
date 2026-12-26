@@ -216,7 +216,9 @@ fn the_commands_are_set_for_one_project() {
         all.as_array().unwrap().iter().map(one).collect::<BTreeMap<_, _>>()
     };
     let all = |run: &str| {
-        [("worktree.setup", ""), (key, run), ("worktree.cleanup", "")].map(|(k, v)| (k.into(), v.into())).into()
+        [("changes.base", ""), ("worktree.setup", ""), (key, run), ("worktree.cleanup", "")]
+            .map(|(k, v)| (k.into(), v.into()))
+            .into()
     };
     assert_eq!(listed(), all("ask"));
     run("config.reset", json!({ "key": key, "project": app.project })).unwrap();
