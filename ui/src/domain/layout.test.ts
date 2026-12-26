@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { arrange, half, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sideAt, type Status, statusByTask } from './layout.ts';
+import { arrange, type Front, half, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sameFronts, sideAt, type Status, statusByTask } from './layout.ts';
 
 test('入れ子の分割を、すき間なく並べる', () => {
   const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
@@ -62,6 +62,20 @@ test('同じ名前のペインは、その中での番号で見分ける', () =>
     panes.map((pane) => labelOf(pane, panes).number),
     [2, 1, 2, 1, 1, 2, 3],
   );
+});
+
+test('タブの表示はペインの番号で比べ、並べ替えと、追加・削除・入れ替わりを見分ける', () => {
+  const a: Front = { command: 'run', title: 'build', label: 'one', status: 'blocked', message: 'ok?' };
+  const b: Front = { command: null, title: null, label: null, status: null, message: null };
+  const previous = { 3: a, 7: b };
+  assert.ok(sameFronts(previous, [7, 3], [{ ...b }, { ...a }]));
+  assert.ok(!sameFronts(previous, [7, 3], [a, b]));
+  assert.ok(!sameFronts(previous, [3, 8], [a, b]));
+  assert.ok(!sameFronts(previous, [3, 7, 8], [a, b, b]));
+  assert.ok(!sameFronts(previous, [3], [a]));
+  for (const key of Object.keys(a)) {
+    assert.ok(!sameFronts(previous, [3, 7], [{ ...a, [key]: null }, b]), key);
+  }
 });
 
 test('まとめた印は、利用者を待っているものを先に見せる', () => {
