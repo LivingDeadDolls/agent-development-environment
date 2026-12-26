@@ -97,7 +97,10 @@ export const click = (role, name, more) => act({ click: { role, name, ...more } 
 /** 画面を撮り、名前で指したものの、左端から left（無ければ真ん中）、高さの真ん中の点を返す。role は AXButton など。 */
 function pointOf(role, name, left) {
   const file = join(output, '場所.png');
-  const state = driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: file });
+  const read = () => driver('get_window_state', { ...target(), tree_format: 'elements', query: name, max_elements: 2000, timeout_ms: 5000, screenshot_out_file: file });
+  let state = read();
+  // screen と同じく、途中までしか返らないことがある
+  for (let i = 0; i < 4 && state.truncated; i++) state = read();
   const found = state.elements.find((one) => one.role === role && one.label === name);
   assert.ok(found, `「${name}」が無い\n${screen()}`);
   const [{ frame: window }, { frame }] = [state.elements[0], found];

@@ -1,24 +1,60 @@
 //! プロジェクトとタスク。
 
-use std::{
-    path::Path,
-    sync::mpsc::{Receiver, RecvTimeoutError},
-    time::Instant,
-};
+use std::path::{Path, PathBuf};
 
 use kernel::{Arg, Message, TaskId};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use task::{Board, Project, ProjectId, Task, TaskChange};
+use task::{Board, Launch, Place, Plan, Project, ProjectId, Task, TaskChange};
 
 use super::{Ask, Change, DONE, Nothing, OfTask};
-use crate::{Cleanup, Core, errors::task_error, events::LIMIT, phrases, tidy::now};
+use crate::{
+    Cleanup, Core,
+    errors::task_error,
+    making::{Asked, ended_well},
+    phrases,
+    tidy::now,
+};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Add {
     /// 絶対パス
     folder: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Clone {
+    url: String,
+    /// この中に置く。絶対パス
+    folder: PathBuf,
+    /// 空なら、リポジトリの名前
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct New {
+    name: String,
+    /// この中に作る。絶対パス
+    folder: PathBuf,
+    /// git のリポジトリにしない
+    #[serde(default)]
+    plain: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Find {
+    folder: PathBuf,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OfProject {
+    project: ProjectId,
 }
 
 #[derive(Deserialize)]
@@ -69,14 +105,41 @@ struct AddTask {
     /// `project` の代わりに、プロジェクトの中のフォルダ
     #[serde(default)]
     folder: String,
-    /// タスクだけの作業フォルダを作る
+    /// タスクだけの作業フォルダを作る。下の 3 つのどれかを書けば、これが無くても作る
     #[serde(default)]
     worktree: bool,
-    /// そのブランチの名前。書けば、`worktree` が無くても作る
+    /// 新しく作るブランチの名前
     branch: Option<String>,
-    /// 準備（依存のインストールなど）が終わるまで待つ。失敗したものがあれば、タスクは残して、失敗を返す
+    /// 起点にするブランチかコミット
+    base: Option<String>,
+    /// 今あるブランチで作る
+    checkout: Option<String>,
+    /// 一緒に始めるプラグイン
+    agent: Option<String>,
+    /// その最初の指示
+    prompt: Option<String>,
+    /// 呼んだタブ。始めるものに伝える
+    tab: Option<String>,
+    /// 準備（依存のインストールなど）が終わるまで待つ。`agent` は、その後に始める。
+    /// 失敗したものがあれば、タスクは残して、失敗を返す
     #[serde(default)]
     wait: bool,
+}
+
+impl AddTask {
+    /// 一緒には使えない書き方なら None。
+    fn place(&self) -> Option<Place> {
+        match self {
+            Self { checkout: Some(branch), branch: None, base: None, .. } => {
+                Some(Place::Existing { branch: branch.clone() })
+            }
+            Self { checkout: Some(_), .. } | Self { prompt: Some(_), agent: None, .. } => None,
+            Self { worktree: false, branch: None, base: None, .. } => Some(Place::Project),
+            Self { branch, base, .. } => {
+                Some(Place::New { branch: branch.clone().unwrap_or_default(), base: base.clone().unwrap_or_default() })
+            }
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -100,23 +163,6 @@ struct RemoveTask {
     skip_cleanup: bool,
 }
 
-/// 全部が終わるまで待つ。失敗したものか、時間内に終わらないものがあれば false。
-fn ended_well(preparing: &[Receiver<()>]) -> bool {
-    let start = Instant::now();
-    let mut well = true;
-    for one in preparing {
-        loop {
-            match one.recv_timeout(LIMIT.saturating_sub(start.elapsed())) {
-                // 失敗したものがあっても、ほかのものを待つ
-                Ok(()) => well = false,
-                Err(RecvTimeoutError::Disconnected) => break,
-                Err(RecvTimeoutError::Timeout) => return false,
-            }
-        }
-    }
-    well
-}
-
 impl Core {
     pub(super) fn project_command(&self, action: &str, ask: Ask) -> Result<Value, Message> {
         match action {
@@ -133,6 +179,27 @@ impl Core {
                 let added = self.add_project(&folder)?;
                 self.tell(Change::Board);
                 Ok(json!(added.id))
+            }
+            "clone" => {
+                let Clone { url, folder, name } = ask.read()?;
+                let folder = self.clone_target(&url, &folder, &name)?;
+                let added = self.clone_project(0, &url, &folder, |_| {})?;
+                self.tell(Change::Board);
+                Ok(json!(added.id))
+            }
+            "new" => {
+                let New { name, folder, plain } = ask.read()?;
+                let added = self.create_project(&folder, &name, !plain)?;
+                self.tell(Change::Board);
+                Ok(json!(added.id))
+            }
+            "find" => {
+                let Find { folder } = ask.read()?;
+                Ok(self.find_repositories(&folder).into_iter().map(|folder| json!({ "folder": folder })).collect())
+            }
+            "branches" => {
+                let OfProject { project } = ask.read()?;
+                Ok(self.project_branches(self.known(project)?)?.into_iter().map(|branch| json!(branch)).collect())
             }
             "rename" => {
                 let RenameProject { project, name } = ask.read()?;
@@ -183,24 +250,37 @@ impl Core {
                         Task { pinned: true, .. } => "pinned",
                         _ => "",
                     };
-                    json!({ "id": t.id, "project": t.project, "title": t.title, "folder": t.folder, "place": place })
+                    // まだ使えないもの。止まっていれば stopped
+                    let making = t.making.map(|making| making.step.map_or(json!("stopped"), |step| json!(step)));
+                    json!({ "id": t.id, "project": t.project, "title": t.title, "folder": t.folder, "place": place, "making": making })
                 };
                 Ok(self.board()?.tasks.into_iter().map(one).collect())
             }
             "add" => {
-                let by = ask.by;
-                let AddTask { title, project, folder, worktree, branch, wait } = ask.read()?;
-                let project = match project {
+                let (id, by) = (ask.id, ask.by);
+                let new: AddTask = ask.read()?;
+                let place = new.place().ok_or_else(|| phrases::error_command_arguments(Arg::Text(id.into())))?;
+                let project = match new.project {
                     Some(project) => self.known(project)?,
-                    None => self.project_at(&folder)?,
+                    None => self.project_at(&new.folder)?,
                 };
-                let branch = branch.or(worktree.then(String::new));
-                let (added, preparing) = self.add_task_by(project, &title, branch.as_deref(), by)?;
+                let start = |agent: String| {
+                    Ok(Launch { command: self.starter(&agent)?, prompt: new.prompt.unwrap_or_default() })
+                };
+                let launch = new.agent.map(start).transpose()?;
+                let (task, preparing) = self.new_task_by(project, &new.title, Plan { place, launch }, by)?;
                 self.tell(Change::Board);
-                if wait && !ended_well(&preparing) {
-                    return Err(phrases::error_task_unprepared(Arg::Text(added.task.id.0.to_string())));
+                let failed = new.wait && preparing.is_some_and(|preparing| !ended_well(&preparing));
+                let asked = Asked { by: by.clone(), tab: new.tab, wait: new.wait };
+                // 画面と違い、続きからやり直せないので、作りかけを残さない
+                let unprepared = self.make_task_by(task.id, &asked).inspect_err(|_| {
+                    let _ = self.remove_task_by(task.id, false, &Cleanup::Skip, by);
+                    self.tell(Change::Board);
+                })?;
+                if failed || unprepared {
+                    return Err(phrases::error_task_unprepared(Arg::Text(task.id.0.to_string())));
                 }
-                Ok(json!(added.task.id))
+                Ok(json!(task.id))
             }
             "rename" => {
                 let Rename { task, title } = ask.read()?;
@@ -211,7 +291,7 @@ impl Core {
             "open" => {
                 let by = ask.by;
                 let OfTask { task } = ask.read()?;
-                self.tasks()?.folder(task).map_err(task_error)?;
+                self.tasks()?.project_folder(task).map_err(task_error)?;
                 if !by.is_empty() {
                     return DONE;
                 }
@@ -235,7 +315,7 @@ impl Core {
             "remove" => {
                 let by = ask.by;
                 let RemoveTask { task, force, keep, skip_cleanup } = ask.read()?;
-                self.tasks()?.folder(task).map_err(task_error)?;
+                self.tasks()?.project_folder(task).map_err(task_error)?;
                 // force なら、並びを読めないタスクも消せる
                 if !force {
                     self.check_idle(task, &self.panes_of(task)?, force)?;

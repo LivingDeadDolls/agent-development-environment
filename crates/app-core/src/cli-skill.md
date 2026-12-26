@@ -37,6 +37,7 @@ cli=${TASK_CLI:-{cli}}
 ```sh
 id=$("$cli" task add 'タスクの名前' --project 1)              # プロジェクトのフォルダで作業する
 id=$("$cli" task add 'タスクの名前' --project 1 --worktree)   # 専用のワークツリーとブランチを作る
+id=$("$cli" task add 'タスクの名前' --worktree --base dev --agent claude --prompt '最初の指示')   # 起点を選び、エージェントも起動する
 "$cli" task rename "$id" '新しい名前'
 ```
 

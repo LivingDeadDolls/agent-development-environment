@@ -14,6 +14,8 @@ export interface PaneProps {
   focused: boolean;
   /** 見えているか。残す中身（TabKind の keep）は、隠れている間も動く */
   shown: boolean;
+  /** 分割して、ほかのペインと一緒に見せているか */
+  divided: boolean;
   /** data を変える。開き直しても残る。失敗したら（大きすぎるなど）、画面に出してから reject する */
   onData: (data: unknown) => Promise<void>;
   /** 中身が自分で終わった。ペインを閉じる */

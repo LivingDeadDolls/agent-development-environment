@@ -59,7 +59,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     format: mark,
     workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
     settings,
-    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', title: '2', icon: null }] },
+    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }], starters: [{ plugin: '1', command: '1.2', title: '2', icon: null }] },
     panel: { open: true, width: 1, view: 'files', data: () => null },
     files: { tree: () => tree, follow: () => () => {} },
     pages: { holes: [], savings: [], of: (_: string, page: object) => page, port: {}, ...(more as { pages?: object }).pages },
@@ -83,12 +83,21 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const draw = (state: object) => drawn(App, { app: withFiles(app(state)) });
   const drawPart = async (path: string, props: object, state: object = { canHaveWorktrees: () => true }, updates?: object, more?: object) => drawn(Scene, { app: withFiles(app(state, updates, more)), Part: (await vite.ssrLoadModule(path)).default, props });
   // 名前は利用者のデータなので、文字ではなく数字にして見分ける
-  const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null, pinned: false, archived: null }] };
+  const board = { projects: [{ id: 1, name: '1', path: '/1', folder_name: '1', icon: null }], tasks: [{ id: 2, project: 1, title: '2', folder: null, making: null, pinned: false, archived: null }] };
   assert.match(await draw({ error: { key: 'error-store-in-use' } }), /^(?!.*⟦project-add⟧).*⟦error-store-in-use⟧/s);
   assert.match(await draw({}), /⟦settings-open⟧.*⟦project-add⟧.*⟦terminal-no-project⟧/s);
   assert.match(await draw({ board: { ...board, tasks: [] } }), /⟦terminal-no-task⟧/);
   assert.match(await draw({ board }), /⟦terminal-none⟧.*⟦panel-label⟧.*⟦panel-files⟧.*⟦panel-no-task⟧.*⟦panel-close⟧/s);
   assert.match(await draw({ error: { key: 'error-store-failed' } }), /⟦terminal-none⟧/);
+  const newTask = (state: object = {}) => drawPart('/src/features/new-task/NewTaskDialog.svelte', { project: board.projects[0] }, { board, canHaveWorktrees: () => true, ...state });
+  assert.match(await newTask(), /⟦task-project⟧.*⟦task-agent⟧.*⟦task-agent-none⟧.*⟦task-title⟧.*⟦task-title-example⟧.*⟦task-worktree⟧.*⟦task-details⟧.*⟦task-create⟧/s);
+  assert.match(await newTask({ view: { now: { starter: '1.2' } } }), /⟦task-title-from-prompt⟧.*⟦task-prompt⟧.*⟦task-prompt-example⟧/s);
+  const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
+  const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
+  assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);
+  assert.match(await making({ plan: { ...fresh, place: { kind: 'project' } }, step: 'start' }, '/3'), /⟦task-step-create⟧.*⟦task-step-start⟧.*⟦task-skip-start⟧/s);
+  assert.match(await making({ plan: fresh, error: { key: 'error-worktree-failed' } }), /⟦task-making-stopped⟧.*⟦error-worktree-failed⟧.*⟦task-remove-submit⟧.*⟦task-skip-worktree⟧.*⟦task-retry⟧/s);
+  assert.match(await making({}), /⟦task-making-interrupted⟧.*⟦task-skip-start⟧/s);
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦task-menu⟧.*⟦panel-files⟧.*⟦panel-search⟧.*⟦file-new⟧.*⟦folder-new⟧.*⟦file-tools⟧.*⟦file-show-hidden⟧.*⟦file-collapse⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
   // ほかの段と、整理のすぐ後の知らせ
   const [task] = board.tasks;
@@ -99,7 +108,6 @@ test('画面の文字がすべて文言の表から来ている', async () => {
     assert.match(await drawPart('/src/features/sidebar/UndoBar.svelte', { programsOf: () => ['1'] }, { tidy: { last: { act, tasks: board.tasks } } }), new RegExp(`⟦undo-${act}⟧${act === 'archive' ? '.*⟦undo-running⟧' : ''}.*⟦undo-submit⟧`, 's'));
   }
   assert.match(await draw({ board, task: 2, error: { key: 'error-task-unknown' } }), /⟦sidebar-search⟧.*⟦project-add-hint⟧.*⟦task-new⟧.*⟦project-fold⟧.*⟦project-remove⟧.*⟦task-archive-named⟧.*⟦panel-files⟧.*⟦file-tree⟧.*⟦file-mark-added⟧.*⟦file-mark-letter-changed⟧.*⟦file-mark-conflicted⟧.*⟦file-tree-more⟧.*⟦error-task-unknown⟧/s);
-  assert.match(await drawPart('/src/features/sidebar/NewTaskDialog.svelte', { project: board.projects[0] }), /⟦task-project⟧.*⟦task-worktree⟧.*⟦task-branch⟧.*⟦task-create⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
@@ -260,7 +268,11 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 1 }), /⟦tab-close-title⟧.*⟦tab-close-detail⟧.*⟦tab-close-submit⟧/s);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2 }), /⟦group-close-title⟧/);
   assert.match(await drawPart('/src/features/tabs/CloseTabDialog.svelte', { title: '1', count: 2, others: true }), /⟦pane-close-others-title⟧/);
-  assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
+  assert.match(await drawPart('/src/features/terminal/FindBar.svelte', { found: { count: 0, index: 0 } }), /⟦find-label⟧.*⟦find-case⟧.*⟦find-regex⟧.*⟦find-older⟧.*⟦find-newer⟧.*⟦dialog-close⟧/s);
+  assert.match(
+    await drawPart('/src/features/terminal/Terminal.svelte', { task: 2, pane: 3, divided: true }),
+    /⟦terminal-menu⟧.*⟦menu-paste⟧.*⟦menu-select-all⟧.*⟦menu-find⟧.*⟦menu-split-right⟧.*⟦menu-pane-zoom⟧.*⟦menu-pane-equalize⟧.*⟦menu-screen-clear⟧.*⟦menu-terminal-reset⟧.*⟦terminal-reset-detail⟧.*⟦terminal-copy-name⟧/s,
+  );
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'terminal-lost' } }), /⟦terminal-lost⟧.*⟦terminal-reopen⟧/s);
   assert.match(await drawPart('/src/features/terminal/Stopped.svelte', { reason: { key: 'error-terminal-version', args: { count: 2 } } }), /⟦error-terminal-version⟧.*⟦terminal-replace⟧/s);
 });

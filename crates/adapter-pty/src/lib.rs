@@ -465,7 +465,8 @@ mod tests {
         fn wait_for(&self, text: &str) {
             let start = Instant::now();
             while !self.text().contains(text) {
-                assert!(start.elapsed() < Duration::from_secs(10), "{text:?} が出ない: {:?}", self.text());
+                // 混んだ Mac では、シェルの起動だけで何秒もかかる
+                assert!(start.elapsed() < Duration::from_secs(30), "{text:?} が出ない: {:?}", self.text());
                 thread::sleep(Duration::from_millis(20));
             }
         }
@@ -576,52 +577,54 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let seen = Seen::default();
         let shell = LoginShell::default().spawn(&at(folder.path()), SIZE, seen.on_output(), Box::new(|| {})).unwrap();
-        // プロンプトを出す前に、シェルが短いコマンドを前面で動かすことがあるので、そうなるまで待つ
-        let wait = |what: &str, done: &dyn Fn() -> bool| {
+        let wait = |done: &dyn Fn() -> bool, what: &str| {
             let start = Instant::now();
             while !done() {
-                assert!(start.elapsed() < Duration::from_secs(10), "{what} にならない: {:?}", seen.text());
+                let now = (shell.command(), shell.busy(), shell.group(), shell.stopped());
+                assert!(start.elapsed() < Duration::from_secs(30), "{what} にならない: {now:?} {:?}", seen.text());
                 thread::sleep(Duration::from_millis(20));
             }
         };
-        let until =
-            |busy: bool| wait(if busy { "動いている" } else { "待っている" }, &|| shell.busy() == busy);
+        // 前面のものは、名前で見分ける。シェルがプロンプトの前後に動かすもの（$(…) など）も、少しの間、前面に来る。
+        // 名前が付くのは、シェルの写しから置き換わった後。その前に打った Ctrl-Z は、無くなることがある
+        let until = |name: Option<&str>| {
+            let front = || (shell.busy(), shell.group().is_some()) == (name.is_some(), name.is_some());
+            wait(&|| shell.command().as_deref() == name && front(), name.unwrap_or("プロンプト"));
+        };
         shell.write(b"echo ready-$((40+2))\r");
         seen.wait_for("ready-42");
-        until(false);
+        until(None);
         // Ctrl-Z で止めると、前面ではなくなる
         shell.write(b"sleep 30\r");
-        // シェルから分かれた直後は、まだ sleep に替わっていない。そこに送った Ctrl-Z は、捨てられる
-        wait("sleep", &|| shell.command().as_deref() == Some("sleep"));
-        assert!(shell.busy());
+        until(Some("sleep"));
         assert!(!shell.stopped());
         let group = shell.group();
         shell.write(b"\x1a");
-        wait("止まっている", &|| shell.stopped() && shell.group().is_none());
+        until(None);
+        assert!(shell.stopped());
         // 戻っても、同じ番号
         shell.write(b"fg\r");
-        assert!(group.is_some());
-        // 止まったままの間に送った Ctrl-Z は、再開したときに捨てられる
-        wait("同じ番号で再開", &|| shell.group() == group && !shell.stopped());
+        until(Some("sleep"));
+        assert_eq!(shell.group(), group);
+        // 前面に戻ってから、続きが動き始める。その間に打った Ctrl-Z も、無くなる
+        wait(&|| !shell.stopped(), "続き");
         shell.write(b"\x1a");
-        until(false);
+        until(None);
         shell.write(b"kill -KILL %1; echo gone-$((40+2))\r");
         seen.wait_for("gone-42");
-        assert_eq!(shell.command(), None);
+        until(None);
         shell.write(b"cat\r");
-        // 起動した直後は、まだシェルの名前
-        wait("cat", &|| shell.command().as_deref() == Some("cat"));
+        until(Some("cat"));
         shell.write(b"\x03");
-        until(false);
+        until(None);
         // 別のシェルに替わっても、打つのを待っている
         shell.write(b"exec /bin/bash\r");
         shell.write(b"echo bash-$((40+2))\r");
         seen.wait_for("bash-42");
-        until(false);
+        until(None);
         // ほかのプログラムに置き換わったら、動いている
         shell.write(b"exec cat\r");
-        until(true);
-        assert_eq!(shell.command().as_deref(), Some("cat"));
+        until(Some("cat"));
     }
 
     #[test]

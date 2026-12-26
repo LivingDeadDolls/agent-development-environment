@@ -1,17 +1,38 @@
-use std::path::Path;
+use std::{path::Path, sync::atomic::AtomicBool};
+
+use serde::Serialize;
+
+use crate::Place;
 
 /// タスクごとの作業フォルダ（git の worktree）を、作って片付けるもの。`project` は、プロジェクトのフォルダ。
+/// `stop` が立ったら、途中でやめる（`WorktreeError::Stopped`）。
 pub trait Worktrees: Send + Sync {
     /// 作れるプロジェクトか。
     fn available(&self, project: &Path) -> bool;
-    /// 起点にするコミット。ネットワークの先に聞くので、時間がかかることがある。
-    fn base(&self, project: &Path) -> Result<Base, WorktreeError>;
+    /// 起点に選べるブランチ。最後のコミットが新しい順。
+    fn branches(&self, project: &Path) -> Result<Vec<Known>, WorktreeError>;
+    /// 作れそうか。すぐに分かる間違い（使えない名前など）だけを、通信せずに見る。
+    fn check_place(&self, project: &Path, place: &Place) -> Result<(), WorktreeError>;
+    /// 起点にするコミット。`from` は、ブランチかコミットで、空なら origin の既定のブランチ。
+    /// ネットワークの先に聞くので、時間がかかることがある。
+    fn base(&self, project: &Path, from: &str, stop: &AtomicBool) -> Result<Base, WorktreeError>;
     /// ブランチとフォルダを作り、git が無視しているもののうち、写すと決めてあるものを写す。失敗したら、何も残さない。
-    fn create(&self, project: &Path, base: &Base, branch: Branch) -> Result<Made, WorktreeError>;
+    fn create(&self, project: &Path, base: &Base, branch: Branch, stop: &AtomicBool) -> Result<Made, WorktreeError>;
     /// `folder` を消してよいか。失うものがあれば断る。もう無いのは、失敗ではない。
     fn check(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
     /// 確かめてから消す。`create` が付けたブランチは、取り込み済みのときだけ一緒に消す。
     fn remove(&self, project: &Path, folder: &Path) -> Result<(), WorktreeError>;
+}
+
+/// 今あるブランチ 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Known {
+    /// `main` か、`origin/main` など
+    pub name: String,
+    /// リモートのもの（手元に取ってある分）
+    pub remote: bool,
+    /// 使っている作業フォルダ。プロジェクトのフォルダのこともある
+    pub folder: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,13 +51,15 @@ pub struct Made {
     pub incomplete: bool,
 }
 
-/// 付けるブランチの名前。
+/// 使うブランチ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Branch<'a> {
-    /// このとおりに付ける。使えなければ断る
+    /// このとおりの名前で作る。使えなければ断る
     Exact(&'a str),
-    /// これを元に、使える名前を付ける
+    /// これを元に、使える名前を付けて作る
     Near(&'a str),
+    /// 今あるもの。リモートのものなら、手元に作る。手元にあったものは、片付けるときも残す
+    Existing(&'a str),
 }
 
 /// 作れない・消せない理由。フォルダの付いたものは、その場所を見せる。
@@ -48,8 +71,14 @@ pub enum WorktreeError {
     BranchName(String),
     /// もうあるブランチ
     BranchTaken(String),
+    /// 別の作業フォルダで使っているブランチ
+    BranchInUse(String),
+    /// 起点にするブランチかコミットが無い
+    UnknownBase(String),
     /// プロジェクトのフォルダが、起点のコミットにまだ無い
     NotCommitted(String),
+    /// 途中でやめた
+    Stopped,
     /// コミットしていない変更がある
     Changed(String),
     /// どのブランチにも入っていないコミットがある

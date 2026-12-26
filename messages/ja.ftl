@@ -344,6 +344,26 @@ task-branch = ブランチ名
 task-branch-example = 空欄の場合は自動生成
 task-create = 作成
 task-creating = 作成中…
+task-open = 開く
+task-title-from-prompt = 空欄の場合は指示の 1 行目
+task-agent = エージェント
+task-agent-none = なし
+task-prompt = 最初の指示
+task-prompt-example = 例: 原因を調べて修正してください
+task-details = 詳細
+task-base = ベースブランチ
+task-base-example = 空欄の場合は既定のブランチ
+task-branch-new = 新しいブランチを作成
+task-branch-used = このブランチは、タスク「{ $task }」で使用中です。
+task-making = 「{ $task }」を準備しています
+task-making-stopped = 「{ $task }」を準備できませんでした
+task-making-interrupted = アプリが終了したため、中断されました
+task-step-fetch = 最新のコミットを取得
+task-step-create = ワークツリーを作成
+task-step-start = { $agent } を起動
+task-retry = 再試行
+task-skip-worktree = ワークツリーなしで続行
+task-skip-start = 起動せずに開く
 task-worktree-incomplete = .worktreeinclude に書かれたファイルの一部を、ワークツリーにコピーできませんでした。詳細は log.txt にあります
 task-worktree-stale = 最新のコミットを取得できませんでした。ワークツリーは、前回取得したコミットから作成しています
 task-menu = { $task } のメニュー
@@ -621,6 +641,7 @@ panel-files = ファイル
 panel-search = 検索
 panel-changes = ソース管理
 panel-no-task = タスクを開くと、ここに表示されます
+panel-making = 準備が完了すると表示されます
 
 file-tree = ファイルの一覧
 file-tree-empty = ファイルがありません
@@ -914,6 +935,9 @@ find-replace = 置換
 find-replace-all = すべて置換
 find-replace-toggle = 置換の表示を切り替え
 find-newer = 下へ
+terminal-menu = ターミナルのメニュー
+terminal-copy-name = タブ番号「{ $tab }」をコピー
+terminal-reset-detail = キー入力や表示がおかしいときに使います。
 terminal-link = ⌘ を押しながらクリックで開く: { $link }
 terminal-lost = バックグラウンドのプロセスが終了し、すべてのタブの作業が止まりました
 terminal-ended = シェルが終了しました
@@ -927,17 +951,29 @@ cli-usage =
 
     project list                        プロジェクトの一覧（番号、表示名、フォルダ、選んだアイコン）
     project add [フォルダ]              プロジェクトを追加し、その番号を出す
+    project clone <URL> [--folder 場所] [--name 名前]
+                                        リポジトリを今いるフォルダ（か、その場所）にクローンして追加し、その番号を出す
+    project new <名前> [--folder 場所] [--plain]
+                                        新しいフォルダを作って追加し、その番号を出す。--plain を付けると、
+                                        Git のリポジトリにしない
+    project find [フォルダ]             フォルダの中（2 段下まで）にあるリポジトリの一覧
     project rename <番号> <名前>        表示名を変更。'' を渡すと、フォルダの名前に戻す
     project icon <番号> <画像>          アイコンの画像を変更。'' を渡すと、自動の表示に戻す
     project move <番号> <順番>          上からその順番に動かす
     project remove <番号> [--force]     プロジェクトを一覧から削除（フォルダは残る）。タスクが残っていると断る
+    project branches <番号>             ワークツリーのベースに選べるブランチの一覧（名前、使っている作業フォルダ）
 
     task list                           タスクの一覧（番号、プロジェクト、名前、ワークツリーのフォルダ、
-                                        場所: ピン留めなら pinned、アーカイブしたものは archived）
-    task add <名前> [--project 番号] [--worktree] [--branch 名前] [--wait]
-                                        タスクを追加し、その番号を出す。--worktree を付けると、専用のワークツリーを作り、
-                                        そこで作業する。--branch は、そのブランチの名前（省略すると自動）。
-                                        --wait を付けると、準備（セットアップコマンドなど）が終わるまで待つ
+                                        場所: ピン留めなら pinned、アーカイブしたものは archived、
+                                        準備: 準備中なら fetch・create・start、止まっていれば stopped）
+    task add <名前> [--project 番号] [--agent プラグイン] [--prompt 指示]
+                                        タスクを追加し、その番号を出す。--agent を付けると、新しいタブでそのプラグインを
+                                        起動し、--prompt の指示を渡す（名前を '' にすると、指示の 1 行目を使う）
+    task add <名前> --worktree [--branch 名前] [--base ブランチ] [--checkout ブランチ]
+                                        専用のワークツリーも作り、そこで作業する。--branch は、そのブランチの名前（省略すると
+                                        自動）。--base は、ベースにするブランチかコミット（省略すると origin の既定の
+                                        ブランチ）。--checkout を付けると、既存のブランチのワークツリーを作る
+    task add … --wait                   準備（セットアップコマンドなど）が終わるまで待つ
     task rename <番号> <名前>           タスクの名前を変更
     task open <番号>                    タスクを画面に出す
     task move <番号> <順番>             画面で一緒に並んでいるタスクの中で、上からその順番に動かす
@@ -965,6 +1001,8 @@ cli-usage =
                                         （10000 行まで）
     tab label <タブ> <文字>             動いているコマンドのタブの、名前の後ろに短い文字を付ける。コマンドが終わると消える。
                                         空の文字なら外す。何も動いていないと断る
+    tab clear <タブ>                    画面と、流れて消えた分を消す。カーソルのある行は残す。全画面のプログラムの中では断る
+    tab reset <タブ>                    プログラムが落ちた後などに、キーやマウスの入力と表示を元に戻す。動いているものは止めない
     tab move <タブ> <順番> [--inside]   タブ列の左からその順番に動かす。--inside を付けると、グループの中でその順番に動かす
     tab join <タブ> <相手> [--side 向き]  相手の横に並べて、1 つのグループにする
     tab place <タブ> <向き>             グループの中の、その端に動かす
@@ -1146,6 +1184,7 @@ error-page-late = 時間内に、待っていた状態になりませんでし�
 error-page-file = ファイルに保存できませんでした: { $path }
 error-page-no-notes = 渡すメモがありません
 error-tab-label = このタブには文字を付けられません。コマンドが動いている間だけ付けられます: { $tab }
+error-tab-full-screen = 全画面のプログラムの実行中は、画面をクリアできません: { $tab }
 error-tab-agent = タブ { $tab } では、指示を受け取れるエージェントが動いていません
 error-tab-blocked = タブ { $tab } のエージェントは確認待ちです。先に答えてから、もう一度お試しください
 error-agent-unknown = 「{ $plugin }」では、指示を付けてエージェントを始められません
@@ -1169,6 +1208,8 @@ error-unexpected = 予期しないエラーが発生しました
 error-close = エラーを閉じる
 error-task-title-blank = タスク名を入力してください
 error-task-unknown = タスクが見つかりません
+error-task-making = タスクの準備中です。完了してから、もう一度お試しください
+error-task-stopped = タスクの作成を中止しました
 error-change-unmanaged = Git で管理していないフォルダです
 error-change-locked = ほかの git が使用中です。何も動いていないのに続くときは、このファイルを削除してください: { $path }
 error-change-doing = マージやリベースの途中です。続行するか中止してから、もう一度お試しください
@@ -1209,7 +1250,9 @@ error-cleanup-refused = { $file } の実行には、アプリでの許可が必�
 error-worktree-unavailable = ワークツリーを作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
-error-worktree-not-committed = ワークツリーを作成できません。origin の既定のブランチに、このフォルダがまだありません: { $folder }
+error-worktree-branch-in-use = このブランチは、別の作業フォルダで使用中です: { $folder }
+error-worktree-base = ブランチまたはコミットが見つかりません: { $base }
+error-worktree-not-committed = ワークツリーを作成できません。ベースブランチに、このフォルダがまだありません: { $folder }
 error-worktree-failed = ワークツリーを作成できませんでした。詳細は log.txt にあります
 error-worktree-changed = コミットしていない変更が残っています: { $folder }
 error-worktree-detached = どのブランチにも入っていないコミットがあります: { $folder }
@@ -1227,6 +1270,14 @@ error-store-failed = データを読み書きできませんでした
 error-store-open = データのファイルを開けませんでした。壊れている可能性があります: { $path }
 error-store-full = ディスクの空きが足りず、保存できませんでした
 error-folder-missing = フォルダが見つかりません: { $path }
+error-folder-exists = 同じ名前のフォルダがすでにあります: { $path }
+error-folder-name = フォルダ名に使えません: { $name }
+error-folder-make = フォルダを作成できませんでした。詳細は log.txt にあります: { $path }
+error-clone-address = リポジトリの URL を入力してください
+error-clone-refused = リポジトリが見つからないか、アクセスできません。URL と、Git の認証を確認してください
+error-clone-unreachable = 接続できませんでした。URL とインターネット接続を確認してください
+error-clone-failed = クローンできませんでした。詳細は log.txt にあります
+error-clone-stopped = クローンを中止しました
 error-project-folder-missing = 作業するフォルダが見つかりません。元の場所に戻すと開けます: { $path }
 error-file-outside = 作業フォルダの外にあるため、変更できません: { $path }
 error-file-missing = 見つかりません。移動または削除された可能性があります: { $path }
@@ -1240,6 +1291,7 @@ error-panel-unknown = この名前の画面はありません: { $view }（使�
 error-link = 開けませんでした。ファイルが移動または削除されたか、対応していないリンクです
 error-shell-missing = シェルが見つかりません: { $path }。設定の「シェル」に、/bin/zsh のような完全なパスを入力してください
 error-terminal-failed = ターミナルを開けませんでした
+error-terminal-old = 前のバージョンで開いたターミナルでは使えません。新しいタブを開いてください
 error-terminal-lost = ターミナルを動かすバックグラウンドのプロセスに接続できませんでした
 error-terminal-version = { $count ->
     [0] 前のバージョンの { -app } が開いたままです。終了してから、もう一度開いてください
@@ -1274,6 +1326,8 @@ menu-copy = コピー
 menu-paste = ペースト
 menu-select-all = すべてを選択
 menu-find = 検索…
+menu-screen-clear = 画面をクリア
+menu-terminal-reset = ターミナルをリセット
 menu-panel-search = すべてのファイルから検索…
 menu-pane = 表示
 menu-sidebar = サイドバーを表示・隠す

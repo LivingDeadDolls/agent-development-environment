@@ -4,16 +4,25 @@ use std::collections::HashMap;
 
 use kernel::{StoreError, TaskId};
 use rusqlite::{OptionalExtension, Row, Transaction};
-use task::{Board, Project, ProjectId, Task, TaskRepository};
+use task::{Board, Place, Plan, Project, ProjectId, Task, TaskRepository};
 
-use crate::Database;
+use crate::{Database, failed};
+
+/// 読めなかった計画の代わり。使えることにすると、プロジェクトのフォルダで動いてしまう。
+pub(crate) fn unknown() -> Plan {
+    Plan { place: Place::New { branch: String::new(), base: String::new() }, launch: None }
+}
+
+fn written(plan: Option<&Plan>) -> Result<Option<String>, StoreError> {
+    plan.map(serde_json::to_string).transpose().map_err(failed)
+}
 
 /// 一覧の見せ方の、screen の表での名前。
 const VIEW: &str = "sidebar";
 
 fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
     tx.prepare(
-        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
+        "SELECT id, project, title, folder, pinned, archived, plan FROM tasks ORDER BY position IS NULL, position, id",
     )?
     .query_map([], read_task)?
     .collect()
@@ -24,8 +33,10 @@ fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
 }
 
 fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
+    let plan = |plan: String| serde_json::from_str::<Plan>(&plan).unwrap_or_else(|_| unknown()).into();
+    let making = row.get::<_, Option<String>>(6)?.map(plan);
     let task = Task::new(TaskId(row.get(0)?), ProjectId(row.get(1)?), row.get(2)?, row.get(3)?);
-    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, ..task })
+    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, making, ..task })
 }
 
 impl TaskRepository for Database {
@@ -51,10 +62,10 @@ impl TaskRepository for Database {
     fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
         self.run(|tx| {
             tx.prepare_cached(
-                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, p.path
+                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, t.plan, p.path
                  FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
             )?
-            .query_row([task.0], |row| Ok((read_task(row)?, row.get(6)?)))
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(7)?)))
             .optional()
         })
     }
@@ -74,11 +85,17 @@ impl TaskRepository for Database {
         self.run(|tx| Ok(tx.execute("UPDATE projects SET icon = ?2 WHERE id = ?1", (project.0, image))? > 0))
     }
 
-    fn add_task(&self, project: ProjectId, title: &str, folder: Option<&str>) -> Result<TaskId, StoreError> {
+    fn add_task(&self, project: ProjectId, title: &str, plan: Option<&Plan>) -> Result<TaskId, StoreError> {
+        let plan = written(plan)?;
         self.run(|tx| {
-            tx.execute("INSERT INTO tasks (project, title, folder) VALUES (?1, ?2, ?3)", (project.0, title, folder))?;
+            tx.execute("INSERT INTO tasks (project, title, plan) VALUES (?1, ?2, ?3)", (project.0, title, &plan))?;
             Ok(TaskId(tx.last_insert_rowid()))
         })
+    }
+
+    fn settle_task(&self, task: TaskId, folder: Option<&str>, plan: Option<&Plan>) -> Result<bool, StoreError> {
+        let (plan, sql) = (written(plan)?, "UPDATE tasks SET folder = ?2, plan = ?3 WHERE id = ?1");
+        self.run(|tx| Ok(tx.execute(sql, (task.0, folder, &plan))? > 0))
     }
 
     fn rename_task(&self, task: TaskId, title: &str) -> Result<bool, StoreError> {
@@ -212,7 +229,8 @@ mod tests {
         let other = db.add_project("/w/other").unwrap();
         let broken = db.add_task(other, "a", None).unwrap();
         let web = db.add_project("/w/web").unwrap();
-        let task = db.add_task(web, "b", Some("/w/tree")).unwrap();
+        let task = db.add_task(web, "b", None).unwrap();
+        db.settle_task(task, Some("/w/tree"), Some(&unknown())).unwrap();
         db.rename_project(web, Some("site")).unwrap();
         db.set_project_icon(web, Some("/w/icon.png")).unwrap();
         let board = db.load().unwrap();

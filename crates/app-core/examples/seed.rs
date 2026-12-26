@@ -5,6 +5,7 @@ use std::path::Path;
 
 use app_core::Core;
 use kernel::Message;
+use task::Plan;
 
 fn main() -> Result<(), Message> {
     let mut args = std::env::args().skip(1);
@@ -13,8 +14,8 @@ fn main() -> Result<(), Message> {
     if core.board()?.projects.is_empty() {
         for folder in args {
             let project = core.add_project(&folder)?;
-            core.add_task(project.id, "first", None)?;
-            core.add_task(project.id, "second", None)?;
+            core.new_task(project.id, "first", Plan::default())?;
+            core.new_task(project.id, "second", Plan::default())?;
         }
     }
     Ok(())
