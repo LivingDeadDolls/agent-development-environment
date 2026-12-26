@@ -20,7 +20,8 @@ mod shortcuts;
 #[path = "phrases.gen.rs"]
 pub mod phrases;
 
-pub use self::core::{Core, LoadedConfig, Running};
+pub use self::core::{Core, LoadedConfig, Opened, Running};
+pub use adapter_macos::readings;
 pub use commands::{COMMANDS, Change, Command};
 pub use control::{BY, SOCKET, TAB, TASK, ask_app, command_name};
 pub use language::{language, table};

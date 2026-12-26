@@ -134,6 +134,15 @@ components/  見た目だけの部品
   - ⌥⌘ と矢印は、分割した隣（iTerm2・Ghostty・Warp と同じ）。
   - タスクの切り替えは、似たアプリでもばらばらなので（⌃⌘]、⇧⌘↓、⌃⇥ など）、付けずに、選べるだけにする。
 
+### 探す画面（コマンドパレット）
+
+⌘K で開く。1 つの欄で、タスク・タブ・プロジェクト・操作を一緒に探し、選ぶと、そこへ移るか、実行する。
+
+- 見つかるものは、「探す元」（`ui/src/app/sources.ts` の `Source`）を並べた 1 つの表（`App.svelte` の `sources`）。足すときは、元を作る関数を機能のフォルダに置き、表に 1 行足す。探し方・並べ方・見た目は、元が知らなくてよい。
+- 開いたときに全部を読めるものは `load`。読めないもの（会話の中身、外のサービス）は `find` で、打つのが止まるたびに聞く。後から届くものは、一番下に足す（選ぼうとしている行を動かさないため）。
+- 操作の名前とキーは、ショートカットの表から作る。表に無い操作を、ここにだけ足さない（メニューにもキーにも出るように、表に足す）。
+- 探し方は `ui/src/domain/search.ts`。大文字・全角・カタカナの違いと、ローマ字の書き方の違いをそろえ、漢字の読みは macOS の辞書に聞く。似た名前まで広げるのは、1 つも見つからないときだけ。
+
 ### 外からの操作（CLI）
 
 ```
@@ -207,6 +216,7 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | タブに、短い文字を付ける（`tab label`） | 標準（済み） | 4。題はプログラムのものなので、プラグインが足したいもの（アカウントの名前など）を出す所が、ほかに無い |
 | タブの名前を、アプリの中で変える | まだ作らない | 5。会話の名前は、本体で変えると（Claude Code の `/rename` など）題として届く。アプリでも持つと、2 つの名前が食い違う |
 | ショートカットの変更 | 標準（済み） | 4。メニューのキーは標準が持つ。プラグインのコマンドにも、同じ表でキーを付ける |
+| 探す画面（コマンドパレット） | 標準（済み） | 4。タスクとタブの移動そのもの。プラグインのコマンドも、同じ所から実行できる |
 | プロジェクトの表示名とアイコン | 標準（済み） | 4。一覧そのもののデータ。設定ファイルではなく、一覧（SQLite）に置く: 一覧を読むどこにも同じ名前が届き、設定ファイルを書き間違えている間も戻らない |
 | 表示する言語 | 標準（まだ選べない） | 4。画面もメニューも CLI も、同じ設定で決まる。英語を出すのはリリースのとき。それまで、設定の画面で選べるのは日本語だけ |
 | 自動更新 | 標準（済み。配布先は GitHub Releases） | 4。間違えると、アプリごと使えなくなる |
@@ -304,6 +314,8 @@ task-delete-confirm = { $title } を削除しますか？
 | メニューの操作を足す | `app-core/src/shortcuts.rs`（表） → `apps/desktop/src/menu.rs`（並べる所） → `ui/src/ports/host.ts` と、受ける画面 ＋ 文言の表 |
 | サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
+| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
+| 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |
 | 製品名を変える | `brand.toml` だけ |

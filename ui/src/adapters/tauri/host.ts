@@ -6,6 +6,7 @@ import type { Change, HostPort, MenuCommand, Notice, SkillState } from '../../po
 export const tauriHost: HostPort = {
   messages: () => invoke('messages'),
   version: getVersion,
+  readings: (texts) => invoke('readings', { texts }),
   // 記録に失敗したことを記録しようとして、繰り返さないように
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => invoke('copy_text', { text }),
@@ -14,6 +15,7 @@ export const tauriHost: HostPort = {
     const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
     return () => void listening.then((stop) => stop());
   },
+  act: (id) => void invoke('act', { id }),
   nextKeys: () => invoke('next_keys'),
   stopKeys: () => void invoke('stop_keys'),
   composing: (on) => void invoke('composing', { on }),
@@ -32,6 +34,7 @@ export const tauriHost: HostPort = {
   openNotice: (id) => invoke('open_notice', { id }),
   skillState: async () => (await invoke<{ state: SkillState }[]>('run_command', { id: 'skills.installed', args: {} }))[0]?.state ?? null,
   installSkill: () => invoke('run_command', { id: 'skills.install', args: {} }),
+  showTab: (tab) => invoke('run_command', { id: 'tab.focus', args: { tab } }),
   openNoticeSettings: () => void invoke('open_notice_settings'),
   onDrop(act) {
     // 位置は、macOS では CSS の px と同じ単位で届く（型の名前は物理の画素だが、wry は変換していない）

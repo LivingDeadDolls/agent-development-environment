@@ -17,7 +17,7 @@ test('メニューの選択肢は、重ねて聞かず、最後に頼まれた�
     most = Math.max(most, ++running);
     await new Promise((done) => setTimeout(done, 5));
     running--;
-    return [{ value: String(project), title: '', label: null, meter: null, selected: false }];
+    return [String(project), 'other'].map((value) => ({ value, title: '', label: null, meter: null, selected: false }));
   };
   const plugins = new Plugins({ list: async () => [plugin], choices });
   await plugins.load();

@@ -51,8 +51,21 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const terminal = { font: '', font_size: 1 };
   const row = { path: '1', name: '1', folder: false, link: true, ignored: false, depth: 0, open: false };
   const tree = { rows: ['added', 'changed', 'conflicted'].map((mark) => ({ ...row, mark })).concat({ ...row, mark: null, more: 2 }), current: '1' };
-  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } } }, error: { key: 'error-settings' } };
-  const app = (state: object, updates: object = {}) => ({ format: mark, workspace: Object.assign(new Workspace({ openTask: async () => {} }), state), settings, plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] }, panel: { open: true, width: 1, view: 'files', data: () => null }, files: { tree: () => tree, follow: () => () => {} }, updates: { possible: true, port: {}, ...updates }, layouts: {}, terminals: {}, host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} } });
+  const settings = { config: { general: {}, appearance: { theme: 'system', background_image: '/1' }, notifications: {}, terminal, themes: { 1: { title: '1', base: 'dark', colors: {} } }, projects: {} }, error: { key: 'error-settings' } };
+  // 1 行に 1 つ（ほかの作業と、同じ行を直さないように）
+  const app = (state: object, updates: object = {}) => ({
+    format: mark,
+    workspace: Object.assign(new Workspace({ openTask: async () => {} }), state),
+    settings,
+    plugins: { all: [{ themes: [] }], pages: [], iconOf: () => null, actionsOf: () => [], openers: [{ plugin: '1', command: '2', title: '3' }, { plugin: '1', command: '4', title: '5' }, { plugin: '6', command: '7', title: '8' }] },
+    panel: { open: true, width: 1, view: 'files', data: () => null },
+    files: { tree: () => tree, follow: () => () => {} },
+    updates: { possible: true, port: {}, ...updates },
+    readings: { all: new Map() },
+    layouts: {},
+    terminals: {},
+    host: { version: async () => '1', onNoticeOpened: () => () => {}, onNotice: () => () => {} },
+  });
   const drawn = async (component: unknown, props: object): Promise<string> => {
     const { head, body } = await render(component, { props });
     assert.deepEqual(untranslated(head + body), []);
@@ -73,8 +86,11 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: board.tasks[0] }), /⟦task-remove-detail⟧.*⟦task-remove-submit⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveTaskDialog.svelte', { task: { ...board.tasks[0], folder: '/3' } }), /⟦task-remove-worktree-detail⟧.*⟦task-remove-worktree⟧/s);
   assert.match(await drawPart('/src/features/sidebar/RemoveProjectDialog.svelte', { project: board.projects[0] }), /⟦project-remove-detail⟧.*⟦project-remove-submit⟧/s);
+  assert.match(await drawPart('/src/features/palette/Palette.svelte', { sources: [], otherwise: () => null }), /⟦palette-search⟧.*⟦palette-none⟧/s);
+  const picking = { label: mark('palette-search'), value: '', none: '', inside: { title: '1', back: mark('palette-back') }, groups: [{ title: mark('palette-tasks'), rows: [{ id: '1', label: '1', detail: '2', icon: { project: '3', image: null }, keys: '⌘T', deeper: true }] }] };
+  assert.match(await drawPart('/src/components/PickDialog.svelte', picking), /⟦palette-back⟧.*⟦palette-tasks⟧/s);
   const pages = /⟦settings-title⟧.*⟦settings-page-general⟧.*⟦settings-page-appearance⟧.*⟦settings-page-terminal⟧.*⟦settings-page-plugins⟧.*⟦settings-scope-all⟧.*⟦dialog-close⟧.*⟦error-settings⟧.*/s.source;
-  const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { page });
+  const settingsPage = (page?: string) => drawPart('/src/features/settings/SettingsDialog.svelte', { at: page && { page } });
   assert.match(await settingsPage(), new RegExp(`${pages}⟦settings-language⟧.*⟦settings-language-soon⟧.*⟦settings-confirm-close⟧.*⟦settings-file⟧.*⟦settings-update-check⟧.*⟦settings-update-auto⟧`, 's'));
   const section = (updates: object) => drawPart('/src/features/settings/UpdateSection.svelte', {}, undefined, updates);
   assert.match(await section({ possible: false }), /⟦settings-update-unavailable⟧.*disabled.*⟦settings-update-check⟧.*disabled/s);
@@ -91,7 +107,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   for (const [page, item] of Object.entries({ shortcuts: 'settings-shortcuts-note', plugins: 'settings-plugin-add' })) {
     assert.match(await settingsPage(page), new RegExp(`${pages}⟦${item}⟧`, 's'));
   }
-  const projectPage = (icon: string | null) => drawPart('/src/features/settings/SettingsDialog.svelte', { page: 'project', project: 1 }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
+  const projectPage = (icon: string | null, page = 'project') => drawPart('/src/features/settings/SettingsDialog.svelte', { at: { page, project: 1 } }, { board: { ...board, projects: [{ ...board.projects[0], icon }] } });
   assert.match(await projectPage(null), /⟦settings-page-project⟧.*⟦settings-project-name⟧.*⟦settings-project-name-detail⟧.*⟦settings-project-icon⟧.*⟦settings-project-icon-detail⟧.*⟦settings-project-icon-none⟧.*⟦settings-project-icon-choose⟧/s);
   assert.doesNotMatch(await projectPage(null), /⟦settings-project-icon-remove⟧/);
   assert.match(await projectPage('/3'), /⟦settings-project-icon-detail⟧.* value="3".*⟦settings-project-icon-remove⟧.*⟦settings-project-icon-choose⟧/s);
@@ -99,6 +115,14 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({}), /⟦settings-shortcut-clear⟧.*⟦settings-shortcut-reset⟧/s);
   assert.match(await shortcut({ keys: null }), /⟦settings-shortcut-none⟧/);
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
+  // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
+  const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
+  for (const page of ['general', 'appearance', 'terminal', 'notifications', 'plugins', 'project', 'worktree']) {
+    const html = await (['project', 'worktree'].includes(page) ? projectPage(null, page) : settingsPage(page));
+    const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
+    const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
+    assert.deepEqual([drawn.filter((key) => !listed.includes(key)), listed.filter((key: string) => !drawn.includes(key))], [[], []], `設定の「${page}」の項目が、ui/src/features/settings/items.ts の表と違う（左: 表に無い。1 行足す / 右: 画面に無い。消す）`);
+  }
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: 1 } });
   const front = { id: 5, root: { split: { id: 6, direction: 'right', ratio: 0.5, children: [pane(3), pane(4)] } }, focused: 3 };
   const kindOf = () => ({ view: () => {}, icon: 'terminal', title: () => mark('tab-title') });

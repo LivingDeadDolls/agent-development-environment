@@ -35,8 +35,6 @@
   const face = (icon: string | null): MenuItem['icon'] => (icon ? { image: icon } : 'plug');
   const items = (commands: typeof plugins.openers, ...args: string[]): MenuItem[] =>
     commands
-      // 選べるものが 1 つだけなら、選んでもらう意味が無い
-      .filter(({ picks }) => !picks || picks.length > 1)
       .map(({ plugin, command, title, icon, picks }) => ({
         label: title,
         icon: face(icon),

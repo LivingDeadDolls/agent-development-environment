@@ -14,8 +14,8 @@
   import Section from './Section.svelte';
   import { turnPage } from './turn-page.ts';
 
-  /** プラグインの一覧と、選んだものの詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
-  let { project }: { project: number | null } = $props();
+  /** プラグインの一覧と、選んだもの（opened）の詳細。project があれば、そのプロジェクトで変えられる設定だけを出す。 */
+  let { project, opened = $bindable(null) }: { project: number | null; opened?: string | null } = $props();
   const t = getTranslate();
   const attempt = getAttempt();
   const plugins = getPlugins();
@@ -24,8 +24,6 @@
   let error = $state<string | null>(null);
   /** 子ページの行を聞けなかった理由。裏で聞き直すので、操作の失敗とは分ける（成功しても、操作の失敗を消さない） */
   let unread = $state<string | null>(null);
-  /** 詳細を開いているもの */
-  let opened = $state<string | null>(null);
   const detailed = $derived(project === null ? shown.find(({ id }) => id === opened) : undefined);
   /** 「コマンド」のページ。プラグインが足すページの id には使えない文字にする */
   const COMMANDS = ':commands';

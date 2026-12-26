@@ -16,11 +16,16 @@
     onClose: () => void;
     /** 右上の、閉じるボタンの左に置くもの */
     tools?: Snippet;
+    /** 分類の上に置く検索欄 */
+    search?: Snippet;
+    /** 分類の代わりに並べる、見つかったもの（ボタン） */
+    results?: Snippet;
     children: Snippet;
   }
-  let { title, label, close, pages, page = $bindable(), onClose, tools, children }: Props = $props();
+  let { title, label, close, pages, page = $bindable(), onClose, tools, search, results, children }: Props = $props();
   const id = $props.id();
   let dialog: HTMLDialogElement;
+  let nav: HTMLElement;
   let scroll: HTMLElement;
   // 分類（と、その並び）が変わったら、先頭から見せる
   $effect(() => {
@@ -33,6 +38,36 @@
     leave();
     dialog.close();
   }
+
+  /** 検索欄に移る。打ってあれば、打ち直せるように全部を選ぶ */
+  export function focusSearch() {
+    const input = nav.querySelector('input');
+    input?.focus();
+    input?.select();
+  }
+  /** ↑↓ で、検索欄と、並んでいるものの間を移る */
+  function step(event: KeyboardEvent) {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+    if (!by || event.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    const stops = [...nav.querySelectorAll<HTMLElement>('input, button')];
+    stops[stops.indexOf(document.activeElement as HTMLElement) + by]?.focus();
+  }
+
+  /** 項目（data-item が names のどれか。先のものを優先する）を見える所まで送り、少しの間だけ色を付け、中の部品に移る。後から読まれるものは、出るまで少し待つ。 */
+  export async function reveal(names: string[]) {
+    for (let i = 0; i < 60; i++) {
+      await new Promise(requestAnimationFrame);
+      const all = [...scroll.querySelectorAll<HTMLElement>('[data-item]')];
+      const item = names.map((name) => all.find((one) => one.dataset.item === name)).find(Boolean);
+      if (!item) continue;
+      item.scrollIntoView({ block: 'center' });
+      item.animate({ background: ['var(--match)', 'var(--match)'] }, 1500);
+      item.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
+      return;
+    }
+  }
+
   let opened = 0;
   onMount(() => {
     dialog.showModal();
@@ -55,13 +90,19 @@
   aria-labelledby={id}
 >
   <div class="frame">
-    <nav class="steady" aria-label={label}>
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+    <nav class="steady" bind:this={nav} aria-label={label} onkeydown={step}>
       <h2 {id}>{title}</h2>
-      {#each pages as one, i (one.id)}
-        {#if one.group !== pages[i - 1]?.group}<h3 class="group">{one.group}</h3>{/if}
-        <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-        <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}</button>
-      {/each}
+      {#if search}<div class="search">{@render search()}</div>{/if}
+      {#if results}
+        {@render results()}
+      {:else}
+        {#each pages as one, i (one.id)}
+          {#if one.group !== pages[i - 1]?.group}<h3 class="group">{one.group}</h3>{/if}
+          <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
+          <button type="button" tabindex="0" aria-current={one.id === page ? 'page' : undefined} onclick={() => (page = one.id)}><Icon name={one.icon} size={15} />{one.label}</button>
+        {/each}
+      {/if}
     </nav>
     <div class="page">
       <header>
@@ -124,6 +165,12 @@
     font-size: var(--text-xl);
   }
 
+  .search {
+    display: flex;
+    flex: none;
+    padding-block-end: var(--space-2);
+  }
+
   .group {
     margin: 0;
     padding: var(--space-3) var(--space-2) var(--space-1);
@@ -136,7 +183,7 @@
     padding-block-start: 0;
   }
 
-  nav button {
+  nav :global(button) {
     flex: none;
     display: flex;
     gap: var(--space-2);
@@ -147,18 +194,18 @@
     text-align: start;
   }
 
-  nav button:hover {
+  nav :global(button:hover) {
     background: color-mix(in srgb, var(--raised) 50%, transparent);
     color: var(--fg);
   }
 
-  nav button[aria-current],
-  nav button[aria-current]:hover {
+  nav :global(button[aria-current]),
+  nav :global(button[aria-current]:hover) {
     background: var(--raised);
     color: var(--fg);
   }
 
-  nav button:focus-visible {
+  nav :global(button:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }

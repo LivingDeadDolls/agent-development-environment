@@ -90,13 +90,13 @@
     {const group = $derived(groupOf(setting.key))}
     {#if !group}
       {#if setting.code}
-        <Row label={setting.title} detail={setting.detail}>{#snippet wide()}{@render control(setting)}{/snippet}</Row>
+        <Row label={setting.title} item="{plugin.id}.{setting.key}" detail={setting.detail}>{#snippet wide()}{@render control(setting)}{/snippet}</Row>
       {:else}
-        <Row label={setting.title} detail={setting.detail}>{@render control(setting)}</Row>
+        <Row label={setting.title} item="{plugin.id}.{setting.key}" detail={setting.detail}>{@render control(setting)}</Row>
       {/if}
     {:else if group.keys[0] === setting.key}
       {const open = $derived(unfolded[group.id] ?? chosen(group) === 'custom')}
-      <Row label={group.title} detail={group.detail}>
+      <Row label={group.title} item="{plugin.id}.{group.id}" detail={group.detail}>
         {#snippet below()}
           <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
           <button type="button" tabindex="0" aria-expanded={open} onclick={() => (unfolded[group.id] = !open)}><Icon name={open ? 'chevron-down' : 'chevron-right'} size={12} />{t('settings-plugin-group-parts')}</button>
@@ -106,7 +106,7 @@
       {#if open}
         <div class="parts">
           {#each partsOf(group) as part (part.key)}
-            <Row label={part.title} detail={part.detail}>{@render control(part)}</Row>
+            <Row label={part.title} item="{plugin.id}.{part.key}" detail={part.detail}>{@render control(part)}</Row>
           {/each}
         </div>
       {/if}
