@@ -56,6 +56,16 @@ test('タスクは、最近開いた順。打つ前は、開いているもの�
   assert.deepEqual((await load(projects(context))).map(({ label, detail }) => [label, detail]), [['web', '/w/web'], ['cli', '/w/cli']]);
 });
 
+test('パレットでは開いているタスクのエラーも出す。状態を読めなくても、同名のプロジェクトを見分けて選べる', async () => {
+  const projects = [{ id: 7, name: 'web', path: '/one/web' }, { id: 8, name: 'web', path: '/two/web' }];
+  const workspace = { ...app.workspace, board: { ...app.workspace.board, projects } };
+  const layouts = { ...app.layouts, statuses: async () => [[2, 'error'], [2, 'working'], [3, 'done']] as [number, Status][] };
+  const source = tasks({ ...app, workspace, layouts } as unknown as AppContext);
+  assert.deepEqual((await load(source)).map(({ status }) => status?.status), ['error', 'done', undefined]);
+  layouts.statuses = async () => Promise.reject(new Error());
+  assert.deepEqual((await load(source)).map(({ detail, status }) => [detail, status]), [['web (one/web)', null], ['web (two/web)', null], ['web (one/web)', null]]);
+});
+
 test('タブは、見分けの付くものだけ。打つ前は、利用者を待っているものから', async () => {
   const source = tabs(context, kindOf);
   const all = await load(source);
