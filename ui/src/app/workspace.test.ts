@@ -151,14 +151,22 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   };
   const closed: number[] = [];
   let [busy, confirm] = [true, true];
-  const port = { layout: async () => layout, panesBusy: async () => busy, closePane: async (_: number, id: number) => void closed.push(id) };
+  const tried: number[][] = [];
+  const port = {
+    layout: async () => layout,
+    panesBusy: async () => busy,
+    closePanesTogether: async (_: number, ids: number[]) => (tried.push(ids), null),
+    closePane: async (_: number, id: number) => void closed.push(id),
+  };
   const tabs = new Tabs(1, port, assert.fail, () => confirm, () => true);
   await tabs.load();
   await tabs.closeOthers(pane(2).pane);
   layout.groups.push({ id: 12, root: pane(4), focused: 4 });
   await tabs.load();
   assert.deepEqual([closed, tabs.closing.panes.map(({ id }: { id: number }) => id), tabs.closing.others], [[], [1, 3], true]);
+  assert.deepEqual(tried, []);
   await tabs.closeAsked();
+  assert.deepEqual(tried, [[1, 3]]);
   assert.deepEqual(closed, [1, 3], '確かめている間に開いたものは残す');
   layout.groups.pop();
   await tabs.load();
@@ -168,6 +176,27 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
   [busy, confirm] = [true, false];
   await tabs.closePane(pane(3).pane);
   assert.deepEqual(closed, [1, 3, 1, 2, 3], '設定で、確かめずに閉じる');
+  assert.deepEqual(tried, [[1, 3], [1, 2]]);
+});
+
+test('グループをまとめて閉じる。保存できなければ個別には閉じず、読み直して次の操作に進む', async () => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  const group = { id: 10, root: { split: { id: 9, direction: 'right', ratio: 0.5, children: [3, 1].map((id) => ({ pane: { id, kind: 'x', number: id } })) } }, focused: 1 };
+  const layout = { groups: [group], active: 10 };
+  const empty = { groups: [], active: null };
+  const calls: unknown[] = [];
+  const port = {
+    layout: async () => (calls.push('load'), layout),
+    closePanesTogether: async (task: number, ids: number[]) => {
+      calls.push([task, ids]);
+      if (calls.length === 1) throw { key: 'error-store-full' };
+      return empty;
+    },
+  };
+  const tabs = new Tabs(4, port, (error: unknown) => calls.push(error), () => false, () => true);
+  await Promise.all([tabs.closeGroup(group), tabs.closeGroup(group)]);
+  assert.deepEqual(calls, [[4, [3, 1]], { key: 'error-store-full' }, 'load', [4, [3, 1]]]);
+  assert.equal(tabs.layout, empty);
 });
 
 test('設定は、変えた項目だけを渡し、読めない間は今の設定のままにする', async () => {
