@@ -4,7 +4,7 @@ import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
 import { labelOf, statusByTask, statusesOf, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
-import { projectLabel } from '../../domain/workspace.ts';
+import { projectLabel, projectLabels } from '../../domain/workspace.ts';
 
 /** 打つ前に出す数 */
 const FIRST = 6;
@@ -22,20 +22,21 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
       const statuses = statusByTask(statusesOf(await layouts.active().catch(() => [])));
       const { projects, tasks } = workspace.board;
+      if (!tasks.length) return [];
       const byProject = new Map(projects.map((project) => [project.id, project]));
-      const labels = new Map<number, string>();
+      // 1 件だけなら、ほかのプロジェクトの表示名は要らない
+      const labels = tasks.length === 1 ? null : projectLabels(projects);
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
       return tasks
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
           const project = byProject.get(task.project)!;
-          if (!labels.has(project.id)) labels.set(project.id, projectLabel(project, projects));
           const status = statuses.get(task.id) ?? null;
           return {
             id: `${task.id}`,
             label: task.title,
-            detail: labels.get(project.id),
+            detail: labels ? labels.get(project.id) : projectLabel(project, projects),
             // worktree のフォルダの名前は、ブランチの名前から付けてある
             words: task.folder === null ? undefined : lastOf(task.folder),
             icon: { project: project.name, image: workspace.images[project.id] ?? null },

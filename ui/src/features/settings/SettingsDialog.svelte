@@ -13,7 +13,7 @@
   import type { AppearanceConfig, GeneralConfig, TerminalConfig } from '../../domain/config.ts';
   import { find } from '../../domain/search.ts';
   import { textOf } from '../../domain/shortcut.ts';
-  import { projectLabel } from '../../domain/workspace.ts';
+  import { projectLabels } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
   import BrowserPage from './BrowserPage.svelte';
   import EditorPage from './EditorPage.svelte';
@@ -49,6 +49,7 @@
   /** 背景画像のファイルの名前 */
   const backdrop = $derived(appearance.background_image.split('/').at(-1) ?? '');
   const projects = $derived(getWorkspace().board.projects);
+  const labels = $derived(projectLabels(projects));
   const chosen = $derived(projects.find(({ id }) => id === project));
   // 一覧が読み直されただけで作り直すと、見ていた所が一番上に戻る
   const scoped = $derived(!!chosen);
@@ -136,7 +137,7 @@
       inline
       label={t('settings-scope')}
       bind:value={() => chosen?.id ?? null, choose}
-      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map((one) => ({ value: one.id, label: projectLabel(one, projects) }))]}
+      options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))]}
     />
   {/snippet}
   {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
@@ -250,7 +251,7 @@
     </Section>
   {:else}
     {#if page === 'plugins'}
-      {#if chosen}<p class="note">{t('settings-project-note', { project: projectLabel(chosen, projects) })}</p>{/if}
+      {#if chosen}<p class="note">{t('settings-project-note', { project: labels.get(chosen.id)! })}</p>{/if}
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
     {:else if chosen && page === 'worktree'}
       {#key chosen.id}<WorktreePage project={chosen} />{/key}
