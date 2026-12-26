@@ -54,7 +54,12 @@ impl By {
 
     /// スクリプトに渡す環境変数。スクリプトが呼んだ CLI が、これを引数に足す。
     pub fn env(&self) -> Option<(String, String)> {
-        (!self.is_empty()).then(|| (BY.into(), self.0.join(" ")))
+        (!self.is_empty()).then(|| (BY.into(), self.text()))
+    }
+
+    /// `take` で読める形。
+    pub fn text(&self) -> String {
+        self.0.join(" ")
     }
 
     fn and(&self, one: String) -> Self {

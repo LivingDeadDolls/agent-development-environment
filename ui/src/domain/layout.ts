@@ -72,6 +72,17 @@ export interface Running {
   title: string | null;
 }
 
+/** 中で何かが動いているか、状態を知らせているペイン */
+export interface Active {
+  task: number;
+  pane: number;
+  command: string | null;
+  title: string | null;
+  status: Status | null;
+  /** 状態の説明 */
+  message: string | null;
+}
+
 /** ペインの名前の元。コマンドが動いていれば、その題か名前と、同じものの中での番号 */
 export type Label = Pick<Running, 'number' | 'command' | 'title'>;
 
@@ -81,7 +92,21 @@ export type Status = 'working' | 'blocked' | 'done' | 'error';
 /** 利用者を待っているものから */
 export const URGENT: Status[] = ['blocked', 'error', 'working', 'done'];
 /** まとめて 1 つの印にするとき、見せるもの。利用者を待っているものが先。 */
-export const mostUrgent = (all: Status[]): Status | null => URGENT.find((status) => all.includes(status)) ?? null;
+export const mostUrgent = (all: (Status | undefined)[]): Status | null => URGENT.find((status) => all.includes(status)) ?? null;
+
+/** 状態を知らせているペインの、タスクと状態。 */
+export const statusesOf = (active: Active[]): [number, Status][] => active.flatMap(({ task, status }): [number, Status][] => (status ? [[task, status]] : []));
+
+/** ペインの状態をタスクごとに 1 つにまとめる。サイドバーでは、開いているタスクの完了とエラーを、ほかのペインの作業中を隠さないように先に除く。 */
+export function statusByTask(statuses: [number, Status][], current: number | null = null): ReadonlyMap<number, Status> {
+  const result = new Map<number, Status>();
+  for (const [task, status] of statuses) {
+    if (task === current && (status === 'done' || status === 'error')) continue;
+    const previous = result.get(task);
+    if (!previous || mostUrgent([previous, status]) === status) result.set(task, status);
+  }
+  return result;
+}
 
 /** ペインの中で、前面にあるもの */
 export interface Front {

@@ -1,27 +1,59 @@
 //! プロジェクトとタスクの一覧。
 
 use kernel::{StoreError, TaskId};
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, Row, Transaction};
 use task::{Board, Project, ProjectId, Task, TaskRepository};
 
 use crate::Database;
+
+/// 一覧の見せ方の、screen の表での名前。
+const VIEW: &str = "sidebar";
+
+fn tasks(tx: &Transaction) -> rusqlite::Result<Vec<Task>> {
+    tx.prepare(
+        "SELECT id, project, title, folder, pinned, archived FROM tasks ORDER BY position IS NULL, position, id",
+    )?
+    .query_map([], read_task)?
+    .collect()
+}
+
+fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
+    Ok(Project::new(ProjectId(row.get(0)?), row.get(1)?, row.get(2)?, row.get(3)?))
+}
+
+fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
+    let task = Task::new(TaskId(row.get(0)?), ProjectId(row.get(1)?), row.get(2)?, row.get(3)?);
+    Ok(Task { pinned: row.get(4)?, archived: row.get(5)?, ..task })
+}
 
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
                 .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
-                .collect::<rusqlite::Result<_>>()?;
-            let tasks = tx
-                .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
-                .query_map([], |r| {
-                    let (id, project) = (TaskId(r.get(0)?), ProjectId(r.get(1)?));
-                    Ok(Task { id, project, title: r.get(2)?, folder: r.get(3)? })
-                })?
+                .query_map([], read_project)?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
-            Ok(Board { projects, tasks, opened })
+            Ok(Board { projects, tasks: tasks(tx)?, opened })
+        })
+    }
+
+    fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
+        self.run(|tx| {
+            tx.prepare_cached("SELECT id, path, name, icon FROM projects WHERE id = ?1")?
+                .query_row([project.0], read_project)
+                .optional()
+        })
+    }
+
+    fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
+        self.run(|tx| {
+            tx.prepare_cached(
+                "SELECT t.id, t.project, t.title, t.folder, t.pinned, t.archived, p.path
+                 FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
+            )?
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(6)?)))
+            .optional()
         })
     }
 
@@ -55,6 +87,26 @@ impl TaskRepository for Database {
         self.run(|tx| tx.execute("UPDATE tasks SET opened = (id = ?1) WHERE opened OR id = ?1", [task.0]).map(drop))
     }
 
+    fn edit_tasks(&self, act: &mut dyn FnMut(&mut Vec<Task>)) -> Result<(), StoreError> {
+        self.run(|tx| {
+            let before = tasks(tx)?;
+            let mut after = before.clone();
+            act(&mut after);
+            let moved = !after.iter().map(|task| task.id).eq(before.iter().map(|task| task.id));
+            let mut save = tx.prepare("UPDATE tasks SET pinned = ?2, archived = ?3 WHERE id = ?1")?;
+            let mut place = tx.prepare("UPDATE tasks SET position = ?2 WHERE id = ?1")?;
+            for (task, i) in after.iter().zip(0i64..) {
+                if !before.contains(task) {
+                    save.execute((task.id.0, task.pinned, task.archived))?;
+                }
+                if moved {
+                    place.execute((task.id.0, i))?;
+                }
+            }
+            Ok(())
+        })
+    }
+
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError> {
         self.run(|tx| tx.execute("DELETE FROM tasks WHERE id = ?1", [task.0]).map(drop))
     }
@@ -75,5 +127,48 @@ impl TaskRepository for Database {
             tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
             Ok(tasks)
         })
+    }
+
+    fn load_view(&self) -> Result<Option<String>, StoreError> {
+        self.run(|tx| tx.query_row("SELECT data FROM screen WHERE part = ?1", [VIEW], |r| r.get(0)).optional())
+    }
+
+    fn save_view(&self, view: &str) -> Result<(), StoreError> {
+        self.run(|tx| tx.execute("INSERT OR REPLACE INTO screen (part, data) VALUES (?1, ?2)", (VIEW, view)).map(drop))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looking_up_one_entry_does_not_read_the_rest_of_the_board() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let other = db.add_project("/w/other").unwrap();
+        let broken = db.add_task(other, "a", None).unwrap();
+        let web = db.add_project("/w/web").unwrap();
+        let task = db.add_task(web, "b", Some("/w/tree")).unwrap();
+        db.rename_project(web, Some("site")).unwrap();
+        db.set_project_icon(web, Some("/w/icon.png")).unwrap();
+        let board = db.load().unwrap();
+
+        // 別の行に、文字列として読めないデータを入れる。一覧全体を読んでいれば失敗する。
+        db.run(|tx| {
+            tx.execute("UPDATE projects SET name = x'ff' WHERE id = ?1", [other.0])?;
+            tx.execute("UPDATE tasks SET title = x'ff' WHERE id = ?1", [broken.0])?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(matches!(db.load(), Err(StoreError::Failed(_))));
+        assert!(matches!(db.project(other), Err(StoreError::Failed(_))));
+        assert!(matches!(db.task_with_project_folder(broken), Err(StoreError::Failed(_))));
+        assert_eq!(db.project(web), Ok(Some(board.projects[1].clone())));
+        assert_eq!(db.task_with_project_folder(task), Ok(Some((board.tasks[1].clone(), "/w/web".into()))));
+
+        db.remove_project(web).unwrap();
+        assert_eq!(db.project(web), Ok(None));
+        assert_eq!(db.task_with_project_folder(task), Ok(None));
     }
 }

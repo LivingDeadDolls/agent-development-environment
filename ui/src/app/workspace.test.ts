@@ -18,7 +18,7 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
       { id: 4, project: 2, title: 'b' },
     ],
   };
-  const workspace = new Workspace({ board: async () => board, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task), removeTask: async () => {}, removeProject: async () => {} });
   assert.equal(workspace.project, null);
   await workspace.load();
   assert.deepEqual([workspace.task, workspace.project], [3, 1], '最後に開いていたタスク');

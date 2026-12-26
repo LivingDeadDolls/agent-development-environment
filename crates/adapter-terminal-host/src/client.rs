@@ -53,6 +53,7 @@ type Screens = Mutex<Option<HashMap<ScreenId, Screen>>>;
 
 /// 1 つの接続。手放すと切れる。
 struct Link {
+    identity: Identity,
     out: Sender<Vec<u8>>,
     screens: Arc<Screens>,
     asked: Arc<Asked>,
@@ -218,6 +219,11 @@ impl Client {
         self.send(&Request::Drawn { screen, drawn }, &[]);
     }
 
+    /// 画面に出しているターミナル。
+    pub fn shown(&self, screen: ListenerId) -> Option<TerminalId> {
+        lock(&self.shown).get(&screen).map(|(terminal, _)| *terminal)
+    }
+
     /// `reply` は、端末が自動で答えたもの。
     pub fn write(&self, screen: ListenerId, data: &[u8], reply: bool) {
         self.send(&Request::Write { screen, reply }, data);
@@ -290,8 +296,38 @@ impl Client {
     /// それぞれのシェルの中で、何が動いているか。`seen` は、利用者が見ているもの。何度も聞かれるので、つながっていなければ、つなぎに行かない。
     /// 分からなければ None（何も動いていないのとは違う）。
     pub fn fronts(&self, terminals: &[TerminalId], seen: &[TerminalId]) -> Option<Vec<Front>> {
+        Self::ask_fronts(self.current()?.as_ref(), terminals, seen)
+    }
+
+    /// 印と知らせを調べる。動いているものを先に調べて絞るときも、最後まで同じ接続で聞く。
+    /// `narrow` に渡すのは、つないだときに動いていた数と、アプリを開いてから画面を頼んだ回数の合計。
+    /// 重複や終わったものも数えるので、もう 1 本つなぐかの目安にだけ使う。
+    /// 絞れなければ `select` に空を渡す。途中で接続が切れたら None。
+    pub fn watch_fronts(
+        &self,
+        narrow: impl FnOnce(usize) -> bool,
+        select: impl FnOnce(&[TerminalId]) -> Vec<TerminalId>,
+    ) -> Option<Vec<(TerminalId, Front)>> {
         let link = self.current()?;
-        let ask = |id: &TerminalId| Self::ask_front::<()>(&link, *id, seen.contains(id), None).ok();
+        let opened = link.left_running.len() + self.last_screen.load(Ordering::Relaxed) as usize;
+        let running = if narrow(opened) { self.running_on(&link).unwrap_or_default() } else { vec![] };
+        let ids = select(&running);
+        let fronts = Self::ask_fronts(&link, &ids, &[])?;
+        Some(ids.into_iter().zip(fronts).collect())
+    }
+
+    /// もう 1 本つないで調べる。ソケットが別のホストに替わったり、調べる間に数が変わったりしたら使わない。
+    fn running_on(&self, link: &Link) -> Option<Vec<TerminalId>> {
+        let mut found = self.greet().ok()??;
+        if found.identity != link.identity || found.protocol != wire::PROTOCOL {
+            return None;
+        }
+        let running = talk(&mut found.stream).ok()?;
+        (running.len() == found.running).then_some(running)
+    }
+
+    fn ask_fronts(link: &Link, terminals: &[TerminalId], seen: &[TerminalId]) -> Option<Vec<Front>> {
+        let ask = |id: &TerminalId| Self::ask_front::<()>(link, *id, seen.contains(id), None).ok();
         let fronts = terminals.iter().map(ask).collect::<Option<_>>();
         // 途中で切れると、残りは、何も動いていないものとして返っている
         fronts.filter(|_| lock(&link.screens).is_some())
@@ -412,7 +448,7 @@ impl Client {
         let mut launched = None::<Instant>;
         loop {
             match self.find().map_err(lost)? {
-                Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream) {
+                Some(found) if found.protocol == wire::PROTOCOL => match Link::new(found.stream, found.identity) {
                     Ok(link) => {
                         *lock(&self.link) = Some(link.clone());
                         return Ok(Some(link));
@@ -485,7 +521,7 @@ fn talk(stream: &mut UnixStream) -> io::Result<Vec<TerminalId>> {
 }
 
 impl Link {
-    fn new(mut stream: UnixStream) -> io::Result<Arc<Self>> {
+    fn new(mut stream: UnixStream, identity: Identity) -> io::Result<Arc<Self>> {
         let left_running = talk(&mut stream)?;
         limit(&stream, None)?;
         let out = wire::outbox(stream.try_clone()?);
@@ -515,7 +551,7 @@ impl Link {
             lock(&answered).clear();
             let _ = stream.shutdown(Shutdown::Both);
         });
-        Ok(Arc::new(Self { out, screens, asked, left_running }))
+        Ok(Arc::new(Self { identity, out, screens, asked, left_running }))
     }
 
     fn send(&self, request: &Request, body: &[u8]) {
@@ -585,7 +621,7 @@ mod tests {
     fn a_host_that_vanished_is_not_taken_for_a_shell_that_exited() {
         let (app, mut host) = UnixStream::pair().unwrap();
         io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
-        let link = Link::new(app).unwrap();
+        let link = Link::new(app, (0, 0, 0)).unwrap();
         let (heard, hear) = channel();
         for (screen, heard) in [(1, heard.clone()), (2, heard)] {
             let listener: Listener = Box::new(move |o| heard.send((screen, o == Output::Exit)).unwrap());
@@ -605,7 +641,7 @@ mod tests {
         io::Write::write_all(&mut host, &wire::frame(&Vec::<TerminalId>::new(), &[])).unwrap();
         let launcher = Launcher { program: "/no/such".into(), argument: "", environment: &[], app: "test".into() };
         let client = Client::new("/no/such".into(), launcher);
-        *lock(&client.link) = Some(Link::new(app).unwrap());
+        *lock(&client.link) = Some(Link::new(app, (0, 0, 0)).unwrap());
         let closed = client.close::<()>(TerminalId { task: TaskId(1), number: 1 });
         assert!(matches!(closed, Err(HostError::Lost(_))));
         drop(host);
