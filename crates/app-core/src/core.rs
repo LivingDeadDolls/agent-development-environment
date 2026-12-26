@@ -369,7 +369,7 @@ impl Core {
         tasks.stop_making(Some(task));
         let with_worktree = !keep && tasks.check_worktree(task).map_err(task_error)?;
         if with_worktree {
-            self.clean_up(task, cleanup)?;
+            self.clean_up(task, cleanup, by)?;
         }
         self.route_removing(&[task], with_worktree, by);
         if with_worktree {
@@ -635,7 +635,7 @@ impl Core {
         if !shell.is_empty() && !(Path::new(&shell).is_absolute() && Path::new(&shell).is_file()) {
             return Err(phrases::error_shell_missing(Arg::Text(shell)));
         }
-        self.setups.start(terminal, Start { folder, shell, env })
+        self.setups.start(terminal, Start { folder, shell, env }, &self.events)
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
@@ -716,7 +716,11 @@ impl Core {
             return true;
         }
         // 先にターミナルを見る。一覧を先に見ると、その後に作られたタスクを止めてしまう
-        let (Ok(left), Ok(board)) = (self.terminals.left_running(), self.board()) else { return false };
+        let Ok(left) = self.terminals.left_running() else { return false };
+        if left.is_empty() {
+            return true;
+        }
+        let Ok(board) = self.board() else { return false };
         let left = left.into_iter().map(|terminal| terminal.task);
         let orphans: Vec<_> = left.filter(|left| board.tasks.iter().all(|t| t.id != *left)).collect();
         self.terminals.close_tasks(&orphans);
@@ -877,6 +881,21 @@ mod tests {
         // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
         assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
         assert_eq!(core.tabs().unwrap().len(), 5);
+    }
+
+    #[test]
+    fn no_board_is_needed_when_no_shells_were_left_running() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        assert!(core.board().is_ok());
+        // 開いた後で一覧を読めなくする。照合する相手がいなければ、やり直す必要はない
+        let edited = std::process::Command::new("/usr/bin/sqlite3")
+            .arg(data.path().join("state.db"))
+            .arg("PRAGMA user_version = 2147483647")
+            .status();
+        assert!(edited.unwrap().success());
+        assert_eq!(core.board().unwrap_err().key, "error-store-newer");
+        assert!(core.close_orphans());
     }
 
     #[test]

@@ -256,7 +256,7 @@
 {#if updates.asking && updates.found}<UpdateDialog version={updates.found} onClose={() => (updates.asking = false)} />{/if}
 {#if error && !inUse}
   <div class="error" role="alert" {@attach pages.over}>
-    <span>{format(error.key, error.args)}</span>
+    <span>{format(error.key, error.args)}{#if workspace.error?.also}<br />{format(workspace.error.also.key, workspace.error.also.args)}{/if}</span>
     <IconButton icon="close" label={t('error-close')} onclick={() => (workspace.error = settings.error = null)} />
   </div>
 {/if}

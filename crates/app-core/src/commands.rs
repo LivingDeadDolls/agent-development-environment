@@ -414,6 +414,26 @@ mod tests {
     }
 
     #[test]
+    fn project_list_only_needs_readable_projects() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let project = core.add_project("/w/web").unwrap();
+        core.add_task(project.id, "a", None).unwrap();
+        let list = || core.run("project.list", Value::Null);
+        let corrupt = |sql: &str| {
+            let db = data.path().join("state.db");
+            assert!(std::process::Command::new("/usr/bin/sqlite3").arg(db).arg(sql).status().unwrap().success());
+        };
+
+        corrupt("UPDATE tasks SET title = x'ff'");
+        assert_eq!(core.board().unwrap_err().key, "error-store-failed");
+        assert_eq!(list().unwrap(), json!([{ "id": project.id, "name": "web", "path": "/w/web", "icon": null }]));
+
+        corrupt("UPDATE projects SET name = x'ff'");
+        assert_eq!(list().unwrap_err().key, "error-store-failed");
+    }
+
+    #[test]
     fn a_project_is_shown_by_the_name_and_the_image_given_to_it() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
@@ -1002,6 +1022,32 @@ mod tests {
         assert_eq!(key(json!({ "action": "fly" })), "error-command-arguments");
         assert_eq!(key(json!({ "page": "x" })), "error-command-arguments");
         assert_eq!(page(json!({ "action": "use" })).unwrap_err().args["detail"], Arg::Text("who".into()));
+    }
+
+    #[test]
+    fn only_plugins_that_supply_nothing_but_themes_need_no_switch() {
+        let data = tempfile::tempdir().unwrap();
+        let (core, _) = core(&data);
+        let folder = data.path().join("plugins/x");
+        std::fs::create_dir_all(&folder).unwrap();
+        let theme = "themes = [{ id = 'night', title = 'Night', base = 'dark', colors = {} }]";
+        let listed = |extra: &str| {
+            std::fs::write(folder.join("plugin.toml"), format!("id = 'x'\n{extra}")).unwrap();
+            let list = core.run("plugin.list", Value::Null).unwrap();
+            assert_eq!(list[0]["problem"], Value::Null);
+            list[0]["themes_only"].as_bool().unwrap()
+        };
+        assert!(!listed(""));
+        assert!(listed(theme));
+        for feature in [
+            "env = { X = 'yes' }",
+            "skill_folder = '~/.x/skills'",
+            "branch_run = 'branch.sh'",
+            "open_run = 'open.sh'",
+            "setting_pages = [{ id = 'p', title = 'P', run = 'list.sh' }]",
+        ] {
+            assert!(!listed(&format!("{theme}\n{feature}")), "{feature}");
+        }
     }
 
     #[test]

@@ -27,14 +27,16 @@ export async function until(check, ms = 8000) {
 }
 
 const pid = () => Number(readFileSync(join(work, 'pid'), 'utf8'));
-export const data = () => globSync(join(home, 'Library/Application Support/*/state.db')).map(dirname)[0];
-export const bundle = () => globSync(join(work, 'build/release/bundle/macos/*.app'))[0];
+// 作業場所の名前に [] や +() があっても、パターンに含めない
+const first = (cwd, pattern) => join(cwd, globSync(pattern, { cwd })[0]);
+export const data = () => dirname(first(home, 'Library/Application Support/*/state.db'));
+export const bundle = () => first(work, 'build/release/bundle/macos/*.app');
 
 // 今いるターミナルのアプリではなく、試験用のものに頼む
 const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TASK_')));
 /** アプリの CLI。失敗したら、標準エラー出力の文で落ちる。from と tab は、呼んだ所にするタスクとタブ。 */
 export function cli(words, { cwd = home, from, tab } = {}) {
-  const [program] = globSync(join(data(), 'bin/*'));
+  const program = first(data(), 'bin/*');
   try {
     return execFileSync(program, words.map(String), { cwd, env: { ...env, ...(from && { TASK_ID: String(from) }), ...(tab && { TASK_TAB: tab }) }, encoding: 'utf8', stdio: 'pipe' }).trimEnd();
   } catch (e) {
@@ -147,7 +149,7 @@ export async function reopened(act) {
   const before = pid();
   await act();
   await until(() => {
-    const now = Number(execFileSync('pgrep', ['-nf', `^${bundle()}/Contents/MacOS/`], { encoding: 'utf8' }));
+    const now = Number(execFileSync('bash', [join(root, 'scripts/verify.sh'), 'launched'], { encoding: 'utf8' }));
     assert.notEqual(now, before);
     writeFileSync(join(work, 'pid'), `${now}\n`);
   }, 30000);
@@ -193,7 +195,7 @@ export function colorOf(role, name, left) {
 export function prepare() {
   const bin = join(home, 'bin');
   mkdirSync(join(bin, 'fake'), { recursive: true });
-  writeFileSync(join(home, '.zshrc'), `PS1='%1~ %# '\nPATH=${bin}:$PATH\n`);
+  writeFileSync(join(home, '.zshrc'), `PS1='%1~ %# '\nPATH="$HOME/bin:$PATH"\n`);
   const models = ['default', 'opus', 'haiku'].map((value) => ({ value, resolvedModel: `claude-${value === 'haiku' ? 'haiku-9' : 'opus-9-1'}`, supportedEffortLevels: value === 'haiku' ? ['low'] : ['low', 'high'] }));
   const reply = (response) => JSON.stringify({ type: 'control_response', response: { subtype: 'success', response } });
   const limits = [['session', 42, 'normal'], ['weekly_all', 81, 'warning']].map(([kind, percent, severity]) => ({ kind, percent, severity, resets_at: '2031-01-03T00:05:00Z' })).concat({ kind: 'weekly_scoped', percent: 16, severity: 'normal', resets_at: '2031-01-03T00:05:00Z', scope: { model: { display_name: 'Fable' } } });
@@ -202,12 +204,13 @@ export function prepare() {
     copyFileSync('/bin/zsh', join(bin, 'fake', name));
     // 写したものは、署名し直さないと macOS に止められる
     execFileSync('codesign', ['--force', '--sign', '-', join(bin, 'fake', name)], { stdio: 'pipe' });
+    // #! の後ろのパスは空白で切れる。実行ファイルはシェルから引数とともに渡す
+    writeFileSync(join(bin, name), `#!/bin/sh\nexec "$HOME/bin/fake/${name}" "$HOME/bin/fake/${name}.zsh" "$@"\n`, { mode: 0o755 });
   }
-  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec ${bin}/fake/claude ${bin}/fake/run.zsh "$@"\n`);
   writeFileSync(
-    join(bin, 'fake/run.zsh'),
+    join(bin, 'fake/claude.zsh'),
     `case "$*" in
-  --version) cat ${bin}/version; exit ;;
+  --version) cat "$HOME/bin/version"; exit ;;
   "auth status"*)
     who=me@example.com
     [ -z "\${CLAUDE_CONFIG_DIR-}" ] || who=$(cat "$CLAUDE_CONFIG_DIR/who" 2> /dev/null)
@@ -216,14 +219,14 @@ export function prepare() {
     echo '{"loggedIn":true,"email":"'$who'","orgName":"見本の会社","subscriptionType":"team"}'
     exit ;;
   # ブラウザーでログインするふり。bin/hold がある間は、終わらない
-  "auth login") while [ -e ${bin}/hold ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
+  "auth login") while [ -e "$HOME/bin/hold" ]; do sleep 0.2; done; echo new@example.com > "$CLAUDE_CONFIG_DIR/who"; exit ;;
   # 名前の生成。bin/no-names がある間は、断る
-  *--json-schema*) [ ! -e ${bin}/no-names ] || { echo '{"is_error":true,"result":"not today"}'; exit 1; }; echo '{"structured_output":{"worktree":"named-tree","branch":"fix/named"}}'; exit ;;
+  *--json-schema*) [ ! -e "$HOME/bin/no-names" ] || { echo '{"is_error":true,"result":"not today"}'; exit 1; }; echo '{"structured_output":{"worktree":"named-tree","branch":"fix/named"}}'; exit ;;
   *stream-json*)
     read -r request
     case $request in
-      *get_usage*) echo asked >> ${bin}/asked-usage; echo '${reply({ rate_limits_available: true, rate_limits: { limits } })}' ;;
-      *) echo asked >> ${bin}/asked; echo '${reply({ models })}' ;;
+      *get_usage*) echo asked >> "$HOME/bin/asked-usage"; echo '${reply({ rate_limits_available: true, rate_limits: { limits } })}' ;;
+      *) echo asked >> "$HOME/bin/asked"; echo '${reply({ models })}' ;;
     esac
     exit ;;
 esac
@@ -248,15 +251,13 @@ while read -r state message; do
 done
 `,
   );
-  chmodSync(join(bin, 'claude'), 0o755);
   const model = (slug, priority, visibility, ...efforts) => ({ slug, display_name: slug.toUpperCase(), priority, visibility, supported_reasoning_levels: efforts.map((effort) => ({ effort })) });
   const catalog = JSON.stringify({ models: [model('gpt-b', 2, 'list', 'low'), model('gpt-x', 0, 'hide'), model('gpt-a', 1, 'list', 'low', 'high')] });
   const window = (usedPercent, windowDurationMins) => ({ usedPercent, windowDurationMins, resetsAt: 1925167500 });
   const usage = JSON.stringify({ id: 2, result: { rateLimits: { primary: window(100, 300), secondary: window(7, 10080) } } });
   writeFileSync(
-    join(bin, 'codex'),
-    `#!${bin}/fake/codex
-# 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
+    join(bin, 'fake/codex.zsh'),
+    `# 「c」で始まる名前の zsh は、無い引数を読むと止まる（csh に合わせた動き）
 [ "\${1-}" = debug ] && echo '${catalog}' && exit
 if [ "\${1-}" = app-server ]; then
   while read -r line; do case $line in *rateLimits*) echo '${usage}'; exit ;; *'"id":2'*) echo '{"id":2,"result":{"account":{"type":"chatgpt","email":"me@example.com","planType":"plus","workspaceName":null}}}' ;; esac; done
@@ -280,7 +281,6 @@ while read -r word; do
 done
 `,
   );
-  chmodSync(join(bin, 'codex'), 0o755);
   // 引数を出すだけの、偽のエディター
   writeFileSync(join(bin, 'vim'), `#!/bin/sh\nIFS='|'; echo "引数: $*"\ncat\n`);
   chmodSync(join(bin, 'vim'), 0o755);

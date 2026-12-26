@@ -508,6 +508,36 @@ fn draw(output: &[u8], size: Size, scrollback: usize) -> Screen {
 /// 無ければ、画面に出ている分だけ。
 pub fn text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let lines = lines.map(|lines| lines.min(FARTHEST));
+    plain_text(output, size, lines).unwrap_or_else(|| screen_text(output, size, lines))
+}
+
+/// 印字できる ASCII と改行だけで、どの行も右端に届かないなら、1 行が画面のちょうど 1 行になる。
+/// 大きさの印や改行以外の制御文字があれば、先頭から vt100 に任せる。
+fn plain_text(output: &[u8], size: Size, lines: Option<usize>) -> Option<String> {
+    let output = std::str::from_utf8(output).ok()?;
+    // PTY が CRLF の CR を重ねても、同じ行頭に戻るだけ。末尾が CR のままなら vt100 に任せる。
+    let fits = |line: &str| {
+        let line = line.trim_end_matches('\r');
+        line.len() < usize::from(size.cols) && line.bytes().all(|b| (b' '..=b'~').contains(&b))
+    };
+    if size.rows == 0 || output.ends_with('\r') || !output.split("\r\n").all(fits) {
+        return None;
+    }
+
+    // 最後の改行の後も 1 行を使う。画面と遡れる分に絞ってから、末尾の空行を除いて数える。
+    let kept = usize::from(size.rows) + lines.unwrap_or_default();
+    let mut shown: Vec<_> = output
+        .rsplit("\r\n")
+        .take(kept)
+        .map(str::trim_end)
+        .skip_while(|line| line.is_empty())
+        .take(lines.unwrap_or(kept))
+        .collect();
+    shown.reverse();
+    Some(shown.join("\n"))
+}
+
+fn screen_text(output: &[u8], size: Size, lines: Option<usize>) -> String {
     let mut terminal = draw(output, size, lines.unwrap_or_default());
     let screen = terminal.parser.screen_mut();
     let (rows, cols) = screen.size();
@@ -617,6 +647,33 @@ mod tests {
             &log,
         ];
         assert!(has(&replay(&chunks), b"\x1b[5 q\x1b]11;#101010\x07\x1b]4;1;#0f0\x07\x1b["));
+    }
+
+    #[test]
+    fn resetting_one_palette_entry_does_not_undo_the_reset_of_another() {
+        let log = vec![b'x'; TAIL];
+        let replayed = replay(&[b"\x1b]4;1;#00ff00\x07\x1b]104;1\x07", b"\x1b]104;2\x07", &log]);
+        assert!(has(&replayed, b"\x1b]104;1\x07\x1b]104;2\x07"));
+        let replayed = replay(&[b"\x1b]104;1;2\x07\x1b]4;2;#0f0\x07\x1b]104;1;3\x1b\\", &log]);
+        assert!(has(&replayed, b"\x1b]4;2;#0f0\x07\x1b]104;1\x07\x1b]104;3\x07"));
+        let replayed = replay(&[b"\x1b]4;1;#0f0;2;#fed\x07\x1b]104;1;\x07", &log]);
+        assert!(has(&replayed, b"\x1b]4;2;#fed\x07\x1b]104;1\x07"));
+        assert!(!has(&replayed, b"\x1b]104;\x07"));
+        let replayed = replay(&[b"\x1b]4;1;#0f0\x07\x1b]104\x07\x1b]104;2\x07", &log]);
+        assert!(has(&replayed, b"\x1b]104\x07\x1b]104;2\x07"));
+        assert!(!has(&replayed, b"\x1b]4;1;"));
+        let all = (0..=255).map(|n| n.to_string()).collect::<Vec<_>>().join(";");
+        let reset = format!("\x1b]104;{all}\x07");
+        let replayed = replay(&[b"\x1b]4;240;#0f0\x07", reset.as_bytes(), &log]);
+        assert!(!has(&replayed, b"#0f0"));
+        assert!(has(&replayed, b"\x1b]104;240\x07"));
+    }
+
+    #[test]
+    fn a_combined_mode_does_not_enable_scheme_notifications_when_replayed() {
+        let replayed = replay(&[b"\x1b[?2004;2031h", &vec![b'x'; TAIL]]);
+        assert!(has(&replayed, b"\x1b[?2004h"));
+        assert!(!has(&replayed, b"\x1b[?2031h"));
     }
 
     #[test]
@@ -880,6 +937,65 @@ mod tests {
             terminal.process(rest.as_bytes());
         }
         terminal.screen().contents().lines().map(str::trim_end).collect::<Vec<_>>().join("\n")
+    }
+
+    #[test]
+    fn short_plain_lines_match_the_screen_including_blank_rows() {
+        let size = Size { cols: 6, rows: 2 };
+        for output in [
+            "",
+            "  ",
+            " !~  ",
+            "\r\na\r\n\r\n b  ",
+            "a\r\nb\r\n",
+            "a\r\nb\r\n \r\n\r\n\r\n",
+            "abcde\r\r\nb",
+            " a  \r\r\r\n\r\r\nb\r\n",
+        ] {
+            for lines in [None, Some(0), Some(1), Some(2), Some(9)] {
+                let bytes = output.as_bytes();
+                assert_eq!(
+                    plain_text(bytes, size, lines),
+                    Some(screen_text(bytes, size, lines)),
+                    "{output:?} {lines:?}"
+                );
+            }
+        }
+        let long = numbered(1..=FARTHEST + 5);
+        assert_eq!(text(long.as_bytes(), size, Some(usize::MAX)), screen_text(long.as_bytes(), size, Some(FARTHEST)));
+    }
+
+    #[test]
+    fn anything_that_may_change_the_layout_needs_the_terminal() {
+        let size = Size { cols: 4, rows: 2 };
+        for output in [
+            &b"abcd"[..],
+            b"abcde",
+            b"x   \r\n",
+            b"a\nb",
+            b"a\rb",
+            b"b\r",
+            b"a\r\r\nb\r\r",
+            b"a\rb\r\r\n",
+            b"a\r \r\r\n",
+            b"abcd\r\r\n",
+            b"\x1b[H\r\na\r\nb\r\nc\r\nd",
+            b"\t",
+            b"\x7f",
+            b"\xff",
+            b"\x1b[31mx",
+            "語".as_bytes(),
+            "e\u{301}".as_bytes(),
+            b"\x1b[?2004h% ",
+        ] {
+            assert_eq!(plain_text(output, size, Some(1)), None, "{}", output.escape_ascii());
+        }
+        assert_eq!(plain_text(b"x", Size { rows: 0, ..size }, None), None);
+        assert_eq!(plain_text(b"x", Size { cols: 0, ..size }, None), None);
+        let mut log = history(&[b"a\r\n"]);
+        log.resize(size);
+        log.push(b"b", true);
+        assert_eq!(plain_text(&log.replay().0, size, None), None);
     }
 
     #[test]

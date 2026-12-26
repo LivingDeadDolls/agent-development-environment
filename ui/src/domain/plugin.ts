@@ -24,6 +24,8 @@ export interface Plugin {
   setting_groups: SettingGroup[];
   setting_pages: SettingPage[];
   themes: PluginTheme[];
+  /** 配色だけを提供するので、有効にしなくても使える */
+  themes_only: boolean;
   pages: PluginPage[];
 }
 

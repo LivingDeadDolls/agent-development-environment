@@ -20,6 +20,7 @@ const OPTIONS: &[&str] = &[
 /// 値を取らない引数。
 const FLAGS: &[&str] = &[
     "enter",
+    "if-idle",
     "force",
     "worktree",
     "wait",
@@ -233,6 +234,11 @@ mod tests {
         ok("file open src/a.rs:12", "file.open", json!({ "task": 3, "path": "/w/web/src/a.rs:12" }));
         ok("tab read 3.8 --lines 50", "tab.read", json!({ "tab": "3.8", "lines": 50 }));
         ok("tab send 3.8 npm_test --enter", "tab.send", json!({ "tab": "3.8", "text": "npm test", "enter": true }));
+        ok(
+            "tab send 3.8 npm_test --enter --if-idle",
+            "tab.send",
+            json!({ "tab": "3.8", "text": "npm test", "enter": true, "if-idle": true }),
+        );
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
         ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));

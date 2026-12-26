@@ -2,9 +2,9 @@ import type { AppContext } from '../../app/context.ts';
 import type { Source } from '../../app/sources.ts';
 import { statusLabel } from '../../app/status-label.ts';
 import type { IconName } from '../../components/icons.ts';
-import { labelOf, statusByTask, statusesOf, tabName, URGENT, type Label, type Pane } from '../../domain/layout.ts';
+import { nameOf, statusByTask, statusesOf, tabName, URGENT, type Label, type Pane } from '../../domain/layout.ts';
 import type { Translate } from '../../domain/translate.ts';
-import { projectLabel } from '../../domain/workspace.ts';
+import { projectLabel, projectLabels } from '../../domain/workspace.ts';
 
 /** 打つ前に出す数 */
 const FIRST = 6;
@@ -22,8 +22,10 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
       // 印が出ないだけなので、失敗は知らせない（サイドバーと同じ）
       const statuses = statusByTask(statusesOf(await layouts.active().catch(() => [])));
       const { projects, tasks } = workspace.board;
+      if (!tasks.length) return [];
       const byProject = new Map(projects.map((project) => [project.id, project]));
-      const labels = new Map<number, string>();
+      // 1 件だけなら、ほかのプロジェクトの表示名は要らない
+      const labels = tasks.length === 1 ? null : projectLabels(projects);
       const last = new Map(workspace.recent.map((task, i) => [task, i]));
       const turn = (task: number) => last.get(task) ?? last.size;
       return tasks
@@ -31,19 +33,18 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
         .toSorted((a, b) => turn(a.id) - turn(b.id))
         .map((task) => {
           const project = byProject.get(task.project)!;
-          if (!labels.has(project.id)) labels.set(project.id, projectLabel(project, projects));
           const status = statuses.get(task.id) ?? null;
           return {
             id: `${task.id}`,
             label: task.title,
-            detail: labels.get(project.id),
+            detail: labels ? labels.get(project.id) : projectLabel(project, projects),
             // worktree のフォルダの名前は、ブランチの名前から付けてある
             words: task.folder === null ? undefined : lastOf(task.folder),
             icon: { project: project.name, image: workspace.images[project.id] ?? null },
             status: status && { status, label: statusLabel(t, status) },
             run() {
-              workspace.toTerminal();
-              workspace.task = task.id;
+              workspace.show(task.id);
+              if (workspace.task === task.id) workspace.toTerminal();
             },
           };
         });
@@ -64,6 +65,8 @@ export function projects({ format, workspace }: AppContext): Source {
         detail: path,
         icon: { project: name, image: workspace.images[id] ?? null },
         run() {
+          // パレットを開いた後で、ほかから消されたかもしれない
+          if (!workspace.board.projects.some((project) => project.id === id)) return;
           workspace.toTerminal();
           workspace.project = id;
         },
@@ -82,22 +85,40 @@ export function tabs({ format, workspace, layouts, plugins, host }: AppContext, 
     async load() {
       const { projects, tasks } = workspace.board;
       const all = await layouts.tabs();
-      const label = ({ task, pane, front }: (typeof all)[number]) => ({ number: pane.number, command: front.command, title: tabName(pane.title, front, workspace.labelOf(task), plugins.agentName(front.command)) });
-      // Map.groupBy は、macOS 14.3 までの WebKit に無い
-      const own = new Map<number, typeof all>();
-      for (const tab of all) own.set(tab.task, [...(own.get(tab.task) ?? []), tab]);
-      return all
+      const byTask = new Map<number, (typeof tasks)[number]>();
+      for (const task of tasks) byTask.set(task.id, task);
+      const byProject = new Map(projects.map((project) => [project.id, project]));
+
+      // labelOf と同じく、候補に出さないペインも含めて、同じタスクの同名のものに番号を付ける。
+      const labeled = all.map(({ task, pane, front }) => ({ task, pane, front, label: { number: pane.number, command: front.command, title: tabName(pane.title, front, workspace.labelOf(task), plugins.agentName(front.command)) } }));
+      const byName = new Map<string, typeof labeled>();
+      for (const tab of labeled) {
+        const name = nameOf(tab.label);
+        if (!name) continue;
+        const key = `${tab.task}:${name}`;
+        const group = byName.get(key);
+        if (group) group.push(tab);
+        else byName.set(key, [tab]);
+      }
+      for (const group of byName.values()) {
+        group.sort((a, b) => a.pane.number - b.pane.number);
+        group.forEach(({ pane, label }, i) => {
+          // 種類が違うと元の番号が同じことがある。数えるのは、番号が小さいものだけ。
+          const previous = group[i - 1];
+          label.number = previous?.pane.number === pane.number ? previous.label.number : i + 1;
+        });
+      }
+      return labeled
         // 何も動いていないターミナルは、どのタスクにもあり、見分けが付かない
         .filter(({ task, pane, front }) => task === workspace.task || pane.kind !== 'terminal' || front.command !== null)
-        .map((tab) => {
-          const { task: id, pane, front } = tab;
-          const task = tasks.find((task) => task.id === id);
-          const project = projects.find(({ id }) => id === task?.project);
+        .map(({ task: id, pane, front, label }) => {
+          const task = byTask.get(id);
+          const project = task && byProject.get(task.project);
           const image = plugins.iconOf(front.command);
           const { icon, title } = kindOf(pane, id);
           return {
             id: `${id}.${pane.id}`,
-            label: title(labelOf(label(tab), own.get(id)!.map(label))),
+            label: title(label),
             detail: t('running-place', { project: project?.name ?? '', task: task?.home ? t('task-home') : (task?.title ?? '') }),
             words: [front.command, front.label, front.title].filter(Boolean).join(' '),
             icon: image ? { image } : icon,

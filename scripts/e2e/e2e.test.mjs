@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createServer } from 'node:http';
 import { basename, dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, test as run } from 'node:test';
+import { after, beforeEach, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
@@ -63,15 +63,21 @@ const near = (expected) => until(() => similar(mainColor(), expected));
 /** 1 画素の GIF。color は 16 進の 6 桁 */
 const dot = (color) => Buffer.from(`47494638396101000100800000${color}0000002c00000000010001000002024401003b`, 'hex');
 
-before(async () => {
+async function start() {
   prepare();
   // 下の試験は、日本語の文で探す
   cli(['config', 'set', 'general.language', 'ja']);
   cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
   cli(['config', 'set', 'plugins.codex.command', '~/bin/codex']);
   await sees('web-app');
+}
+// before は選択 0 件でも動く。最初に選ばれた試験でだけ準備する
+let started;
+beforeEach(() => (started ??= start()));
+after(() => {
+  assert.ok(started, `E2E_ONLY に一致する試験がありません。試験名を確認してください（${process.env.E2E_ONLY}）`);
+  shot('最後');
 });
-after(() => shot('最後'));
 
 test('ターミナルに打つと動き、名前が変わる', async () => {
   cli(['task', 'open', 1]);
@@ -80,8 +86,10 @@ test('ターミナルに打つと動き、名前が変わる', async () => {
   type('echo hi');
   key('return');
   await reads('1.1', '\nhi');
-  cli(['tab', 'send', '1.1', '--enter', 'sleep 30']);
+  cli(['tab', 'send', '1.1', '--if-idle', '--enter', 'sleep 30']);
   await sees('sleep');
+  assert.throws(() => cli(['tab', 'send', '1.1', '--if-idle', '--enter', 'echo unexpected']), /実行中か一時停止中/);
+  assert.ok(!read('1.1').includes('unexpected'));
   // 動いているものは、確かめてから閉じる
   click('button', 'sleep を閉じる');
   await sees('「sleep」を閉じますか？');
@@ -322,6 +330,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['tab', 'focus', tab(asked)]);
   await sees('確認待ち セットアップ');
   await reads(tab(asked), '1 touch made');
+  await reads(tab(asked), '.worktreesetup を今すぐ実行');
+  await reads(tab(asked), '両方を許可してセットアップを実行');
   assert.ok(!cli(['tab', 'read', tab(asked)]).includes('SETUP'), '内部の呼び方は見せない');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
@@ -945,6 +955,25 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   cli(['config', 'reset', 'appearance.theme']);
 });
 
+test('メールアドレスでアカウントを選ぶと、最初に一致した設定で起動する', async () => {
+  cli(['task', 'open', 1]);
+  for (const plugin of ['codex', 'claude']) {
+    const folder = `mail-${plugin}`;
+    mkdirSync(join(home, folder));
+    writeFileSync(join(home, folder, 'who'), 'me@example.com\n');
+    cli(['plugin', 'enable', plugin]);
+    cli(['config', 'set', `plugins.${plugin}.accounts`, `~/unused, 仕事=~/${folder}, =`]);
+    // 1 回目の検索で、普段のログインも含めて全件の結果が保存される。
+    assert.throws(() => cli([plugin, 'start', '--account', 'missing@example.invalid'], { from: 1 }), /アカウントが見つかりません/);
+    const tab = cli([plugin, 'start', '--account', 'me@example.com'], { from: 1 });
+    await accounts(tab, folder);
+    await badge(tab, '仕事');
+    cli(['tab', 'close', tab, '--force']);
+    cli(['config', 'reset', `plugins.${plugin}.accounts`]);
+    cli(['plugin', 'disable', plugin]);
+  }
+});
+
 test('プラグインを有効にし、メニューから開くと、設定した引数が付く', async () => {
   await settings('プラグイン');
   click('checkbox', 'Claude Code');
@@ -1256,11 +1285,16 @@ test('見出しには会話の名前と実行時間、タブには短い名前�
   await sees('Claude Code 2 を閉じる');
 });
 
+/** アプリの中に出す通知は、試験用の窓にキーを送り、使用中かどうかの判定を待ってから出す。 */
+async function focusForNotice() {
+  key('shift');
+  await wait(1500);
+}
+
 test('別のタスクの確認待ちは、アプリの中で知らせ、押すとそこへ移る', async () => {
   const [, tab] = rows('tab', 'list', '--task', 2).map(([tab]) => tab);
   cli(['task', 'open', 1]);
-  key('shift');
-  await wait(1500);
+  await focusForNotice();
   cli(['project', 'rename', 1, 'site']);
   say(tab, 'blocked', 'run ls');
   await sees('run ls');
@@ -1313,8 +1347,7 @@ test('通知の種類と内容は、設定で変わる', async () => {
   const notice = async (state, message) => {
     say(tab, 'idle');
     cli(['task', 'open', 1]);
-    key('shift');
-    await wait(1500);
+    await focusForNotice();
     say(tab, state, message);
     await wait(3500);
     return screen();
@@ -1349,6 +1382,7 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['tab', 'focus', other]);
   cli(['task', 'open', 1]);
   await gone('Claude Code を閉じる');
+  await focusForNotice();
   cli(['notice', 'show', 'ビルドが終わりました', '--detail', '警告が 3 件あります', '--tab', tab]);
   await sees('ビルドが終わりました');
   await sees('警告が 3 件あります');
@@ -1361,16 +1395,21 @@ test('スクリプトから出した通知は、押すと、そのタブかタ�
   cli(['task', 'open', 1]);
   await gone('Claude Code を閉じる');
   // 中のターミナルからは、書かなければ、そのタブのもの。タスクの出来事のスクリプトからは、そのタスクのもの
+  await focusForNotice();
   cli(['notice', 'show', 'タスクの通知'], { from: 2 });
   await sees('タスクの通知');
   click('button', '開く');
   await sees('Claude Code を閉じる');
   cli(['config', 'set', 'notifications.content', 'false']);
-  cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
-  await sees('タイトル');
-  assert.ok(!screen().includes('本文'));
-  click('button', '閉じる');
-  cli(['config', 'reset', 'notifications.content']);
+  try {
+    await focusForNotice();
+    cli(['notice', 'show', 'タイトル', '--detail', '本文', '--task', 1]);
+    await sees('タイトル');
+    assert.ok(!screen().includes('本文'));
+    click('button', '閉じる');
+  } finally {
+    cli(['config', 'reset', 'notifications.content']);
+  }
 });
 
 test('プラグインは、作業が終わったときに 1 回だけ動き、自分のしたことでは動かない', async () => {
@@ -2027,6 +2066,15 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   try {
     cli(['panel', 'open', 'changes']);
     await sees('変更はありません');
+
+    // 手元とリモートで短い名前が重なっても、どちらも選べる
+    git('branch', 'origin/fix');
+    git('update-ref', 'refs/remotes/origin/fix', 'HEAD');
+    click('button', 'ブランチ: main');
+    await sees('refs/heads/origin/fix');
+    await sees('refs/remotes/origin/fix');
+    click('button', 'キャンセル');
+    await gone('ブランチを切り替え');
 
     // 外で変わると、すぐに出る
     write('a.txt', 'one\nTWO\nthree\n');

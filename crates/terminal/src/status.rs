@@ -117,12 +117,16 @@ enum Report {
 impl Reader {
     /// 今の状態と説明。一部でも利用者の答えを待っていれば、それ。
     pub fn now(&self) -> Option<Said> {
-        let own = self.own.clone().filter(|(status, _)| !(self.seen && status.is_result()));
+        self.reported().filter(|(status, _)| !(self.seen && status.is_result()))
+    }
+
+    /// 既読の結果も含めて、プログラムが知らせた状態の変化を数える。
+    fn reported(&self) -> Option<Said> {
         match self.parts.values().next() {
-            Some(message) if own.as_ref().is_none_or(|(status, _)| *status != Status::Blocked) => {
+            Some(message) if self.own.as_ref().is_none_or(|(status, _)| *status != Status::Blocked) => {
                 Some((Status::Blocked, message.clone()))
             }
-            _ => own,
+            _ => self.own.clone(),
         }
     }
 
@@ -180,7 +184,9 @@ impl Reader {
     }
 
     fn change(&mut self, report: Report) {
-        let before = self.now();
+        let before = self.reported();
+        // 終了して own からは外れ、結果だけが残っていることもある
+        let cleared = self.result.is_some() && matches!(report, Report::Own(None) | Report::Clear(None));
         match report {
             Report::Own(said) => {
                 self.seen &= said.as_ref().map(|(status, _)| status) == self.own.as_ref().map(|(status, _)| status);
@@ -197,12 +203,12 @@ impl Reader {
                 .retain(|part, _| !part.strip_prefix(&id).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))),
         }
         self.time(now());
-        let now = self.now();
+        let now = self.reported();
         let same = match (&before, &now) {
             (Some((was, _)), Some((is, _))) if is.is_result() => was == is,
             _ => before == now,
         };
-        if !same {
+        if !same || cleared {
             self.changes += 1;
             self.result = now.map(|(status, _)| status).filter(|status| status.is_result());
         }
@@ -358,6 +364,26 @@ mod tests {
         assert_eq!(reader.result(), Some(Status::Error));
         told(&mut reader, "state=blocked:id=a");
         assert_eq!((status(&reader), reader.result()), (Some(Status::Blocked), None));
+    }
+
+    #[test]
+    fn clearing_a_result_is_independent_of_whether_it_was_seen() {
+        for next in ["state=clear", "state=idle"] {
+            for (seen, ended) in [(false, false), (true, false), (false, true), (true, true)] {
+                let mut reader = Reader::default();
+                told(&mut reader, "state=working");
+                told(&mut reader, "state=done");
+                if seen {
+                    reader.see();
+                }
+                if ended {
+                    reader.end();
+                }
+                assert_eq!(reader.result(), Some(Status::Done));
+                assert_eq!(told(&mut reader, next), (None, 3), "{next} {seen} {ended}");
+                assert_eq!(reader.result(), None);
+            }
+        }
     }
 
     #[test]

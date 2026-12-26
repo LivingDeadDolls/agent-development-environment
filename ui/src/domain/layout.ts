@@ -185,6 +185,16 @@ export function headingName(own: string | undefined, heading: Heading | null, ti
   return own || heading?.name || said || agent || folder;
 }
 
+/** 今回の返事は panes の順。並べ替えても、同じペインの表示が変わったかを比べる。 */
+export function sameFronts(previous: Record<number, Front>, panes: number[], fronts: Front[]): boolean {
+  if (Object.keys(previous).length !== panes.length) return false;
+  return panes.every((id, i) => {
+    const before = previous[id];
+    const now = fronts[i];
+    return before && now && before.command === now.command && before.title === now.title && before.label === now.label && before.status === now.status && before.message === now.message && before.info === now.info && before.name === now.name && JSON.stringify(before.run) === JSON.stringify(now.run);
+  });
+}
+
 /** 開いているタブ 1 つ */
 export interface Opened {
   task: number;

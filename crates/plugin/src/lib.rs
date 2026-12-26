@@ -77,6 +77,25 @@ pub struct Manifest {
     pub pages: Vec<Page>,
 }
 
+impl Manifest {
+    /// 配色だけなら、有効にする操作は要らない。
+    pub fn themes_only(&self) -> bool {
+        !self.themes.is_empty()
+            && self.programs.is_empty()
+            && self.names.is_none()
+            && self.import.is_none()
+            && self.open_run.is_none()
+            && self.skill_folder.is_none()
+            && self.env.is_empty()
+            && self.commands.is_empty()
+            && self.events.is_empty()
+            && self.settings.is_empty()
+            && self.setting_groups.is_empty()
+            && self.setting_pages.is_empty()
+            && self.pages.is_empty()
+    }
+}
+
 /// 新しいタスクの元にするものを探し、できたタスクに紐付けるもの。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -376,9 +395,8 @@ pub fn page_rows(text: &str) -> Vec<PageRow> {
 impl Setting {
     /// 使える値か。選択肢を調べるものは、いつ何が選べるか分からないので、どの文字でもよい。
     pub fn accepts(&self, value: &Value) -> bool {
-        let open = self.choices.is_empty() || self.choices_run.is_some();
-        let chosen = |text: &str| open || self.choices.iter().any(|choice| choice == text);
-        self.default.same_type(value) && value.as_str().is_none_or(chosen)
+        let chosen = |text: &str| self.choices_run.is_some() || self.choices.iter().any(|choice| choice == text);
+        self.default.same_type(value) && (self.choices.is_empty() || value.as_str().is_some_and(chosen))
     }
 }
 
@@ -412,7 +430,9 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
     if *name == Text::default() {
         *name = Text::Same(id.clone());
     }
-    if skill_folder.as_ref().is_some_and(|at| !at.starts_with("~/") || at.split('/').any(|part| part == "..")) {
+    // ~/ を除いた所が / で始まると、ホームに連結したとき絶対パスになる
+    let outside = |path: &str| path.starts_with('/') || path.split('/').any(|part| part == "..");
+    if skill_folder.as_ref().is_some_and(|at| at.strip_prefix("~/").is_none_or(outside)) {
         return Err("skill_folder must be a folder in the home folder, like \"~/.x/skills\"".into());
     }
     let chosen = |key: &String| settings.iter().any(|setting| setting.key == *key && !setting.choices.is_empty());
@@ -457,7 +477,7 @@ pub fn read(text: &str, folder: &str, reserved: &[&str]) -> Result<Manifest, Str
             || !setting.accepts(&setting.default)
         {
             return Err(format!(
-                "default of setting {key:?} must be text, an integer or a boolean, and one of its choices"
+                "default of setting {key:?} must be text, an integer or a boolean. With choices, use text from the list"
             ));
         }
     }
@@ -592,6 +612,18 @@ mod tests {
     }
 
     #[test]
+    fn only_text_settings_can_have_choices() {
+        for default in ["1", "true"] {
+            let setting = format!("id = 'x'\n[[settings]]\nkey = 'k'\ntitle = 'K'\ndefault = {default}\n");
+            assert!(read(&setting, "x", &[]).is_ok());
+            for run in ["", "choices_run = 'ask.sh'"] {
+                let text = format!("{setting}choices = ['{default}', 'other']\n{run}");
+                assert!(read(&text, "x", &[]).unwrap_err().contains("choices"), "{text}");
+            }
+        }
+    }
+
+    #[test]
     fn a_group_of_settings_needs_a_value_for_every_key() {
         let read = |from: &str, to: &str| {
             let text = r#"
@@ -673,7 +705,7 @@ mod tests {
         assert!(refused("x-1", "tab").contains("cannot be used"));
         assert!(refused("x-1", "y").contains("name of the folder"));
         assert!(refused("menu =", "menue =").contains("menue"));
-        for at in ["/a/skills", "~/../a"] {
+        for at in ["/a/skills", "~/../a", "~//a/skills", "~///a/skills"] {
             assert!(refused("env =", &format!("skill_folder = {at:?}\nenv =")).contains("home folder"), "{at}");
         }
         for name in ["'X=1'", "1X", "''"] {

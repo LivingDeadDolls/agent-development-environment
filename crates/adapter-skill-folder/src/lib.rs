@@ -2,7 +2,7 @@
 
 use std::{
     fs,
-    io::{self, ErrorKind},
+    io::{self, ErrorKind, Write},
     os::unix::fs::symlink,
     path::{Path, PathBuf},
 };
@@ -88,9 +88,9 @@ impl Skill {
         }
         fs::create_dir_all(&self.folder)?;
         // 読まれている最中に、書きかけのものを見せない
-        let new = self.folder.join(".new");
-        fs::write(&new, &self.text)?;
-        fs::rename(&new, self.file())?;
+        let mut new = tempfile::NamedTempFile::new_in(&self.folder)?;
+        new.write_all(self.text.as_bytes())?;
+        new.persist(self.file()).map_err(|e| e.error)?;
         for link in self.links.iter().filter(|link| !self.points_here(link)) {
             fs::create_dir_all(link.parent().unwrap_or(link))?;
             symlink(&self.folder, link)?;
@@ -138,6 +138,27 @@ mod tests {
         assert_eq!(skill("two").state().unwrap(), State::Old);
         skill("two").install(false).unwrap();
         assert!(link.join("SKILL.md").exists());
+    }
+
+    #[test]
+    fn installing_and_renewing_leave_other_files_and_links_alone() {
+        let home = tempfile::tempdir().unwrap();
+        let skill = |text| Skill::new(home.path(), &[], "x-cli", text);
+        let folder = skill("one").folder;
+        fs::create_dir_all(&folder).unwrap();
+        let other = folder.join(".new");
+        fs::write(&other, "mine").unwrap();
+        skill("one").install(false).unwrap();
+        assert_eq!(skill("one").state().unwrap(), State::Current);
+        assert_eq!(fs::read_to_string(&other).unwrap(), "mine");
+
+        let target = home.path().join("target");
+        fs::rename(&other, &target).unwrap();
+        symlink(&target, &other).unwrap();
+        skill("two").install(false).unwrap();
+        assert_eq!(skill("two").state().unwrap(), State::Current);
+        assert_eq!(fs::read_link(&other).unwrap(), target);
+        assert_eq!(fs::read_to_string(&target).unwrap(), "mine");
     }
 
     #[test]

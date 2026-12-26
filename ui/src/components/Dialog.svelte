@@ -26,7 +26,8 @@
     stop?: () => void;
     /** 閉じた後に呼ばれる。フォーカスが元の所に戻った後なので、次の画面へ移すならここで行う */
     onClose: () => void;
-    children: Snippet;
+    /** 実行中、依頼済みの条件を変えられないように、欄に busy を渡せる */
+    children: Snippet<[busy: boolean]>;
   }
   let { title, submit, working, cancel, danger = false, disabled = false, run, first, other, stop, onClose, children }: Props = $props();
   const id = $props.id();
@@ -102,7 +103,7 @@
   <!-- Enter は form の送信で受ける（日本語の変換を確定する Enter では送信されない） -->
   <form bind:this={form} {onsubmit}>
     <h2 {id}>{title}</h2>
-    {@render children()}
+    {@render children(busy)}
     {#if error}<p role="alert">{error}</p>{/if}
     <div>
       {#if other}<span><Button label={other.label} disabled={busy} onclick={() => void start(other.run)} /></span>{/if}

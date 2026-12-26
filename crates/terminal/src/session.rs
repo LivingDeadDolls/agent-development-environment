@@ -83,6 +83,24 @@ impl Screen {
 /// 明暗の切り替わりを知らせる頼み（mode 2031）。
 const SCHEMES: &[u8] = b"\x1b[?2031h";
 const SHELL_SCHEMES: &[u8] = b"\x1b[?2004h\x1b[?2031h";
+const SCHEME_TAIL: usize = SHELL_SCHEMES.len() - 1;
+
+/// 最後の頼みが、シェルが行の編集を始めるときの並び（fish）か。出力の境目でも、その直前まで含めて見る。
+fn scheme_request(previous: &mut [u8; SCHEME_TAIL], data: &[u8]) -> Option<bool> {
+    let mut boundary = [0; SCHEME_TAIL * 2];
+    let added = data.len().min(SCHEME_TAIL);
+    boundary[..SCHEME_TAIL].copy_from_slice(previous);
+    boundary[SCHEME_TAIL..SCHEME_TAIL + added].copy_from_slice(&data[..added]);
+    if let Some(last) = data.last_chunk() {
+        *previous = *last;
+    } else {
+        previous.copy_from_slice(&boundary[added..added + SCHEME_TAIL]);
+    }
+    let last = |bytes: &[u8]| {
+        bytes.windows(SHELL_SCHEMES.len()).rfind(|part| part.ends_with(SCHEMES)).map(|part| part == SHELL_SCHEMES)
+    };
+    last(data).or_else(|| last(&boundary[..SCHEME_TAIL + added]))
+}
 
 fn has(data: &[u8], ask: &[u8]) -> bool {
     data.windows(ask.len()).any(|part| part == ask)
@@ -97,6 +115,17 @@ fn give(all: &mut BTreeMap<i32, String>, group: Option<i32>, text: Option<String
     }
 }
 
+/// 同じ名前のコマンドを複数動かしても、どれが前面にいたかを区別する。
+type Command = (String, Option<i32>);
+
+#[derive(Default)]
+enum SchemeAsker {
+    #[default]
+    Unknown,
+    Shell,
+    Program(Command),
+}
+
 #[derive(Default)]
 pub struct Session {
     /// 動いているシェル。終わったら手放す（端末とスレッドを残さない）
@@ -105,7 +134,7 @@ pub struct Session {
     history: History,
     status: Reader,
     /// 前面のコマンドと、それが付けた題。シェル自身が付けたもの（`user@host` など）は、何をしているかではないので持たない
-    title: Option<(String, String)>,
+    title: Option<(Command, String)>,
     /// 動いているコマンド（プロセスグループ）に、外から付けた短い文字。名前で持つと、同じ名前の別のもの（止めてある claude と、
     /// その後に動かした claude）を取り違える
     labels: BTreeMap<i32, String>,
@@ -117,9 +146,11 @@ pub struct Session {
     /// 打ち込むか、直前までの出力を受け取るだけで、続きは受け取らない相手（CLI）
     glances: Vec<ListenerId>,
     /// まだ画面に渡していない出力が届いたときに、前面にあったコマンド
-    asker: Option<String>,
-    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わっていれば空
-    scheme_asker: Option<String>,
+    asker: Option<Command>,
+    /// 明暗の切り替わりを知らせるよう頼んだときに、前面にあったコマンド
+    scheme_asker: SchemeAsker,
+    /// 分かれて届く明暗の頼みを読むための、前の出力の末尾
+    scheme_tail: [u8; SCHEME_TAIL],
     /// 入力の形（キーの送り方、マウスやフォーカスの知らせ）を最後に頼んだときに、前面にあったコマンド。シェル自身なら None、もう終わって
     /// いれば空
     input_asker: Option<String>,
@@ -148,8 +179,12 @@ impl Session {
             self.status.see();
         }
         let command = process.command();
-        let title = self.title.as_ref().filter(|(by, _)| command.as_ref() == Some(by)).map(|(_, title)| title.clone());
         let group = process.group();
+        let title = self
+            .title
+            .as_ref()
+            .filter(|((by, owner), _)| command.as_ref() == Some(by) && group == *owner)
+            .map(|(_, title)| title.clone());
         let given = |all: &BTreeMap<i32, String>| group.and_then(|group| all.get(&group)).cloned();
         let (label, info, name) = (given(&self.labels), given(&self.infos), given(&self.names));
         let (status, message) = self.status.now().unzip();
@@ -220,8 +255,9 @@ impl Session {
         self.history.has_output()
     }
 
-    fn command(&self) -> Option<String> {
-        self.process.as_ref().and_then(|process| process.command())
+    fn command(&self) -> Option<Command> {
+        let process = self.process()?;
+        Some((process.command()?, process.group()))
     }
 
     /// 前面のコマンドに、短い文字を付ける。空なら外す。
@@ -246,10 +282,14 @@ impl Session {
         self.process.as_ref().and_then(|process| process.group())
     }
 
-    /// 明暗を知らせるよう頼んだコマンドが、やめると言わずに終わった。知らせると、プロンプトに文字として残る。
+    /// 頼んだものが前面にいるときだけ、明暗を知らせる。終わった後だと、プロンプトに文字として残る。
     // shortcut: ssh の先や、中で開いたシェルの中で終わったものは、前面が変わらないので分からない
-    pub fn scheme_asker_ended(&self) -> bool {
-        self.scheme_asker.is_some() && self.command() != self.scheme_asker
+    pub fn wants_scheme(&self) -> bool {
+        match &self.scheme_asker {
+            SchemeAsker::Unknown => false,
+            SchemeAsker::Shell => self.command().is_none(),
+            SchemeAsker::Program(by) => self.command().as_ref() == Some(by),
+        }
     }
 
     /// 画面が無い間に問い合わせたコマンドが、もう終わっていれば、答えない（答えると、プロンプトに打ち込まれる）。
@@ -297,18 +337,20 @@ impl Session {
         if let Some(title) = self.status.retitled() {
             let named = self.command().zip(title);
             self.title = named.and_then(|(command, title)| {
-                let title = status::without_program(&title, &command)?;
+                let title = status::without_program(&title, &command.0)?;
                 Some((command, title))
             });
         }
         if self.screens.is_empty() {
             self.forget_ended_asker();
         }
-        if has(data, SCHEMES) {
-            // 出力はまとめて届くので、すぐ終わるプログラムが頼んだものは、もうシェルが前面にいる。シェル自身が頼んだと
-            // みなすのは、行の編集を始めるときの並び（fish）だけ
-            let shell = has(data, SHELL_SCHEMES);
-            self.scheme_asker = self.command().or_else(|| (!shell).then(String::new));
+        if let Some(shell) = scheme_request(&mut self.scheme_tail, data) {
+            // 出力はまとめて届くので、すぐ終わるプログラムが頼んだものは、もうシェルが前面にいる
+            self.scheme_asker = match self.command() {
+                Some(by) => SchemeAsker::Program(by),
+                None if shell => SchemeAsker::Shell,
+                None => SchemeAsker::Unknown,
+            };
         }
         let (before, _) = self.history.now().asked();
         self.show(data);
@@ -316,7 +358,7 @@ impl Session {
         if asked != before {
             // すぐ終わるプログラム（出力の記録を表示した cat など）が頼んだものは、もうシェルが前面にいる。シェル自身（fish など）が
             // 頼むのは、行を編集している間だけ
-            self.input_asker = self.command().or_else(|| (!editing).then(String::new));
+            self.input_asker = self.command().map(|(name, _)| name).or_else(|| (!editing).then(String::new));
         }
         // 画面が無い間は、代わりに答える。答えが無いと 10 秒待つシェル（fish）がある。ほかの問い合わせの後に送り、これが返れば
         // 終わりとみなすものなので、それより前の分にも、もう答えない
@@ -496,6 +538,36 @@ mod tests {
         fn group(&self) -> Option<i32> {
             self.0.lock().unwrap().0
         }
+    }
+
+    #[test]
+    fn a_stopped_commands_title_does_not_belong_to_another_with_the_same_name() {
+        let front = Arc::new(Mutex::new((Some(1), false)));
+        let mut session = Session::default();
+        session.started(Box::new(Agents(front.clone())));
+        session.output(b"\x1b]2;first\x07");
+        assert_eq!(session.front(false).title.as_deref(), Some("first"));
+        *front.lock().unwrap() = (None, true);
+        assert_eq!(session.front(false).title, None);
+        *front.lock().unwrap() = (Some(2), true);
+        assert_eq!(session.front(false).title, None);
+        *front.lock().unwrap() = (Some(1), false);
+        assert_eq!(session.front(false).title.as_deref(), Some("first"));
+    }
+
+    #[test]
+    fn a_scheme_notification_only_goes_to_the_process_that_asked() {
+        let front = Arc::new(Mutex::new((Some(1), false)));
+        let mut session = Session::default();
+        session.started(Box::new(Agents(front.clone())));
+        assert!(!session.wants_scheme());
+        session.output(b"\x1b[?20");
+        session.output(b"31h");
+        assert!(session.wants_scheme());
+        *front.lock().unwrap() = (Some(2), true);
+        assert!(!session.wants_scheme());
+        *front.lock().unwrap() = (Some(1), false);
+        assert!(session.wants_scheme());
     }
 
     #[test]

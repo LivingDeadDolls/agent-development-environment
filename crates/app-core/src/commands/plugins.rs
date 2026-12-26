@@ -135,6 +135,7 @@ impl Core {
                             (Manifest { name: Text::Same(id.clone()), ..Manifest::default() }, Some(problem))
                         }
                     };
+                    let themes_only = manifest.themes_only();
                     let Manifest {
                         name,
                         version,
@@ -173,7 +174,7 @@ impl Core {
                     let commands: Vec<_> = commands.into_iter().map(command).collect();
                     let settings: Vec<_> = settings.into_iter().map(setting).collect();
                     let themes: Vec<_> = themes.into_iter().map(theme).collect();
-                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "import": text(import.map(|import| import.title)), "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "pages": pages })
+                    json!({ "id": id, "icon": icon, "builtin": builtin, "name": name.of(language), "version": version, "author": author, "detail": detail.of(language), "enabled": enabled, "problem": problem, "programs": programs, "import": text(import.map(|import| import.title)), "commands": commands, "events": events, "settings": settings, "setting_groups": setting_groups, "setting_pages": setting_pages, "themes": themes, "themes_only": themes_only, "pages": pages })
                 };
                 Ok(self.installed().into_iter().map(one).collect())
             }
@@ -193,7 +194,7 @@ impl Core {
 
     /// 設定の子ページの行。操作（`action`）を頼まれたら、それをして、終わるまで待つ。
     fn setting_page(&self, ask: Ask) -> Result<Value, Message> {
-        let id = ask.id.to_owned();
+        let (id, by) = (ask.id.to_owned(), ask.by);
         let Page { plugin, page, action, row, text } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&plugin).ok_or_else(|| unknown(&plugin))?;
         let config = self.config_now()?;
@@ -210,6 +211,7 @@ impl Core {
         };
         let mut env = self.control.env(None, None);
         env.extend(self.given(&config, None, &plugin, &settings));
+        env.extend(by.env());
         let args: Vec<_> = match &action {
             Some(action) => vec![action.clone(), row.unwrap_or_default(), text.unwrap_or_default()],
             None => vec![],
@@ -224,6 +226,7 @@ impl Core {
 
     /// 設定の選択肢と、今の値か。調べるものなら、スクリプトに聞く（1 行に 1 つ、`値<タブ>表示名<タブ>短い文字<タブ>棒`。棒は、子ページの行と同じ形）。聞けなければ、宣言に書いてあるもの。
     fn choices(&self, ask: Ask) -> Result<Value, Message> {
+        let by = ask.by;
         let Choices { plugin: id, key, project, settings: chosen } = ask.read()?;
         let Installed { folder, manifest, .. } = self.plugin(&id).ok_or_else(|| unknown(&id))?;
         let settings = manifest.map_err(|problem| broken(&id, problem))?.settings;
@@ -235,6 +238,7 @@ impl Core {
         let script = setting.choices_run.as_ref().filter(|_| config.plugins.enabled.contains(&id));
         let mut env = self.control.env(None, None);
         env.extend(self.given(&config, project.as_deref(), &id, &settings));
+        env.extend(by.env());
         choose(&mut env, &id, &settings, chosen)?;
         let said = script.and_then(|script| {
             let said = adapter_plugin_folder::run(&folder.join(script), std::slice::from_ref(&key), &folder, &env);

@@ -1725,6 +1725,10 @@ pub fn setup_ask_files() -> Message {
     Message { key: "setup-ask-files".into(), args: [].into() }
 }
 
+pub fn setup_ask_both() -> Message {
+    Message { key: "setup-ask-both".into(), args: [].into() }
+}
+
 pub fn setup_ask_cleanup() -> Message {
     Message { key: "setup-ask-cleanup".into(), args: [].into() }
 }
@@ -3697,6 +3701,10 @@ pub fn cli_not_running() -> Message {
     Message { key: "cli-not-running".into(), args: [].into() }
 }
 
+pub fn cli_invalid_reply() -> Message {
+    Message { key: "cli-invalid-reply".into(), args: [].into() }
+}
+
 pub fn cli_misused(arg_name: Arg, arg_words: Arg) -> Message {
     Message { key: "cli-misused".into(), args: [("name".into(), arg_name), ("words".into(), arg_words)].into() }
 }
@@ -3931,6 +3939,14 @@ pub fn error_tab_agent(arg_tab: Arg) -> Message {
 
 pub fn error_tab_blocked(arg_tab: Arg) -> Message {
     Message { key: "error-tab-blocked".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_busy(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-busy".into(), args: [("tab".into(), arg_tab)].into() }
+}
+
+pub fn error_tab_idle_unknown(arg_tab: Arg) -> Message {
+    Message { key: "error-tab-idle-unknown".into(), args: [("tab".into(), arg_tab)].into() }
 }
 
 pub fn error_agent_unknown(arg_plugin: Arg) -> Message {

@@ -1,5 +1,5 @@
 import { tick } from 'svelte';
-import { labelOf, panesOf, resized, tabName, type Content, type Front, type Group, type Heading, type Label, type Layout, type Pane, type Run, type Side, type Status } from '../domain/layout.ts';
+import { labelOf, panesOf, resized, sameFronts, tabName, type Content, type Front, type Group, type Heading, type Label, type Layout, type Pane, type Run, type Side, type Status } from '../domain/layout.ts';
 import type { Message } from '../domain/translate.ts';
 import type { LayoutPort } from '../ports/layout.ts';
 import { everySecond } from './every-second.ts';
@@ -11,6 +11,8 @@ export class Tabs {
   #fronts = $state.raw<Record<number, Front>>({});
   /** 読み終えるまで null */
   layout = $state.raw<Layout | null>(null);
+  /** タブの名前を求めるたびに、分割の木をたどり直さずに済むようにする */
+  #all = $derived(this.layout?.groups.flatMap(panesOf) ?? []);
   /** 一時的に広げているペイン。ほかのペインに移るか、分割が無くなると戻る */
   zoomed = $state<number | null>(null);
   /** マウスを乗せているタブ */
@@ -102,7 +104,8 @@ export class Tabs {
   /** タブ列で隣のタブに移る。端の次は、反対の端。 */
   async step(by: 1 | -1): Promise<void> {
     const all = this.#all;
-    const at = all.findIndex(({ id }) => id === this.front?.focused);
+    const focused = this.front?.focused;
+    const at = all.findIndex(({ id }) => id === focused);
     if (at >= 0 && all.length > 1) await this.focus(all[(at + by + all.length) % all.length]!.id);
   }
 
@@ -121,10 +124,6 @@ export class Tabs {
   #settle(): void {
     const { front } = this;
     if (!front || this.zoomed !== front.focused || 'pane' in front.root) this.zoomed = null;
-  }
-
-  get #all(): Pane[] {
-    return this.layout?.groups.flatMap(panesOf) ?? [];
   }
 
   /** タブの名前の元。 */
@@ -170,7 +169,8 @@ export class Tabs {
       const panes = this.#all.map((pane) => pane.id);
       // 名前と印が出ないだけなので、失敗は知らせない。つながらないことは、ターミナルの側が知らせる
       const fronts = await this.#port.paneFronts(this.#task, panes, this.#seen).catch(() => null);
-      if (fronts) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
+      // 見たことは毎回伝え、表示が変わったときだけタブ列を描き直す
+      if (fronts && !sameFronts(this.#fronts, panes, fronts)) this.#fronts = Object.fromEntries(panes.map((pane, i) => [pane, fronts[i]]));
     });
 
   closeGroup = (group: Group): Promise<void> => this.#closeAll(panesOf(group));

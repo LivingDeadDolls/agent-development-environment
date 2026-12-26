@@ -30,7 +30,7 @@ export class Workspace {
   /** toTerminal を呼んだ回数 */
   called = $state(0);
   /** 画面の下に出す失敗（一覧の読み込み、プロジェクトの追加と並べ替え、タブの操作） */
-  error = $state.raw<Message | null>(null);
+  error = $state.raw<(Message & { also?: Message }) | null>(null);
   /** プロジェクトを追加している（フォルダの選択を 2 つ開かないため） */
   adding = $state(false);
   /** 新しいタスクの画面で、初めに選んでおくプロジェクト。開いていなければ null */
@@ -245,8 +245,9 @@ export class Workspace {
 
   /** 裏で worktree ができた。 */
   made(stale: boolean, incomplete: boolean): void {
-    if (stale) this.error = message('task-worktree-stale');
-    if (incomplete) this.error = message('task-worktree-incomplete');
+    const copy = incomplete ? message('task-worktree-incomplete') : undefined;
+    if (stale) this.error = { ...message('task-worktree-stale'), also: copy };
+    else if (copy) this.error = copy;
   }
 
   /** 失敗したら Message で reject する。下の 2 つも同じ。 */

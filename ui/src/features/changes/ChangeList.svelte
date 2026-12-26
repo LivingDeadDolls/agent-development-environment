@@ -6,7 +6,7 @@
   import ContextMenu from '../../components/ContextMenu.svelte';
   import type { MenuItem } from '../../components/MenuList.svelte';
   import VirtualRows from '../../components/VirtualRows.svelte';
-  import { changeRows, targetsOf, type Changes, type ChangeRow } from '../../domain/changes.ts';
+  import { changeRows, extendSelection, targetsOf, type Changes, type ChangeRow } from '../../domain/changes.ts';
   import { shownName } from '../../domain/files.ts';
   import Row from './ChangeRow.svelte';
 
@@ -69,10 +69,7 @@
 
   /** 始まりの行から、この行までを選ぶ。 */
   function extend(row: ChangeRow) {
-    const from = rows.findIndex((one) => one.id === (anchor ?? row.id));
-    const to = rows.indexOf(row);
-    const between = rows.slice(Math.max(0, Math.min(from, to)), Math.max(from, to) + 1);
-    changes.selected = new Set(between.filter(({ type }) => type !== 'group').map((one) => one.id));
+    ({ anchor, selected: changes.selected } = extendSelection(rows, anchor, row));
     changes.current = row.id;
   }
 
