@@ -11,6 +11,7 @@ export const tauriLayout: LayoutPort = {
   movePane: (task, pane, index) => invoke('move_pane', { task, pane, index }),
   detachPane: (task, pane) => invoke('detach_pane', { task, pane }),
   closePane: (task, pane) => invoke('close_pane', { task, pane }),
+  closePanesTogether: (task, panes) => invoke('close_panes_together', { task, panes }),
   focusPane: (task, pane) => invoke('focus_pane', { task, pane }),
   moveGroup: (task, group, index) => invoke('move_group', { task, group, index }),
   equalizePanes: (task) => invoke('equalize_panes', { task }),

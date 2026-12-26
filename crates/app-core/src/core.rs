@@ -406,6 +406,11 @@ impl Core {
         self.arrange(task, |l| l.close(pane))
     }
 
+    /// シェルを止める必要がないものだけなら、まとめて閉じる。None なら close_pane で 1 つずつ閉じる。
+    pub fn close_panes_together(&self, task: TaskId, panes: &[u32]) -> Result<Option<Layout>, Message> {
+        self.layouts()?.close_together(task, panes, |pane| pane.kind != TERMINAL).map_err(store_error)
+    }
+
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
     fn terminals_in(&self, task: TaskId, panes: &[u32]) -> Vec<TerminalId> {
         let layout = self.layout(task).unwrap_or_default();
@@ -753,6 +758,43 @@ mod tests {
         let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
         let pane = core.layout(task).unwrap().panes()[0].id;
         assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
+    }
+
+    #[test]
+    fn closing_together_checks_the_current_layout_without_contacting_the_host() {
+        let data = tempfile::tempdir().unwrap();
+        let open = || Core::open(data.path(), "/no/such/program".into(), "".into());
+        let core = open();
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [task, other] = ["a", "b"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let setup = |l: &mut Layout| {
+            l.add("example.page");
+            l.add("diff");
+        };
+        let untouched = core.arrange(other, setup).unwrap();
+        core.arrange(task, setup).unwrap();
+        assert!(!core.panes_busy(task, &[3, 5]).unwrap());
+        let mut expected = core
+            .arrange(task, |l| {
+                l.split(3, layout::Side::Left, TERMINAL);
+                l.move_group(l.groups[2].id, 0);
+                l.add("example.page");
+                l.set_data(9, json!("draft"));
+            })
+            .unwrap();
+        std::fs::create_dir(data.path().join("terminals")).unwrap();
+        std::fs::write(data.path().join("terminals/socket"), "").unwrap();
+        assert_eq!(core.close_panes_together(task, &[3, 7, 5]).unwrap(), None);
+        assert_eq!(core.close_pane(task, 7).unwrap_err().key, "error-terminal-lost");
+        assert_eq!(core.layout(task).unwrap(), expected);
+        expected.close(3);
+        expected.close(5);
+        assert_eq!(core.close_panes_together(task, &[3, 5]).unwrap().as_ref(), Some(&expected));
+        assert_eq!(core.close_panes_together(task, &[3, 9]).unwrap(), None);
+        drop(core);
+        let reopened = open();
+        assert_eq!(reopened.layout(task).unwrap(), expected);
+        assert_eq!(reopened.layout(other).unwrap(), untouched);
     }
 
     #[test]

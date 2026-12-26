@@ -156,6 +156,10 @@ export class Tabs {
   #closeAll(panes: Pane[], others = false): Promise<void> {
     const run = () =>
       this.#change(async (port, task) => {
+        if (panes.length > 1) {
+          const closed = await port.closePanesTogether(task, panes.map(({ id }) => id));
+          if (closed) return closed;
+        }
         for (const { id } of panes) await port.closePane(task, id);
         return port.layout(task);
       });

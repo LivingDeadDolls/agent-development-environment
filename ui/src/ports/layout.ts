@@ -19,6 +19,8 @@ export interface LayoutPort {
   detachPane(task: number, pane: number): Promise<Layout>;
   /** 中のシェルも止める */
   closePane(task: number, pane: number): Promise<Layout>;
+  /** まとめて閉じられなければ、何も閉じずに null を返す */
+  closePanesTogether(task: number, panes: number[]): Promise<Layout | null>;
   /** ペインを使う。そのグループを前に出す */
   focusPane(task: number, pane: number): Promise<Layout>;
   /** index 番目に動かす */

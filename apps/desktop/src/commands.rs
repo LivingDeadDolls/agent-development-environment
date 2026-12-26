@@ -342,6 +342,11 @@ pub fn close_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, 
 }
 
 #[command(async)]
+pub fn close_panes_together(core: State<Core>, task: TaskId, panes: Vec<u32>) -> Result<Option<Layout>, Message> {
+    core.close_panes_together(task, &panes)
+}
+
+#[command(async)]
 pub fn focus_pane(core: State<Core>, task: TaskId, pane: u32) -> Result<Layout, Message> {
     core.focus_pane(task, pane)
 }
