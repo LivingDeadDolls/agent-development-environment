@@ -480,7 +480,9 @@ if (scene.startsWith('new-task')) {
     base.dispatchEvent(new Event('input', { bubbles: true }));
     base.blur();
     await wait(50);
-    [...document.querySelectorAll('dialog [role="switch"]')].at(-1)?.click();
+    const use = [...document.querySelectorAll('dialog [aria-haspopup="listbox"]')].find((button) => button.previousElementSibling?.textContent === t('task-branch-use'));
+    use?.click();
+    use?.popoverTargetElement?.querySelector('button:last-of-type')?.click();
   }
 }
 
