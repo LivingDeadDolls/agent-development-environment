@@ -2,7 +2,7 @@
 
 use std::{
     cmp::Reverse,
-    collections::BTreeMap,
+    collections::{BTreeMap, btree_map::Entry},
     sync::{Mutex, PoisonError},
 };
 
@@ -111,12 +111,19 @@ impl Review {
     ) -> BTreeMap<u32, (u32, u32)> {
         let mut files = BTreeMap::new();
         let mut places = vec![None; self.notes.len()];
+        // ファイルに 1 件しかなければ、追加のメモを入れる領域は確保しない。
         for (note, place) in self.notes.iter().zip(&mut places) {
-            files.entry((note.old, note.path.as_str())).or_insert_with(Vec::new).push((note, place));
+            match files.entry((note.old, note.path.as_str())) {
+                Entry::Vacant(entry) => {
+                    entry.insert(((note, place), Vec::new()));
+                }
+                Entry::Occupied(mut entry) => entry.get_mut().1.push((note, place)),
+            }
         }
         // 最初にメモが出てきた順に読み、同じ側の同じファイルは一度だけ行に分ける。
         for note in &self.notes {
-            let Some(notes) = files.remove(&(note.old, note.path.as_str())) else { continue };
+            let Some((first, rest)) = files.remove(&(note.old, note.path.as_str())) else { continue };
+            let notes = std::iter::once(first).chain(rest);
             match read(note.old, &note.path) {
                 Ok(Some(text)) => Note::place_in(&text, notes),
                 Ok(None) => {
@@ -193,8 +200,7 @@ impl Note {
         }
 
         let lines: Vec<_> = text.lines().map(str::trim_end).collect();
-        let mut pending = Vec::new();
-        for (note, place) in notes {
+        let pending = notes.into_iter().filter_map(|(note, place)| {
             // 空の 1 行も、1 行として探す
             let quote: Vec<_> = note.quote.split('\n').map(str::trim_end).collect();
             // 元の位置で前後もすべて合えば、これよりよい候補はない。
@@ -203,33 +209,41 @@ impl Note {
                 && note.near(&lines, i, quote.len()) == note.before.len() + note.after.len()
             {
                 *place = Some((note.from, note.from + quote.len() as u32 - 1));
+                None
             } else {
-                pending.push(Search { note, quote, place, best: None });
+                Some(Search { note, quote, place, best: None })
             }
-        }
+        });
 
         // 前後の一致数、元の位置からの近さ、それでも同じなら後の行を優先する。
         let score = |search: &Search, i: usize| {
             let line = i as u32 + 1;
             (search.note.near(&lines, i, search.quote.len()), Reverse(line.abs_diff(search.note.from)), line)
         };
-        // 少数なら直接探すほうが軽い。多いときは引用の先頭行でメモをまとめ、ファイルを一度だけなぞる。
-        if pending.len() < 16 {
-            for search in &mut pending {
-                let found = lines.windows(search.quote.len()).enumerate().filter(|(_, part)| *part == search.quote);
-                search.best = found.map(|(i, _)| score(search, i)).max();
-            }
-        } else {
-            let mut by_first = std::collections::HashMap::new();
-            for search in &mut pending {
-                by_first.entry(search.quote[0]).or_insert_with(Vec::new).push(search);
-            }
-            for (i, line) in lines.iter().enumerate() {
-                let Some(group) = by_first.get_mut(line) else { continue };
-                for search in group {
-                    if lines.get(i..i + search.quote.len()) == Some(search.quote.as_slice()) {
-                        search.best = search.best.max(Some(score(search, i)));
-                    }
+        let direct = |search: Search| {
+            let found = lines.windows(search.quote.len()).enumerate().filter(|(_, part)| *part == search.quote);
+            let best = found.map(|(i, _)| score(&search, i)).max();
+            *search.place = best.map(|(_, _, start)| (start, start + search.quote.len() as u32 - 1));
+        };
+        // 少数なら直接探す。件数の上限だけで決まれば、探す分を集める領域も要らない。
+        const GROUP: usize = 16;
+        if pending.size_hint().1.is_some_and(|n| n < GROUP) {
+            return pending.for_each(direct);
+        }
+        let mut pending: Vec<_> = pending.collect();
+        if pending.len() < GROUP {
+            return pending.into_iter().for_each(direct);
+        }
+        // 多いときは引用の先頭行でメモをまとめ、ファイルを一度だけなぞる。
+        let mut by_first = std::collections::HashMap::new();
+        for search in &mut pending {
+            by_first.entry(search.quote[0]).or_insert_with(Vec::new).push(search);
+        }
+        for (i, line) in lines.iter().enumerate() {
+            let Some(group) = by_first.get_mut(line) else { continue };
+            for search in group {
+                if lines.get(i..i + search.quote.len()) == Some(search.quote.as_slice()) {
+                    search.best = search.best.max(Some(score(search, i)));
                 }
             }
         }
