@@ -1,4 +1,4 @@
-import { foldersAbove, inOrder, isWithin, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
+import { atPath, foldersAbove, inOrder, isWithin, rowsOf, sameNames, type Listing, type Marks, type Row } from '../domain/files.ts';
 import type { Message } from '../domain/translate.ts';
 import type { FilesPort } from '../ports/files.ts';
 import { toMessage } from './to-message.ts';
@@ -68,7 +68,7 @@ export class FileTree {
         // ビルドの結果など、同じ行の中の変更が続く間は、兄弟を探し直さない
         if (ignored?.folder === folder && path.startsWith(ignored.prefix)) continue;
         // 行そのものは除く。兄弟の数だけ末尾に / を足した文字列を作らず、変わったパスの区切りを見る
-        const inside = this.#lists[folder]?.entries.find((entry) => path.startsWith(entry.path) && path[entry.path.length] === '/');
+        const inside = atPath(this.#lists, folder)?.entries.find((entry) => path.startsWith(entry.path) && path[entry.path.length] === '/');
         if (inside?.ignored) {
           ignored = { folder, prefix: `${inside.path}/` };
           continue;
@@ -83,7 +83,7 @@ export class FileTree {
 
   /** path の入っているフォルダのうち、見えているもの。 */
   #nearest(path: string): string {
-    return foldersAbove(path).findLast((folder) => this.#lists[folder]) ?? '';
+    return foldersAbove(path).findLast((folder) => atPath(this.#lists, folder)) ?? '';
   }
 
   /** フォルダを読み直し、開いているのにまだ読んでいないものも読む。 */
@@ -93,7 +93,8 @@ export class FileTree {
         // 開いたものの中や、つながっていた行が分かれた所に、また開いているフォルダが出ることがある
         for (let left = folders(); left.length || (left = this.#unread()).length; left = []) {
           const lists = await this.#port.list(this.#task, left);
-          const next = { ...this.#lists };
+          // __proto__ という名前にも代入できるようにする
+          const next: Record<string, Listing> = Object.assign(Object.create(null), this.#lists);
           left.forEach((folder, i) => {
             const list = lists[i];
             if (list) next[folder] = { ...list, entries: list.entries.toSorted(inOrder) };
@@ -116,7 +117,7 @@ export class FileTree {
     return this.#turn;
   }
 
-  #unread = (): string[] => this.rows.filter(({ path, folder }) => folder && this.#open.has(path) && !this.#lists[path]).map(({ path }) => path);
+  #unread = (): string[] => this.rows.filter(({ path, folder }) => folder && this.#open.has(path) && !atPath(this.#lists, path)).map(({ path }) => path);
 
   /** 印を聞く。出ないだけなので、失敗は知らせない。 */
   async #askMarks(): Promise<void> {

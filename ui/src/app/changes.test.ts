@@ -36,7 +36,7 @@ async function place(files: ChangedFile[] = [file('a')]) {
   const watching = { on: false };
   const kept: string[] = [];
   const store = new ChangeStore(port, { follow: (_task: number, act: typeof changed) => ((changed = act), (watching.on = true), () => (watching.on = false)) }, (_task: number, draft: string) => kept.push(draft));
-  return { changes: store.of(1), diffs: new DiffStore(port, () => state.spaces), asked, state, kept, watching, changed: (paths: string[] | null) => changed(paths) };
+  return { changes: store.of(1), diffs: new DiffStore(port, () => state.spaces), port, asked, state, kept, watching, changed: (paths: string[] | null) => changed(paths) };
 }
 
 test('見ている間だけ git に聞き、続けて変わっても、間を空ける', async () => {
@@ -144,6 +144,79 @@ test('差分は、見えたものだけをまとめて読み、書き換えら�
   assert.deepEqual([a.text, a.opened], [['1', '2'], [{ from: 1, to: 2 }]]);
   assert.equal(diffs.of(1, { kind: 'unstaged' }), view);
   assert.notEqual(diffs.of(1, { kind: 'staged' }), view);
+});
+
+test('コミットを開き直すときは、失敗した一覧を再取得し、成功した一覧を使い回す', async () => {
+  const { diffs, port } = await place();
+  const files = port.files;
+  let count = 0;
+  port.files = async () => {
+    if (++count === 1) throw { key: 'error-change-failed' };
+    return files();
+  };
+  const open = () => diffs.of(1, { kind: 'commit', id: 'abc' });
+  await open().load(null);
+  assert.equal(open().error.key, 'error-change-failed');
+  await open().load(null);
+  assert.equal(open().error, null);
+  assert.equal(open().files[0].file.path, 'a');
+  await open().load(null);
+  assert.equal(count, 2);
+});
+
+test('差分の再取得が失敗したら前の内容を隠し、同じ版が読めたら失敗表示も消す', async () => {
+  const { diffs, port } = await place();
+  const view = diffs.of(1, { kind: 'uncommitted' });
+  await view.load(null);
+  const [a] = view.files;
+  const patches = port.patches;
+  await view.want(a);
+  await view.open(a, { from: 1, to: 2 });
+  assert.equal(a.patch.version, '1');
+  port.patches = async () => [];
+  await view.load(null);
+  await view.want(a);
+  assert.deepEqual([a.patch, a.text, a.failed], [null, null, true]);
+  port.patches = patches;
+  await view.load(new Set());
+  assert.ok(a.stale);
+  await view.want(a);
+  assert.deepEqual([a.patch.version, a.failed], ['1', false]);
+  await settled();
+  assert.deepEqual(a.text, ['1', '2'], '開いていた行を戻す');
+});
+
+test('開いた行を読み終える前に差分が替わっても、新しい差分に古い本文を混ぜない', async () => {
+  const { diffs, port, state } = await place();
+  const view = diffs.of(1, { kind: 'uncommitted' });
+  await view.load(null);
+  const [a] = view.files;
+  await view.want(a);
+  await view.open(a, { from: 1, to: 2 });
+  const pending = Promise.withResolvers<string>();
+  port.text = () => pending.promise;
+  state.version = '2';
+  await view.load(null);
+  await view.want(a);
+  assert.equal(a.text, null);
+  port.text = async () => 'new';
+  state.version = '3';
+  await view.load(null);
+  await view.want(a);
+  pending.resolve('old');
+  await settled();
+  assert.deepEqual(a.text, ['new']);
+});
+
+test('削除や未追跡の印と同じ文字で始まる名前があっても、別の差分のまま読み直す', async () => {
+  const { diffs, state } = await place([file('a', { area: 'staged', kind: 'deleted' }), file('-a'), file('b', { area: 'untracked' }), file('?b')]);
+  const view = diffs.of(1, { kind: 'uncommitted' });
+  await view.load(null);
+  const before = [...view.files];
+  assert.equal(new Set(before.map((one) => one.key)).size, 4);
+  state.files = state.files.toReversed();
+  await view.load(null);
+  before.reverse().forEach((one, i) => assert.equal(view.files[i], one));
 });
 
 test('メモを書いている間は、差分もメモの行も動かさず、書きかけのある差分は捨てない', async () => {

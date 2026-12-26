@@ -59,6 +59,24 @@ test('開いたフォルダの中だけを読み、外で変わった所だけ�
   assert.deepEqual(shown(tree), ['b9'], '押す間に消えたフォルダ');
 });
 
+test('Object のプロパティと同じ名前のフォルダも、開くまでは未読。変更の通知と印も、普通の名前と同じ', async () => {
+  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
+  for (const name of ['constructor', 'toString', '__proto__']) {
+    const { port, asked } = disk({ '': [`${name}/`], [name]: ['a'] });
+    const tree = new FileTree(1, { ...port, marks: async () => ({ [`${name}/a`]: 'added' }) });
+    await tree.load();
+    assert.equal(tree.rows[0].mark, null, name);
+    tree.changed([`${name}/sub/a`]);
+    await tree.toggle(tree.rows[0]);
+    assert.deepEqual([asked, shown(tree)], [[[''], [''], [name]], [`${name} 開`, `${name}/a`]], name);
+    assert.equal(tree.rows[1].mark, 'added');
+    await tree.toggle(tree.rows[0]);
+    await tree.toggle(tree.rows[0]);
+    assert.deepEqual(asked.at(-1), [name]);
+    assert.equal(tree.error, null);
+  }
+});
+
 test('まとめて届いた変更で、読み直すフォルダと git に聞くかどうかを決める', async (t) => {
   const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, asked, folders } = disk({ '': ['src/', 'target/debug/-'], src: ['deep/', 'out/-'], 'src/deep': ['a'] });

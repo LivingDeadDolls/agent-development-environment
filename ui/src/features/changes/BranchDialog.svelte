@@ -36,10 +36,13 @@
   const word = $derived(typed.trim().toLowerCase());
   /** 切り替えるときは、手元に同じ名前のものがあれば、リモートのものは出さない（起点なら、手元のものより新しいことがある） */
   const local = $derived(new Set(all?.filter(({ remote }) => !remote).map(({ name }) => name)));
-  const other = $derived(all?.filter(({ name, remote }) => name.toLowerCase().includes(word) && !(!base && remote && local.has(name.slice(name.indexOf('/') + 1)))) ?? []);
+  const ambiguous = $derived(new Set(all?.filter(({ remote, name }) => remote && local.has(name)).map(({ name }) => name)));
+  // 手元の origin/fix とリモートの origin/fix は、表示でも起点の指定でも区別する
+  const nameOf = ({ name, remote }: Branch) => ambiguous.has(name) ? `refs/${remote ? 'remotes' : 'heads'}/${name}` : name;
+  const other = $derived(all?.filter((branch) => nameOf(branch).toLowerCase().includes(word) && !(!base && branch.remote && local.has(branch.name.slice(branch.name.indexOf('/') + 1)))) ?? []);
   const found = $derived([...other.filter(({ remote }) => !remote), ...other.filter(({ remote }) => remote)].slice(0, LISTED));
   /** 打った名前で、新しく作れる */
-  const fresh = $derived(!base && !!word && all !== null && !all.some(({ name }) => name.toLowerCase() === word));
+  const fresh = $derived(!base && !!word && all !== null && !all.some((branch) => branch.name.toLowerCase() === word || nameOf(branch).toLowerCase() === word));
   const count = $derived(found.length + Number(fresh));
   const usable = (branch: Branch | undefined) => !!branch && !branch.current && (base || !branch.elsewhere);
   /** 切り替え先に持っていくもの */
@@ -76,7 +79,7 @@
   const run = () =>
     attempt(async () => {
       const branch = found[at];
-      if (base) return choose(branch!.name);
+      if (base) return choose(nameOf(branch!));
       try {
         if (branch) await changes.must({ do: 'switch', branch: branch.name, remote: branch.remote });
         else await changes.must({ do: 'branch', name: typed.trim(), from: null, switch: true });
@@ -92,10 +95,10 @@
   <SearchField label={base ? t('change-base-search') : t('change-branch-search')} bind:value={typed} {onkeydown} role="combobox" aria-expanded="true" aria-controls={id} aria-activedescendant={count ? `${id}-${at}` : undefined} />
   {#if error}<p role="alert">{error}</p>{/if}
   <div bind:this={list} {id} class="list" role="listbox" aria-label={t('change-branch-title')}>
-    {#each found as branch, i (branch.name)}
+    {#each found as branch, i (branch)}
       <button type={usable(branch) && at === i ? 'submit' : 'button'} id={`${id}-${i}`} role="option" aria-selected={at === i} aria-disabled={!usable(branch)} onpointerdown={() => (at = i)}>
         <Icon name="branch" size={13} />
-        <span class="name">{branch.name}</span>
+        <span class="name">{nameOf(branch)}</span>
         <span class="note">{branch.current ? t('change-branch-current') : branch.elsewhere && !base ? t('change-branch-elsewhere') : branch.subject}</span>
       </button>
     {/each}

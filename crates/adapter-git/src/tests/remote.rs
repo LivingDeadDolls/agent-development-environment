@@ -19,6 +19,32 @@ fn replace(place: &Place, seen: &Upstream) -> Result<(), ChangeError> {
 }
 
 #[test]
+fn local_and_remote_branches_can_have_the_same_short_name() {
+    let place = Place::new();
+    place.commit("before");
+    place.publish();
+    place.git(&["branch", "origin/fix"]);
+    place.commit("after");
+    place.git(&["push", "-q", "origin", "HEAD:fix"]);
+    let repo = place.repository();
+    let refs = repo.branches().unwrap();
+    for remote in [false, true] {
+        assert!(refs.iter().any(|b| b.name == "origin/fix" && b.remote == remote));
+    }
+    let local = "refs/heads/origin/fix";
+    let remote = "refs/remotes/origin/fix";
+    assert_eq!(repo.remote_of(local), None);
+    assert_eq!(repo.remote_of(remote).as_deref(), Some("origin"));
+    assert_eq!(repo.changes(Some(local)).unwrap().base.unwrap().ahead, 1);
+    assert_eq!(repo.changes(Some(remote)).unwrap().base.unwrap().ahead, 0);
+    // リモート自体が refs という名前でも、短い名前の一部を切り落とさない
+    place.git(&["remote", "add", "refs", "."]);
+    place.git(&["update-ref", "refs/remotes/refs/remotes/origin/fix", "HEAD"]);
+    place.does(|hand| hand.switch("refs/remotes/origin/fix", true)).unwrap();
+    assert_eq!(place.git(&["symbolic-ref", "HEAD"]), "refs/heads/remotes/origin/fix");
+}
+
+#[test]
 fn a_branch_is_published_pushed_and_pulled() {
     let place = Place::new();
     place.write("a", "1\n");

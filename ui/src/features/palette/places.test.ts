@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createServer } from 'vite';
 import type { AppContext } from '../../app/context.ts';
 import type { Found, Source } from '../../app/sources.ts';
 import type { Opened } from '../../domain/layout.ts';
@@ -15,6 +17,7 @@ const app = {
   format: (key: string, args: Record<string, unknown> = {}) => [key, ...Object.values(args)].join(':'),
   workspace: {
     task: 2 as number | null,
+    show(task: number) { this.task = task; },
     recent: [2, 3],
     images: { 7: 'image' },
     board: {
@@ -54,6 +57,25 @@ test('タスクは、最近開いた順。打つ前は、開いているもの�
   assert.deepEqual([app.workspace.task, done.splice(0)], [3, ['terminal']]);
   app.workspace.task = 2;
   assert.deepEqual((await load(projects(context))).map(({ label, detail }) => [label, detail]), [['web', '/w/web'], ['cli', '/w/cli']]);
+});
+
+test('パレットを開いた後で消えたタスクやプロジェクトを選んでも、元のタスクのまま', async (t) => {
+  const vite = await createServer({ root: fileURLToPath(new URL('../../..', import.meta.url)), cacheDir: 'node_modules/.vite-places-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
+  t.after(() => vite.close());
+  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+  const opened: number[] = [];
+  const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task) });
+  workspace.toTerminal = () => done.push('terminal');
+  let board = { ...app.workspace.board, opened: 2 };
+  await workspace.load();
+  const ctx = { ...context, workspace };
+  const task = (await load(tasks(ctx))).find(({ id }) => id === '3')!;
+  const project = (await load(projects(ctx))).find(({ id }) => id === '8')!;
+  board = { ...board, tasks: board.tasks.filter(({ id }) => id !== 3), projects: board.projects.filter(({ id }) => id !== 8) };
+  await workspace.reload();
+  await task.run!();
+  await project.run!();
+  assert.deepEqual([workspace.task, workspace.project, opened, done.splice(0)], [2, 7, [], []]);
 });
 
 test('パレットでは開いているタスクのエラーも出す。状態を読めなくても、同名のプロジェクトを見分けて選べる', async () => {

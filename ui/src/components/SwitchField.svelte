@@ -2,12 +2,12 @@
   import Switch from './Switch.svelte';
 
   /** 見出しの付いたスイッチ。ダイアログの 1 行に置く。 */
-  let { label, checked = $bindable() }: { label: string; checked: boolean } = $props();
+  let { label, checked = $bindable(), disabled = false }: { label: string; checked: boolean; disabled?: boolean } = $props();
 </script>
 
 <div>
   <span>{label}</span>
-  <Switch {label} {checked} onchange={(on) => (checked = on)} />
+  <Switch {label} {checked} {disabled} onchange={(on) => (checked = on)} />
 </div>
 
 <style>
