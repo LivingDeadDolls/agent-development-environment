@@ -50,10 +50,8 @@ enum Mode {
 
 struct Screen {
     listener: Arc<Mutex<Listener>>,
-    /// 前の版のホストは、打ち込むだけでも開けたという返事より先に描き直しを送る
-    has_output: bool,
-    /// 開けたかの返事を待っている相手
-    waiting: Option<Sender<Opened>>,
+    /// 開けたかの返事を待っている相手と、この頼みへの描き直しに出力があったか（前の版のホスト用）
+    waiting: Option<(Sender<Opened>, bool)>,
 }
 
 /// 1 つの接続に付いている画面。None は、切れた後。
@@ -554,13 +552,14 @@ impl Link {
     /// `listener` は、最初に頼むときに渡す。2 度目からは、その間に外された画面なら頼まない。
     fn ask(&self, screen: ScreenId, listener: Option<Arc<Mutex<Listener>>>, request: &Request) -> Receiver<Opened> {
         let (waiting, answer) = channel();
+        let waiting = Some((waiting, false));
         let mut screens = lock(&self.screens);
         let Some(screens) = &mut *screens else { return answer };
         if let Some(listener) = listener {
             // 返事を待つ印と一緒に入れる。別々にすると、間に切れたときに、開いていない画面に終わりを知らせてしまう
-            screens.insert(screen, Screen { listener, has_output: false, waiting: Some(waiting) });
+            screens.insert(screen, Screen { listener, waiting });
         } else if let Some(screen) = screens.get_mut(&screen) {
-            screen.waiting = Some(waiting);
+            screen.waiting = waiting;
         } else {
             return answer;
         }
@@ -585,7 +584,9 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
     match reply {
         Reply::Redraw { screen, seen } => {
             if let Some(screen) = screens.get_mut(&screen) {
-                screen.has_output = !body.is_empty();
+                if let Some((_, has_output)) = &mut screen.waiting {
+                    *has_output = !body.is_empty();
+                }
                 let (seen, unseen) = body.split_at(seen.min(body.len()));
                 lock(&screen.listener)(Output::Redraw { seen, unseen });
             }
@@ -600,10 +601,8 @@ fn receive(screens: &Screens, reply: Reply, body: &[u8]) {
         }
         Reply::Busy { .. } => {}
         Reply::Opened { screen, result, size, has_output } => {
-            if let Some(screen) = screens.get_mut(&screen)
-                && let Some(waiting) = screen.waiting.take()
-            {
-                let _ = waiting.send(result.map(|()| (size, has_output || screen.has_output)));
+            if let Some((waiting, redrawn)) = screens.get_mut(&screen).and_then(|s| s.waiting.take()) {
+                let _ = waiting.send(result.map(|()| (size, has_output || redrawn)));
             }
         }
     }
@@ -622,7 +621,7 @@ mod tests {
         let (heard, hear) = channel();
         for (screen, heard) in [(1, heard.clone()), (2, heard)] {
             let listener: Listener = Box::new(move |o| heard.send((screen, o == Output::Exit)).unwrap());
-            let screen_of = Screen { listener: Arc::new(Mutex::new(listener)), has_output: false, waiting: None };
+            let screen_of = Screen { listener: Arc::new(Mutex::new(listener)), waiting: None };
             lock(&link.screens).as_mut().unwrap().insert(screen, screen_of);
         }
         io::Write::write_all(&mut host, &wire::frame(&Reply::Exit { screen: 1 }, &[])).unwrap();

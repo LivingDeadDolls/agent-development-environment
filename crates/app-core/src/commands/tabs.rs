@@ -167,37 +167,7 @@ impl Core {
                 self.tell(Change::Show { task });
                 DONE
             }
-            "send" => {
-                let Send { tab, text, enter } = ask.read()?;
-                let terminal = self.terminal_tab(&tab)?;
-                let mut joined = self.join_terminal(terminal)?;
-                // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
-                let start = Instant::now();
-                while !joined.has_output && !joined.ended && start.elapsed() < Duration::from_secs(3) {
-                    self.terminals.detach(joined.listener, 0);
-                    std::thread::sleep(Duration::from_millis(50));
-                    joined = self.join_terminal(terminal)?;
-                }
-                if joined.ended {
-                    self.terminals.detach(joined.listener, 0);
-                    return Err(phrases::error_tab_ended(Arg::Text(tab)));
-                }
-                let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
-                self.terminals.write(joined.listener, text.as_bytes(), false);
-                if enter {
-                    // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
-                    if !text.is_empty() {
-                        std::thread::sleep(Duration::from_millis(200));
-                    }
-                    self.terminals.write(joined.listener, b"\r", false);
-                }
-                drop(turn);
-                // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
-                self.terminals.detach(joined.listener, 0);
-                // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
-                self.terminals.front(terminal).map_err(host_error)?;
-                DONE
-            }
+            "send" => self.send_to_tab(ask.read()?, std::thread::sleep),
             "read" => {
                 let Read { tab, lines } = ask.read()?;
                 let (output, size) = self.read_terminal(self.terminal_tab(&tab)?)?;
@@ -268,6 +238,37 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    fn send_to_tab(&self, Send { tab, text, enter }: Send, mut wait: impl FnMut(Duration)) -> Result<Value, Message> {
+        let terminal = self.terminal_tab(&tab)?;
+        let mut joined = self.join_input(terminal)?;
+        // 開いた直後のシェルが、打てるようになるまで待つ。早すぎると、打った文字がプロンプトの前にも出る
+        let start = Instant::now();
+        while !joined.has_output && !joined.ended && start.elapsed() < Duration::from_secs(3) {
+            self.terminals.detach(joined.listener, 0);
+            wait(Duration::from_millis(50));
+            joined = self.join_input(terminal)?;
+        }
+        if joined.ended {
+            self.terminals.detach(joined.listener, 0);
+            return Err(phrases::error_tab_ended(Arg::Text(tab)));
+        }
+        let turn = self.typing.lock().unwrap_or_else(PoisonError::into_inner);
+        self.terminals.write(joined.listener, text.as_bytes(), false);
+        if enter {
+            // 文字に続けて届くと、貼り付けとみなして、Enter を改行にするプログラムがある（Codex は 120ms 以内）
+            if !text.is_empty() {
+                wait(Duration::from_millis(200));
+            }
+            self.terminals.write(joined.listener, b"\r", false);
+        }
+        drop(turn);
+        // 画面に出していないので、まだ誰も見ていないことにする（中の問い合わせに、次に開いた画面が答える）
+        self.terminals.detach(joined.listener, 0);
+        // 同じ接続で頼んだことは、順に行われる。返事が来たら、もう打ち込んでいる
+        self.terminals.front(terminal).map_err(host_error)?;
+        DONE
     }
 
     /// 名前の指すタブ。もう無ければ失敗。
@@ -348,7 +349,8 @@ impl Core {
 
     /// 足したタブのシェルを起動する。できなければ、タブを消す。
     pub(crate) fn start_behind(&self, terminal: TerminalId) -> Result<(), Message> {
-        let opened = self.join_terminal(terminal).map(|joined| self.terminals.detach(joined.listener, 0));
+        let opened =
+            self.join_terminal(terminal, Box::new(|_| {})).map(|(listener, _)| self.terminals.detach(listener, 0));
         if opened.is_err() {
             self.arrange(terminal.task, |layout| layout.close(terminal.number))?;
             self.tell(Change::Layout { task: terminal.task });
@@ -382,7 +384,75 @@ fn group_of(layout: &Layout, pane: u32) -> Option<u32> {
 
 #[cfg(test)]
 mod tests {
+    use std::{
+        sync::mpsc::{Sender, channel},
+        thread,
+    };
+
+    use terminal::{OnExit, OnOutput, Pty, PtyError, PtyProcess, Size, Start};
+
     use super::*;
+
+    #[derive(Clone)]
+    struct Shell {
+        started: Sender<(OnOutput, OnExit)>,
+        typed: Sender<Vec<u8>>,
+    }
+
+    impl Pty for Shell {
+        fn spawn(&self, _: &Start, _: Size, out: OnOutput, exit: OnExit) -> Result<Box<dyn PtyProcess>, PtyError> {
+            self.started.send((out, exit)).unwrap();
+            Ok(Box::new(self.clone()))
+        }
+    }
+
+    impl PtyProcess for Shell {
+        fn write(&self, data: &[u8]) {
+            self.typed.send(data.to_vec()).unwrap();
+        }
+        fn resize(&self, _: Size) {}
+        fn busy(&self) -> bool {
+            false
+        }
+        fn command(&self) -> Option<String> {
+            None
+        }
+    }
+
+    #[test]
+    fn sending_to_a_background_tab_waits_for_its_first_output_and_keeps_it_for_reading() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let task = core.add_task(project.id, "a", None).unwrap().task.id;
+        let folder = data.path().join("terminals");
+        std::fs::create_dir_all(&folder).unwrap();
+        let (started, shell) = channel();
+        let (typed, keys) = channel();
+        let host = thread::spawn(move || adapter_terminal_host::serve(&folder, Box::new(Shell { started, typed })));
+        let start = Instant::now();
+        while !core.terminals.reach() {
+            assert!(start.elapsed() < Duration::from_secs(10));
+            thread::sleep(Duration::from_millis(10));
+        }
+
+        let tab = core.run("tab.open", json!({ "task": task })).unwrap();
+        let (out, exit) = shell.try_recv().unwrap();
+        let send = Send { tab: tab.as_str().unwrap().into(), text: "ls".into(), enter: false };
+        // 実時間には頼らず、待ちに入ったところで初めてシェルから出力する。
+        let mut prompts = [b"".as_slice(), b"ready$ "].into_iter();
+        core.send_to_tab(send, |_| out(prompts.next().unwrap())).unwrap();
+        assert_eq!(prompts.len(), 0);
+        assert_eq!(keys.try_recv().unwrap(), b"ls");
+        exit();
+        let ended = core.run("tab.send", json!({ "tab": tab, "text": "again" })).unwrap_err();
+        assert_eq!(ended.key, "error-tab-ended");
+        assert!(keys.try_recv().is_err());
+        assert_eq!(core.run("tab.read", json!({ "tab": tab })).unwrap(), "ready$");
+
+        core.stop_terminals(core.find_terminals().unwrap().unwrap()).unwrap();
+        host.join().unwrap();
+    }
 
     #[test]
     fn changing_a_group_behind_does_not_change_the_tab_used_last_in_it() {

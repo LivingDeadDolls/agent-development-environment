@@ -537,7 +537,16 @@ impl Core {
     }
 
     /// 画面に出さずに付く。シェルが無ければ起動する。使い終えたら `detach` する。
-    pub(crate) fn join_terminal(&self, terminal: TerminalId) -> Result<Joined, Message> {
+    pub(crate) fn join_terminal(
+        &self,
+        terminal: TerminalId,
+        listener: Listener,
+    ) -> Result<(ListenerId, Size), Message> {
+        self.terminals.join(terminal, || self.start(terminal), listener).map_err(host_error)
+    }
+
+    /// 打ち込むときだけ、直前までの出力を省いてもらう。
+    pub(crate) fn join_input(&self, terminal: TerminalId) -> Result<Joined, Message> {
         let ended = Arc::new(Mutex::new(false));
         let end = ended.clone();
         let listener = move |output: Output| {
@@ -559,8 +568,7 @@ impl Core {
                 *hear.lock().unwrap_or_else(PoisonError::into_inner) = [seen, unseen].concat();
             }
         };
-        let joined = self.terminals.join(terminal, || self.start(terminal), Box::new(listener));
-        let (listener, size) = joined.map_err(host_error)?;
+        let (listener, size) = self.join_terminal(terminal, Box::new(listener))?;
         self.terminals.detach(listener, 0);
         // 直前までの出力は、開けたという返事より先に届いている
         let output = std::mem::take(&mut *heard.lock().unwrap_or_else(PoisonError::into_inner));

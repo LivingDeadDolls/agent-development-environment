@@ -2,6 +2,7 @@
 
 use std::{
     io::{Read, Write},
+    os::unix::net::UnixStream,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, mpsc::channel},
     thread,
@@ -242,35 +243,47 @@ fn joining_to_type_gets_no_replay_even_for_a_long_log_but_hears_an_early_exit() 
 fn typing_uses_an_old_hosts_redraw_only_if_the_host_answers() {
     let place = Place::new();
     let listener = unix_socket::listen(&place.folder).unwrap();
-    let old = thread::spawn(move || {
-        for first in [true, false] {
+    let hosts = thread::spawn(move || {
+        let connect = || {
             let (mut stream, _) = listener.accept().unwrap();
             Hello { protocol: wire::PROTOCOL, running: 1 }.send(&mut stream).unwrap();
             stream.read_exact(&mut [0]).unwrap();
             stream.write_all(&wire::frame(&[FIRST], &[])).unwrap();
-            for body in [b"".as_slice(), b"$ "] {
-                let (request, _) = wire::read(&mut stream).unwrap();
-                let wire::Request::Open { screen, keep: true, input_only: true, .. } = request else { panic!() };
+            stream
+        };
+        let open = |stream: &mut UnixStream, body: Option<&[u8]>| {
+            let (request, _) = wire::read(stream).unwrap();
+            let wire::Request::Open { screen, keep: true, input_only: true, .. } = request else { panic!() };
+            if let Some(body) = body {
                 let redraw = wire::Reply::Redraw { screen, seen: 0 };
-                if first {
-                    // 描き直しの後で切れた。この分は、つなぎ直した先の出力には数えない
-                    stream.write_all(&wire::frame(&redraw, &[b"old"])).unwrap();
-                    break;
-                }
                 stream.write_all(&wire::frame(&redraw, &[body])).unwrap();
-                let opened = serde_json::json!({"Opened":{"screen":screen, "result":{"Ok":null}}});
-                stream.write_all(&wire::frame(&opened, &[])).unwrap();
-                assert!(matches!(wire::read(&mut stream).unwrap().0, wire::Request::Detach { .. }));
             }
+            screen
+        };
+        let answer = |stream: &mut UnixStream, screen| {
+            let opened = serde_json::json!({"Opened":{"screen":screen, "result":{"Ok":null}}});
+            stream.write_all(&wire::frame(&opened, &[])).unwrap();
+            assert!(matches!(wire::read(stream).unwrap().0, wire::Request::Detach { .. }));
+        };
+        let mut old = connect();
+        for body in [b"".as_slice(), b"$ "] {
+            let screen = open(&mut old, Some(body));
+            answer(&mut old, screen);
         }
+        // 描き直しの後で切れた。つなぎ直した先はまだ何も出しておらず、描き直しも送らない。
+        open(&mut old, Some(b"old"));
+        drop(old);
+        let mut new = connect();
+        let screen = open(&mut new, None);
+        answer(&mut new, screen);
     });
     let app = place.client();
-    for expected in [false, true] {
+    for expected in [false, true, false] {
         let (id, ready) = app.join_input(FIRST, home, Box::new(|_| {})).unwrap();
         assert_eq!(ready, expected);
         app.detach(id, 0);
     }
-    old.join().unwrap();
+    hosts.join().unwrap();
 }
 
 #[test]
