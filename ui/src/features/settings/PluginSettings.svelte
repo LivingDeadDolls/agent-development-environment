@@ -107,7 +107,7 @@
     <Switch {label} checked={value} onchange={(on) => void set(key, on)} />
   {:else}
     <ValueField
-      {code}
+      wide={code}
       {label}
       type={typeof value === 'number' ? 'number' : 'text'}
       value={String((project === null ? value : own) ?? '')}

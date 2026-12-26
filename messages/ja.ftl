@@ -52,6 +52,7 @@ settings-page-notifications = 通知
 settings-page-plugins = プラグイン
 settings-page-project = プロジェクト
 settings-page-worktree = ワークツリー
+settings-page-branch = ブランチ
 settings-group-app = アプリ
 settings-group-more = 拡張
 settings-group-project = プロジェクト
@@ -190,6 +191,11 @@ settings-worktree-base-words = 起点 ブランチ 作成元 比較 main develop
 settings-worktree-folder = 作成場所
 settings-worktree-folder-detail = プロジェクトごとに分けて作成します。未設定の場合は、プロジェクトの隣に作成します。
 settings-worktree-folder-example = 例: ~/worktrees、../worktrees
+settings-naming = 命名規則
+settings-naming-detail = AI生成で名前を付けるときに使用します。
+settings-naming-words = 名前 ルール AI 生成
+settings-naming-worktree-example = 例: 英小文字とハイフンで、3〜5 語
+settings-naming-branch-example = 例: feat/、fix/、chore/ のどれかで始める
 settings-worktree-setup = セットアップコマンド
 settings-worktree-setup-detail = ワークツリーの作成後に実行します。未設定の場合は、.worktreesetup を使用します。
 settings-worktree-setup-example = 例: pnpm install
@@ -364,9 +370,6 @@ task-branch = ブランチ名（任意）
 task-branch-example = 例: fix/login-redirect
 task-folder = ワークツリー名（任意）
 task-folder-example = 例: fix-login-redirect
-task-names-generate = AI生成
-task-names-generating = 生成中…
-task-names-by = { $name } でワークツリー名とブランチ名を生成
 task-create = 作成
 task-creating = 作成中…
 task-open = 開く
@@ -381,6 +384,7 @@ task-branch-used = このブランチは、タスク「{ $task }」で使用中�
 task-making = 「{ $task }」を準備しています
 task-making-stopped = 「{ $task }」を準備できませんでした
 task-making-interrupted = アプリが終了したため、中断されました
+task-step-name = 名前を生成
 task-step-fetch = 最新のコミットを取得
 task-step-create = ワークツリーを作成
 task-step-start = { $agent } を起動
@@ -1145,8 +1149,8 @@ cli-usage =
     省略すると、[タブ] と notice show の --tab は今いるタブ、tab open・tab equalize・browser open の --task は今いるタスク
     （tab list と browser list は、すべてのタスクのタブを出す）、[フォルダ] は今いるフォルダ、
     task add の --project は今いるフォルダのプロジェクトになります。
-    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.folder・
-    worktree.setup・worktree.run・worktree.cleanup・browser.profile・browser.automation で使えます）。
+    config の --project は、そのプロジェクトだけの値にします（プラグインの設定と、changes.base・worktree.folder・worktree.naming・
+    worktree.branch_naming・worktree.setup・worktree.run・worktree.cleanup・browser.profile・browser.automation で使えます）。
     テーマは、項目を themes.<名前> にし、title・base（light か dark）・colors の JSON を渡して作ります。
     ショートカットは、項目を shortcuts.<操作> か shortcuts.<プラグイン>.<操作> にし、cmd+shift+t のように書きます。"" を渡すと外します。
     削除と tab close は、コマンドが動いていると断ります。--force を付けると、止めて実行します。
@@ -1278,8 +1282,6 @@ error-cleanup-refused = { $file } の実行には、アプリでの許可が必�
 error-worktree-unavailable = ワークツリーを作成できません。Git で管理していないフォルダか、まだコミットがありません
 error-worktree-branch-name = ブランチ名に使えない文字が入っています: { $branch }
 error-worktree-branch-taken = このブランチ名は、すでに使われています: { $branch }
-error-names-failed = 名前を生成できませんでした: { $detail }
-error-names-late = 時間内に返事がなかったため、名前を生成できませんでした
 error-import-failed = 取り込めませんでした: { $detail }
 error-import-late = 時間内に返事がなかったため、取り込めませんでした
 error-worktree-place = ワークツリーの作成場所に使えません: { $folder }

@@ -4,7 +4,6 @@
   import { getAttempt, getPlugins, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import ComboField from '../../components/ComboField.svelte';
   import { BranchList } from '../../app/branch-list.svelte.ts';
-  import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import ItemIcon from '../../components/ItemIcon.svelte';
@@ -78,8 +77,8 @@
       () => {},
     );
   });
-  /** 生成を頼むもの。選んだエージェントができなければ、先に有効にしたもの */
-  const namer = $derived(plugins.all.find(({ id }) => id === (namers.find((one) => starter.startsWith(`${one}.`)) ?? namers[0])));
+  /** 空けてある名前を付けるもの。選んだエージェントができなければ、先に有効にしたもの */
+  const namer = $derived(namers.find((one) => starter.startsWith(`${one}.`)) ?? namers[0]);
 
   /** エージェントと一緒に選べる設定 */
   const agent = $derived(starters.find(({ command }) => command === starter));
@@ -116,30 +115,19 @@
     return () => (current = false);
   });
 
-  let generating = $state(false);
-  let failure = $state<string | null>(null);
-  async function generate() {
-    if (!namer) return;
-    const asked = chosen;
-    generating = true;
-    failure = await attempt(async () => {
-      const names = await plugins.port.generateNames(asked, namer.id, draft.title);
-      if (asked === chosen) [folder, branch] = [names.worktree, names.branch];
-    });
-    generating = false;
-  }
   /** 起点に選び直した、今あるブランチ。そのまま使うかも選べる。コミットを打ち込んだときは無い */
   const from = $derived(branches.all.find(({ name }) => name === base.trim() && name !== usual));
   const goingOn = $derived(!fresh && from !== undefined);
   const titleOf = (task: number | null) => workspace.board.tasks.find(({ id }) => id === task)?.title;
   /** 続きをするブランチで、もう作業しているタスク */
-  const already = $derived(goingOn ? titleOf(from?.task ?? null) : undefined);
+  const used = $derived(goingOn ? titleOf(from?.task ?? null) : undefined);
+  const already = $derived(worktree ? used : undefined);
 
   function choose(id: number) {
     if (id === chosen) return;
     chosen = id;
     // ほかのプロジェクトのブランチは使えない
-    [base, usual, folder, branch, fresh, namers, failure, picked] = ['', '', '', '', true, [], null, {}];
+    [base, usual, folder, branch, fresh, namers, picked] = ['', '', '', '', true, [], {}];
   }
 
   const run = () =>
@@ -147,8 +135,9 @@
       if (already !== undefined && from) return void (opening = from.task);
       // 調べ終わる前に押しても、作れるなら作る
       const place: Place = !worktree || !(await possible) ? { kind: 'project' } : goingOn ? { kind: 'existing', branch: base, folder } : { kind: 'new', branch, base, folder };
+      const blank = place.kind !== 'project' && (!folder.trim() || (place.kind === 'new' && !branch.trim()));
       const linking = link;
-      opening = await workspace.addTask(chosen, draft.title, { place, launch: agent ? { command: starter, prompt: '', settings: Object.fromEntries(agent.options.map((option) => [option.key, valueOf(option)])) } : null });
+      opening = await workspace.addTask(chosen, draft.title, { place, namer: blank ? namer : undefined, launch: agent ? { command: starter, prompt: '', settings: Object.fromEntries(agent.options.map((option) => [option.key, valueOf(option)])) } : null });
       // タスクはできているので、紐付けだけの失敗では、作り直させない
       if (linking) await plugins.port.linkImport(opening, linking.plugin, linking.one).catch((e) => (workspace.error = toMessage(e)));
     });
@@ -163,8 +152,8 @@
   <div class="row">
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects), icon: { project: p.name, image: workspace.images[p.id] ?? null } }))} />
     {#await possible then can}
-      {#if can && worktree}
-        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
+      {#if can}
+        <ComboField label={t('task-base')} disabled={!worktree} icon="branch" bind:value={base} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
       {/if}
     {/await}
   </div>
@@ -187,24 +176,14 @@
   </div>
   {#await possible then can}
     {#if can}
-      {#if worktree}
-        {#if from}
-          <SelectField label={t('task-branch-use')} bind:value={fresh} options={[{ value: true, label: t('task-branch-new'), icon: 'plus' }, { value: false, label: t('task-branch-existing', { branch: from.name }), icon: 'branch' }]} />
-        {/if}
-        <div class="names">
-          <div class="row">
-            <TextField label={t('task-folder')} icon="tree" bind:value={folder} placeholder={t('task-folder-example')} disabled={generating} />
-            {#if !goingOn}<TextField label={t('task-branch')} icon="branch" bind:value={branch} placeholder={t('task-branch-example')} disabled={generating} />{/if}
-          </div>
-          {#if namer}
-            <div class="generate">
-              <Button label={generating ? t('task-names-generating') : t('task-names-generate')} icon="sparkles" size="tiny" busy={generating} disabled={!draft.title.trim()} data-tooltip={t('task-names-by', { name: namer.name })} onclick={generate} />
-            </div>
-          {/if}
-        </div>
-        {#if failure}<p class="failure" role="alert">{failure}</p>{/if}
-        {#if already !== undefined}<p>{t('task-branch-used', { task: already })}</p>{/if}
+      {#if from}
+        <SelectField label={t('task-branch-use')} disabled={!worktree} bind:value={fresh} options={[{ value: true, label: t('task-branch-new'), icon: 'plus' }, { value: false, label: t('task-branch-existing', { branch: from.name }), icon: 'branch' }]} />
       {/if}
+      <div class="row">
+        <TextField label={t('task-folder')} icon="tree" bind:value={folder} placeholder={t('task-folder-example')} disabled={!worktree} />
+        {#if !goingOn}<TextField label={t('task-branch')} icon="branch" bind:value={branch} placeholder={t('task-branch-example')} disabled={!worktree} />{/if}
+      </div>
+      {#if used !== undefined}<p>{t('task-branch-used', { task: used })}</p>{/if}
     {/if}
   {/await}
   {#if starters.length}
@@ -301,21 +280,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-  }
-
-  .names {
-    position: relative;
-  }
-
-  /* 右の欄の見出しと同じ行に置く */
-  .generate {
-    position: absolute;
-    top: -2px;
-    right: 0;
-  }
-
-  .failure {
-    color: var(--err);
   }
 
   p {

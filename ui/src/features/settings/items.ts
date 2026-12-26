@@ -8,7 +8,7 @@ import type { Translate } from '../../domain/translate.ts';
 import { themeChange, themeChoices } from './theme-choices.ts';
 
 /** 設定の分類 */
-export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'browser' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree';
+export type Page = 'general' | 'appearance' | 'terminal' | 'editor' | 'browser' | 'notifications' | 'shortcuts' | 'plugins' | 'project' | 'worktree' | 'branch';
 
 /** 設定の画面の、見せる所。 */
 export interface Place {
@@ -35,6 +35,7 @@ export const PAGES = {
   plugins: { label: 'settings-page-plugins', icon: 'plug' },
   project: { label: 'settings-page-project', icon: 'folder' },
   worktree: { label: 'settings-page-worktree', icon: 'tree' },
+  branch: { label: 'settings-page-branch', icon: 'branch' },
 } as const satisfies Record<Page, { label: Plain; icon: IconName }>;
 
 /**
@@ -108,11 +109,13 @@ export const ITEMS: [page: Page, label: Plain, key: string, words?: Plain][] = [
   ['project', 'settings-project-icon', 'project icon', 'settings-project-icon-words'],
   ['project', 'settings-project-profile', 'browser profile', 'settings-browser-profile-words'],
   ['project', 'settings-project-automation', 'browser automation', 'settings-browser-automation-words'],
-  ['worktree', 'settings-worktree-base', 'changes.base', 'settings-worktree-base-words'],
   ['worktree', 'settings-worktree-folder', 'worktree.folder', 'settings-worktree-words'],
+  ['worktree', 'settings-naming', 'worktree.naming', 'settings-naming-words'],
   ['worktree', 'settings-worktree-setup', 'worktree.setup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-cleanup', 'worktree.cleanup', 'settings-worktree-words'],
   ['worktree', 'settings-worktree-run', 'worktree.run', 'settings-worktree-words'],
+  ['branch', 'settings-worktree-base', 'changes.base', 'settings-worktree-base-words'],
+  ['branch', 'settings-naming', 'worktree.branch_naming', 'settings-naming-words'],
 ];
 
 export interface Item extends Sought {
@@ -133,8 +136,8 @@ const wordsOf = (key: string, more = '') => `${key} ${key.split(/[._]/).join(' '
 export function itemsOf(t: Translate, plugins: Plugin[], project: number | null, scope: number | null = null): Item[] {
   // 候補が多すぎて、t の型では確かめきれない（キーは、表の型で確かめてある）
   const say = t as (key: Plain) => string;
-  // 作る場所だけは、全体の値もある
-  const ofProject = (page: Page, label: Plain) => page === 'project' || (page === 'worktree' && (label !== 'settings-worktree-folder' || scope !== null));
+  // 作る場所と命名規則には、全体の値もある
+  const ofProject = (page: Page, label: Plain) => page === 'project' || (['worktree', 'branch'].includes(page) && (!['settings-worktree-folder', 'settings-naming'].includes(label) || scope !== null));
   const listed = ITEMS.filter(([page, label]) => !ofProject(page, label) || project !== null);
   const standard = listed.map(([page, label, key, words], i): Item => {
     const name = say(label);

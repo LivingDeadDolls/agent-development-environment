@@ -109,6 +109,7 @@ impl Core {
                     if own.folder.is_empty() {
                         own.folder.clone_from(&config.worktree.folder);
                     }
+                    [own.naming, own.branch_naming] = config.naming(path).map(str::to_owned);
                     let items = worktree_items(&own);
                     let items = items.as_object().into_iter().flatten();
                     all.extend(items.map(|(item, v)| json!({ "key": format!("worktree.{item}"), "value": v })));
@@ -386,13 +387,14 @@ impl Core {
 }
 
 /// 決めていない項目も入れたもの（保存する形には、決めたものしか無い）。
-fn worktree_items(Worktree { folder, setup, run, cleanup }: &Worktree) -> Value {
-    json!({ "folder": folder, "setup": setup, "run": run, "cleanup": cleanup })
+fn worktree_items(Worktree { folder, naming, branch_naming, setup, run, cleanup }: &Worktree) -> Value {
+    json!({ "folder": folder, "naming": naming, "branch_naming": branch_naming, "setup": setup, "run": run, "cleanup": cleanup })
 }
 
-/// プロジェクトごとに決める、worktree の項目の名前。全体の値もあるのは、作る場所だけ。
+/// プロジェクトごとに決める、worktree の項目の名前。全体の値もあるのは、作る場所と、名前の決まり。
 fn own_worktree(key: &str, project: Option<ProjectId>) -> Option<&str> {
-    key.strip_prefix("worktree.").filter(|item| project.is_some() || *item != "folder")
+    key.strip_prefix("worktree.")
+        .filter(|item| project.is_some() || !["folder", "naming", "branch_naming"].contains(item))
 }
 
 fn pointer(key: &str) -> String {

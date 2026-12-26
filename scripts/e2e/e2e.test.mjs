@@ -139,34 +139,24 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   cli(['task', 'open', 3]);
   click('button', '新しいタスク');
   await sees('ワークツリー名');
-  await sees('AI生成');
   type('tree');
-  // 失敗したら、理由を出し、欄は変えない。押しただけでは作られない
-  writeFileSync(join(home, 'bin/no-names'), '');
-  click('button', 'AI生成');
-  await sees('名前を生成できませんでした: not today');
-  rmSync(join(home, 'bin/no-names'));
-  click('button', 'AI生成');
-  await sees('named-tree');
-  await sees('fix/named');
-  await gone('名前を生成できませんでした');
-  shot('名前を生成');
-  assert.equal(rows('task', 'list').length, 4);
-  // 作る前に直せる
+  // 作らないことにしても、欄は残る
+  click('radiobutton', '作成しない');
+  await sees('ワークツリー名');
+  click('radiobutton', '新しく作成');
   click('textfield', 'ワークツリー名');
-  key('right', 'cmd');
-  type('-x');
+  type('own-tree');
   click('textfield', 'タスク');
   key('return');
   await until(() => assert.equal(rows('task', 'list').length, 5));
   const [id, folder] = await made();
-  assert.ok(folder.endsWith('日本語 フォルダ.worktrees/named-tree-x'), folder);
+  assert.ok(folder.endsWith('日本語 フォルダ.worktrees/own-tree'), folder);
   assert.equal(execFileSync('git', ['-C', folder, 'branch', '--show-current'], { encoding: 'utf8' }).trim(), 'fix/named');
   assert.equal(readFileSync(join(folder, '.env'), 'utf8'), 'A=1');
   assert.ok(!existsSync(join(folder, '.other')));
   const tab = await until(() => front(id) ?? assert.fail('タブが無い'));
   cli(['tab', 'send', tab, '--enter', 'pwd; touch new']);
-  await reads(tab, 'worktrees/named-tree-x');
+  await reads(tab, 'worktrees/own-tree');
   await until(() => assert.ok(existsSync(join(folder, 'new'))));
   const ask = async () => {
     menu('AXButton', 'tree');
@@ -190,14 +180,6 @@ test('タスクに worktree を作り、そこで作業し、変更が残って�
   await until(() => assert.equal(rows('task', 'list').length, 4));
   assert.ok(!existsSync(folder));
   assert.equal(git('branch', '--list', 'fix/named'), '', 'フォルダの名前が違っても、作ったブランチは一緒に消える');
-  // 設定でオフにすると、ボタンは出ない
-  cli(['config', 'set', 'plugins.claude.generate_names', 'false']);
-  cli(['task', 'open', 3]);
-  click('button', '新しいタスク');
-  await sees('ワークツリー名');
-  await gone('AI生成');
-  key('escape');
-  cli(['config', 'reset', 'plugins.claude.generate_names']);
   cli(['plugin', 'disable', 'claude']);
 });
 
@@ -267,7 +249,7 @@ test('選んだブランチから、エージェントとモデルを選んで�
     await sees('ワークツリーを作成');
     click('button', 'キャンセル');
     await until(() => assert.equal(rows('task', 'list').length, count));
-    assert.equal(git('branch', '--list', 'slow'), '');
+    assert.equal(git('branch', '--list', 'slow', 'fix/named'), '');
   } finally {
     // 待たせているものを、先へ進める
     writeFileSync(go, '');
@@ -1055,7 +1037,7 @@ async function openFrom(task, ...items) {
   return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
 }
 
-test('会話を分岐し、別のタスクの worktree で任せ、中断した会話だけを元のタブで再開する', async () => {
+test('会話を分岐し、別のタスクの worktree で任せる', async () => {
   cli(['task', 'open', 1]);
   const first = cli(['tab', 'open', '--task', 1]);
   cli(['tab', 'send', first, '--enter', 'mkdir -p sub && cd sub && ~/bin/claude']);
@@ -1078,19 +1060,6 @@ test('会話を分岐し、別のタスクの worktree で任せ、中断した�
   await reads(third, `場所: ${basename(folder)}`);
   await reads(third, '|--|直して');
   assert.equal(front(1), second);
-  // 自分で終えた会話と、動いているものは、開き直さない
-  say(third, 'quit');
-  await idle(third);
-  assert.throws(() => cli(['claude', 'reopen']), /中断した会話はありません/);
-  const stopped = talk(second);
-  cli(['tab', 'send', second, '\x03']);
-  await idle(second);
-  click('popupbutton', '種類を選んでタブを開く');
-  click('menuitem', 'Claude Code のほかの項目');
-  click('menuitem', '中断した会話をすべて再開');
-  await reads(second, `引数: --model|haiku|--resume|${stopped}`);
-  assert.equal(talk(second), stopped);
-  await idle(third);
   for (const tab of [first, second, shell]) cli(['tab', 'close', tab, '--force']);
   cli(['task', 'remove', other]);
   assert.ok(!existsSync(folder));
@@ -1192,16 +1161,9 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   await accounts(same, 'なし');
   await accounts(elsewhere, '.claude-work');
   for (const tab of [same, elsewhere]) cli(['tab', 'close', tab, '--force']);
-  for (const tab of [work, forked]) cli(['tab', 'send', tab, '\x03']);
+  cli(['tab', 'send', work, '\x03']);
   await idle(work);
-  await idle(forked);
   await badge(work, null);
-  click('popupbutton', '種類を選んでタブを開く');
-  click('menuitem', 'Claude Code のほかの項目');
-  click('menuitem', '中断した会話をすべて再開');
-  await accounts(work, '.claude-work', '.claude-work');
-  await badge(work, '仕事');
-  await accounts(forked, 'なし', 'なし');
   // 名前でも、会話の ID だけでも、そのアカウントで開く
   const named = cli(['claude', 'start', '--account', '個人', '直して'], { from: 3 });
   await reads(named, '|--|直して');
@@ -1614,14 +1576,13 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   shot('Codex');
 });
 
-test('Codex の会話も、覚える設定にすると、分岐と、中断した会話の再開が、元のアカウントでできる', async () => {
+test('Codex の会話も、覚える設定にすると、元のアカウントで分岐できる', async () => {
   cli(['config', 'set', 'plugins.codex.accounts', '仕事=~/.codex-work']);
   cli(['task', 'open', 3]);
   const first = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
   await accounts(first, '.codex-work');
   assert.ok(existsSync(join(home, '.codex-work')), '無いフォルダだと、本物は起動しない');
   assert.throws(() => cli(['codex', 'fork', first]), /このタブの会話が分かりません/);
-  assert.throws(() => cli(['codex', 'reopen']), /中断した会話はありません/);
   cli(['config', 'set', 'plugins.codex.remember', 'true']);
   const second = cli(['codex', 'start', '--account', '仕事'], { from: 3 });
   await accounts(second, '.codex-work');
@@ -1634,23 +1595,11 @@ test('Codex の会話も、覚える設定にすると、分岐と、中断し�
   const forked = front(3);
   await reads(forked, `|fork|${talk(second)}`);
   await accounts(forked, '.codex-work');
-  // 自分で終えたものは、開き直さない
-  cli(['tab', 'send', second, '--enter', 'quit']);
-  await idle(second);
-  const stopped = talk(forked);
-  cli(['tab', 'send', forked, '\x03']);
-  await idle(forked);
-  click('popupbutton', '種類を選んでタブを開く');
-  click('menuitem', 'Codex のほかの項目');
-  click('menuitem', '中断した会話をすべて再開');
-  await accounts(forked, '.codex-work', '.codex-work');
-  await reads(forked, `|resume|${stopped}`);
-  await idle(second);
   // 中断した後に、自分で起動した codex（hook を持たない）を、前の会話と取り違えない
   cli(['tab', 'send', forked, '\x03']);
   await idle(forked);
   cli(['tab', 'send', forked, '--enter', '~/bin/codex']);
-  await accounts(forked, '.codex-work', '.codex-work', 'なし');
+  await accounts(forked, '.codex-work', 'なし');
   assert.throws(() => cli(['codex', 'fork', forked]), /このタブの会話が分かりません/);
   for (const tab of [first, second, forked]) cli(['tab', 'close', tab, '--force']);
   for (const item of ['accounts', 'remember']) cli(['config', 'reset', `plugins.codex.${item}`]);

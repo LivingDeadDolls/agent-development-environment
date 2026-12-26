@@ -399,7 +399,7 @@ mod tests {
             settings: [("model".into(), "x".into())].into(),
         };
         let place = task::Place::New { branch: "fix/a".into(), base: "origin/dev".into(), folder: "見本".into() };
-        let plan = Plan { place, launch: Some(launch) };
+        let plan = Plan { place, launch: Some(launch), namer: Some("x".into()) };
         let task = db.add_task(api, "ログインを直す", Some(&plan)).unwrap();
         let folder = "/w/api.worktrees/a";
         let ready = db.add_task(api, "b", Some(&plan)).unwrap();

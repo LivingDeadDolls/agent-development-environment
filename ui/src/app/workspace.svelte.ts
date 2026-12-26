@@ -223,7 +223,7 @@ export class Workspace {
   async addTask(project: number, title: string, plan: Plan): Promise<number> {
     const task = await this.#port.addTask(project, title, plan);
     // 返事は、裏で進み始める前のもの。止まっているように見せない
-    if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : 'fetch';
+    if (task.making) task.making.step ??= plan.place.kind === 'project' ? 'start' : plan.namer ? 'name' : 'fetch';
     // 裏で進んだことが、返事より先に届いて、一覧を読み直していることがある
     if (!this.board.tasks.some(({ id }) => id === task.id)) this.board = { ...this.board, tasks: [...this.board.tasks, task] };
     this.draft = { title: '', link: null };

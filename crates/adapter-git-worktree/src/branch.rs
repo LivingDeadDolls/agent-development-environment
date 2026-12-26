@@ -68,10 +68,13 @@ pub fn existing(project: &Path, name: &str) -> Result<(String, Option<Vec<String
     Ok((branch, Some(make)))
 }
 
+fn is_valid(project: &Path, branch: &str) -> bool {
+    !branch.starts_with('-') && git(project, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok()
+}
+
 /// 新しいブランチに使える名前か。
 pub fn check_new(project: &Path, branch: &str) -> Result<(), WorktreeError> {
-    let valid = git(project, &["check-ref-format", &format!("refs/heads/{branch}")]).is_ok();
-    if !valid || branch.starts_with('-') {
+    if !is_valid(project, branch) {
         return Err(WorktreeError::BranchName(branch.into()));
     }
     if taken(project, branch) { Err(WorktreeError::BranchTaken(branch.into())) } else { Ok(()) }
@@ -79,14 +82,22 @@ pub fn check_new(project: &Path, branch: &str) -> Result<(), WorktreeError> {
 
 /// `text` を元にした、新しく作れるブランチの名前。
 fn near(project: &Path, text: &str, used: impl Fn(&str) -> bool) -> String {
-    let near = slug(text);
+    open(project, slug(text), used)
+}
+
+/// `near` か、それが使われていれば、近い名前。
+fn open(project: &Path, near: String, used: impl Fn(&str) -> bool) -> String {
     let near = if blocked(project, &near) { folder(&near) } else { near };
     free(&near, |name| taken(project, name) || used(name))
 }
 
-/// 名前の案を、そのまま作れる形にする。
+/// 名前の案を、そのまま作れる形にする。使える名前は、書き方を変えない（命名規則で、大文字などを決めてあることがある）。
 pub fn usable(project: &Path, names: &Names, used: impl Fn(&str) -> bool) -> Names {
-    Names { worktree: free(&folder(&slug(&names.worktree)), used), branch: near(project, &names.branch, |_| false) }
+    let Names { worktree, branch } = names;
+    let fits = check_folder(worktree, |_| false).is_ok() && !worktree.contains(char::is_whitespace);
+    let worktree = if fits && !worktree.is_empty() { worktree.clone() } else { folder(&slug(worktree)) };
+    let branch = if is_valid(project, branch) { branch.clone() } else { slug(branch) };
+    Names { worktree: free(&worktree, used), branch: open(project, branch, |_| false) }
 }
 
 /// 新しいフォルダに使える名前か。「.」で始まるものは隠れてしまい、「:」は Finder で「/」に見える。

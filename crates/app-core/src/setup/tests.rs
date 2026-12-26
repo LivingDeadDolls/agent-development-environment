@@ -218,9 +218,17 @@ fn the_commands_are_set_for_one_project() {
         all.as_array().unwrap().iter().filter(ours).map(one).collect::<BTreeMap<_, _>>()
     };
     let all = |run: &str| {
-        [("changes.base", ""), ("worktree.folder", ""), ("worktree.setup", ""), (key, run), ("worktree.cleanup", "")]
-            .map(|(k, v)| (k.into(), v.into()))
-            .into()
+        let mut all = BTreeMap::from([(key.to_owned(), run.to_owned())]);
+        let blank = [
+            "changes.base",
+            "worktree.folder",
+            "worktree.naming",
+            "worktree.branch_naming",
+            "worktree.setup",
+            "worktree.cleanup",
+        ];
+        all.extend(blank.map(|key| (key.into(), String::new())));
+        all
     };
     assert_eq!(listed(), all("ask"));
     run("config.reset", json!({ "key": key, "project": app.project })).unwrap();

@@ -279,7 +279,8 @@ impl Core {
                     })
                 };
                 let launch = new.agent.map(start).transpose()?;
-                let (task, preparing) = self.new_task_by(project, &new.title, Plan { place, launch }, by)?;
+                let (task, preparing) =
+                    self.new_task_by(project, &new.title, Plan { place, launch, namer: None }, by)?;
                 self.tell(Change::Board);
                 let failed = new.wait && preparing.is_some_and(|preparing| !ended_well(&preparing));
                 let asked = Asked { by: by.clone(), tab: new.tab, wait: new.wait };

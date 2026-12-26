@@ -2,7 +2,7 @@
 :root {
   --small: 11px;
   --middle: 12px;
-  --mono: 11.5px/1.55 Menlo, monospace;
+  --mono: 11.5px/1.55 'SF Mono', Menlo, Monaco, monospace;
 }
 
 * {

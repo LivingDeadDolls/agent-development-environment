@@ -52,6 +52,7 @@ settings-page-notifications = Notifications
 settings-page-plugins = Plugins
 settings-page-project = Project
 settings-page-worktree = Worktree
+settings-page-branch = Branch
 settings-group-app = App
 settings-group-more = Extensions
 settings-group-project = Project
@@ -190,6 +191,11 @@ settings-worktree-base-words = start compare main develop
 settings-worktree-folder = Location
 settings-worktree-folder-detail = Kept in a folder for each project. If not set, they go next to the project.
 settings-worktree-folder-example = e.g. ~/worktrees, ../worktrees
+settings-naming = Naming rules
+settings-naming-detail = Used when AI generates names.
+settings-naming-words = name rule AI generate
+settings-naming-worktree-example = e.g. 3-5 lowercase words joined with hyphens
+settings-naming-branch-example = e.g. Start with feat/, fix/, or chore/
 settings-worktree-setup = Setup command
 settings-worktree-setup-detail = Runs after a worktree is created. If not set, .worktreesetup is used.
 settings-worktree-run = Run setup
@@ -364,9 +370,6 @@ task-branch = Branch name (optional)
 task-branch-example = e.g. fix/login-redirect
 task-folder = Worktree name (optional)
 task-folder-example = e.g. fix-login-redirect
-task-names-generate = AI Generate
-task-names-generating = Generating…
-task-names-by = Name the worktree and branch with { $name }
 task-create = Create
 task-creating = Creating…
 task-open = Open
@@ -381,6 +384,7 @@ task-branch-used = This branch is already used by the task “{ $task }”.
 task-making = Getting “{ $task }” ready
 task-making-stopped = Couldn’t get “{ $task }” ready
 task-making-interrupted = It stopped partway because the app was quit
+task-step-name = Generate names
 task-step-fetch = Fetch the latest commits
 task-step-create = Create the worktree
 task-step-start = Start { $agent }
@@ -1189,7 +1193,8 @@ cli-usage =
     browser open means the current task (tab list and browser list show the tabs of every task), [folder] means the
     current folder,
     and --project of task add means the project of the current folder.
-    --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.folder, worktree.setup,
+    --project of the config commands sets a value for that project only (for plugin settings, changes.base, worktree.folder,
+    worktree.naming, worktree.branch_naming, worktree.setup,
     worktree.run, worktree.cleanup, browser.profile and browser.automation).
     To make a theme, set themes.<name> to JSON with title, base (light or dark), and colors.
     To change a shortcut, set shortcuts.<action> or shortcuts.<plugin>.<action> to keys such as cmd+shift+t. Set it to ""
@@ -1330,8 +1335,6 @@ error-cleanup-refused = { $file } must be allowed in the app before it can run. 
 error-worktree-unavailable = Can’t create a worktree. The folder isn’t managed by Git, or it has no commits yet.
 error-worktree-branch-name = The branch name has characters that can’t be used: { $branch }
 error-worktree-branch-taken = This branch name is already in use: { $branch }
-error-names-failed = Couldn’t generate names: { $detail }
-error-names-late = Couldn’t generate names because there was no reply in time
 error-import-failed = Couldn’t import: { $detail }
 error-import-late = Couldn’t import because there was no reply in time
 error-worktree-place = Can’t use the location for worktrees: { $folder }

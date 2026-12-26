@@ -70,4 +70,8 @@
   input:focus {
     border-color: var(--focus);
   }
+
+  .box:has(:disabled) {
+    opacity: 0.4;
+  }
 </style>

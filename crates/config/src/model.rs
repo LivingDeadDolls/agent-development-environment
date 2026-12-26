@@ -61,15 +61,24 @@ pub struct Project {
 pub struct Worktrees {
     /// 作る場所。絶対パスか、`~/` で始まるか、プロジェクトのフォルダから見たパス。空なら、リポジトリの隣
     pub folder: String,
+    /// 名前を生成するときに従う決まり（文章）。空なら、決めない
+    pub naming: String,
+    /// 同じく、ブランチのもの
+    pub branch_naming: String,
 }
 
-/// タスクの worktree を作る場所と、作ったときと消す前に動かすもの。
+/// タスクの worktree を作る場所と、名前の決まりと、作ったときと消す前に動かすもの。
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Worktree {
     /// 作る場所（`Worktrees::folder` と同じ書き方）。空なら、全体のもの
     #[serde(skip_serializing_if = "usual")]
     pub folder: String,
+    /// `Worktrees::naming` と同じ。空なら、全体のもの
+    #[serde(skip_serializing_if = "usual")]
+    pub naming: String,
+    #[serde(skip_serializing_if = "usual")]
+    pub branch_naming: String,
     /// 作ったときのコマンド。空なら、リポジトリの `.worktreesetup` と `.worktreecleanup` を使う
     #[serde(skip_serializing_if = "usual")]
     pub setup: String,
@@ -462,6 +471,15 @@ impl Config {
         self.shortcuts.extend(value.map(|value| (name.to_owned(), value)));
     }
 
+    /// `project` で、ワークツリー名とブランチ名を生成するときに従う決まり。決めていなければ空。
+    pub fn naming(&self, project: &str) -> [&str; 2] {
+        let all = &self.worktree;
+        let own = self.projects.get(project).map(|own| &own.worktree);
+        let own = own.map_or([""; 2], |own| [&own.naming, &own.branch_naming]);
+        let [name, branch] = own;
+        [if name.is_empty() { &all.naming } else { name }, if branch.is_empty() { &all.branch_naming } else { branch }]
+    }
+
     /// `project` の worktree を作る場所。決めていなければ None。
     pub fn worktree_folder(&self, project: &Path, home: &Path) -> Option<PathBuf> {
         let own = project.to_str().and_then(|path| self.projects.get(path)).map(|own| &own.worktree.folder);
@@ -503,11 +521,11 @@ impl Config {
             font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
             *font = font.trim().into();
         }
-        self.worktree.folder = self.worktree.folder.trim().into();
+        let Worktrees { folder, naming, branch_naming } = &mut self.worktree;
+        [folder, naming, branch_naming].into_iter().for_each(|text| *text = text.trim().into());
         for Project { worktree, .. } in self.projects.values_mut() {
-            worktree.folder = worktree.folder.trim().into();
-            worktree.setup = worktree.setup.trim().into();
-            worktree.cleanup = worktree.cleanup.trim().into();
+            let Worktree { folder, naming, branch_naming, setup, cleanup, run: _ } = worktree;
+            [folder, naming, branch_naming, setup, cleanup].into_iter().for_each(|text| *text = text.trim().into());
         }
         self
     }

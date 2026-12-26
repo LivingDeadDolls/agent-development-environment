@@ -177,6 +177,9 @@ mod tests {
         config.projects.insert("/w/web".into(), Project { worktree, ..Project::default() });
         assert_eq!(at(&config), Some("/w/web/own".into()));
         assert_eq!(config.worktree_folder("/w/api".as_ref(), "/me".as_ref()), Some("/w/api/~x".into()));
+        config.worktree.naming = "all".into();
+        config.projects.get_mut("/w/web").unwrap().worktree.branch_naming = "own".into();
+        assert_eq!([config.naming("/w/web"), config.naming("/w/api")], [["all", "own"], ["all", ""]]);
     }
 
     impl ConfigFile for Memory {
@@ -283,7 +286,13 @@ mod tests {
     fn only_the_decided_commands_of_a_project_are_written() {
         let (settings, file) = settings("");
         let mut config = settings.get().unwrap();
-        let worktree = Worktree { folder: " ".into(), setup: " make deps ".into(), run: Run::Ask, cleanup: " ".into() };
+        let worktree = Worktree {
+            folder: " ".into(),
+            setup: " make deps ".into(),
+            run: Run::Ask,
+            cleanup: " ".into(),
+            ..Worktree::default()
+        };
         config.projects.insert("/w/web".into(), Project { worktree, ..Project::default() });
         let saved = settings.save(config).unwrap();
         assert_eq!(file.read().unwrap(), "[projects.\"/w/web\".worktree]\nsetup = \"make deps\"\nrun = \"ask\"\n");

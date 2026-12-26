@@ -313,7 +313,9 @@ fn the_folder_can_have_a_name_of_its_own() {
         let names = Names { worktree: worktree.into(), branch: branch.into() };
         trees.usable(&project, names).map(|names| [names.worktree, names.branch])
     };
-    assert_eq!(usable("B/ C!", "Fix/A"), Ok(["b-c".into(), "fix/a-2".into()]));
+    assert_eq!(usable("B/ C!", "Fix A!"), Ok(["b-c".into(), "fix-a".into()]));
+    assert_eq!(usable("ABC_1", "PROJ-1/New_Page"), Ok(["ABC_1".into(), "PROJ-1/New_Page".into()]));
+    assert_eq!(usable("x", "fix/a"), Ok(["x".into(), "fix/a-2".into()]));
     std::fs::create_dir(own.with_file_name("b-c")).unwrap();
     assert_eq!(usable("b c", "feat/z"), Ok(["b-c-2".into(), "feat/z".into()]));
     // フォルダの名前が違っても、作ったブランチは一緒に消える

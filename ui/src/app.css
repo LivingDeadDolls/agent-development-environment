@@ -1,8 +1,8 @@
 /* 見た目の値は、ここの変数だけを使う（直に書くと検査で落ちる）。合うものが無いときは、似た値が無いことを確かめてから足す */
 :root {
   color-scheme: light dark;
-  /* ターミナルとコード。日本語は指定せず、macOS に任せる */
-  --mono: 'SF Mono', Menlo, Monaco, monospace;
+  /* ターミナルとコード。--own-mono は、設定で選んだもの（App.svelte）。日本語は指定せず、macOS に任せる */
+  --mono: var(--own-mono,) 'SF Mono', Menlo, Monaco, monospace;
   --bg: light-dark(#f6f7f9, #0f1216);
   --panel: light-dark(#ffffff, #151a20);
   --raised: light-dark(#eef1f4, #1c232b);

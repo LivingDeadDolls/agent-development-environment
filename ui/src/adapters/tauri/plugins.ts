@@ -20,7 +20,6 @@ export const tauriPlugins: PluginPort = {
   act: (plugin, page, action, row, text) => run('plugin.page', { plugin, page, action, row, text }),
   cancelOnPage: (plugin, page) => run('plugin.page', { plugin, page, action: 'cancel' }),
   namers: (project) => invoke('namers', { project }),
-  generateNames: (project, plugin, title) => invoke('generate_names', { project, plugin, title }),
   importables: (project, plugin, words) => invoke('importables', { project, plugin, words }),
   linkImport: (task, plugin, { value, title }) => invoke('link_import', { task, plugin, value, title }),
   run: (plugin, command, task, args) => run(`${plugin}.${command}`, { task, args }),

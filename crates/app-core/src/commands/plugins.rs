@@ -31,7 +31,7 @@ const LANGUAGE: &str = "TASK_LANGUAGE";
 /// 取り込めるものの一覧と、紐付けを待つ時間。
 const IMPORTING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 30 });
 /// 名前が付くのを待つ時間。
-const NAMING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
+const NAMING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 20 });
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -302,28 +302,25 @@ impl Core {
         Ok(config.plugins.enabled.iter().filter(able).cloned().collect())
     }
 
-    /// タスクの名前から、ワークツリー名とブランチ名を付けてもらう。返すものは、そのまま作れる名前。
-    pub fn generate_names(&self, project: ProjectId, plugin: &str, title: &str) -> Result<Names, Message> {
-        if !self.namers(project)?.iter().any(|id| id == plugin) {
-            return Err(phrases::error_plugin_off(Arg::Text(plugin.into())));
-        }
-        let failed = |detail: String| {
-            log::warn!("{plugin} could not name a task: {detail}");
-            phrases::error_names_failed(Arg::Text(detail))
-        };
-        let path = self.project_path(project)?;
+    /// タスクの名前から、ワークツリー名とブランチ名を付けてもらう。命名規則を決めてあれば、従わせる。返すものは、そのまま作れる名前。
+    /// 付けられなければ None（理由は、記録に残す）。
+    pub(crate) fn generate_names(&self, project: ProjectId, plugin: &str, title: &str) -> Option<Names> {
+        let on = |all: Vec<String>| all.iter().any(|id| id == plugin);
+        let path = self.namers(project).is_ok_and(on).then(|| self.project_path(project).ok())??;
         let run = |manifest: &Manifest| manifest.names.as_ref().map(|names| names.run.clone());
         let found = self.scripts(&path, None, |id, manifest| run(manifest).filter(|_| id == plugin)).into_iter().next();
-        let (script, folder, env) = found.ok_or_else(|| unknown(plugin))?;
-        let start = Instant::now();
-        let said = adapter_plugin_folder::read_within(NAMING, &script, &[title.trim()], &folder, &env);
-        let said =
-            said.map_err(|detail| if start.elapsed() < NAMING { failed(detail) } else { phrases::error_names_late() })?;
+        let (script, folder, env) = found?;
+        let config = self.config_now().ok()?;
+        let [for_folder, for_branch] = config.naming(&path);
+        let args = [title.trim(), for_folder, for_branch];
+        let said = adapter_plugin_folder::read_within(NAMING, &script, &args, &folder, &env);
+        let said = said.inspect_err(|why| log::warn!("{plugin} could not name a task: {why}")).ok()?;
         let mut lines = said.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned);
         let (Some(worktree), Some(branch), None) = (lines.next(), lines.next(), lines.next()) else {
-            return Err(failed(said));
+            log::warn!("{plugin} could not name a task: {said}");
+            return None;
         };
-        self.tasks()?.usable_names(project, Names { worktree, branch }).map_err(task_error)
+        self.tasks().ok()?.usable_names(project, Names { worktree, branch }).ok()
     }
 
     /// `[import]` のファイルを、決まった引数で動かし、出力を返す。

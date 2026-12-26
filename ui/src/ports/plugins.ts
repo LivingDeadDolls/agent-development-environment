@@ -1,4 +1,3 @@
-import type { Names } from '../domain/workspace.ts';
 import type { Importable, PageRow, Plugin, PluginChoice, SettingGroup, SettingValue } from '../domain/plugin.ts';
 
 /** プラグイン。失敗したら Message で reject する。 */
@@ -21,8 +20,6 @@ export interface PluginPort {
   cancelOnPage(plugin: string, page: string): Promise<void>;
   /** 新しいタスクの名前を生成できるもの（設定でオフにしたものは除く） */
   namers(project: number): Promise<string[]>;
-  /** タスクの名前から、ワークツリー名とブランチ名を付けてもらう。終わるまで待つ */
-  generateNames(project: number, plugin: string, title: string): Promise<Names>;
   /** 新しいタスクに取り込めるもの。words が空なら、新しいもの */
   importables(project: number, plugin: string, words: string): Promise<Importable[]>;
   /** 取り込んだものを、できたタスクに紐付ける */

@@ -1,6 +1,6 @@
 #!/bin/sh
 # 設定と引数を付けて、新しいタブで codex を動かし、タブの番号を出す。
-# FOLDER があれば、そのフォルダで動かす。INTO があれば、新しいタブではなく、そのタブで動かす
+# FOLDER があれば、そのフォルダで動かす
 set -eu
 . "$(dirname "$0")/accounts.sh"
 # 打ち込む文字にするので、シェルに特別な意味で読まれないように囲む。囲むと ~ が効かないので、パスは先に直す（home）
@@ -38,10 +38,10 @@ fi
 [ $# = 0 ] || command="$command $(quote "$@")"
 [ -z "${FOLDER-}" ] || command="cd $(quote "$FOLDER") && $command"
 
-tab=${INTO:-$("$TASK_CLI" tab open)}
+tab=$("$TASK_CLI" tab open)
 # 打ち込む前に、前に出す。シェルの起動を待つ間に、ほかのタスクへ移った利用者を引き戻さない。
 # 中のターミナルから呼ばれたときは、使っているタブを前に出したままにする。ほかのエージェントが呼んだときに替えると、打っている続きが新しいタブに入る
-[ -n "${TASK_TAB-}${INTO-}" ] || "$TASK_CLI" tab focus "$tab"
+[ -n "${TASK_TAB-}" ] || "$TASK_CLI" tab focus "$tab"
 # 先に打たれていた文字を、⌃U で消す。残すと、コマンドの前に混ざって動かない
 "$TASK_CLI" tab send "$tab" "$(printf '\025')$command" --enter
 show_account "$tab" "$dir"

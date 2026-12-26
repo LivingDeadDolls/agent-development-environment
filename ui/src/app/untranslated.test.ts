@@ -97,6 +97,7 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   const making = (making: object, folder: string | null = null) => draw({ board: { ...board, tasks: [{ ...board.tasks[0], folder, making: { plan: { place: { kind: 'project' }, launch: null }, step: null, error: null, ...making } }] }, task: 2 });
   const fresh = { place: { kind: 'new', branch: '', base: '' }, launch: { command: '1.2', prompt: '' } };
   assert.match(await making({ plan: fresh, step: 'create' }), /⟦task-making⟧.*⟦task-step-fetch⟧.*⟦tab-working⟧.*⟦task-step-create⟧.*⟦task-step-start⟧.*⟦dialog-cancel⟧.*⟦panel-making⟧/s);
+  assert.match(await making({ plan: { ...fresh, namer: '1' }, step: 'name' }), /⟦tab-working⟧.*⟦task-step-name⟧.*⟦task-step-fetch⟧/s);
   assert.match(await making({ plan: { ...fresh, place: { kind: 'project' } }, step: 'start' }, '/3'), /⟦task-step-create⟧.*⟦task-step-start⟧.*⟦task-skip-start⟧/s);
   assert.match(await making({ plan: fresh, error: { key: 'error-worktree-failed' } }), /⟦task-making-stopped⟧.*⟦error-worktree-failed⟧.*⟦task-remove-submit⟧.*⟦task-skip-worktree⟧.*⟦task-retry⟧/s);
   assert.match(await making({}), /⟦task-making-interrupted⟧.*⟦task-skip-start⟧/s);
@@ -146,8 +147,8 @@ test('画面の文字がすべて文言の表から来ている', async () => {
   assert.match(await shortcut({ waiting: true }), /⟦settings-shortcut-press⟧/);
   // 画面にある項目が、探す表に全部ある。プラグインの行（数字の名前）は、表ではなく、プラグインから作る
   const { ITEMS } = await vite.ssrLoadModule('/src/features/settings/items.ts');
-  for (const page of ['general', 'appearance', 'terminal', 'browser', 'notifications', 'plugins', 'project', 'worktree']) {
-    const html = await (['project', 'worktree'].includes(page) ? projectPage(null, page) : settingsPage(page));
+  for (const page of ['general', 'appearance', 'terminal', 'browser', 'notifications', 'plugins', 'project', 'worktree', 'branch']) {
+    const html = await (['project', 'worktree', 'branch'].includes(page) ? projectPage(null, page) : settingsPage(page));
     const drawn = [...html.matchAll(/data-item="⟦([^⟧]*)⟧"/g)].map(([, key]) => key);
     const listed = ITEMS.filter(([of]: string[]) => of === page).map(([, label]: string[]) => label);
     assert.deepEqual([drawn.filter((key) => !listed.includes(key)), listed.filter((key: string) => !drawn.includes(key))], [[], []], `設定の「${page}」の項目が、ui/src/features/settings/items.ts の表と違う（左: 表に無い。1 行足す / 右: 画面に無い。消す）`);

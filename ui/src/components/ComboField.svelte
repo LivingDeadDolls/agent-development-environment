@@ -29,8 +29,9 @@
     onopen?: () => void;
     note?: string;
     loading?: boolean;
+    disabled?: boolean;
   }
-  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note, loading = false }: Props = $props();
+  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note, loading = false, disabled = false }: Props = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -102,6 +103,7 @@
       bind:this={input}
       bind:value
       {placeholder}
+      {disabled}
       role="combobox"
       aria-autocomplete="list"
       aria-expanded={open}
@@ -194,6 +196,10 @@
 
   input:focus {
     border-color: var(--focus);
+  }
+
+  .box:has(:disabled) {
+    opacity: 0.4;
   }
 
   /* ValueField とそろえる */

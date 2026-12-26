@@ -35,13 +35,6 @@ export interface TaskChange {
 /** 新しいタスクで作業する所。項目の説明は crates/task/src/making.rs の Place */
 export type Place = { kind: 'project' } | { kind: 'new'; branch: string; base: string; folder?: string } | { kind: 'existing'; branch: string; folder?: string };
 
-/** 新しい worktree に付ける名前 */
-export interface Names {
-  /** フォルダの名前 */
-  worktree: string;
-  branch: string;
-}
-
 /** 作業する所ができたら始めるもの */
 export interface Launch {
   /** プラグインのコマンド（<プラグイン>.<コマンド>） */
@@ -56,12 +49,14 @@ export interface Launch {
 export interface Plan {
   place: Place;
   launch: Launch | null;
+  /** 空けてある名前（place の branch と folder）を付けるプラグイン。無ければ、いつもの付け方にする */
+  namer?: string;
 }
 
 export interface Making {
   plan: Plan;
-  /** 今していること（起点を取りに行く、worktree を作る、決めてあるものを始める）。止まっていれば null */
-  step: 'fetch' | 'create' | 'start' | null;
+  /** 今していること（名前を付ける、起点を取りに行く、worktree を作る、決めてあるものを始める）。止まっていれば null */
+  step: 'name' | 'fetch' | 'create' | 'start' | null;
   /** 止まった理由。途中でアプリを終えたのなら、無い */
   error: Message | null;
 }

@@ -121,7 +121,7 @@
     max-width: 180px;
     overflow: hidden;
     color: var(--muted);
-    font-family: ui-monospace, Menlo, monospace;
+    font-family: var(--mono);
     font-size: var(--text-s);
     text-overflow: ellipsis;
     white-space: nowrap;

@@ -4,7 +4,7 @@ version = "1.0.0"
 detail = { ja = "Codex をタブで開きます。", en = "Opens Codex in a tab." }
 programs = ["codex"]
 
-# 「新しいタスク」で、名前を生成するボタン
+# 新しいタスクで、空けてあるワークツリー名とブランチ名を付ける
 [names]
 run = "./names.sh"
 setting = "generate_names"
@@ -28,12 +28,6 @@ choices = "config_dir"
 id = "resume"
 title = { ja = "会話を再開", en = "Resume a Conversation" }
 run = "./resume.sh"
-menu = "tab-new"
-
-[[commands]]
-id = "reopen"
-title = { ja = "中断した会話をすべて再開", en = "Resume All Interrupted Conversations" }
-run = "./reopen.sh"
 menu = "tab-new"
 
 [[commands]]
@@ -146,13 +140,13 @@ default = true
 [[settings]]
 key = "remember"
 title = { ja = "会話をタブごとに記憶", en = "Remember conversations per tab" }
-detail = { ja = "会話の分岐と再開に使用します。初回は、Codex の確認が表示されます。", en = "For forking and for resuming interrupted conversations. Codex asks you to review it first." }
+detail = { ja = "会話の分岐に使用します。初回は、Codex の確認が表示されます。", en = "For forking conversations. Codex asks you to review it first." }
 default = false
 
 [[settings]]
 key = "generate_names"
 title = { ja = "AI生成", en = "Generate names with AI" }
-detail = { ja = "「新しいタスク」に、ワークツリー名とブランチ名の生成ボタンを表示します。", en = "Shows a button in New Task that names the worktree and branch." }
+detail = { ja = "ワークツリー名とブランチ名が未入力のときに、タスク名から生成します。", en = "Names the worktree and branch from the task when they’re left blank." }
 default = true
 project = true
 

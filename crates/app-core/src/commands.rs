@@ -499,15 +499,19 @@ mod tests {
         let namer = |body: &str| {
             std::fs::write(plugin.join("go.sh"), format!("#!/bin/sh\n{body}")).unwrap();
             let named = core.generate_names(of, "x", " n ");
-            named.map(|names| [names.worktree, names.branch]).map_err(|e| e.key)
+            named.map(|names| [names.worktree, names.branch])
         };
         assert_eq!(core.namers(of).unwrap(), ["x"]);
-        assert_eq!(namer("echo \"Fix/A\"; echo \"$PLUGIN_WORD/$1 x\""), Ok(["fix-a-2".into(), "own/n-x".into()]));
-        assert_eq!(namer("echo a; echo fix/a"), Ok(["a".into(), "fix/a-2".into()]));
-        assert_eq!([namer("echo no >&2; exit 1"), namer("echo a")], [(); 2].map(|()| Err("error-names-failed".into())));
-        assert_eq!(namer("sleep 60"), Err("error-names-late".into()));
+        assert_eq!(namer("echo \"Fix/A\"; echo \"$PLUGIN_WORD/$1 x\""), Some(["fix-a-2".into(), "own/n-x".into()]));
+        assert_eq!(namer("echo a; echo fix/a"), Some(["a".into(), "fix/a-2".into()]));
+        assert_eq!([namer("echo no >&2; exit 1"), namer("echo a")], [None, None]);
+        assert_eq!(namer("sleep 60"), None, "待ちきれない");
+        // 命名規則は、プロジェクトのもの、無ければ全体のものを渡す
+        run("config.set", json!({ "key": "worktree.naming", "value": "R1" })).unwrap();
+        run("config.set", json!({ "key": "worktree.branch_naming", "value": "R_2", "project": project })).unwrap();
+        assert_eq!(namer("echo \"$2\"; echo \"$3\""), Some(["R1".into(), "R_2".into()]), "使える名前なら、変えない");
         run("config.set", json!({ "key": "plugins.x.ai", "value": "false", "project": project })).unwrap();
-        assert_eq!((core.namers(of).unwrap().len(), namer("echo a; echo b")), (0, Err("error-plugin-off".into())));
+        assert_eq!((core.namers(of).unwrap().len(), namer("echo a; echo b")), (0, None));
         // 取り込む口は、プロジェクトのフォルダで探し、できたタスクの番号を付けて紐付ける。オフのプラグインは動かさない
         let import = "[import]\ntitle = 'I'\nrun = 'go.sh'\n";
         std::fs::write(plugin.join("plugin.toml"), format!("{manifest}{import}")).unwrap();

@@ -162,6 +162,7 @@ impl Core {
 
     fn make(&self, task: TaskId, maker: &mut Maker, asked: &Asked) -> Result<bool, Message> {
         let settled = maker.plan.place == Place::Project;
+        self.name(maker);
         let Finished { stale, incomplete } = maker.make_worktree(|| self.tell(Change::Board)).map_err(task_error)?;
         if stale || incomplete {
             self.tell(Change::Made { stale, incomplete });
@@ -179,6 +180,26 @@ impl Core {
         }
         maker.finish().map_err(task_error)?;
         Ok(unprepared)
+    }
+
+    /// 空けてある名前を、プラグインに付けてもらう。付けられなければ、いつもの付け方にする。
+    fn name(&self, maker: &mut Maker) {
+        let Some(namer) = maker.plan.namer.take() else { return };
+        let Task { project, title, .. } = maker.task();
+        let named = self.generate_names(*project, &namer, title);
+        let mut unused = String::new();
+        let (branch, folder) = match &mut maker.plan.place {
+            Place::New { branch, folder, .. } => (branch, folder),
+            Place::Existing { folder, .. } => (&mut unused, folder),
+            Place::Project => return,
+        };
+        if let Some(names) = named {
+            let fill = |own: &mut String, named| own.trim().is_empty().then(|| *own = named);
+            fill(folder, names.worktree);
+            fill(branch, names.branch);
+        }
+        maker.named();
+        self.tell(Change::Board);
     }
 
     /// 決めてあるものを始める前に、タブを片付ける。初めからあるものは、まだ誰も使っていない。やり直しなら、前に始めかけたもの。
@@ -232,7 +253,7 @@ impl Core {
     pub fn add_task(&self, project: ProjectId, title: &str, worktree: Option<&str>) -> Result<Added, Message> {
         let place = |branch: &str| Place::New { branch: branch.into(), base: String::new(), folder: String::new() };
         let place = worktree.map(place).unwrap_or_default();
-        let id = self.new_task(project, title, Plan { place, launch: None })?.id;
+        let id = self.new_task(project, title, Plan { place, ..Plan::default() })?.id;
         self.make_task(id)?;
         let task = self.board()?.tasks.into_iter().find(|task| task.id == id);
         Ok(Added { task: task.expect("足したばかり") })
@@ -314,7 +335,7 @@ mod tests {
                 prompt: prompt.into(),
                 settings: [("word".into(), "own".into())].into(),
             });
-            self.core.new_task(self.project, title, Plan { place, launch }).unwrap().id
+            self.core.new_task(self.project, title, Plan { place, launch, namer: None }).unwrap().id
         }
 
         /// 状態の印の出ているタスク。
@@ -361,6 +382,31 @@ mod tests {
         room.core.make_task(plain).unwrap();
         let ran = std::fs::read_to_string(room.ran()).unwrap();
         assert!(ran.ends_with(&format!("\n{}|own|{}\n", plain.0, room.web().display())), "{ran}");
+    }
+
+    #[test]
+    fn names_left_blank_are_filled_by_a_plugin_or_the_usual_way() {
+        let room = Room::new();
+        let at = room.data.path().join("plugins/x/plugin.toml");
+        let more = "[[settings]]\nkey = 'ai'\ntitle = 'A'\ndefault = true\n[names]\nrun = 'go.sh'\nsetting = 'ai'\n";
+        std::fs::write(&at, std::fs::read_to_string(&at).unwrap() + more).unwrap();
+        let make = |title: &str, branch: &str, folder: &str| {
+            let place = Place::New { branch: branch.into(), base: String::new(), folder: folder.into() };
+            let plan = Plan { place, launch: None, namer: Some("x".into()) };
+            let task = room.core.new_task(room.project, title, plan).unwrap().id;
+            room.core.make_task(task).unwrap();
+            let folder = PathBuf::from(room.task(task).folder.unwrap());
+            let branch =
+                Command::new("git").arg("-C").arg(&folder).args(["branch", "--show-current"]).output().unwrap();
+            let name = folder.file_name().unwrap().to_str().unwrap().to_owned();
+            [name, String::from_utf8(branch.stdout).unwrap().trim().to_owned()]
+        };
+        room.script("echo ai-tree; echo ai/branch");
+        assert_eq!(make("a", "", ""), ["ai-tree", "ai/branch"]);
+        assert_eq!(make("b", "own/b", " "), ["ai-tree-2", "own/b"], "入力したものは変えない");
+        assert_eq!(make("c", "", "own"), ["own", "ai/branch-2"]);
+        room.script("exit 1");
+        assert_eq!(make("usual one", "", ""), ["usual-one", "usual-one"], "付けられなければ、タスクの名前から");
     }
 
     #[test]

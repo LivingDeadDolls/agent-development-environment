@@ -523,7 +523,7 @@ mod tests {
     /// worktree を、作り終わるまで。`branch` が空なら、名前から付ける。
     pub(crate) fn add_made(t: &Tasks, project: ProjectId, title: &str, branch: &str) -> Task {
         let place = Place::New { branch: branch.into(), base: String::new(), folder: String::new() };
-        let task = t.add_task(project, title, Plan { place, launch: None }).unwrap().id;
+        let task = t.add_task(project, title, Plan { place, ..Plan::default() }).unwrap().id;
         t.make(task).unwrap().unwrap().make_worktree(|| {}).unwrap();
         t.board().unwrap().tasks.into_iter().find(|t| t.id == task).unwrap()
     }

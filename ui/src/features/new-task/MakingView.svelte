@@ -19,6 +19,7 @@
   const agent = $derived(plugins.starters.find(({ command }) => command === plan.launch?.command)?.title ?? plan.launch?.command ?? '');
   // 作り終えた worktree は、残っていることには無い
   const steps = $derived([
+    ...(homeless && plan.namer ? ([['name', t('task-step-name')]] as const) : []),
     ...(homeless || folder !== null ? ([['fetch', t('task-step-fetch')], ['create', t('task-step-create')]] as const) : []),
     ...(plan.launch ? ([['start', t('task-step-start', { agent })]] as const) : []),
   ]);

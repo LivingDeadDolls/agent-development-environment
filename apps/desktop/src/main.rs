@@ -191,7 +191,6 @@ fn main() {
             commands::fetch_branches,
             commands::prepare_worktree,
             commands::namers,
-            commands::generate_names,
             commands::importables,
             commands::link_import,
             commands::add_task,

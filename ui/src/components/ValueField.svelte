@@ -1,15 +1,15 @@
 <script lang="ts">
   import type { HTMLInputAttributes } from 'svelte/elements';
 
-  /** 行の右端に置く、小さな入力欄。label は読み上げの名前。code は、シェルで動かす文字を打つ、幅いっぱいの欄（見た目は CodeBlock と同じ）。打ち終えると commit が呼ばれ、終わったら、そのときの value に合わせ直す（直されることがある）。 */
+  /** 行の右端に置く、小さな入力欄。label は読み上げの名前。wide は、コマンドなど、長いものを打つ、幅いっぱいの欄。打ち終えると commit が呼ばれ、終わったら、そのときの value に合わせ直す（直されることがある）。 */
   interface Props extends Omit<HTMLInputAttributes, 'class' | 'style' | 'title' | 'aria-label' | 'value' | 'onchange'> {
     label: string;
     value: string | number;
     unit?: string;
-    code?: boolean;
+    wide?: boolean;
     commit: (text: string) => Promise<void>;
   }
-  let { label, value, unit, code = false, commit, type = 'text', placeholder, ...rest }: Props = $props();
+  let { label, value, unit, wide = false, commit, type = 'text', placeholder, ...rest }: Props = $props();
   /** 数だけの欄は狭くする。placeholder が文（「全体の設定に従う（…）」など）なら、狭いと読めない */
   const narrow = $derived(type === 'number' && !/\D/.test(placeholder ?? ''));
   /** 保存を待っている数。待つ間に変えた続きを、前の値に戻さない */
@@ -25,7 +25,7 @@
 </script>
 
 <!-- 打ったとおりに入れる（macOS は、先頭を大文字にしたり綴りを直したりする） -->
-<input {type} class={{ code, narrow }} {placeholder} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
+<input {type} class={{ wide, narrow }} {placeholder} aria-label={label} value={waiting ? typed : value} {onchange} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck={false} {...rest} />
 {#if unit}<span>{unit}</span>{/if}
 
 <style>
@@ -43,10 +43,9 @@
     font-size: var(--text-m);
   }
 
-  .code {
+  .wide {
     width: 100%;
     padding: var(--space-2) var(--space-3);
-    font-family: ui-monospace, Menlo, monospace;
   }
 
   /* 入力済みに見えないように（WebKit の既定は、文字とほとんど同じ明るさ） */
@@ -62,7 +61,6 @@
   .narrow {
     width: 72px;
   }
-
 
   input:disabled {
     opacity: 0.4;

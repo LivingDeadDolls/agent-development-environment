@@ -60,6 +60,9 @@ pub struct Launch {
 pub struct Plan {
     pub place: Place,
     pub launch: Option<Launch>,
+    /// 空けてある名前（`Place` の `branch` と `folder`）を付けるプラグイン。無ければ、いつもの付け方にする
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub namer: Option<String>,
 }
 
 impl Plan {
@@ -70,7 +73,7 @@ impl Plan {
     /// 次にすることを、しないことにする。worktree なら、プロジェクトのフォルダで作業する。
     pub(crate) fn skip(self) -> Self {
         let launch = self.launch.filter(|_| self.place != Place::Project);
-        Self { place: Place::Project, launch }
+        Self { place: Place::Project, launch, namer: None }
     }
 }
 
@@ -78,6 +81,8 @@ impl Plan {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Step {
+    /// 空けてある名前を付ける
+    Name,
     /// 起点のコミットを取りに行く
     Fetch,
     /// worktree を作る
@@ -203,7 +208,11 @@ impl Tasks {
     pub fn make(&self, task: TaskId) -> Result<Option<Maker<'_>>, TaskError> {
         let (task, project) = self.find(task)?;
         let Some(Making { plan, .. }) = task.making.clone() else { return Ok(None) };
-        let step = if plan.place == Place::Project { Step::Start } else { Step::Fetch };
+        let step = match plan {
+            Plan { place: Place::Project, .. } => Step::Start,
+            Plan { namer: Some(_), .. } => Step::Name,
+            _ => Step::Fetch,
+        };
         let started = self.jobs.begin(task.id, step);
         Ok(started.map(|stop| Maker { tasks: self, task, project, stop, plan, error: None }))
     }
@@ -232,6 +241,15 @@ impl Tasks {
 }
 
 impl Maker<'_> {
+    pub fn task(&self) -> &Task {
+        &self.task
+    }
+
+    /// 名前を付け終わったので、worktree を作り始める。
+    pub fn named(&self) {
+        self.tasks.jobs.step(self.task.id, Step::Fetch);
+    }
+
     /// worktree を作り、作業する所を決める。`tell` は、次に進んだときに呼ぶ。
     pub fn make_worktree(&mut self, tell: impl Fn()) -> Result<Finished, TaskError> {
         let Tasks { worktrees, jobs, .. } = self.tasks;
@@ -244,11 +262,15 @@ impl Maker<'_> {
             }
             Place::Existing { branch, folder } => (branch.trim(), Branch::Existing(branch.trim()), folder),
         };
+        // 名前を付けている間に、やめさせられた
+        if self.stop.load(Ordering::Relaxed) {
+            return Err(WorktreeError::Stopped.into());
+        }
         let base = worktrees.base(project, from, &self.stop)?;
         jobs.step(self.task.id, Step::Create);
         tell();
         let Made { folder, incomplete } = worktrees.create(project, &base, branch, folder.trim(), &self.stop)?;
-        let rest = Plan { place: Place::Project, launch: self.plan.launch.clone() };
+        let rest = Plan { place: Place::Project, launch: self.plan.launch.clone(), namer: None };
         let kept = self.tasks.settle(self.task.id, Some(&folder), &rest);
         if !matches!(kept, Ok(true)) {
             // 覚えられないか、その間にタスクが消された。今作ったものを残さない
@@ -287,6 +309,7 @@ mod tests {
         Plan {
             place: Place::New { branch: branch.into(), base: base.into(), folder: String::new() },
             launch: start.then_some(launch),
+            namer: None,
         }
     }
 
@@ -327,7 +350,7 @@ mod tests {
         let t = tasks_on(&Shelf::default());
         let web = t.add_project("/w/web").unwrap().id;
         let existing =
-            Plan { place: Place::Existing { branch: " main ".into(), folder: " here ".into() }, launch: None };
+            Plan { place: Place::Existing { branch: " main ".into(), folder: " here ".into() }, ..Plan::default() };
         for (plan, folder, stale) in [
             (plan("x", " dev ", false), r#"/w/web Exact("x")dev"#, false),
             (existing, r#"/w/web Existing("main")main here"#, false),

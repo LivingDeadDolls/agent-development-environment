@@ -18,7 +18,7 @@ use layout::{Content, Layout, Panel, Side};
 use message::Table;
 use objc2_app_kit::NSWindow;
 use serde_json::Value;
-use task::{Board, Names, Plan, Project, ProjectId, Task, TaskChange};
+use task::{Board, Plan, Project, ProjectId, Task, TaskChange};
 use tauri::{
     AppHandle, Manager, State, Theme as Appearance,
     async_runtime::spawn_blocking,
@@ -367,18 +367,6 @@ pub async fn prepare_worktree(handle: AppHandle, project: ProjectId, base: Strin
 #[command(async)]
 pub fn namers(core: State<Core>, project: ProjectId) -> Result<Vec<String>, Message> {
     core.namers(project)
-}
-
-/// 終わるまで待つ。
-#[command]
-pub async fn generate_names(
-    handle: AppHandle,
-    project: ProjectId,
-    plugin: String,
-    title: String,
-) -> Result<Names, Message> {
-    let ask = move || handle.state::<Core>().generate_names(project, &plugin, &title);
-    spawn_blocking(ask).await.expect("generate_names panicked")
 }
 
 /// 新しいタスクの元にできるもの（Issue など）を、プラグインに探してもらう。終わるまで待つ。

@@ -15,6 +15,7 @@
   import { textOf } from '../../domain/shortcut.ts';
   import { projectLabel } from '../../domain/workspace.ts';
   import AppearancePage from './AppearancePage.svelte';
+  import BranchPage from './BranchPage.svelte';
   import BrowserPage from './BrowserPage.svelte';
   import EditorPage from './EditorPage.svelte';
   import { itemsOf, PAGES, type Item, type Page, type Place } from './items.ts';
@@ -54,7 +55,7 @@
   const scoped = $derived(!!chosen);
   const pages = $derived.by(() => {
     const list = (group: string, ...ids: Page[]) => ids.map((id) => ({ id, label: t(PAGES[id].label), icon: PAGES[id].icon, group }));
-    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'worktree', 'notifications', 'shortcuts');
+    const own = scoped ? list(t('settings-group-project'), 'project', 'worktree', 'branch') : list(t('settings-group-app'), 'general', 'appearance', 'terminal', 'editor', 'browser', 'worktree', 'branch', 'notifications', 'shortcuts');
     return [...own, ...list(t('settings-group-more'), 'plugins')];
   });
   /** 対象を変えて、開いていた分類が無くなったら、先頭の分類にする */
@@ -254,6 +255,8 @@
       <PluginsPage project={chosen?.id ?? null} bind:opened={plugin} />
     {:else if page === 'worktree'}
       {#key chosen?.id}<WorktreePage project={chosen ?? null} />{/key}
+    {:else if page === 'branch'}
+      {#key chosen?.id}<BranchPage project={chosen ?? null} />{/key}
     {:else if chosen}
       {#key chosen.id}<ProjectPage project={chosen} />{/key}
     {/if}

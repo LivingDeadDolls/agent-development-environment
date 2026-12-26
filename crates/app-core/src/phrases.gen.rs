@@ -213,6 +213,10 @@ pub fn settings_page_worktree() -> Message {
     Message { key: "settings-page-worktree".into(), args: [].into() }
 }
 
+pub fn settings_page_branch() -> Message {
+    Message { key: "settings-page-branch".into(), args: [].into() }
+}
+
 pub fn settings_group_app() -> Message {
     Message { key: "settings-group-app".into(), args: [].into() }
 }
@@ -763,6 +767,26 @@ pub fn settings_worktree_folder_detail() -> Message {
 
 pub fn settings_worktree_folder_example() -> Message {
     Message { key: "settings-worktree-folder-example".into(), args: [].into() }
+}
+
+pub fn settings_naming() -> Message {
+    Message { key: "settings-naming".into(), args: [].into() }
+}
+
+pub fn settings_naming_detail() -> Message {
+    Message { key: "settings-naming-detail".into(), args: [].into() }
+}
+
+pub fn settings_naming_words() -> Message {
+    Message { key: "settings-naming-words".into(), args: [].into() }
+}
+
+pub fn settings_naming_worktree_example() -> Message {
+    Message { key: "settings-naming-worktree-example".into(), args: [].into() }
+}
+
+pub fn settings_naming_branch_example() -> Message {
+    Message { key: "settings-naming-branch-example".into(), args: [].into() }
 }
 
 pub fn settings_worktree_setup() -> Message {
@@ -1457,18 +1481,6 @@ pub fn task_folder_example() -> Message {
     Message { key: "task-folder-example".into(), args: [].into() }
 }
 
-pub fn task_names_generate() -> Message {
-    Message { key: "task-names-generate".into(), args: [].into() }
-}
-
-pub fn task_names_generating() -> Message {
-    Message { key: "task-names-generating".into(), args: [].into() }
-}
-
-pub fn task_names_by(arg_name: Arg) -> Message {
-    Message { key: "task-names-by".into(), args: [("name".into(), arg_name)].into() }
-}
-
 pub fn task_create() -> Message {
     Message { key: "task-create".into(), args: [].into() }
 }
@@ -1523,6 +1535,10 @@ pub fn task_making_stopped(arg_task: Arg) -> Message {
 
 pub fn task_making_interrupted() -> Message {
     Message { key: "task-making-interrupted".into(), args: [].into() }
+}
+
+pub fn task_step_name() -> Message {
+    Message { key: "task-step-name".into(), args: [].into() }
 }
 
 pub fn task_step_fetch() -> Message {
@@ -4099,14 +4115,6 @@ pub fn error_worktree_branch_name(arg_branch: Arg) -> Message {
 
 pub fn error_worktree_branch_taken(arg_branch: Arg) -> Message {
     Message { key: "error-worktree-branch-taken".into(), args: [("branch".into(), arg_branch)].into() }
-}
-
-pub fn error_names_failed(arg_detail: Arg) -> Message {
-    Message { key: "error-names-failed".into(), args: [("detail".into(), arg_detail)].into() }
-}
-
-pub fn error_names_late() -> Message {
-    Message { key: "error-names-late".into(), args: [].into() }
 }
 
 pub fn error_import_failed(arg_detail: Arg) -> Message {
