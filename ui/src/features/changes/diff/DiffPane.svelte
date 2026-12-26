@@ -10,7 +10,7 @@
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
   import { samePath, type Commit } from '../../../domain/changes.ts';
-  import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
+  import { changeIn, diffData, isChanged, sameScope, type Scope } from '../../../domain/patch.ts';
   import { placeOf, type Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
   import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
@@ -117,9 +117,10 @@
     for (; files[i]; i += by, row = by === 1 ? -1 : Infinity) {
       const one = files[i]!;
       if (one.folded || one.large) continue;
-      const all = changesIn(await rowsOf(one));
-      const next = by === 1 ? all.find((start) => start > row) : all.findLast((start) => start < row);
-      if (next === undefined && (all.length || spot?.key === one.key)) continue;
+      const rows = await rowsOf(one);
+      const next = changeIn(rows, row, by);
+      // 変わった行が無いファイルは、見出しに一度だけ止まる
+      if (next === undefined && (spot?.key === one.key || rows.some(isChanged))) continue;
       spot = { key: one.key, row: next ?? null };
       if (next === undefined) sections[one.key]?.show();
       else await sections[one.key]?.reveal(next);

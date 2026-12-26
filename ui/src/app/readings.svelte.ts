@@ -1,4 +1,4 @@
-import { isJapanese, readingOf, type Reading } from '../domain/search.ts';
+import { isJapanese, readingsOf, type Reading } from '../domain/search.ts';
 import type { HostPort } from '../ports/host.ts';
 
 /** 一度に聞く数。たくさんあっても、聞き終えたものから見つかるように */
@@ -19,7 +19,9 @@ export class Readings {
     for (let i = 0; i < unknown.length; i += PART) {
       const part = unknown.slice(i, i + PART);
       const read = await this.#host.readings(part).catch(() => []);
-      this.all = new Map([...this.all, ...read.map((words, i) => [part[i], readingOf(words)] as const)]);
+      const next = new Map(this.all);
+      readingsOf(read).forEach((reading, i) => next.set(part[i], reading));
+      this.all = next;
     }
   }
 }

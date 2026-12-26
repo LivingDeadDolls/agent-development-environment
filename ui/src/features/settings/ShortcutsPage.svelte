@@ -20,7 +20,16 @@
   let refused = $state.raw<{ id: string; reason: string } | null>(null);
 
   const name = (label: Label) => textOf(format, label);
-  const groups = $derived([...new Set(all.map(({ group }) => name(group)))].map((title) => ({ title, rows: all.filter(({ group }) => name(group) === title) })));
+  const groups = $derived.by(() => {
+    const byTitle = new Map<string, Shortcut[]>();
+    for (const row of all) {
+      const title = name(row.group);
+      const rows = byTitle.get(title);
+      if (rows) rows.push(row);
+      else byTitle.set(title, [row]);
+    }
+    return Array.from(byTitle, ([title, rows]) => ({ title, rows }));
+  });
   /** ほかの操作のキーなら、設定ファイルでの名前ではなく、ここに出している名前で知らせる */
   function explain({ key, args }: Message): string {
     const other = key === ('error-shortcut-taken' satisfies MessageCall[0]) && all.find(({ id }) => id === args?.by);

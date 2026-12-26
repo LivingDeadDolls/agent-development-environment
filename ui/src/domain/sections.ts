@@ -22,14 +22,30 @@ export const foldedAtFirst = (key: string) => key === ARCHIVED;
 export function sectionsOf({ projects, tasks }: Board, query: string): Section[] {
   const word = plain(query.trim());
   const hit = (text: string) => plain(text).includes(word);
-  const named = new Set(projects.filter(({ name }) => hit(name)).map(({ id }) => id));
-  const found = tasks.filter((task) => named.has(task.project) || hit(task.title));
-  const listed = found.filter((task) => task.archived === null);
-  const archived = found.filter((task) => task.archived !== null).toSorted((a, b) => b.archived! - a.archived!);
-  const own = (key: string, tasks: Task[]): Section[] => (tasks.length ? [{ key, project: null, tasks }] : []);
-  const pinned = listed.filter((task) => task.pinned);
-  const inProject = (project: Project): Section => ({ key: `${project.id}`, project, tasks: listed.filter((task) => !task.pinned && task.project === project.id) });
-  return [...own(PINNED, pinned), ...projects.map(inProject).filter(({ project, tasks }) => named.has(project!.id) || tasks.length > 0), ...own(ARCHIVED, archived)];
+  const named = new Set<number>();
+  const byProject = new Map<number, Task[]>();
+  for (const { id, name } of projects) {
+    if (!word || hit(name)) named.add(id);
+    byProject.set(id, []);
+  }
+
+  const pinned: Task[] = [];
+  const archived: Task[] = [];
+  for (const task of tasks) {
+    if (word && !named.has(task.project) && !hit(task.title)) continue;
+    if (task.archived !== null) archived.push(task);
+    else if (task.pinned) pinned.push(task);
+    else byProject.get(task.project)?.push(task);
+  }
+
+  const sections: Section[] = [];
+  if (pinned.length) sections.push({ key: PINNED, project: null, tasks: pinned });
+  for (const project of projects) {
+    const own = byProject.get(project.id)!;
+    if (named.has(project.id) || own.length) sections.push({ key: `${project.id}`, project, tasks: own });
+  }
+  if (archived.length) sections.push({ key: ARCHIVED, project: null, tasks: archived.sort((a, b) => b.archived! - a.archived!) });
+  return sections;
 }
 
 /** ドラッグしたタスクを放すと、どの段の、どのタスクの前に入るか。before が null なら、並びの最後。 */

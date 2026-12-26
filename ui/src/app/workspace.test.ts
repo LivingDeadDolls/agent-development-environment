@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
+import { labelOf, type Pane } from '../domain/layout.ts';
 
 // untranslated.test.ts と同時に動くので、キャッシュを分ける
 const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-workspace-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
@@ -214,4 +215,47 @@ test('設定は、変えた項目だけを渡し、読めない間は今の設�
   assert.deepEqual([settings.config, settings.error.key], [config(150, 'dark'), 'error-settings']);
   await settings.open();
   assert.equal(settings.error.key, 'error-link', '失敗しても、続きを受け付ける');
+});
+
+test('タブの題や並びが変わっても、同名の番号は自分より小さい番号だけを数える', async (t) => {
+  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
+  Object.assign(globalThis, { document: { hidden: false } });
+  t.after(() => Reflect.deleteProperty(globalThis, 'document'));
+  const pane = (id: number, number: number, kind = 'terminal') => ({ id, number, kind });
+  const [a, b, c, d, e] = [pane(1, 9), pane(2, 3), pane(3, 3, 'other'), pane(4, 5), pane(5, 8)];
+  const front = (command: string | null, title: string | null = null) => ({ command, title, label: null, status: null, message: null });
+  const fronts = [front('run'), front('edit', 'run'), front('view', 'run'), front('run', ''), front(null)];
+  let connected = true;
+  const paneFronts = async (_: number, ids: number[]) => {
+    if (!connected) throw new Error();
+    return ids.map((id) => fronts[id - 1]);
+  };
+  const tabs = new Tabs(1, { paneFronts }, assert.fail, () => false, () => false);
+  const refresh = async () => {
+    const stop = tabs.watchFronts();
+    stop();
+    await new Promise((done) => setImmediate(done));
+  };
+  const group = (pane: Pane) => ({ id: pane.id, focused: pane.id, root: { pane } });
+  const check = (panes: Pane[], ...old: Pane[]) => {
+    const base = ({ id, number }: Pane) => ({ number, command: fronts[id - 1].command, title: fronts[id - 1].title });
+    for (const one of [...panes, ...old]) assert.deepEqual(tabs.label(one), labelOf(base(one), panes.map(base)));
+  };
+  tabs.layout = { active: 1, groups: [a, b, c, d, e].map(group) };
+  assert.equal(tabs.label(a).number, 9);
+  await refresh();
+  check([a, b, c, d, e]);
+  assert.deepEqual([a, b, c, d, e].map((one) => tabs.label(one).number), [3, 1, 1, 5, 8]);
+
+  const split = { id: 6, focused: c.id, root: { split: { id: 7, direction: 'right', ratio: 0.5, children: [{ pane: c }, { pane: a }] } } };
+  tabs.layout = { active: 6, groups: [group(e), split] };
+  check([e, c, a], b, { ...a, number: 2 });
+  connected = false;
+  await refresh();
+  check([e, c, a], b);
+  connected = true;
+  fronts[2] = front('view', 'edit');
+  tabs.layout = { active: 6, groups: [split, group(b), group(e)] };
+  await refresh();
+  check([c, a, b, e]);
 });
