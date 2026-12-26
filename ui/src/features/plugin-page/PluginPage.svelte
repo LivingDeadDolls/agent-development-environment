@@ -51,6 +51,9 @@
     if (asked === ready) say(back);
   }
 
+  /** 別のタブやタスクに移って、隠れている */
+  const hidden = (frame: HTMLIFrameElement) => getComputedStyle(frame).visibility === 'hidden';
+
   /** 本体で、最後にキーボードを持っていたもの */
   let last: EventTarget | null = null;
 
@@ -58,15 +61,16 @@
   function onmessage({ source, origin, data: what }: MessageEvent) {
     // 中で、ほかのプラグインのページに移ることもできる
     if (!frame || source !== frame.contentWindow || origin !== pageOrigin(plugin) || typeof what !== 'object' || !what) return;
-    const { ready: began, id, run, args, load, composing, focus } = what;
+    const { ready: began, id, run, args, load, visible, composing, focus } = what;
     if (began) ready++;
-    if (typeof run === 'string') void answer(id, () => plugins.port.run(plugin, run, task, args).then((said) => said ?? ''));
+    if (typeof run === 'string') void answer(id, () => plugins.port.runFromPage(plugin, run, task, args).then((said) => said ?? ''));
     if (load) void answer(id, async () => data);
+    if (visible) void answer(id, async () => !document.hidden && !!frame && !hidden(frame));
     if ('save' in what) void answer(id, () => onData(what.save));
     // 変換できるのは、キーボードを持っているページだけ。隠れたページに、ショートカットを止めさせない
     if (composing === false || (composing === true && inside)) frame.dispatchEvent(new CompositionEvent(composing ? 'compositionstart' : 'compositionend', { bubbles: true }));
     if (typeof focus !== 'boolean') return;
-    if (focus && getComputedStyle(frame).visibility === 'hidden') {
+    if (focus && hidden(frame)) {
       // 隠れている間に、自分で取りに来た（返事が届くと、入力欄に戻るなど）。打っている続きが入らないように、元の所に返す
       window.focus();
       if (last instanceof HTMLElement) last.focus();

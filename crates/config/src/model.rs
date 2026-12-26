@@ -11,7 +11,10 @@ pub struct Config {
     pub general: General,
     pub appearance: Appearance,
     pub terminal: Terminal,
+    pub editor: Editor,
+    pub files: Files,
     pub notifications: Notifications,
+    pub browser: Browser,
     pub changes: Changes,
     /// 利用者が作った配色（`light_theme` か `dark_theme` に書く名前 → 中身）
     pub themes: BTreeMap<String, CustomTheme>,
@@ -44,6 +47,8 @@ pub struct Project {
     /// 変更を比べる、起点のブランチ。空なら、リモートの既定のブランチ
     #[serde(skip_serializing_if = "usual")]
     pub base: String,
+    #[serde(skip_serializing_if = "usual")]
+    pub browser: ProjectBrowser,
 }
 
 /// タスクの worktree を作ったときと消す前に動かすもの。
@@ -76,6 +81,68 @@ fn usual<T: Default + PartialEq>(value: &T) -> bool {
     *value == T::default()
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectBrowser {
+    /// どちらも、無ければ全体と同じ
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub automation: Option<bool>,
+}
+
+/// アプリの中のブラウザー。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Browser {
+    /// アドレスの欄に打った言葉を探すサービスの URL。`%s` に、言葉が入る
+    pub search: String,
+    /// 新しいタブで開くページ。空なら、よく見るページの一覧
+    pub home: String,
+    /// ターミナルの、Web のリンクを開く所
+    pub links: LinkPlace,
+    /// ターミナルのリンクをクリックしたら、開き方を選ぶメニューを出す（⌘ を押しながらなら、すぐに開く）
+    pub link_menu: bool,
+    /// リンクにマウスを乗せたら、先のページの題と画像を出す。相手のサイトに、アクセスが届く
+    pub link_preview: bool,
+    /// CLI から、ページを読み・操作するのを許す
+    pub automation: bool,
+    /// 拡大率を変えていないサイトの、拡大率（%）
+    pub zoom: i64,
+    /// 新しいタブで使うプロファイル（`profiles` の ID）。空なら、標準のもの
+    pub profile: String,
+    /// プロファイル（ID → 名前）。Cookie などの置き場所が、分かれる
+    pub profiles: BTreeMap<String, String>,
+}
+
+/// リンクを開く所。
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LinkPlace {
+    /// 既定のブラウザー
+    Outside,
+    /// アプリの中の、新しいタブ
+    Tab,
+    /// アプリの中の、横に分けた所
+    Split,
+}
+
+impl Default for Browser {
+    fn default() -> Self {
+        Self {
+            search: "https://www.google.com/search?q=%s".into(),
+            home: String::new(),
+            links: LinkPlace::Outside,
+            link_menu: true,
+            link_preview: false,
+            automation: true,
+            zoom: 100,
+            profile: String::new(),
+            profiles: BTreeMap::new(),
+        }
+    }
+}
+
 /// 変更の一覧と、差分の見せ方。画面のメニューで変える。
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -104,6 +171,8 @@ pub struct General {
     pub confirm_close: bool,
     /// アプリを開いたときに、新しい版があるか確かめる
     pub check_updates: bool,
+    /// ターミナルに出たファイルを開くエディター（アプリの ID か、コマンドの名前）。空なら、アプリの中。`default` なら、既定のアプリ
+    pub editor: String,
 }
 
 /// 画面・メニュー・通知・CLI の言語。英語を出すのはリリースのときなので、それまで初めの値は日本語で、設定の画面でも日本語しか選べない。足すときは、文言の表の一覧（app-core の language.rs）にも足す。
@@ -150,7 +219,7 @@ pub enum Cursor {
 #[serde(default)]
 pub struct Appearance {
     pub theme: Theme,
-    /// ライトとダークのときの配色（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
+    /// `theme` がライトとダークのときの配色。システムのときは使わない（`themes` の名前か、`<プラグイン>.<配色>`）。空か、見つからなければ、標準のもの
     pub light_theme: String,
     pub dark_theme: String,
     /// 窓の背景にする画像の、絶対パス。空なら、無し
@@ -249,7 +318,7 @@ pub struct Terminal {
 
 impl Default for General {
     fn default() -> Self {
-        Self { language: Language::default(), confirm_close: true, check_updates: true }
+        Self { language: Language::default(), confirm_close: true, check_updates: true, editor: String::new() }
     }
 }
 
@@ -283,6 +352,46 @@ impl Default for Notifications {
             content: true,
             badge: false,
         }
+    }
+}
+
+/// ファイルを直す画面。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Editor {
+    /// 打ち終えて少し待ったら、自動で保存する
+    pub autosave: bool,
+    /// 自動で保存するまで待つ長さ（ミリ秒）
+    pub autosave_delay: i64,
+    /// 長い行を、画面の幅で折り返す
+    pub wrap: bool,
+    /// 空白とタブを、記号で見せる
+    pub whitespace: bool,
+    /// フォントの名前。空なら、ターミナルと同じ
+    pub font: String,
+    /// 文字の大きさ（px）。0 なら、ターミナルと同じ
+    pub font_size: i64,
+}
+
+impl Default for Editor {
+    fn default() -> Self {
+        Self { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: String::new(), font_size: 0 }
+    }
+}
+
+/// 作業フォルダのファイルの一覧。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Files {
+    /// `.` で始まるものも出す
+    pub hidden: bool,
+    /// git が無視しているものも出す
+    pub ignored: bool,
+}
+
+impl Default for Files {
+    fn default() -> Self {
+        Self { hidden: true, ignored: true }
     }
 }
 
@@ -345,6 +454,16 @@ impl Config {
         appearance.background_strength = appearance.background_strength.clamp(0, 100);
         // 全部は透かさない。窓がどこにあるか、分からなくなる
         appearance.transparency = appearance.transparency.clamp(0, 90);
+        let browser = &mut self.browser;
+        browser.zoom = browser.zoom.clamp(25, 500);
+        browser.home = browser.home.trim().into();
+        browser.search = browser.search.trim().into();
+        // 言葉の入る所が無いと、何を打っても、同じページが開く
+        if !browser.search.starts_with("https://") && !browser.search.starts_with("http://")
+            || !browser.search.contains("%s")
+        {
+            browser.search = Browser::default().search;
+        }
         let terminal = &mut self.terminal;
         terminal.shell = terminal.shell.trim().into();
         terminal.font_size = terminal.font_size.clamp(8, 32);
@@ -352,9 +471,14 @@ impl Config {
         terminal.line_height = if terminal.line_height.is_nan() { 1.0 } else { terminal.line_height.clamp(1.0, 2.0) };
         terminal.padding = terminal.padding.clamp(0, 40);
         terminal.scrollback = terminal.scrollback.clamp(0, 100_000);
-        // 画面では、引用符で囲んで CSS に入れる
-        terminal.font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
-        terminal.font = terminal.font.trim().into();
+        let editor = &mut self.editor;
+        editor.autosave_delay = editor.autosave_delay.clamp(200, 60_000);
+        editor.font_size = if editor.font_size == 0 { 0 } else { editor.font_size.clamp(8, 32) };
+        for font in [&mut self.terminal.font, &mut self.editor.font] {
+            // 画面では、引用符で囲んで CSS に入れる
+            font.retain(|c| !matches!(c, '"' | '\'' | '\\') && !c.is_control());
+            *font = font.trim().into();
+        }
         for Project { worktree, .. } in self.projects.values_mut() {
             worktree.setup = worktree.setup.trim().into();
             worktree.cleanup = worktree.cleanup.trim().into();

@@ -14,15 +14,20 @@ use crate::{
     Core, Shortcut,
     core::background,
     errors::shortcut_error,
+    files::DEFAULT_APP,
     phrases,
     plugins::{own, put, shared},
     shortcuts::usual,
 };
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
-const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
+const SECTIONS: &[&str] =
+    &["general", "appearance", "terminal", "editor", "files", "browser", "notifications", "changes", "themes"];
 /// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
 const BASE: &str = "changes.base";
+/// 全体の値も、プロジェクトだけの値もあるもの
+const PROFILE: &str = "browser.profile";
+const AUTOMATION: &str = "browser.automation";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -94,6 +99,12 @@ impl Core {
                     let items = worktree_items(&own);
                     let items = items.as_object().into_iter().flatten();
                     all.extend(items.map(|(item, v)| json!({ "key": format!("worktree.{item}"), "value": v })));
+                    // プロジェクトで決めていなければ、全体の値
+                    let own = config.projects.get(path).map(|own| own.browser.clone()).unwrap_or_default();
+                    let profile = own.profile.as_ref().unwrap_or(&config.browser.profile);
+                    all.push(json!({ "key": PROFILE, "value": profile }));
+                    let automation = own.automation.unwrap_or(config.browser.automation);
+                    all.push(json!({ "key": AUTOMATION, "value": automation }));
                 }
                 for plugin in self.installed() {
                     let settings = plugin.manifest.map(|manifest| manifest.settings).unwrap_or_default();
@@ -111,6 +122,9 @@ impl Core {
                 if let Some(item) = key.strip_prefix("worktree.") {
                     return self.set_worktree(&key, item, Some(value), project);
                 }
+                if let Some(project) = project.filter(|_| [PROFILE, AUTOMATION].contains(&key.as_str())) {
+                    return self.set_browser(&key, Some(value), project);
+                }
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
                     None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
@@ -123,6 +137,9 @@ impl Core {
                 let Reset { key, project } = ask.read()?;
                 if let Some(item) = key.strip_prefix("worktree.") {
                     return self.set_worktree(&key, item, None, project).and(DONE);
+                }
+                if let Some(project) = project.filter(|_| [PROFILE, AUTOMATION].contains(&key.as_str())) {
+                    return self.set_browser(&key, None, project).and(DONE);
                 }
                 if key == BASE {
                     return self.set_base("", project).and(DONE);
@@ -158,6 +175,27 @@ impl Core {
         Ok(base.into())
     }
 
+    /// ブラウザーの、プロジェクトだけの値。None なら、全体と同じに戻す。
+    fn set_browser(&self, key: &str, value: Option<Value>, project: ProjectId) -> Result<Value, Message> {
+        let path = self.project_path(project)?;
+        let value = value.map(|value| typed(&value, key == PROFILE).ok_or_else(|| wrong(key, &value, true, &[])));
+        let value = value.transpose()?;
+        let mut config = self.config_now()?;
+        let own = &mut config.projects.entry(path).or_default().browser;
+        if key == PROFILE {
+            let id = value.as_ref().and_then(Value::as_str);
+            id.filter(|id| !id.is_empty()).map_or(Ok(()), |id| self.known_profile(id))?;
+            own.profile = id.map(str::to_owned);
+        } else {
+            let switch = |value: &Value| value.as_bool().ok_or_else(|| wrong(key, value, true, &[]));
+            own.automation = value.as_ref().map(switch).transpose()?;
+        }
+        config.projects.retain(|_, project| *project != config::Project::default());
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(value.unwrap_or_default())
+    }
+
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
         if let Some(id) = key.strip_prefix("themes.") {
             return self.set_theme(key, id, &value);
@@ -181,6 +219,13 @@ impl Core {
         let missing = |id: &str| !id.is_empty() && base.is_some_and(|base| !self.has_theme(&changed, id, base));
         if value.as_str().is_some_and(missing) {
             return Err(wrong(key, &value, false, &[]));
+        }
+        if let Some(editor) = value.as_str().filter(|id| key == "general.editor" && !id.is_empty()) {
+            let editors = self.editors().into_iter().map(|(id, _)| id);
+            let all: Vec<_> = ["".into(), DEFAULT_APP.into()].into_iter().chain(editors).collect();
+            if !all.iter().any(|id| id == editor) {
+                return Err(wrong(key, &value, false, &all));
+            }
         }
         if let Some(path) = value.as_str().filter(|path| key == "appearance.background_image" && !path.is_empty()) {
             background(path)?;
