@@ -1,10 +1,10 @@
 //! 消して失うものが無いか。
 
-use std::path::Path;
+use std::{fs, io, os::unix::fs::PermissionsExt, path::Path};
 
 use task::WorktreeError;
 
-use crate::git::{Tree, git};
+use crate::git::{Tree, git, git_bytes};
 
 /// 失うものがあれば、その理由。`trees` は、登録されている全部。
 pub fn to_remove(tree: &Tree, trees: &[Tree]) -> Result<(), WorktreeError> {
@@ -36,13 +36,36 @@ pub fn to_remove(tree: &Tree, trees: &[Tree]) -> Result<(), WorktreeError> {
 
 /// `git update-index` で `git status` から隠したファイル（skip-worktree・assume-unchanged）に、変更があるか。
 fn hides_changes(tree: &Path) -> Result<bool, String> {
-    let marked = git(tree, &["ls-files", "-v", "-z"])?;
-    // 大文字の H が、ふつうのファイル。sparse-checkout で置いていないものは、変更も無い
-    let hidden = marked.split_terminator('\0').filter(|l| l.starts_with(|c: char| c == 'S' || c.is_ascii_lowercase()));
-    for path in hidden.filter_map(|line| line.get(2..)).filter(|path| tree.join(path).is_file()) {
-        let known = git(tree, &["--literal-pathspecs", "ls-files", "--stage", "--", path])?;
-        let now = git(tree, &["hash-object", "--", path])?;
-        if known.split(' ').nth(1) != Some(&now) {
+    let marked = git_bytes(tree, &["ls-files", "-v", "--stage", "-z"])?;
+    // 大文字の H が、ふつうのファイル。S は skip-worktree、小文字は assume-unchanged
+    let hidden = |line: &&[u8]| line.first().is_some_and(|c| *c == b'S' || c.is_ascii_lowercase());
+    for line in marked.split(|b| *b == 0).filter(hidden) {
+        let Some((fields, path)) = str::from_utf8(line).ok().and_then(|line| line.split_once('\t')) else {
+            return Ok(true);
+        };
+        let [tag, mode, id, "0"] = fields.split(' ').collect::<Vec<_>>()[..] else { return Ok(true) };
+        let at = tree.join(path);
+        let info = match at.symlink_metadata() {
+            // sparse-checkout で置いていないものは、変更も無い
+            Err(e) if e.kind() == io::ErrorKind::NotFound && matches!(tag, "S" | "s") => continue,
+            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => return Ok(true),
+            Err(e) => return Err(e.to_string()),
+            Ok(info) => info,
+        };
+        let same = match mode {
+            "100644" | "100755" if info.is_file() => {
+                let executable = info.permissions().mode() & 0o100 != 0;
+                executable == (mode == "100755") && git(tree, &["hash-object", "--", path])? == id
+            }
+            "120000" if info.is_symlink() => {
+                let target = fs::read_link(at).map_err(|e| e.to_string())?;
+                git_bytes(tree, &["cat-file", "blob", id])? == target.as_os_str().as_encoded_bytes()
+            }
+            // 取得したサブモジュールは別に調べる
+            "160000" => info.is_dir(),
+            _ => false,
+        };
+        if !same {
             return Ok(true);
         }
     }

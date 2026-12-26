@@ -8,7 +8,7 @@ use std::{
     thread,
 };
 
-use changes::{Area, Base, ChangeError, Changes, Doing, File, Kind, Operation, Side, Sides, Upstream};
+use changes::{Area, Base, ChangeError, Changes, Doing, File, Kind, Operation, Side, Sides};
 
 use crate::{Repository, mark};
 
@@ -27,7 +27,7 @@ pub(crate) type Counts = HashMap<String, (Option<u32>, Option<u32>)>;
 impl Repository {
     /// 今の様子。`base` は、起点のブランチ（無ければ、リモートの既定のブランチ）。
     pub fn changes(&self, base: Option<&str>) -> Result<Changes, ChangeError> {
-        let Status { head, branch, upstream, mut files, staged } = self.status()?;
+        let Status { head, branch, mut files, staged } = self.status()?;
         let more = files.len().saturating_sub(MOST) as u32;
         files.truncate(MOST);
         let look = &self.look;
@@ -38,7 +38,7 @@ impl Repository {
                 has(Area::Staged).then(|| scope.spawn(|| self.counts(&["diff-index", "--cached", &self.head()?])));
             let unstaged = has(Area::Unstaged).then(|| scope.spawn(|| self.counts(&["diff-files"])));
             let base = scope.spawn(|| self.base(base));
-            let upstream = scope.spawn(|| self.upstream(branch.as_deref()?, upstream));
+            let upstream = scope.spawn(|| self.upstream(branch.as_deref()?, head.as_deref()?));
             let remote = look.text(&["remote"]).is_ok_and(|names| !names.is_empty());
             let counts =
                 [staged, unstaged].map(|counts| counts.and_then(|counts| join(counts).ok()).unwrap_or_default());
@@ -77,7 +77,7 @@ impl Repository {
         let (status, untracked) = thread::scope(|scope| {
             // どちらも、作業フォルダを全部見るので、時間がかかる
             let untracked = scope.spawn(|| self.untracked());
-            let kinds = ["--untracked-files=no", INNER, "--find-renames", "--ahead-behind"];
+            let kinds = ["--untracked-files=no", INNER, "--find-renames", "--no-ahead-behind"];
             let status = self.look.text(&[&["status", "--porcelain=v2", "--branch", "-z"][..], &kinds].concat());
             (status, join(untracked))
         });
@@ -125,14 +125,16 @@ impl Repository {
 
     fn base(&self, chosen: Option<&str>) -> Option<Base> {
         let name = self.base_name(chosen)?;
-        let (ahead, behind) = self.apart(&name)?;
+        let (ahead, behind) = self.apart(&self.commit(&name).ok()?, "HEAD")?;
         Some(Base { name, ahead, behind })
     }
 
-    /// `name` から見て、進んだ数と遅れた数。
-    fn apart(&self, name: &str) -> Option<(u32, u32)> {
-        let commit = self.commit(name).ok()?;
-        let count = self.look.text(&["rev-list", "--left-right", "--count", &format!("{commit}...HEAD")]).ok()?;
+    /// `commit` から見て、`head` が進んだ数と遅れた数。
+    pub(crate) fn apart(&self, commit: &str, head: &str) -> Option<(u32, u32)> {
+        if commit == head {
+            return Some((0, 0));
+        }
+        let count = self.look.text(&["rev-list", "--left-right", "--count", &format!("{commit}...{head}")]).ok()?;
         let (behind, ahead) = count.split_once('\t')?;
         Some((ahead.parse().ok()?, behind.parse().ok()?))
     }
@@ -145,28 +147,6 @@ impl Repository {
         let named = || ask("push.default").is_some_and(|how| ["upstream", "tracking"].contains(&how.as_str()));
         let remote = ask(&format!("branch.{branch}.remote"))?;
         (theirs == format!("refs/heads/{branch}") || named()).then_some((remote, theirs))
-    }
-
-    /// push する先。`found` は、追いかけているブランチ。
-    fn upstream(&self, branch: &str, found: Option<Tracked>) -> Option<Upstream> {
-        let (remote, _) = self.tracked(branch)?;
-        let (name, counts) = match (self.push_remote(branch).filter(|own| *own != remote), found) {
-            // 取り込む先とは別の所に push する。まだ無ければ、これから作る
-            (Some(own), _) => {
-                let name = format!("{own}/{branch}");
-                let counts = self.apart(&format!("refs/remotes/{name}"))?;
-                (name, Some(counts))
-            }
-            (None, Some(found)) => found,
-            // 場所が URL で書かれていて、向こうのことは分からない（フォークのプルリクエストを取り出したものなど）
-            (None, None) => (remote, None),
-        };
-        let Some((ahead, behind)) = counts else {
-            return Some(Upstream { name, tip: None, ahead: 0, behind: 0, rewritten: false });
-        };
-        let tip = self.commit(&format!("refs/remotes/{name}")).ok();
-        let rewritten = ahead > 0 && behind > 0 && tip.as_ref().is_some_and(|tip| self.had(branch, tip));
-        Some(Upstream { name, tip, ahead, behind, rewritten })
     }
 
     /// `commit` が、ブランチの前の先端のどれかに入っているか。入っていれば、書き換えて外したもので、ほかの人のものではない
@@ -256,14 +236,10 @@ pub(crate) fn counts<'a>(records: impl IntoIterator<Item = &'a str>) -> Counts {
     all
 }
 
-/// 追いかけているブランチの名前と、進んだ数・遅れた数（リモートから消えていれば None）。
-type Tracked = (String, Option<(u32, u32)>);
-
 #[derive(Default)]
 pub(crate) struct Status {
     pub head: Option<String>,
     pub branch: Option<String>,
-    upstream: Option<Tracked>,
     pub files: Vec<File>,
     /// ステージした中身の印
     pub staged: String,
@@ -337,15 +313,6 @@ fn header(found: &mut Status, line: &str) {
     match name {
         "branch.oid" => found.head = real("(initial)"),
         "branch.head" => found.branch = real("(detached)"),
-        "branch.upstream" => found.upstream = Some((value.into(), None)),
-        "branch.ab" => {
-            let numbers = value.split_once(' ').and_then(|(ahead, behind)| {
-                Some((ahead.strip_prefix('+')?.parse().ok()?, behind.strip_prefix('-')?.parse().ok()?))
-            });
-            if let Some((_, counts)) = &mut found.upstream {
-                *counts = numbers;
-            }
-        }
         _ => {}
     }
 }

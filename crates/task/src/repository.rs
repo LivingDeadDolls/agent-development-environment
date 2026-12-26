@@ -28,6 +28,8 @@ pub trait TaskRepository: Send + Sync {
     fn remove_task(&self, task: TaskId) -> Result<(), StoreError>;
     /// 一覧に出す順を覚える。`order` に無いものは、その後に足した順で出す。
     fn order_projects(&self, order: &[ProjectId]) -> Result<(), StoreError>;
+    /// 空なら消す。タスクがあれば消さずに件数を返す。件数の確認と削除はひと続きに行う。
+    fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError>;
     /// 中のタスクも消し、消したタスクを返す。もう無ければ何もしない。
     fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError>;
     /// 一覧の見せ方（幅、たたんだ段など）。形は画面が決める。まだ覚えていなければ None。
