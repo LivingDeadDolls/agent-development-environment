@@ -69,8 +69,6 @@
         options={theme.options}
       />
     </Row>
-  </Section>
-  <Section title={t('settings-section-themes')}>
     {#each Object.entries(themes) as [id, { title, base }] (id)}
       <Row label={title} detail={base === 'light' ? t('settings-theme-light') : t('settings-theme-dark')}>
         <Button label={t('settings-theme-edit')} aria-label={t('settings-theme-edit-name', { theme: title })} size="small" onclick={() => show(id)} />

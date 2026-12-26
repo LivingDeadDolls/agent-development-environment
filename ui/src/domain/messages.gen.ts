@@ -221,7 +221,6 @@ export type MessageCall =
   | [key: 'settings-theme-system']
   | [key: 'settings-theme-light']
   | [key: 'settings-theme-dark']
-  | [key: 'settings-section-themes']
   | [key: 'settings-section-background']
   | [key: 'settings-theme-custom', args: { number: string | number }]
   | [key: 'settings-theme-create']

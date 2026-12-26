@@ -220,7 +220,6 @@ settings-theme = テーマ
 settings-theme-system = システム
 settings-theme-light = ライト
 settings-theme-dark = ダーク
-settings-section-themes = カスタムテーマ
 settings-section-background = 背景
 settings-theme-custom = カスタム { $number }
 settings-theme-create = テーマを作成

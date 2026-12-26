@@ -220,7 +220,6 @@ settings-theme = Theme
 settings-theme-system = System
 settings-theme-light = Light
 settings-theme-dark = Dark
-settings-section-themes = Custom themes
 settings-section-background = Background
 settings-theme-custom = Custom { $number }
 settings-theme-create = Create a theme
