@@ -9,7 +9,9 @@ workspace = true
 
 [dependencies]
 changes.workspace = true
+files.workspace = true
 kernel.workspace = true
+browser.workspace = true
 layout.workspace = true
 task.workspace = true
 serde_json.workspace = true

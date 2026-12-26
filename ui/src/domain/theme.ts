@@ -1,5 +1,6 @@
 import type { Config, CustomTheme } from './config.ts';
 import type { Plugin } from './plugin.ts';
+import { STANDARD } from './standard-themes.ts';
 
 /** 画面の色。配色の色の名前（crates/kernel/src/theme.rs の COLORS）→ app.css の変数と、その値（ライト、ダーク） */
 const SCREEN: Record<string, [variable: string, light: string, dark: string]> = {
@@ -50,8 +51,9 @@ export const standardColors = (base: CustomTheme['base']): Record<string, string
 /** 配色で決めた色。枠は、書いていなければ、強調の色にそろえる。 */
 export const written = (colors: Record<string, string>): Record<string, string> => (colors.accent ? { focus: colors.accent, ...colors } : colors);
 
-/** ライトかダークのときに選べる配色。id は、設定に書く名前。 */
+/** ライトかダークのときに選べる配色。id は、設定に書く名前。標準のものの title は、文言のキー（theme-choices.ts が文にする）。 */
 export const themesFor = (base: CustomTheme['base'], custom: Config['themes'], plugins: Plugin[]): { id: string; title: string; colors: Record<string, string> }[] => [
+  ...STANDARD.filter((theme) => theme.base === base),
   ...plugins.flatMap((plugin) => plugin.themes.filter((theme) => theme.base === base).map(({ id, title, colors }) => ({ id: `${plugin.id}.${id}`, title, colors }))),
   ...Object.entries(custom).flatMap(([id, theme]) => (theme.base === base ? [{ id, title: theme.title, colors: theme.colors }] : [])),
 ];
@@ -63,12 +65,13 @@ export function pageCss(config: Pick<Config, 'appearance' | 'themes'>, plugins: 
   return `@layer {\n:root { color-scheme: light dark; ${colors.join(' ')} }\n${themeCss(config, plugins)}\nhtml { background: var(--panel); color: var(--fg); ${usual} }\n}`;
 }
 
-/** 選んだ配色の CSS。ライトとダークの切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
+/** 選んだ配色の CSS。「システム」なら、いつも標準のライトとダーク。切り替えは、標準の色と同じく、窓の外観に任せる。値は core が確かめてある。 */
 export function themeCss({ appearance, themes }: Pick<Config, 'appearance' | 'themes'>, plugins: Plugin[]): string {
   const rule = (base: CustomTheme['base'], chosen: string) => {
     const colors = Object.entries(written(themesFor(base, themes, plugins).find(({ id }) => id === chosen)?.colors ?? {}));
     const variable = (name: string) => SCREEN[name]?.[0] ?? `--ansi-${name.replace(/_(.)/, (_, letter: string) => letter.toUpperCase())}`;
     return `@media (prefers-color-scheme: ${base}) { :root { ${colors.map(([name, color]) => `${variable(name)}: ${color};`).join(' ')} } }`;
   };
-  return `${rule('light', appearance.light_theme)}\n${rule('dark', appearance.dark_theme)}`;
+  const { theme } = appearance;
+  return theme === 'system' ? '' : rule(theme, theme === 'light' ? appearance.light_theme : appearance.dark_theme);
 }
