@@ -408,3 +408,35 @@ fn a_file_outside_of_a_sparse_checkout_is_put_back_too() {
     place.does(|hand| hand.discard(None)).unwrap();
     assert_eq!((files(&place), fs::read_to_string(place.at("out/b")).unwrap().as_str()), (vec![], "1\n"));
 }
+
+#[test]
+fn refreshing_after_discard_never_stages_what_was_just_written() {
+    let place = Place::new();
+    place.write(".gitattributes", "*.nb filter=strip\n");
+    place.git(&["config", "filter.strip.clean", "sed /^out/d"]);
+    for path in ["a.nb", "計算\n表.nb"] {
+        place.write(path, "code\nout\n");
+    }
+    place.commit("最初");
+    for path in ["a.nb", "計算\n表.nb"] {
+        place.write(path, "changed\n");
+    }
+    // git が中身を読んだ後で、エージェントが同じファイルを書き換える
+    place.git(&["config", "filter.strip.clean", "cat; printf agent > a.nb"]);
+    let staged = place.git(&["ls-files", "--stage", "-z"]);
+    place.does(|hand| hand.discard(None)).unwrap();
+    assert_eq!(place.git(&["ls-files", "--stage", "-z"]), staged);
+    assert_eq!(fs::read_to_string(place.at("a.nb")).unwrap(), "agent");
+    assert_eq!(files(&place), ["U M a.nb +1 -1"]);
+}
+
+#[test]
+fn releasing_a_lock_does_not_remove_its_replacement() {
+    let place = Place::new();
+    let held = place.repository().hold().unwrap();
+    let lock = place.at(".git/index.lock");
+    fs::remove_file(&lock).unwrap();
+    fs::write(&lock, "git").unwrap();
+    drop(held);
+    assert_eq!(fs::read_to_string(lock).unwrap(), "git");
+}

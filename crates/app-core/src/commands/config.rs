@@ -21,6 +21,8 @@ use crate::{
 
 /// 標準の分類。`Config` のほかの項目は、決まった名前の無い入れ物。
 const SECTIONS: &[&str] = &["general", "appearance", "terminal", "notifications", "changes", "themes"];
+/// プロジェクトごとにだけ決める、標準の項目。変更を比べる、起点のブランチ
+const BASE: &str = "changes.base";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,6 +88,8 @@ impl Core {
                     }));
                 }
                 if let Some(path) = &project {
+                    let base = config.projects.get(path).map(|project| project.base.as_str());
+                    all.push(json!({ "key": BASE, "value": base.unwrap_or_default() }));
                     let own = config.projects.get(path).map(|own| own.worktree.clone()).unwrap_or_default();
                     let items = worktree_items(&own);
                     let items = items.as_object().into_iter().flatten();
@@ -109,6 +113,7 @@ impl Core {
                 }
                 match key.strip_prefix("plugins.") {
                     Some(name) => self.set_plugin(&key, name, value, project),
+                    None if key == BASE => self.set_base(value.as_str().unwrap_or_default(), project),
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
                     None => self.set_standard(&key, value),
                 }
@@ -118,6 +123,9 @@ impl Core {
                 let Reset { key, project } = ask.read()?;
                 if let Some(item) = key.strip_prefix("worktree.") {
                     return self.set_worktree(&key, item, None, project).and(DONE);
+                }
+                if key == BASE {
+                    return self.set_base("", project).and(DONE);
                 }
                 let mut config = self.config_now()?;
                 if let Some(name) = key.strip_prefix("plugins.") {
@@ -136,6 +144,18 @@ impl Core {
             }
             _ => ask.unknown(),
         }
+    }
+
+    /// 空なら、決めていないことにする。
+    fn set_base(&self, base: &str, project: Option<ProjectId>) -> Result<Value, Message> {
+        let project = project.ok_or_else(|| phrases::error_config_project(Arg::Text(BASE.into())))?;
+        let path = self.project_path(project)?;
+        let mut config = self.config_now()?;
+        config.projects.entry(path).or_default().base = base.into();
+        config.projects.retain(|_, project| *project != config::Project::default());
+        self.save_config(config)?;
+        self.tell(Change::Config);
+        Ok(base.into())
     }
 
     fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {

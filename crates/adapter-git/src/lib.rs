@@ -15,7 +15,7 @@ pub use git_command::Stop;
 
 use std::{
     hash::{DefaultHasher, Hasher},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
 };
 
 use changes::ChangeError;
@@ -65,8 +65,22 @@ impl Repository {
         })
     }
 
+    /// `folder`（無ければ `top`）から見た `path` を、`top` から見たものにする。外を指していれば None。消したものも指せるように、あるかは見ない。
+    pub fn inner(&self, folder: Option<&Path>, path: &str) -> Option<String> {
+        let mut at = PathBuf::new();
+        for part in folder.unwrap_or(&self.top).join(path).components() {
+            match part {
+                Component::ParentDir => drop(at.pop()),
+                Component::CurDir => {}
+                part => at.push(part),
+            }
+        }
+        let inner = at.strip_prefix(&self.top).ok()?.to_str()?;
+        (!inner.is_empty()).then(|| inner.into())
+    }
+
     /// `name` の指すコミット。
-    fn commit(&self, name: &str) -> Result<String, ChangeError> {
+    pub fn commit(&self, name: &str) -> Result<String, ChangeError> {
         let found =
             self.look.text(&["rev-parse", "--verify", "--quiet", "--end-of-options", &format!("{name}^{{commit}}")]);
         found.map_err(|_| ChangeError::Unknown(name.into()))

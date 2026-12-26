@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Replacement, TaskChanges } from '../../app/changes.svelte.ts';
-  import { getSettings, getTranslate } from '../../app/context.ts';
+  import { onMount, untrack } from 'svelte';
+  import { getReviews, getSettings, getTranslate, getWorkspace } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
   import Icon from '../../components/Icon.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -17,12 +18,22 @@
   const id = $props.id();
   /** 元に戻せるものを、並べる数 */
   const LISTED = 100;
-  let asking = $state<'branch' | 'update' | null>(null);
+  let asking = $state<'branch' | 'base' | 'update' | null>(null);
   let replacing = $state.raw<Replacement | null>(null);
   let kept = $state.raw<Discarded[]>([]);
   const { branch, upstream, base, doing } = $derived(now);
   const { tree } = $derived(settings.config.changes);
   const busy = $derived(!!changes.busy);
+  /** 切り替えると、持っていくものがある */
+  const dirty = $derived(now.files.some(({ area }) => area !== 'untracked'));
+  const review = untrack(() => getReviews().of(changes.task));
+  /** 作業フォルダを、ほかのタスクと分け合っている。そちらでブランチを切り替えると、ここでも変わる */
+  const shared = !getWorkspace().board.tasks.find(({ id }) => id === untrack(() => changes.task))?.folder;
+  /** 前に見たときのブランチ。同じなら null */
+  const before = $derived(shared && branch && !doing && !busy && review.now.branch !== branch ? review.now.branch : null);
+  const remember = (name: string | null) => name && void review.act({ do: 'branch', name });
+  // 初めて見たブランチを覚える
+  onMount(() => void review.ready.then(() => review.now.branch === null && remember(branch)));
   const timeOf = (time: number) => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(time);
 
   /** メニューを開くときに聞く */
@@ -39,6 +50,7 @@
       if (upstream?.lease) items.push({ label: t('change-replace'), onclick: replace });
     }
     if (base && !doing) items.push({ label: t('change-update', { branch: base.name }), onclick: () => (asking = 'update') });
+    if (now.head) items.push({ label: t('change-base-choose'), onclick: () => (asking = 'base') });
     if (now.head && !doing) items.push({ label: t('change-amend'), lined: true, onclick: () => void changes.amend() });
     items.push({ label: t('change-as-tree'), lined: true, selected: tree, onclick: () => void settings.set('changes', { tree: true }) }, { label: t('change-as-list'), selected: !tree, onclick: () => void settings.set('changes', { tree: false }) });
     const restore = kept.slice(0, LISTED).map(({ id, time, paths }) => ({
@@ -62,9 +74,16 @@
   <IconButton icon="more" label={t('change-menu')} popovertarget={id} aria-haspopup="menu" onpointerdown={look} />
   <MenuList {id} label={t('change-menu')} {items} />
 </div>
+{#if before}
+  <div class="base">
+    <span data-tooltip={t('change-moved-detail', { branch: before })}>{t('change-moved', { branch: before })}</span>
+    <Button label={t('change-move-back')} size="small" onclick={() => (dirty ? (asking = 'branch') : void changes.act({ do: 'switch', branch: before, remote: false }))} />
+    <IconButton icon="close" size={12} label={t('change-move-keep')} onclick={() => remember(branch)} />
+  </div>
+{/if}
 {#if base && base.name !== upstream?.name && (base.ahead || base.behind)}
   <div class="base">
-    <span data-tooltip={t('change-base-detail', { branch: base.name, ahead: base.ahead, behind: base.behind })}>{t('change-base', { branch: base.name, ahead: base.ahead, behind: base.behind })}</span>
+    <button type="button" data-tooltip={t('change-base-detail', { branch: base.name, ahead: base.ahead, behind: base.behind })} onclick={() => (asking = 'base')}>{t('change-base', { branch: base.name, ahead: base.ahead, behind: base.behind })}</button>
     {#if base.behind && !doing}<Button label={t('change-update-short')} size="small" disabled={busy} onclick={() => (asking = 'update')} />{/if}
   </div>
 {/if}
@@ -74,7 +93,7 @@
     <Button label={t('change-replace')} size="small" disabled={busy || !upstream.lease} onclick={replace} />
   </div>
 {/if}
-{#if asking === 'branch'}<BranchDialog {changes} {now} onClose={() => (asking = null)} />{/if}
+{#if asking === 'branch' || asking === 'base'}<BranchDialog {changes} {now} base={asking === 'base'} onClose={() => (asking = null)} />{/if}
 {#if replacing}<ReplaceDialog {changes} seen={replacing} onClose={() => (replacing = null)} />{/if}
 {#if asking === 'update'}<UpdateDialog {changes} {now} onClose={() => (asking = null)} />{/if}
 
@@ -104,6 +123,7 @@
   }
 
   .branch span,
+  .base button,
   .base span {
     overflow: hidden;
     text-overflow: ellipsis;
@@ -121,8 +141,14 @@
     font-size: var(--text-s);
   }
 
-  .base span {
+  .base span,
+  .base > button {
     flex: 1;
     min-width: 0;
+    text-align: start;
+  }
+
+  .base > button:hover {
+    color: var(--fg);
   }
 </style>

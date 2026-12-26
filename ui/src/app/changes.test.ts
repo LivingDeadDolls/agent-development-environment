@@ -34,8 +34,9 @@ async function place(files: ChangedFile[] = [file('a')]) {
   };
   let changed: (paths: string[] | null) => void = () => {};
   const watching = { on: false };
-  const store = new ChangeStore(port, { follow: (_task: number, act: typeof changed) => ((changed = act), (watching.on = true), () => (watching.on = false)) });
-  return { changes: store.of(1), diffs: new DiffStore(port, () => state.spaces), asked, state, watching, changed: (paths: string[] | null) => changed(paths) };
+  const kept: string[] = [];
+  const store = new ChangeStore(port, { follow: (_task: number, act: typeof changed) => ((changed = act), (watching.on = true), () => (watching.on = false)) }, (_task: number, draft: string) => kept.push(draft));
+  return { changes: store.of(1), diffs: new DiffStore(port, () => state.spaces), asked, state, kept, watching, changed: (paths: string[] | null) => changed(paths) };
 }
 
 test('見ている間だけ git に聞き、続けて変わっても、間を空ける', async () => {
@@ -56,7 +57,7 @@ test('見ている間だけ git に聞き、続けて変わっても、間を空
 });
 
 test('コミットは、見ていたステージの印を渡し、できなければメッセージを残す', async () => {
-  const { changes, asked, state } = await place();
+  const { changes, asked, state, kept } = await place();
   await changes.load();
   changes.message = ' ';
   await changes.commit();
@@ -71,7 +72,7 @@ test('コミットは、見ていたステージの印を渡し、できなけ�
   state.fails = null;
   await changes.commit();
   assert.deepEqual(asked.at(-2), { do: 'commit', message: 'first', staged: null, amend: null });
-  assert.equal(changes.message, '');
+  assert.deepEqual([changes.message, kept], ['', ['']], '保存してある下書きも消す');
   state.next = 'commit';
   await changes.load();
   changes.message = 'second';
@@ -143,6 +144,46 @@ test('差分は、見えたものだけをまとめて読み、書き換えら�
   assert.deepEqual([a.text, a.opened], [['1', '2'], [{ from: 1, to: 2 }]]);
   assert.equal(diffs.of(1, { kind: 'unstaged' }), view);
   assert.notEqual(diffs.of(1, { kind: 'staged' }), view);
+});
+
+test('メモを書いている間は、差分もメモの行も動かさず、書きかけのある差分は捨てない', async () => {
+  const { diffs, asked, state } = await place([file('a'), file('new', { area: 'untracked', kind: 'added' })]);
+  const view = diffs.of(1, { kind: 'uncommitted' });
+  const review = { now: { notes: [{ id: 1 }] }, port: { places: async () => ({ 1: [state.version === '1' ? 5 : 9, 9] }) } };
+  await view.load(null);
+  const [a, fresh] = view.files;
+  await view.want(a);
+  await view.locate(review);
+  assert.deepEqual(a.places, { 1: [5, 9] });
+  // 頼んだ後に、書き始めた
+  state.version = '2';
+  await view.load(null);
+  await view.locate(review);
+  assert.deepEqual([a.places, view.places], [{ 1: [5, 9] }, { 1: [9, 9] }], '差分が古い間は、行も前のまま');
+  const asking = view.want(a);
+  a.writing = { note: null };
+  await asking;
+  assert.deepEqual([a.patch.version, a.stale, a.places], ['1', true, { 1: [5, 9] }]);
+  a.writing = null;
+  await view.want(a);
+  assert.deepEqual([a.patch.version, a.places], ['2', { 1: [9, 9] }], '差分と一緒に替わる');
+
+  // ステージしても、書いている所は同じファイルのまま。変更が無くなっても、打ったものは残る
+  fresh.writing = { note: null };
+  state.files = [file('a'), file('new', { area: 'unstaged', kind: 'added' })];
+  await view.load(null);
+  assert.equal(view.files[1], fresh);
+  state.files = [];
+  fresh.words = 'x';
+  await view.load(null);
+  assert.deepEqual(view.files.map((one: { key: string }) => one.key), ['new']);
+  for (let id = 0; id < 20; id++) diffs.of(1, { kind: 'commit', id: `${id}` });
+  assert.equal(diffs.of(1, { kind: 'uncommitted' }), view);
+  fresh.words = '';
+  await view.load(null);
+  assert.equal(view.files.length, 0, '空の欄だけなら、残さない');
+  fresh.writing = null;
+  assert.ok(asked.length);
 });
 
 test('濁点の分かれた名前も、見せ方を変えたことも、読み直しに効き、大きすぎるファイルは開かない', async () => {

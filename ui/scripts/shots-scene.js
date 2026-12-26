@@ -7,6 +7,7 @@ import { ChangeStore } from '/src/app/changes.svelte.ts';
 import { DiffStore } from '/src/app/diffs.svelte.ts';
 import { Files } from '/src/app/files.svelte.ts';
 import { SidePanel } from '/src/app/panel.svelte.ts';
+import { ReviewStore } from '/src/app/reviews.svelte.ts';
 import { Workspace } from '/src/app/workspace.svelte.ts';
 import { createFormat } from '/src/domain/translate.ts';
 
@@ -27,8 +28,14 @@ const board = {
     { id: 1, project: 1, title: 'ログインを直す', folder: null },
     { id: 2, project: 1, title: 'とても長い名前のタスクは、末尾が省略されるはずです', folder: null },
     { id: 3, project: 2, title: 'second', folder: '/work/japanese.worktrees/second' },
-  ],
+  ].map((task) => ({ ...task, pinned: false, archived: null })),
 };
+// ピン留めしたものと、アーカイブしたもの
+if (['arranged', 'archived'].includes(scene)) {
+  board.tasks[2].pinned = true;
+  const more = ['検索を速くする', '依存を上げる', 'CSV を出す'].map((title, i) => ({ id: i + 4, project: 1 + (i % 2), title, folder: null, pinned: false, archived: 100 - i }));
+  board.tasks.push(...more, { id: 7, project: 1, title: 'とても長い名前のピン留めは、末尾が切れるはずです', folder: null, pinned: true, archived: null });
+}
 const drawing = (svg) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
 const workspace = new Workspace({
   // 1 つ目は、周りに透明の余白があるもの。2 つ目は無く、settings-project-named のときだけ縦長のもの
@@ -37,12 +44,16 @@ const workspace = new Workspace({
     return scene === 'settings-project-named' ? drawing('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="20" viewBox="0 0 10 20"><path fill="teal" d="M0 0h10v10H0z"/><path fill="orange" d="M0 10h10v10H0z"/></svg>') : null;
   },
   openTask: async () => {},
+  saveView: async () => {},
+  changeTasks: async (ids, change) => ({ ...board, tasks: board.tasks.map((task) => (ids.includes(task.id) ? { ...task, ...change } : task)) }),
   canHaveWorktrees: async () => true,
   addTask: () => Promise.reject({ key: 'error-task-title-blank' }),
   removeTask: () => Promise.reject(scene === 'remove-refused' ? { key: 'error-cleanup-refused', args: { file: '.worktreecleanup', content: 'docker compose down --volumes\nrm -rf tmp/cache\n' } } : { key: 'error-cleanup-failed', args: { command: 'docker compose down', detail: 'Cannot connect to the Docker daemon.\nIs the docker daemon running?' } }),
 });
 if (scene === 'empty') workspace.error = { key: 'error-store-failed' };
 else workspace.board = board;
+// 前の版には view が無い
+workspace.view?.change({ hidden: scene === 'hidden', folds: { archived: scene !== 'archived' } });
 
 const terminals = {
   async open(...args) {
@@ -83,8 +94,11 @@ const layout = {
   'changes-discard': { groups: [single(1)], active: 101 },
   'changes-menu': { groups: [single(1)], active: 101 },
   'changes-replace-moved': { groups: [single(1)], active: 101 },
+  'changes-notes': { groups: [single(1), diff()], active: 109 },
   'no-tabs': { groups: [], active: null },
   'close-tab': { groups: [split, single(2)], active: 100 },
+  hidden: { groups: [split, single(2)], active: 100 },
+  arranged: { groups: [single(1)], active: 101 },
   palette: { groups: [single(1)], active: 101 },
 }[scene.split('-')[0] === 'palette' ? 'palette' : scene];
 if (layout) workspace.task = 1;
@@ -98,7 +112,9 @@ const opened = [
   { task: 2, pane: pane(1).pane, used: true, front: { ...front, command: 'vim' } },
   { task: 3, pane: pane(1).pane, used: true, front: { ...front, command: 'claude', title: '調査', status: 'blocked' } },
 ];
-const layouts = { tabs: async () => opened, statuses: async () => (['status', 'symbols', 'theme'].includes(scene) || scene.startsWith('palette') ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : []), running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
+const statuses = ['status', 'symbols', 'theme'].includes(scene) || scene.startsWith('palette') ? [[1, 'working'], [2, 'blocked'], [3, 'done']] : scene === 'fold' ? [[1, 'blocked']] : [];
+const active = [...statuses.map(([task, status]) => ({ task, pane: 1, command: 'claude', title: null, status, message: null })), ...(['arranged', 'archived'].includes(scene) ? [{ task: 1, pane: 1, command: 'claude', title: null, status: null, message: null }, { task: 7, pane: 1, command: 'claude', title: null, status: 'blocked', message: null }, { task: 4, pane: 1, command: 'npm', title: null, status: null, message: null }, { task: 4, pane: 2, command: 'claude', title: null, status: 'blocked', message: null }] : [])];
+const layouts = { tabs: async () => opened, active: async () => active, statuses: async () => statuses, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
 const settings = { config: { general: { language: 'ja', confirm_close: true, check_updates: true }, appearance: { theme: 'system', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: scene === 'background' ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {}, projects: { '/work/web-app': { worktree: { setup: 'pnpm install', cleanup: 'docker compose down' } } } }, error: null, background: scene === 'background' ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const phrase = (key, args) => ({ key, args });
 const shortcut = (id, group, title, keys, more) => ({ id, group, title, keys, changed: false, problem: null, ...more });
@@ -139,7 +155,7 @@ const dot = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="htt
 const accounts = signedIn.map(({ value, title, label, meters }) => ({ value, title, label: label || null, meter: meters.filter((one) => one.title !== 'Fable').sort((a, b) => b.ratio - a.ratio)[0] ?? null, selected: value === 'a' }));
 const agent = (plugin, name, color) => [{ command: 'start', title: name, picks: null }, { command: 'pick', title: own('アカウント選択', 'Choose an Account'), picks: accounts }, { command: 'resume', title: own('会話を再開', 'Resume a Conversation'), picks: null }, { command: 'reopen', title: own('中断した会話をすべて再開', 'Resume All Interrupted Conversations'), picks: null }].map((one) => ({ ...one, plugin, icon: dot(color) }));
 const openers = [...agent('claude', 'Claude Code', 'orange'), ...agent('codex', 'Codex', 'cornflowerblue'), { plugin: 'memo', command: 'open', title: own('項目が 1 つのもの', 'With a single item'), icon: null, picks: null }];
-const plugins = { all: [colors, claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, colors, memo, broken]) } };
+const plugins = { all: [colors, claude, memo, { ...claude, id: 'codex', name: 'Codex' }], pages: [], load: async () => {}, choices: {}, starters: [{ plugin: 'claude', title: 'Claude Code', icon: dot('orange') }, { plugin: 'codex', title: 'Codex', icon: dot('cornflowerblue') }], isAgent: (command) => command === 'claude', actionsOf: () => (scene === 'tab-menu' ? [{ title: own('会話を分岐', 'Fork Conversation'), icon: `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` }] : []), iconOf: (command) => (command === 'claude' && ['status', 'icons'].includes(scene) ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="orange"/></svg>')}` : null), openers: /^(plugin-menu|palette)/.test(scene) ? openers : [], askPicks: async () => {}, rowsOf: () => signedIn, waitingFor: () => (scene === 'settings-plugin-accounts' ? own('ブラウザーでログインしてください…', 'Sign in with your browser…') : undefined), askRows: async () => {}, port: { list: async () => (scene.startsWith('settings-plugin-group') ? [grouped] : [claude, colors, memo, broken]) } };
 const notices = [{ id: '1#a', status: null, title: own('セットアップが終わりました', 'Setup finished'), project: 'web-app', task: 'ログインを直す', detail: own('警告が 3 件あります。詳しくは、このタスクの 2 つ目のタブを見てください。', 'There are 3 warnings. See the second tab of this task for the details.') }, { id: '2.1', status: 'done', title: '', project: 'web-app', task: 'とても長い名前のタスクは、末尾が省略されるはずです', detail: 'claude' }, { id: '3.1', status: 'blocked', title: '', project: '日本語 フォルダ', task: 'second', detail: 'approve Bash: npm test' }];
 /** メニューで選ばれた操作を受け取るもの */
 const chosen = new Set();
@@ -191,11 +207,15 @@ const difference = {
 };
 const changes = new ChangeStore(difference, files);
 const diffs = new DiffStore(difference, () => true);
+// 差分に付けたメモ。3 つ目は、付けた行が書き換えられたもの
+const note = (id, line, text, more) => ({ id, path: 'src/lib.rs', old: false, from: line, to: line, quote: '', text, sent: null, ...more });
+const notes = [note(1, 13, '外から来る値なので、同じサイトの中だけに限ってください。'), note(2, 41, 'ここは残してください。', { old: true, to: 42, sent: 1 }), note(3, 60, '名前を next_path にしてください。', { quote: 'fn next()', sent: 1 })];
+const reviews = new ReviewStore({ read: async () => ({ base: null, branch: 'fix/login-redirect', draft: '', viewed: ['assets/logo.png'], notes: scene === 'changes-notes' ? notes : [] }), act: async () => {}, places: async () => ({ 1: [13, 13], 2: [41, 42] }) }, () => {});
 // 新しい版。ダウンロードの途中で止まったままにする
 const newer = ['update', 'updating', 'settings-update'].includes(scene) ? '1.2.3' : null;
 const updates = { possible: true, checking: false, found: newer, result: null, asking: scene === 'updating', dismissed: scene !== 'update', start: async () => {}, check: async () => {}, port: { install: (progress) => (progress(42), new Promise(() => {})), cancel() {} } };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, panel, updates, readings, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, files, changes, diffs, reviews, panel, updates, readings, layouts, terminals, host } } });
 const called = { running: 'terminals', palette: 'palette' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
@@ -224,6 +244,11 @@ if (scene.startsWith('changes')) {
     await changes.of(1).load();
   }
   if (scene === 'changes-discard') document.querySelector(`aside [aria-label="${t('change-discard-all')}"]`)?.click();
+  // 行の番号を押して、メモを書く欄を出す
+  if (scene === 'changes-notes') {
+    document.querySelector('[data-path="src/new.rs"] .number')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    window.dispatchEvent(new PointerEvent('pointerup'));
+  }
   if (scene === 'changes-menu') {
     const button = document.querySelector(`aside [aria-label="${t('change-menu')}"]`);
     button?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -308,7 +333,7 @@ if (['menu', 'remove', 'remove-stopped', 'remove-refused'].includes(scene)) {
   const { left, top } = row.getBoundingClientRect();
   row.querySelector('.task').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: left + 100, clientY: top + 20 }));
   await wait(50);
-  if (scene !== 'menu') row.querySelector('[role="menu"] button:last-child').click();
+  if (scene !== 'menu') [...document.querySelectorAll('[role="menu"] button')].find((button) => button.textContent.trim() === t('task-remove'))?.click();
   await wait(50);
   // 消す前のコマンドが失敗して、止まったところ
   if (['remove-stopped', 'remove-refused'].includes(scene)) document.querySelector('dialog form').requestSubmit();
@@ -346,11 +371,17 @@ if (scene === 'tab-list') {
 }
 
 // 1 つ目のプロジェクトを折りたたむ。前の版に無ければ、何もしない
-if (scene === 'fold') document.querySelector('nav [aria-expanded="true"]')?.click();
+if (scene === 'fold') document.querySelector('nav section .fold [aria-expanded="true"], nav section [aria-expanded="true"]')?.click();
 if (scene === 'search') {
   const input = document.querySelector('nav input');
   if (input) input.value = 'second';
   input?.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+// タスクをアーカイブしたすぐ後。前の版に無ければ、何もしない
+if (scene === 'arranged') {
+  await wait(100);
+  document.querySelector('[data-task="1"] .tool button')?.click();
 }
 
 // 乗せたときの説明

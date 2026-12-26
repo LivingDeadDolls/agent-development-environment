@@ -133,6 +133,9 @@ const names = new Intl.Collator(undefined, { numeric: true });
 /** 一覧に並べる順 */
 const AREAS: Area[] = ['conflicted', 'staged', 'unstaged', 'untracked', 'committed'];
 
+/** 同じパスか。macOS で付けた名前は、濁点が分かれていることがあり（か + ゛）、git は分けずに返す */
+export const samePath = (a: string, b: string): boolean => a.normalize('NFC') === b.normalize('NFC');
+
 /** パスの最後の名前と、入っているフォルダ（無ければ空） */
 export function split(path: string): { name: string; folder: string } {
   const at = path.lastIndexOf('/');
@@ -202,6 +205,17 @@ const together = (area: Area): Area[] => (area === 'unstaged' || area === 'untra
 /** row に対する操作の相手になるファイル。選んでいる行を押したなら、一緒に操作できる、選んでいる行の全部。typed で絞っていれば、当たるものだけ */
 export function targetsOf(row: ChangeRow, rows: ChangeRow[], selected: ReadonlySet<string>, files: ChangedFile[], typed: string): ChangedFile[] {
   const pressed = row.type !== 'group' && selected.has(row.id) ? rows.filter((one) => one.type !== 'group' && selected.has(one.id) && together(row.area).includes(one.area)) : [row];
+  const wanted = matching(files, typed);
+  // ファイルだけを複数選んだときは、1 件ごとに選んだ行をすべて探さず、置き場所ごとにパスを引く。
+  if (pressed.length > 1 && pressed.every((one) => one.type === 'file')) {
+    const paths = new Map<Area, Set<string>>();
+    for (const { area, file } of pressed) {
+      const own = paths.get(area) ?? new Set<string>();
+      own.add(file.path);
+      paths.set(area, own);
+    }
+    return wanted.filter(({ area, path }) => paths.get(area)?.has(path));
+  }
   const covers = (one: ChangeRow, file: ChangedFile) => one.area === file.area && (one.type === 'group' || (one.type === 'folder' ? file.path.startsWith(one.path) : one.file.path === file.path));
-  return matching(files, typed).filter((file) => pressed.some((one) => covers(one, file)));
+  return wanted.filter((file) => pressed.some((one) => covers(one, file)));
 }
