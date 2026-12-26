@@ -11,6 +11,12 @@ export class Workspace {
   #task = $state<number | null>(null);
   /** タスクを開かずに選んだプロジェクト */
   #picked = $state<number | null>(null);
+  // 一覧の各行から読むので、タスクの所属先は一度だけ探す
+  #project = $derived.by(() => {
+    const task = this.#task;
+    if (task === null) return this.#picked;
+    return this.board.tasks.find((t) => t.id === task)?.project ?? this.#picked;
+  });
   /** 開いたタスク。新しく開いた順 */
   // shortcut: アプリを開き直すと、最後に開いたものだけになる。前の順が要るようになったら、一覧と一緒に保存する
   recent: number[] = [];
@@ -49,7 +55,7 @@ export class Workspace {
 
   /** 選んでいるプロジェクト。タスクを開いていれば、それが入っているもの。選ぶと、タスクは閉じる（ターミナルは動き続ける）。 */
   get project(): number | null {
-    return this.board.tasks.find((t) => t.id === this.task)?.project ?? this.#picked;
+    return this.#project;
   }
   set project(project: number | null) {
     this.task = null;
