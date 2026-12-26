@@ -370,11 +370,14 @@ impl Core {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;
-        let terminal = TerminalId { task: TaskId(task), number };
+        self.check_tab(TerminalId { task: TaskId(task), number }, name)
+    }
+
+    fn check_tab(&self, tab: TerminalId, name: &str) -> Result<TerminalId, Message> {
         // 無いタスクの並びを聞くと、最初のタブがあるものとして返る
-        self.tasks()?.folder(terminal.task).map_err(task_error)?;
-        let found = self.layout(terminal.task)?.panes().iter().any(|pane| pane.id == number);
-        found.then_some(terminal).ok_or_else(unknown)
+        self.tasks()?.folder(tab.task).map_err(task_error)?;
+        let found = self.layout(tab.task)?.panes().iter().any(|pane| pane.id == tab.number);
+        found.then_some(tab).ok_or_else(|| phrases::error_tab_unknown(Arg::Text(name.into())))
     }
 
     /// 名前の指す、ターミナルのタブ。
@@ -436,9 +439,16 @@ impl Core {
             added = newest(layout).filter(|_| newest(layout) != last);
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
-        let terminal = TerminalId { task, number: new };
-        self.events.made(terminal, by);
-        Ok(terminal)
+        self.record_maker(TerminalId { task, number: new }, by)
+    }
+
+    /// 作成元を覚えるより先に、タブやタスクを閉じたほうの片付けが済んでいることがある。
+    pub(crate) fn record_maker(&self, tab: TerminalId, by: &By) -> Result<TerminalId, Message> {
+        if by.is_empty() {
+            return Ok(tab);
+        }
+        self.events.made(tab, by);
+        self.check_tab(tab, &name(tab)).inspect_err(|_| self.events.closed(tab))
     }
 
     /// 足したタブのシェルを起動する。できなければ、タブを消す。
@@ -446,7 +456,7 @@ impl Core {
         let opened =
             self.join_behind(terminal, Box::new(|_| {})).map(|(listener, _)| self.terminals.detach(listener, 0));
         if opened.is_err() {
-            self.arrange(terminal.task, |layout| layout.close(terminal.number))?;
+            self.remove_pane(terminal)?;
             self.tell(Change::Layout { task: terminal.task });
         }
         opened

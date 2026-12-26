@@ -155,8 +155,12 @@ impl Core {
             let Some((folder, own)) = self.worktree_of(task, &config)? else { return Ok(None) };
             let Some(setup) = self.setups.plan(&folder, own, |message| self.text(&message)) else { return Ok(None) };
             let terminal = self.add_behind(task, "", TERMINAL.into(), by, Layout::add)?;
-            self.setups.starting.lock().unwrap_or_else(PoisonError::into_inner).insert(terminal, setup);
-            self.start_behind(terminal)?;
+            let starting = || self.setups.starting.lock().unwrap_or_else(PoisonError::into_inner);
+            starting().insert(terminal, setup);
+            let opened = self.start_behind(terminal);
+            // ホストにつながらないと、Start を作るところまで進まず、コマンドが残る。
+            starting().remove(&terminal);
+            opened?;
             self.tell(Change::Layout { task });
             Ok(Some(terminal))
         });

@@ -18,29 +18,35 @@
   let chosen = $state(untrack(() => project.id));
   let worktree = $state(true);
   let branch = $state('');
-  let created: number | null = null;
+  let created: { project: number; task: number } | null = null;
   /** 選んだプロジェクトで worktree を作れるか */
   const possible = $derived(workspace.canHaveWorktrees(chosen));
 
   // 調べ終わる前に押しても、作れるなら作る
-  const run = () => attempt(async () => (created = await workspace.addTask(chosen, title, worktree && (await possible) ? branch : null)));
+  const run = () => attempt(async () => {
+    const project = chosen;
+    const name = worktree ? branch : null;
+    created = { project, task: await workspace.addTask(project, title, name !== null && (await possible) ? name : null) };
+  });
 
   function close() {
     if (created !== null) {
-      onCreate(chosen);
-      workspace.task = created;
+      onCreate(created.project);
+      workspace.task = created.task;
     }
     onClose();
   }
 </script>
 
 <Dialog title={t('task-new')} submit={t('task-create')} working={t('task-creating')} cancel={t('dialog-cancel')} disabled={!title.trim()} {run} onClose={close}>
-  <SelectField label={t('task-project')} bind:value={chosen} options={projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))} />
-  <TextField label={t('task-title')} bind:value={title} autofocus placeholder={t('task-title-example')} required />
-  {#await possible then can}
-    {#if can}
-      <SwitchField label={t('task-worktree')} bind:checked={worktree} />
-      {#if worktree}<TextField label={t('task-branch')} bind:value={branch} placeholder={t('task-branch-example')} />{/if}
-    {/if}
-  {/await}
+  {#snippet children(busy)}
+    <SelectField label={t('task-project')} bind:value={chosen} disabled={busy} options={projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))} />
+    <TextField label={t('task-title')} bind:value={title} disabled={busy} autofocus placeholder={t('task-title-example')} required />
+    {#await possible then can}
+      {#if can}
+        <SwitchField label={t('task-worktree')} bind:checked={worktree} disabled={busy} />
+        {#if worktree}<TextField label={t('task-branch')} bind:value={branch} disabled={busy} placeholder={t('task-branch-example')} />{/if}
+      {/if}
+    {/await}
+  {/snippet}
 </Dialog>

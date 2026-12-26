@@ -175,6 +175,11 @@ pub enum Change {
     Layout {
         task: TaskId,
     },
+    /// 表示していないタスクでも、閉じたペインの状態は残さない
+    Closed {
+        task: TaskId,
+        pane: u32,
+    },
     /// このタスクを画面に出す
     Show {
         task: TaskId,
@@ -457,7 +462,7 @@ mod tests {
     #[test]
     fn a_task_with_a_worktree_works_there_with_the_settings_of_its_project() {
         let data = tempfile::tempdir().unwrap();
-        let (core, _) = core(&data);
+        let (core, told) = core(&data);
         let run = |id: &str, args: Value| core.run(id, args);
         let web = data.path().canonicalize().unwrap().join("web");
         std::fs::create_dir(&web).unwrap();
@@ -505,7 +510,9 @@ mod tests {
         let refused = run("task.remove", json!({ "task": task, "force": true }));
         assert_eq!(refused.unwrap_err().key, "error-worktree-changed");
         assert_eq!(run("task.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
+        told.lock().unwrap().clear();
         run("task.remove", json!({ "task": task, "keep": true })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board]);
         assert!(folder.join("new").exists());
         std::fs::write(web.join("logo.svg"), LOGO).unwrap();
         git(&["add", "logo.svg"]);
@@ -514,7 +521,13 @@ mod tests {
         // 中の画像をアイコンに選んでいても、worktree と一緒には無くならない
         let logo = folder.with_file_name("c").join("logo.svg");
         run("project.icon", json!({ "project": project, "image": logo })).unwrap();
+        let id = ProjectId(project.as_i64().unwrap());
+        let before = core.project_image(id).unwrap().unwrap();
+        std::fs::write(web.join("logo.svg"), LOGO.replace("width='9'", "width='3'")).unwrap();
+        told.lock().unwrap().clear();
         run("task.remove", json!({ "task": other })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board, Change::Icon { project: id }]);
+        assert_ne!(core.project_image(id).unwrap().unwrap(), before);
         assert!(!folder.with_file_name("c").exists());
         assert_eq!(run("project.list", Value::Null).unwrap()[0]["icon"], json!(web.join("logo.svg")));
         assert_eq!(run("task.list", Value::Null).unwrap()[0]["id"], inside);
@@ -533,7 +546,12 @@ mod tests {
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
         assert_eq!(core.run("tab.list", json!({ "task": task })).unwrap(), first);
-        assert_eq!(*told.lock().unwrap(), [Change::Layout { task }; 2]);
+        let changes = told.lock().unwrap().clone();
+        assert_eq!(changes.len(), 4);
+        for pair in changes.chunks(2) {
+            assert!(matches!(pair[0], Change::Closed { task: owner, pane } if owner == task && pane != 1));
+            assert_eq!(pair[1], Change::Layout { task });
+        }
         assert_eq!(key("tab.open", json!({ "task": 99 })), "error-task-unknown");
         assert_eq!(key("tab.label", json!({ "tab": tab(1), "text": "a" })), "error-tab-label", "何も動いていない");
         assert_eq!(core.run("tab.label", json!({ "tab": tab(1), "text": "" })), Ok(Value::Null));
@@ -547,7 +565,7 @@ mod tests {
     #[test]
     fn tabs_are_rearranged_without_taking_the_front() {
         let data = tempfile::tempdir().unwrap();
-        let (core, _) = core(&data);
+        let (core, told) = core(&data);
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
@@ -587,8 +605,10 @@ mod tests {
             run("tab.list", Value::Null)[1],
             json!({ "tab": tab(a), "front": true, "command": null, "label": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
         );
+        told.lock().unwrap().clear();
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
+        assert_eq!(*told.lock().unwrap(), [Change::Closed { task, pane: b }, Change::Layout { task }]);
     }
 
     #[test]
@@ -753,8 +773,11 @@ mod tests {
         let set = |value: &str| core.run("config.set", json!({ "key": "appearance.background_image", "value": value }));
         let at = |name: &str| data.path().join(name).to_str().unwrap().to_owned();
         std::fs::write(at("text.png"), "not an image").unwrap();
-        std::fs::write(at("moving.gif"), b"GIF89a\x01\0\x01\0").unwrap();
+        std::fs::write(at("cut.gif"), b"GIF89a\0\0").unwrap();
+        let dot = b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+        std::fs::write(at("moving.gif"), dot).unwrap();
         assert_eq!(set(&at("text.png")).unwrap_err().key, "error-background");
+        assert_eq!(set(&at("cut.gif")).unwrap_err().key, "error-background");
         assert_eq!(core.set_background(&at("none.png")).unwrap_err().key, "error-background");
         assert_eq!(core.background(), Ok(None));
         assert!(told.lock().unwrap().is_empty());

@@ -1,11 +1,13 @@
-//! Rust のソースの文字列と、使っている文言を JSON で出す。規則に照らすのは ui/scripts（画面のコードと同じ規則で見るため）。
+//! Rust の文字列と文言、同梱プラグインのコマンド名を JSON で出す。規則に照らすのは ui/scripts（画面のコードと同じ規則で見るため）。
 
-use checks::{literals, repo};
+use checks::{literals, plugins, repo};
 use serde_json::json;
 
 fn main() {
     let (mut strings, mut phrases) = (vec![], vec![]);
-    for f in repo::files() {
+    let files = repo::files();
+    let programs = plugins::programs(&files);
+    for f in files {
         if !f.path.ends_with(".rs") || !repo::is_handwritten_product(&f.path) {
             continue;
         }
@@ -13,5 +15,5 @@ fn main() {
         strings.extend(source.strings.iter().map(|(line, text)| json!({ "path": f.path, "line": line, "text": text })));
         phrases.extend(source.phrases);
     }
-    println!("{}", json!({ "strings": strings, "phrases": phrases }));
+    println!("{}", json!({ "strings": strings, "phrases": phrases, "programs": programs }));
 }
