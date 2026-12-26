@@ -5,7 +5,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symli
 import { createServer } from 'node:http';
 import { basename, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { after, before, test as run } from 'node:test';
+import { after, beforeEach, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { distribute, installed, signed } from './update.mjs';
 
@@ -60,15 +60,21 @@ const near = (expected) => until(() => similar(mainColor(), expected));
 /** 1 画素の GIF。color は 16 進の 6 桁 */
 const dot = (color) => Buffer.from(`47494638396101000100800000${color}0000002c00000000010001000002024401003b`, 'hex');
 
-before(async () => {
+async function start() {
   prepare();
   // 下の試験は、日本語の文で探す
   cli(['config', 'set', 'general.language', 'ja']);
   cli(['config', 'set', 'plugins.claude.command', '~/bin/claude']);
   cli(['config', 'set', 'plugins.codex.command', '~/bin/codex']);
   await sees('web-app');
+}
+// before は選択 0 件でも動く。最初に選ばれた試験でだけ準備する
+let started;
+beforeEach(() => (started ??= start()));
+after(() => {
+  assert.ok(started, `E2E_ONLY に一致する試験がありません。試験名を確認してください（${process.env.E2E_ONLY}）`);
+  shot('最後');
 });
-after(() => shot('最後'));
 
 test('ターミナルに打つと動き、名前が変わる', async () => {
   cli(['task', 'open', 1]);
@@ -77,8 +83,10 @@ test('ターミナルに打つと動き、名前が変わる', async () => {
   type('echo hi');
   key('return');
   await reads('1.1', '\nhi');
-  cli(['tab', 'send', '1.1', '--enter', 'sleep 30']);
+  cli(['tab', 'send', '1.1', '--if-idle', '--enter', 'sleep 30']);
   await sees('sleep');
+  assert.throws(() => cli(['tab', 'send', '1.1', '--if-idle', '--enter', 'echo unexpected']), /実行中か一時停止中/);
+  assert.ok(!read('1.1').includes('unexpected'));
   // 動いているものは、確かめてから閉じる
   click('button', 'sleep を閉じる');
   await sees('「sleep」を閉じますか？');
@@ -229,6 +237,8 @@ test('worktree を作ったときと消す前に、決めたコマンドが動�
   cli(['tab', 'focus', tab(asked)]);
   await sees('確認待ち セットアップ');
   await reads(tab(asked), '1 touch made');
+  await reads(tab(asked), '.worktreesetup を今すぐ実行');
+  await reads(tab(asked), '両方を許可してセットアップを実行');
   assert.ok(!cli(['tab', 'read', tab(asked)]).includes('SETUP'), '内部の呼び方は見せない');
   assert.ok(!existsSync(made(asked)));
   shot('セットアップの許可');
@@ -1549,6 +1559,15 @@ test('ソース管理で、変更をステージしてコミットし、差分�
   try {
     cli(['panel', 'open', 'changes']);
     await sees('変更はありません');
+
+    // 手元とリモートで短い名前が重なっても、どちらも選べる
+    git('branch', 'origin/fix');
+    git('update-ref', 'refs/remotes/origin/fix', 'HEAD');
+    click('button', 'ブランチ: main');
+    await sees('refs/heads/origin/fix');
+    await sees('refs/remotes/origin/fix');
+    close();
+    await gone('ブランチを切り替え');
 
     // 外で変わると、すぐに出る
     write('a.txt', 'one\nTWO\nthree\n');
