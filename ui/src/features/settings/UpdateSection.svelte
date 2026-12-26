@@ -24,7 +24,7 @@
     {#if updates.found}
       <Button label={t('update-open')} size="small" primary onclick={() => (updates.asking = true)} />
     {:else}
-      <Button label={updates.checking ? t('update-checking') : t('settings-update-check')} size="small" disabled={!updates.possible || updates.checking} onclick={updates.check} />
+      <Button label={updates.checking ? t('update-checking') : t('settings-update-check')} size="small" busy={updates.checking} disabled={!updates.possible} onclick={updates.check} />
     {/if}
   </Row>
   <Row label={t('settings-update-auto')} detail={t('settings-update-auto-detail')}>

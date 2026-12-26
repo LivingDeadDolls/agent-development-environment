@@ -45,7 +45,7 @@
 <Section>
   {#if project}
     <Row label={t('settings-worktree-base')} detail={t('settings-worktree-base-detail')}>
-      <ComboField inline label={t('settings-worktree-base')} bind:value={() => typed ?? (base || usual), (name) => (typed = name)} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} onopen={() => void branches.refresh()} options={branches.all.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
+      <ComboField inline label={t('settings-worktree-base')} bind:value={() => typed ?? (base || usual), (name) => (typed = name)} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name }) => ({ value: name }))} commit={(name) => void setBase(name)} />
     </Row>
   {/if}
   <Row label={t('settings-worktree-folder')} detail={t('settings-worktree-folder-detail')}>

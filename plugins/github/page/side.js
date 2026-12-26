@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from './vendor/hooks.js';
 import { ago, begin, browse, html, load, number, run, t, useLoad, when } from './base.js';
 import { Checks } from './checks.js';
 import { Compose, readKept } from './compose.js';
-import { Area, Button, Icon, IconButton, Menu, Problem, State } from './parts.js';
+import { Area, Button, Icon, IconButton, Loading, Menu, Problem, State } from './parts.js';
 import { mergeOf, paceOf, pullOf, reviewersOf, stateOf, stopOf } from './pull.js';
 
 const open = (view) => void run('open', JSON.stringify(view));
@@ -85,7 +85,7 @@ function CommitForm({ tree, message, onMessage, busy, onCommit, onClose }) {
     <div ref=${card} class="compose card">
       <${Area} value=${message} onInput=${onMessage} onKeyDown=${press} disabled=${busy} rows="3" aria-label=${t('commit-message')} placeholder=${t('commit-message')} />
       <p class="note">${tree.staged ? t('will-commit-staged', { count: tree.staged }) : t('will-commit-all', { count: tree.changed })}</p>
-      <footer><${Button} label=${t('cancel')} disabled=${busy} onClick=${onClose} /><${Button} primary label=${busy ? t('committing') : t('commit')} disabled=${!ready} onClick=${onCommit} /></footer>
+      <footer><${Button} label=${t('cancel')} disabled=${busy} onClick=${onClose} /><${Button} primary busy=${busy} label=${busy ? t('committing') : t('commit')} disabled=${!ready} onClick=${onCommit} /></footer>
     </div>
   `;
 }
@@ -160,7 +160,7 @@ function Acts({ here, place, pull, reload }) {
     setError('');
     setForm(form === name ? null : name);
   };
-  const act = (name, label, more) => html`<${Button} label=${label} title=${stops[name] ? t(`stop-${stops[name]}`, { base: natural }) : undefined} disabled=${!!busy || (!!stops[name] && form !== name)} ...${more ?? { 'aria-expanded': form === name, onClick: () => toggle(name) }} />`;
+  const act = (name, label, more) => html`<${Button} busy=${name === 'push' && busy === 'push'} label=${label} title=${stops[name] ? t(`stop-${stops[name]}`, { base: natural }) : undefined} disabled=${!!busy || (!!stops[name] && form !== name)} ...${more ?? { 'aria-expanded': form === name, onClick: () => toggle(name) }} />`;
   const facts = [
     tree.changed > 0 && t('count-changed', { count: tree.changed }),
     here.branch && unsent > 0 && t('count-unsent', { count: unsent }),
@@ -184,7 +184,7 @@ function Acts({ here, place, pull, reload }) {
     ${form === 'push' && html`
       <div class="compose card">
         <p class="note">${stops.push ? t(`stop-${stops.push}`) : goes}</p>
-        <footer><${Button} label=${t('cancel')} disabled=${!!busy} onClick=${() => setForm(null)} /><${Button} primary label=${busy ? t('pushing') : t('push')} disabled=${!!busy || !!stops.push} onClick=${() => void write('push')} /></footer>
+        <footer><${Button} label=${t('cancel')} disabled=${!!busy} onClick=${() => setForm(null)} /><${Button} primary busy=${!!busy} label=${busy ? t('pushing') : t('push')} disabled=${!!busy || !!stops.push} onClick=${() => void write('push')} /></footer>
       </div>
     `}
     ${(form === 'draft' || form === 'pull') && place && html`<${Compose} asDraft=${form === 'draft'} here=${now} place=${place} reload=${reload} onClose=${() => setForm(null)} />`}
@@ -203,7 +203,7 @@ function Side() {
         <${IconButton} icon="search" label=${t('open-list')} onClick=${() => open({ view: 'list' })} />
       </div>
       ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
-      ${!said && !problem && html`<p class="note">${t('loading')}</p>`}
+      ${!said && !problem && html`<${Loading} />`}
       ${here?.work && html`<${Acts} key=${here.place} here=${here} place=${place} pull=${pull} reload=${reload} />`}
       ${here?.links && html`<${Links} links=${here.links} reload=${reload} />`}
       ${pull && html`<${Pull} key=${pull.id} host=${here.host} pull=${pull} />`}

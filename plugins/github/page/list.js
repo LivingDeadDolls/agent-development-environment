@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from './vendor/hooks.js';
 import { ago, html, load, run, t, useLoad, when } from './base.js';
 import { CheckCounts } from './checks.js';
-import { Button, Icon, IconButton, Menu, Problem } from './parts.js';
+import { Button, Icon, IconButton, Loading, Menu, Problem } from './parts.js';
 import { stateOf } from './pull.js';
 
 /** 用意してある絞り込み。GitHub の検索の言葉と、texts.json の「view-<名前>」 */
@@ -72,7 +72,7 @@ function Found({ host, words, repos, onOpen, onBusy, turn }) {
     if (first.current) first.current = false;
     else void reload();
   }, [turn]);
-  if (!said?.data) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
+  if (!said?.data) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<${Loading} />`;
   const pages = [said, ...more].map((one) => one.data.search);
   // 読んでいる間に並びが変わると、続きに同じものが入る
   const all = [...new Map(pages.flatMap(({ nodes }) => nodes).filter(({ id }) => id).map((one) => [one.id, one])).values()];
@@ -86,7 +86,7 @@ function Found({ host, words, repos, onOpen, onBusy, turn }) {
   return html`
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}
     ${all.length ? html`<ul class="list">${all.map((one) => html`<${Row} key=${one.id} one=${one} onOpen=${() => onOpen({ view: one.__typename === 'PullRequest' ? 'pull' : 'issue', host, repo: one.repository.nameWithOwner, number: one.number, title: `#${one.number} ${one.title}` })} />`)}</ul>` : html`<p class="empty">${t('list-none')}</p>`}
-    ${last.hasNextPage && html`<p class="more"><${Button} label=${reading ? t('loading') : t('load-more', { count: pages[0].issueCount - all.length })} disabled=${reading} onClick=${next} /></p>`}
+    ${last.hasNextPage && html`<p class="more"><${Button} busy=${reading} label=${reading ? t('loading') : t('load-more', { count: pages[0].issueCount - all.length })} disabled=${reading} onClick=${next} /></p>`}
   `;
 }
 
@@ -157,7 +157,7 @@ export function List({ state, onChange, onOpen }) {
     <div class="scroll" aria-busy=${busy}>
       ${places && !all.length ? html`<p class="empty">${t('no-repositories')}</p>` : null}
       ${places && hosts.map(([host, some]) => html`<${Found} key=${host} host=${host} words=${words} repos=${some.map(({ repo }) => repo)} turn=${turn} onBusy=${setBusy} onOpen=${onOpen} />`)}
-      ${!places && html`<p class="note">${t('loading')}</p>`}
+      ${!places && html`<${Loading} />`}
     </div>
   `;
 }

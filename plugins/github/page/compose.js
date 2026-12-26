@@ -1,7 +1,7 @@
 // 今いるブランチから PR を作る欄（「Draft PR」か「PR」を押すと開く）。書きかけは、アプリを閉じても残る。エージェントが CLI で渡した下書きも、ここに出す
 import { useEffect, useRef, useState } from './vendor/hooks.js';
 import { html, keep, load, run, t } from './base.js';
-import { Area, Button } from './parts.js';
+import { Area, Button, Loading } from './parts.js';
 import { firstWords } from './pull.js';
 
 /** 覚えたもの（keep.pl）。無ければ null */
@@ -65,7 +65,7 @@ export function Compose({ asDraft, here, place, reload, onClose }) {
     void keep(own, now.current).catch((e) => setError(e.message));
   };
 
-  if (!draft) return html`<p class="note">${t('loading')}</p>`;
+  if (!draft) return html`<${Loading} />`;
   const natural = work.base || place.defaultBranchRef?.name || '';
   const base = draft.base || natural;
   const [owner] = here.from.split('/');
@@ -111,7 +111,7 @@ export function Compose({ asDraft, here, place, reload, onClose }) {
         ? html`<p class="note warning">${t('problem-same-branch')}</p>`
         : html`<p class="note">${asDraft ? t('will-create-draft', goes) : t('will-create', goes)}${pushes && html`<br />${count === null ? t('will-push-some', { remote: here.to, repo: here.from }) : t('will-push', { count, remote: here.to, repo: here.from })}`}</p>`}
       ${error && html`<p class="error" role="alert">${error}</p>`}
-      <footer>${cancel}<${Button} primary label=${busy ? t('creating') : asDraft ? t('create-draft') : t('create-pull')} disabled=${busy || swapped || same || !draft.title.trim() || !base} onClick=${create} /></footer>
+      <footer>${cancel}<${Button} busy=${busy} primary label=${busy ? t('creating') : asDraft ? t('create-draft') : t('create-pull')} disabled=${busy || swapped || same || !draft.title.trim() || !base} onClick=${create} /></footer>
     </div>
   `;
 }

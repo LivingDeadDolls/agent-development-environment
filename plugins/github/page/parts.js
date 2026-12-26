@@ -31,8 +31,13 @@ const PATHS = {
 };
 export const Icon = ({ name, size = 14 }) => html`<svg width=${size} height=${size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${PATHS[name]} /></svg>`;
 
-/** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つだけ。tabindex を書かないと、WebKit は Tab で止まらない */
-export const Button = ({ label, icon, primary, danger, small, ...rest }) => html`<button type="button" tabindex="0" class=${['button', primary && 'primary', danger && 'danger', small && 'small'].filter(Boolean).join(' ')} ...${rest}>${icon && html`<${Icon} name=${icon} />`}${label}</button>`;
+/** 処理中の印。アプリの Spinner と同じ見た目 */
+export const Spinner = ({ size = 12 }) => html`<span class="spinner" style=${`width:${size}px;height:${size}px`} aria-hidden="true"></span>`;
+/** 読み込み中の行 */
+export const Loading = () => html`<p class="note loading"><${Spinner} />${t('loading')}</p>`;
+
+/** 文字の入ったボタン。primary は、その画面でいちばん押してほしい 1 つだけ。busy は、頼まれたことをしている間。tabindex を書かないと、WebKit は Tab で止まらない */
+export const Button = ({ label, icon, primary, danger, small, busy, ...rest }) => html`<button type="button" tabindex="0" class=${['button', primary && 'primary', danger && 'danger', small && 'small'].filter(Boolean).join(' ')} ...${rest}>${busy ? html`<${Spinner} />` : icon && html`<${Icon} name=${icon} />`}${label}</button>`;
 
 /** 絵だけのボタン。label は、読み上げの名前と、乗せたときの説明 */
 export const IconButton = ({ icon, label, size = 14, ...rest }) => html`<button type="button" tabindex="0" class="icon" aria-label=${label} title=${label} ...${rest}><${Icon} name=${icon} size=${size} /></button>`;
@@ -119,7 +124,7 @@ export function Dialog({ title, submit, danger, disabled, run, onClose, children
         ${error && html`<p class="error" role="alert">${error}</p>`}
         <footer>
           <${Button} label=${t('cancel')} autofocus=${danger} disabled=${busy} onClick=${() => dialog.current.close()} />
-          <button type="submit" tabindex="0" class=${`button ${danger ? 'danger' : 'primary'}`} disabled=${busy || disabled}>${busy ? t('working') : submit}</button>
+          <button type="submit" tabindex="0" class=${`button ${danger ? 'danger' : 'primary'}`} disabled=${busy || disabled}>${busy && html`<${Spinner} />`}${busy ? t('working') : submit}</button>
         </footer>
       </form>
     </dialog>
@@ -149,8 +154,8 @@ export const State = ({ word, issue }) => {
 };
 
 /** チェックの印 */
-const MARKS = { failed: 'close', running: 'dot', passed: 'check', skipped: 'skip' };
-export const Mark = ({ state, label }) => html`<span class=${`mark ${state}`} role=${label ? 'img' : undefined} aria-label=${label} title=${label}><${Icon} name=${MARKS[state]} size=${12} /></span>`;
+const MARKS = { failed: 'close', passed: 'check', skipped: 'skip' };
+export const Mark = ({ state, label }) => html`<span class=${`mark ${state}`} role=${label ? 'img' : undefined} aria-label=${label} title=${label}>${state === 'running' ? html`<${Spinner} size=${11} />` : html`<${Icon} name=${MARKS[state]} size=${12} />`}</span>`;
 
 /** 打っている間も、読み直しで中身が消えない入力欄。大きさは、中身に合わせて伸びる */
 export function Area({ value, onInput, most = 400, ...rest }) {

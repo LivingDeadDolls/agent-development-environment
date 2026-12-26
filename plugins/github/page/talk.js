@@ -162,7 +162,7 @@ export function Talk({ one, name, host, onLink, look, onLook }) {
     .map((step) => (look.noResolved && step.threads ? { ...step, threads: step.threads.filter(({ isResolved }) => !isResolved) } : step))
     .filter((step) => !look.noResolved || !step.thread?.isResolved);
   if (look.newest) shown.reverse();
-  const more = start && html`<p class="more"><${Button} label=${reading ? t('loading') : t('older')} disabled=${reading} onClick=${back} /></p>`;
+  const more = start && html`<p class="more"><${Button} busy=${reading} label=${reading ? t('loading') : t('older')} disabled=${reading} onClick=${back} /></p>`;
   const set = (key) => ({ selected: !!look[key], onClick: () => onLook({ ...look, [key]: !look[key] }) });
   const body = html`<${Comment} comment=${{ ...one, url: null, lastEditedAt: null }} author=${one.author} host=${host} onLink=${onLink} />`;
   return html`

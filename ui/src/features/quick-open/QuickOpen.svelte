@@ -50,6 +50,8 @@
     const { found, more } = await finder.names(task, name, first);
     return { found: found.map(({ text, marks, ignored }) => ({ path: text, marks, ignored, line, column })), more };
   }
+  /** まだ探していて、1 つも見つかっていない */
+  let waiting = $state(false);
   async function ask(asked: string) {
     const mine = ++turn;
     try {
@@ -57,12 +59,13 @@
       // 待つ間に、続きを打った
       if (mine !== turn) return;
       [rows, answered] = [found.map((one, i) => ({ ...one, id: `${asked}:${i}`, label: one.name ?? one.path, icon: 'file' })), asked];
+      waiting = more && !found.length;
       note = found.length ? null : more ? t('quick-open-wait') : t('find-none');
       if (more) setTimeout(() => mine === turn && void ask(asked), AGAIN);
     } catch (e) {
       if (mine !== turn) return;
       const { key, args } = toMessage(e);
-      [rows, note, answered] = [[], format(key, args), asked];
+      [rows, note, answered, waiting] = [[], format(key, args), asked, false];
     }
   }
   $effect(() => {
@@ -85,7 +88,7 @@
   }
 </script>
 
-<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:value={query} groups={[{ title: '', rows }]} stale={answered !== query} none={note ?? ''} onPick={open} {onClose}>
+<PickDialog label={t('quick-open')} hint={t('quick-open-hint')} bind:value={query} groups={[{ title: '', rows }]} stale={answered !== query} loading={waiting} none={note ?? ''} onPick={open} {onClose}>
   {#snippet content({ path, marks, ignored, name, kind }: Row)}
     {#if name !== undefined && kind}
       <span class="letter">{letters[kind]}</span>

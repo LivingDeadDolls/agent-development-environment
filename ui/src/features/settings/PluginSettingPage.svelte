@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getAttempt, getPlugins, getTranslate } from '../../app/context.ts';
   import Badge from '../../components/Badge.svelte';
+  import Spinner from '../../components/Spinner.svelte';
   import Button from '../../components/Button.svelte';
   import Dialog from '../../components/Dialog.svelte';
   import IconButton from '../../components/IconButton.svelte';
@@ -92,6 +93,7 @@
     {/each}
     {#if waiting}
       <div class="row">
+        <Spinner />
         <div class="text" role="status"><span>{waiting}</span></div>
         <Button label={t('dialog-cancel')} size="small" onclick={() => void act(() => plugins.port.cancelOnPage(plugin.id, page.id))} />
       </div>

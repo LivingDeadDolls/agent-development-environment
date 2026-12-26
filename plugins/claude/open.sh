@@ -11,7 +11,20 @@ option() { [ -z "$2" ] || command="$command $1 $(quote "$2")"; }
 command=claude
 [ -z "$PLUGIN_COMMAND" ] || command=$(quote "$(home "$PLUGIN_COMMAND")")
 dir=$(home "$PLUGIN_CONFIG_DIR")
+servers=
+# ~/.claude そのものを足してあれば、共有するものは無い
+if [ -n "$dir" ] && ! [ "$dir" -ef "$HOME/.claude" ]; then
+  mkdir -p "$dir"
+  "$(dirname "$0")/share.sh" "$dir"
+  if [ "$PLUGIN_ACCOUNT_SETTINGS" = shared ]; then
+    # プラグインは、フォルダごとではなく、置き場所として渡す（claude.ai のアカウントから届いたものは、分けたままになる）
+    command="CLAUDE_CODE_PLUGIN_CACHE_DIR=$(quote "$HOME/.claude/plugins") $command"
+    # 利用者の MCP サーバーは、ログインしている人の情報と同じファイルにあるので、リンクにできない。= でつなぐのは、後ろの指示まで値として読まれないように
+    ! grep -qs '"mcpServers"' "$HOME/.claude.json" || servers=" --mcp-config=$(quote "$HOME/.claude.json")"
+  fi
+fi
 [ -z "$dir" ] || command="CLAUDE_CONFIG_DIR=$(quote "$dir") $command"
+command=$command$servers
 # 利用者が引数として書いたものなので、囲まない
 [ -z "$PLUGIN_ARGS" ] || command="$command $PLUGIN_ARGS"
 option --model "$PLUGIN_MODEL"

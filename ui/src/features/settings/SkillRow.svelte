@@ -24,8 +24,8 @@
 </script>
 
 <Row label={t('settings-skill')} detail={t('settings-skill-detail')}>
-  {#if placed === null}<Button label={t('settings-skill-install')} size="small" disabled={busy} onclick={() => void install()} />
-  {:else if placed === 'old'}<Button label={t('settings-skill-update')} size="small" disabled={busy} onclick={() => void install()} />
+  {#if placed === null}<Button label={t('settings-skill-install')} size="small" {busy} onclick={() => void install()} />
+  {:else if placed === 'old'}<Button label={t('settings-skill-update')} size="small" {busy} onclick={() => void install()} />
   {:else if placed}<span>{placed === 'edited' ? t('settings-skill-edited') : t('settings-skill-current')}</span>{/if}
 </Row>
 {#if error}<p role="alert">{error}</p>{/if}

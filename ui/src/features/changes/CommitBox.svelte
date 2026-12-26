@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { getFormat, getReviews, getTranslate } from '../../app/context.ts';
   import Button from '../../components/Button.svelte';
+  import Spinner from '../../components/Spinner.svelte';
   import IconButton from '../../components/IconButton.svelte';
   import TextArea from '../../components/TextArea.svelte';
   import type { ChangeAct, Changes, Next } from '../../domain/changes.ts';
@@ -72,7 +73,7 @@
     <div class="message"><TextArea label={t('change-message')} placeholder={t('change-message-hint')} bind:value={changes.message} disabled={changes.busy === 'commit'} {onkeydown} /></div>
   {/if}
   {#if doing}
-    <div class="doing" role="status"><span>{doing}</span><Button label={t('change-stop')} size="small" onclick={changes.stop} /></div>
+    <div class="doing" role="status"><Spinner size={12} /><span>{doing}</span><Button label={t('change-stop')} size="small" onclick={changes.stop} /></div>
   {:else if amending || next}
     <Button label={amending || !next ? t('change-amend-submit') : labels(next)} size="wide" primary disabled={!ready} onclick={run} />
   {/if}

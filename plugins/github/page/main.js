@@ -3,7 +3,7 @@ import { useEffect, useState } from './vendor/hooks.js';
 import { ago, begin, browse, html, number, run, t, useLoad, when } from './base.js';
 import { CheckCounts, Checks } from './checks.js';
 import { keepView, Labels, List, readView } from './list.js';
-import { Icon, IconButton, Menu, Problem, State } from './parts.js';
+import { Icon, IconButton, Loading, Menu, Problem, State } from './parts.js';
 import { isView, mergeOf, paceOf, reviewersOf, stateOf, viewOf } from './pull.js';
 import { Talk } from './talk.js';
 
@@ -38,7 +38,7 @@ function Pull({ state, onChange, onLink, look, onLook }) {
   const { said, problem, busy, reload } = useLoad(({ said }) => paceOf(said?.data?.repository?.pullRequest), 'pull', host, repo, id);
   const pull = said?.data?.repository?.pullRequest;
   useName(pull, state, onChange);
-  if (!pull) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
+  if (!pull) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<${Loading} />`;
   const merge = mergeOf(pull);
   const people = reviewersOf(pull);
   const tabs = { talk: t('tab-talk'), checks: html`${t('checks')} <${CheckCounts} pull=${pull} />` };
@@ -61,7 +61,7 @@ function Issue({ state, onChange, onLink, look, onLook }) {
   const { said, problem, busy, reload } = useLoad(() => 120, 'issue', host, repo, id);
   const issue = said?.data?.repository?.issue;
   useName(issue, state, onChange);
-  if (!issue) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<p class="note">${t('loading')}</p>`;
+  if (!issue) return problem ? html`<${Problem} problem=${problem} onRetry=${reload} />` : html`<${Loading} />`;
   const pulls = issue.closedByPullRequestsReferences?.nodes ?? [];
   return html`
     ${problem && html`<${Problem} problem=${problem} onRetry=${reload} />`}

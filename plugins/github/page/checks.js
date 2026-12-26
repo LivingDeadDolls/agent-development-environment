@@ -1,7 +1,7 @@
 // CI のチェック。落ちたもの・動いているものを先に出し、通ったものはたたむ
 import { useEffect, useState } from './vendor/hooks.js';
 import { browse, html, load, t, took } from './base.js';
-import { Icon, IconButton, Mark, Problem } from './parts.js';
+import { Icon, IconButton, Loading, Mark, Problem } from './parts.js';
 import { checksOf, countsOf } from './pull.js';
 
 /** 落ちたジョブの記録。落ちたステップの、最後のエラーまで */
@@ -10,7 +10,7 @@ function Log({ host, repo, check }) {
   const ask = async (most) => setGot(await load(most, 'log', host, repo, check.job));
   // 終わったジョブの記録は、もう変わらない
   useEffect(() => void ask(86400), [check.job]);
-  if (!got) return html`<p class="note">${t('loading')}</p>`;
+  if (!got) return html`<${Loading} />`;
   if (got.problem && !got.said) return html`<${Problem} problem=${got.problem} onRetry=${() => (setGot(null), void ask(0))} />`;
   const { step, lines, cut } = got.said;
   return html`

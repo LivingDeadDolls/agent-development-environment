@@ -88,6 +88,15 @@ choices_run = "./choices.sh"
 page = "accounts"
 project = true
 
+# ログイン情報は、どちらでもアカウントごと。することは share.sh
+[[settings]]
+key = "account_settings"
+title = { ja = "アカウントごとの設定", en = "Settings for each account" }
+detail = { ja = "共有すると、どのアカウントでも ~/.claude の設定を使用します。ログイン情報は常に分かれます。", en = "When shared, every account uses the settings in ~/.claude. Sign-ins are always separate." }
+default = "shared"
+choices = ["shared", "separate"]
+choices_run = "./choices.sh"
+
 # 追加したアカウント。子ページで書き換える。形は accounts.sh の accounts
 [[settings]]
 key = "accounts"

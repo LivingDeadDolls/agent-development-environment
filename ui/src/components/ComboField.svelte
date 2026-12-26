@@ -10,11 +10,12 @@
   import { tick } from 'svelte';
   import Icon from './Icon.svelte';
   import type { IconName } from './icons.ts';
+  import Spinner from './Spinner.svelte';
 
   /**
    * 見出しの付いた、打ち込むか候補から選ぶ欄。候補に無いものも、打ったとおりに使える。
    * 押して開くと、全部を選んだ状態にする（そのまま打つと、入っていたものと替わる）。
-   * onopen は、候補を開いたときに呼ばれる。note は、候補の下に出す短い文（調べている途中など）。
+   * onopen は、候補を開いたときに呼ばれる。note は、候補の下に出す短い文。loading は、候補を調べている途中（note の前に、回る印を出す）。
    * inline は、見出しを出さずに行の右端に置く小さなもの（label は読み上げの名前）。commit は、選んだときと、打って離れたときに呼ばれる。
    */
   interface Props {
@@ -27,8 +28,9 @@
     commit?: (value: string) => void;
     onopen?: () => void;
     note?: string;
+    loading?: boolean;
   }
-  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note }: Props = $props();
+  let { label, value = $bindable(), options, placeholder, icon, inline = false, commit, onopen, note, loading = false }: Props = $props();
   const id = $props.id();
   /** 一度に並べる数。多いと、開くのが遅い。続きは、打って絞る */
   const MOST = 50;
@@ -141,7 +143,7 @@
         <span>{option.value}</span>{#if option.detail}<small>{option.detail}</small>{/if}
       </button>
     {/each}
-    {#if note}<p role="status">{note}</p>{/if}
+    {#if note}<p role="status">{#if loading}<Spinner size={12} />{/if}{note}</p>{/if}
   {/if}
 </div>
 
@@ -224,6 +226,9 @@
   }
 
   p {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
     margin: 0;
     padding: 6px var(--space-3);
     color: var(--muted);

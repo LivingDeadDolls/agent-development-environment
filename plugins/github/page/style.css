@@ -266,6 +266,32 @@ dialog h2 {
   font-size: var(--middle);
 }
 
+.loading {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.spinner {
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  border: 2px solid color-mix(in srgb, var(--spinner, var(--accent)) 25%, transparent);
+  border-block-start-color: var(--spinner, var(--accent));
+  border-radius: 50%;
+  animation: turn 0.8s linear infinite;
+}
+
+.button:is(.primary, .danger) {
+  --spinner: currentcolor;
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
 .empty {
   padding: 40px 16px;
   text-align: center;

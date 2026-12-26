@@ -157,7 +157,7 @@
     <SelectField label={t('task-project')} bind:value={() => chosen, choose} options={workspace.board.projects.map((p) => ({ value: p.id, label: projectLabel(p, workspace.board.projects), icon: { project: p.name, image: workspace.images[p.id] ?? null } }))} />
     {#await possible then can}
       {#if can && worktree}
-        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} onopen={() => void branches.refresh()} options={branches.all.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
+        <ComboField label={t('task-base')} icon="branch" bind:value={base} placeholder={t('task-base-example')} note={branches.state === 'fetching' ? t('task-base-fetching') : branches.state === 'stale' ? t('task-base-stale') : undefined} loading={branches.state === 'fetching'} onopen={() => void branches.refresh()} options={branches.all.map(({ name, folder, task }) => ({ value: name, detail: titleOf(task) ?? folder?.split('/').at(-1) }))} />
       {/if}
     {/await}
   </div>
@@ -191,7 +191,7 @@
           </div>
           {#if namer}
             <div class="generate">
-              <Button label={generating ? t('task-names-generating') : t('task-names-generate')} icon="sparkles" size="tiny" disabled={generating || !draft.title.trim()} data-tooltip={t('task-names-by', { name: namer.name })} onclick={generate} />
+              <Button label={generating ? t('task-names-generating') : t('task-names-generate')} icon="sparkles" size="tiny" busy={generating} disabled={!draft.title.trim()} data-tooltip={t('task-names-by', { name: namer.name })} onclick={generate} />
             </div>
           {/if}
         </div>

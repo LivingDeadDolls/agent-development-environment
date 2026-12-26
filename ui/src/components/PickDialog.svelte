@@ -34,6 +34,7 @@
   import Icon from './Icon.svelte';
   import IconButton from './IconButton.svelte';
   import ProjectImage from './ProjectImage.svelte';
+  import Spinner from './Spinner.svelte';
   import StatusMark from './StatusMark.svelte';
 
   /** 打って探し、1 つを選ぶ画面。置くと開く。何を出すかは、使う側が value から決める。 */
@@ -46,6 +47,8 @@
     groups: PickGroup<R>[];
     /** 1 つも無いときの文 */
     none: string;
+    /** 探している途中（none の前に、回る印を出す）。書かなければ、stale と同じ */
+    loading?: boolean;
     /** groups は、まだ前に打ったものの答え。この間の Enter は、答えが届いてから、1 つ目を選ぶ */
     stale?: boolean;
     /** 行の中身を、使う側で描くなら */
@@ -57,7 +60,7 @@
     /** 選ばずに閉じた */
     onClose: () => void;
   }
-  let { label, hint = label, value = $bindable(), groups, none, stale = false, content, inside = null, onPick, onClose }: Props = $props();
+  let { label, hint = label, value = $bindable(), groups, none, stale = false, loading = stale, content, inside = null, onPick, onClose }: Props = $props();
   const id = $props.id();
   const asking = $derived(inside?.title ?? label);
   let dialog: HTMLDialogElement;
@@ -201,7 +204,7 @@
       </div>
     {/each}
   </div>
-  {#if !rows.length && none}<p role="status">{none}</p>{/if}
+  {#if !rows.length && none}<p role="status">{#if loading}<Spinner size={12} />{/if}{none}</p>{/if}
 </dialog>
 
 <style>
@@ -338,6 +341,9 @@
   }
 
   p {
+    display: flex;
+    gap: var(--space-2);
+    align-items: center;
     margin: 0;
     padding: var(--space-4);
     color: var(--muted);
