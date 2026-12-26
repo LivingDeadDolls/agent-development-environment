@@ -87,6 +87,12 @@ default = ""
 page = "accounts"
 
 [[settings]]
+key = "confirm_push"
+title = { ja = "プッシュ前に確認", en = "Confirm before pushing" }
+default = true
+project = true
+
+[[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
 detail = { ja = "空欄なら、ターミナルの gh を使います。", en = "Leave blank to use gh from the terminal." }

@@ -33,7 +33,9 @@ test('今いるブランチの PR と、まだ送っていないコミットが�
   assert.equal((await one.load(60, 'side')).here.work.tree.changed, 1);
   assert.equal((await one.load('kept', 'side')).said.data.viewer.login, 'example-aoi');
   const { tree, ...head } = (await one.load(0, 'head', 'origin', 'fix/login')).said;
-  assert.deepEqual([head, tree.changed], [{ branch: 'fix/login', oid: here.work.oid, sent: null }, 1]);
+  assert.deepEqual([head, tree.changed], [{ branch: 'fix/login', oid: here.work.oid, sent: null, confirm: true }, 1]);
+  // 設定「プッシュ前に確認」
+  assert.equal(JSON.parse((await one.run('load.pl', [60, 'side'], { more: { PLUGIN_CONFIRM_PUSH: 'false' } })).out).here.confirm, false);
   assert.equal(askedOf(one.gh).length, 1);
   assert.deepEqual(writtenTo(one.gh), [], '読むだけでは、何も書き込まない');
 });

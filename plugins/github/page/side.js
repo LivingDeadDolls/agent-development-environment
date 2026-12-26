@@ -64,7 +64,7 @@ function CommitForm({ tree, message, onMessage, busy, onCommit, onClose }) {
 
 /** コミットから PR の作成までの、4 つのボタン。押せないものは、乗せると理由が出る */
 function Acts({ here, place, pull, reload }) {
-  /** 開いている欄。commit・draft・pull のどれか */
+  /** 開いている欄。commit・push・draft・pull のどれか */
   const [form, setForm] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(null);
@@ -98,7 +98,7 @@ function Acts({ here, place, pull, reload }) {
       if (!(await plugin.visible())) return;
       const { said: now } = await load(0, 'head', here.to, here.head);
       if (!now) return;
-      if (now.branch !== here.branch || now.oid !== here.work.oid || now.sent !== here.work.sent) await reload();
+      if (now.branch !== here.branch || now.oid !== here.work.oid || now.sent !== here.work.sent || now.confirm !== here.confirm) await reload();
       else setTree(now.tree);
     }, 3000);
     return () => clearInterval(timer);
@@ -119,10 +119,8 @@ function Acts({ here, place, pull, reload }) {
     try {
       const { host, repo, from, to, head } = here;
       await run('write', JSON.stringify({ act, host, repo, from, to, head, oid: work.oid, ...more }));
-      if (act === 'commit') {
-        setMessage('');
-        setForm(null);
-      }
+      if (act === 'commit') setMessage('');
+      setForm((now) => (now === act ? null : now));
     } catch (e) {
       setError(e.message);
     }
@@ -140,13 +138,14 @@ function Acts({ here, place, pull, reload }) {
     here.branch && unsent > 0 && t('count-unsent', { count: unsent }),
     work.behind > 0 && t('count-behind', { count: work.behind }),
   ].filter(Boolean);
-  const goes = t('push-to', { count: unsent ?? '', remote: here.to, repo: here.from, head: here.head });
+  const target = { remote: here.to, repo: here.from, head: here.head };
+  const goes = unsent == null ? t('push-some-to', target) : t('push-to', { count: unsent, ...target });
   return html`
     <section class="head">
       <${Branches} base=${pull?.state === 'OPEN' ? pull.baseRefName : here.branch !== natural && natural} head=${here.branch || (work.oid ?? '').slice(0, 7)} />
       <div class="four">
         ${act('commit', t('commit'))}
-        ${act('push', busy === 'push' ? t('pushing') : t('push'), { onClick: () => void write('push'), ...(stops.push ? {} : { title: goes }) })}
+        ${act('push', busy === 'push' ? t('pushing') : t('push'), here.confirm ? undefined : { onClick: () => void write('push'), ...(stops.push ? {} : { title: goes }) })}
         ${act('draft', t('draft-pull'))}
         ${act('pull', t('pull'))}
       </div>
@@ -154,6 +153,12 @@ function Acts({ here, place, pull, reload }) {
       ${error && html`<p class="error" role="alert">${error}</p>`}
     </section>
     ${form === 'commit' && html`<${CommitForm} tree=${tree} message=${message} onMessage=${setMessage} busy=${!!busy} onCommit=${() => void write('commit', { message, seen: tree.seen })} onClose=${() => setForm(null)} />`}
+    ${form === 'push' && html`
+      <div class="compose card">
+        <p class="note">${stops.push ? t(`stop-${stops.push}`) : goes}</p>
+        <footer><${Button} label=${t('cancel')} disabled=${!!busy} onClick=${() => setForm(null)} /><${Button} primary label=${busy ? t('pushing') : t('push')} disabled=${!!busy || !!stops.push} onClick=${() => void write('push')} /></footer>
+      </div>
+    `}
     ${(form === 'draft' || form === 'pull') && place && html`<${Compose} asDraft=${form === 'draft'} here=${now} place=${place} reload=${reload} onClose=${() => setForm(null)} />`}
   `;
 }

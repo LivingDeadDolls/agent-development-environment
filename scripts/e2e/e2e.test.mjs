@@ -1483,9 +1483,13 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     click('button', 'コミット', { nth: 1 });
     await sees('プッシュしていないコミット 3 件');
     assert.equal(app.git('log', '-1', '--format=%s'), 'extra');
+    const sent = () => app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0];
     click('button', 'プッシュ');
+    await sees('コミット 3 件を origin');
+    assert.equal(sent(), '', '確かめるまでは、送らない');
+    click('button', 'プッシュ', { nth: 1 });
     await gone('プッシュしていないコミット');
-    assert.equal(app.git('ls-remote', app.bare, 'refs/heads/fix/login').split('\t')[0], app.git('rev-parse', 'HEAD'));
+    assert.equal(sent(), app.git('rev-parse', 'HEAD'));
     // エージェントの下書きは、欄を開いて見せる
     cli(['github', 'draft', '戻り先を覚える', '外のサイトには戻さない', '--draft'], inside);
     await sees('外のサイトには戻さない');

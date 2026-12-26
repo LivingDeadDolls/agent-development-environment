@@ -13,6 +13,9 @@ use JSON::PP ();
 require "$Bin/common.pl";
 our ($DATA, $JSON);
 
+# プッシュの前に確かめるか（設定）
+sub confirms { return env('PLUGIN_CONFIRM_PUSH') eq 'false' ? JSON::PP::false : JSON::PP::true }
+
 # 今いるブランチの、まだ PR にしていない分。$default は、リポジトリの既定のブランチ
 sub work {
   my ($here, $default) = @_;
@@ -50,6 +53,7 @@ my %LOADING = (
         my ($said) = @_;
         $$here{place} = draft_name($here);
         my ($default) = $said =~ /"defaultBranchRef":\{"name":("(?:[^"\\]|\\.)*")\}/;
+        $$here{confirm} = confirms();
         $$here{work} = work($here, $default && $JSON->decode("[$default]")->[0]);
       },
     };
@@ -58,7 +62,7 @@ my %LOADING = (
   # 今いるブランチとコミット、手元の変更。何度も確かめるので、GitHub には聞かない。引数は、送り先のリモートとブランチ
   head => sub {
     my ($to, $head) = @_;
-    return { host => '', key => [getcwd()], ask => sub { $JSON->encode({ branch => git('symbolic-ref', '--short', '-q', 'HEAD') // '', oid => git('rev-parse', '-q', '--verify', 'HEAD'), sent => git('rev-parse', '-q', '--verify', "refs/remotes/$to/$head"), tree => tree() }) } };
+    return { host => '', key => [getcwd()], ask => sub { $JSON->encode({ branch => git('symbolic-ref', '--short', '-q', 'HEAD') // '', oid => git('rev-parse', '-q', '--verify', 'HEAD'), sent => git('rev-parse', '-q', '--verify', "refs/remotes/$to/$head"), confirm => confirms(), tree => tree() }) } };
   },
 
   # PR を作る画面で選ぶもの。引数は、ホスト・リポジトリ
