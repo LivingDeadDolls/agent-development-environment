@@ -2,11 +2,14 @@ use std::path::Path;
 
 use kernel::{StoreError, TaskId};
 
-use crate::{Board, ProjectId};
+use crate::{Board, Project, ProjectId, Task};
 
 /// 一覧の保存先。
 pub trait TaskRepository: Send + Sync {
     fn load(&self) -> Result<Board, StoreError>;
+    fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError>;
+    /// タスクと、所属するプロジェクトのフォルダを一緒に読む。どちらかが無ければ None。
+    fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError>;
     /// 同じパスがもうあれば、足さずにその番号を返す。
     fn add_project(&self, path: &str) -> Result<ProjectId, StoreError>;
     /// None なら、フォルダの名前に戻す。プロジェクトが無ければ false。

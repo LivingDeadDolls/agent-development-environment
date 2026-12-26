@@ -1,27 +1,52 @@
 //! プロジェクトとタスクの一覧。
 
 use kernel::{StoreError, TaskId};
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, Row};
 use task::{Board, Project, ProjectId, Task, TaskRepository};
 
 use crate::Database;
+
+fn read_project(row: &Row<'_>) -> rusqlite::Result<Project> {
+    Ok(Project::new(ProjectId(row.get(0)?), row.get(1)?, row.get(2)?, row.get(3)?))
+}
+
+fn read_task(row: &Row<'_>) -> rusqlite::Result<Task> {
+    let (id, project) = (TaskId(row.get(0)?), ProjectId(row.get(1)?));
+    Ok(Task { id, project, title: row.get(2)?, folder: row.get(3)? })
+}
 
 impl TaskRepository for Database {
     fn load(&self) -> Result<Board, StoreError> {
         self.run(|tx| {
             let projects = tx
                 .prepare("SELECT id, path, name, icon FROM projects ORDER BY position IS NULL, position, id")?
-                .query_map([], |r| Ok(Project::new(ProjectId(r.get(0)?), r.get(1)?, r.get(2)?, r.get(3)?)))?
+                .query_map([], read_project)?
                 .collect::<rusqlite::Result<_>>()?;
             let tasks = tx
                 .prepare("SELECT id, project, title, folder FROM tasks ORDER BY id")?
-                .query_map([], |r| {
-                    let (id, project) = (TaskId(r.get(0)?), ProjectId(r.get(1)?));
-                    Ok(Task { id, project, title: r.get(2)?, folder: r.get(3)? })
-                })?
+                .query_map([], read_task)?
                 .collect::<rusqlite::Result<_>>()?;
             let opened = tx.query_row("SELECT id FROM tasks WHERE opened", [], |r| r.get(0)).optional()?.map(TaskId);
             Ok(Board { projects, tasks, opened })
+        })
+    }
+
+    fn project(&self, project: ProjectId) -> Result<Option<Project>, StoreError> {
+        self.run(|tx| {
+            tx.prepare_cached("SELECT id, path, name, icon FROM projects WHERE id = ?1")?
+                .query_row([project.0], read_project)
+                .optional()
+        })
+    }
+
+    fn task_with_project_folder(&self, task: TaskId) -> Result<Option<(Task, String)>, StoreError> {
+        self.run(|tx| {
+            tx.prepare_cached(
+                "SELECT t.id, t.project, t.title, t.folder, p.path
+                 FROM tasks t JOIN projects p ON p.id = t.project WHERE t.id = ?1",
+            )?
+            .query_row([task.0], |row| Ok((read_task(row)?, row.get(4)?)))
+            .optional()
         })
     }
 
@@ -75,5 +100,40 @@ impl TaskRepository for Database {
             tx.execute("DELETE FROM projects WHERE id = ?1", [project.0])?;
             Ok(tasks)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn looking_up_one_entry_does_not_read_the_rest_of_the_board() {
+        let folder = tempfile::tempdir().unwrap();
+        let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let other = db.add_project("/w/other").unwrap();
+        let broken = db.add_task(other, "a", None).unwrap();
+        let web = db.add_project("/w/web").unwrap();
+        let task = db.add_task(web, "b", Some("/w/tree")).unwrap();
+        db.rename_project(web, Some("site")).unwrap();
+        db.set_project_icon(web, Some("/w/icon.png")).unwrap();
+        let board = db.load().unwrap();
+
+        // 別の行に、文字列として読めないデータを入れる。一覧全体を読んでいれば失敗する。
+        db.run(|tx| {
+            tx.execute("UPDATE projects SET name = x'ff' WHERE id = ?1", [other.0])?;
+            tx.execute("UPDATE tasks SET title = x'ff' WHERE id = ?1", [broken.0])?;
+            Ok(())
+        })
+        .unwrap();
+        assert!(matches!(db.load(), Err(StoreError::Failed(_))));
+        assert!(matches!(db.project(other), Err(StoreError::Failed(_))));
+        assert!(matches!(db.task_with_project_folder(broken), Err(StoreError::Failed(_))));
+        assert_eq!(db.project(web), Ok(Some(board.projects[1].clone())));
+        assert_eq!(db.task_with_project_folder(task), Ok(Some((board.tasks[1].clone(), "/w/web".into()))));
+
+        db.remove_project(web).unwrap();
+        assert_eq!(db.project(web), Ok(None));
+        assert_eq!(db.task_with_project_folder(task), Ok(None));
     }
 }

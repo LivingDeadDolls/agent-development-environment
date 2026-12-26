@@ -7,7 +7,7 @@
   import ProjectImage from '../../components/ProjectImage.svelte';
   import type { Reorder } from '../../components/reorder.svelte.ts';
   import StatusMark from '../../components/StatusMark.svelte';
-  import type { Status } from '../../domain/layout.ts';
+  import { mostUrgent, type Status } from '../../domain/layout.ts';
   import type { Project, Task } from '../../domain/workspace.ts';
   import type { SidebarDialog } from './dialog.ts';
   import TaskRow from './TaskRow.svelte';
@@ -20,16 +20,15 @@
     /** 絞り込んでいる間は、折りたたみも並べ替えもできない */
     searching: boolean;
     reorder: Reorder;
-    /** タスクをまとめた状態 */
-    statusOf: (tasks: number[]) => Status | null;
+    statuses: ReadonlyMap<number, Status>;
     onToggle: () => void;
     onDialog: (dialog: SidebarDialog) => void;
   }
-  let { project, tasks, open, searching, reorder, statusOf, onToggle, onDialog }: Props = $props();
+  let { project, tasks, open, searching, reorder, statuses, onToggle, onDialog }: Props = $props();
   const t = getTranslate();
   const workspace = getWorkspace();
   /** 折りたたむとタスクの印が見えないので、まとめて出す */
-  const hidden = $derived(open ? null : statusOf(tasks.map(({ id }) => id)));
+  const hidden = $derived(open ? null : mostUrgent(tasks.map(({ id }) => statuses.get(id))));
   onMount(() => void workspace.loadImage(project.id));
 </script>
 
@@ -56,7 +55,7 @@
   </div>
   <ul hidden={!open}>
     {#each tasks as task (task.id)}
-      <TaskRow {task} status={statusOf([task.id])} {onDialog} />
+      <TaskRow {task} status={statuses.get(task.id) ?? null} {onDialog} />
     {/each}
   </ul>
 </section>

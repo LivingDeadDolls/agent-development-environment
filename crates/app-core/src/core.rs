@@ -1,4 +1,5 @@
 use std::{
+    collections::{BTreeMap, BTreeSet},
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, OnceLock, PoisonError, mpsc::Receiver},
@@ -23,7 +24,9 @@ use task::{Added, Board, Project, ProjectId, Tasks};
 use terminal::{Front, Listener, ListenerId, Output, Size, Start, Status, TerminalId};
 
 use crate::{
-    Change, TERMINAL_HOST, commands,
+    Change, TERMINAL_HOST,
+    changes::Acting,
+    commands,
     control::Control,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
@@ -83,6 +86,7 @@ pub struct Core {
     pub(crate) files: Files,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
     pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) acting: Acting,
     pub(crate) settings: Settings,
     settings_path: PathBuf,
     /// 最後に読めた、表示する言語の設定
@@ -157,6 +161,7 @@ impl Core {
             links: Links::new(Box::new(MacOs), std::env::home_dir().unwrap_or_default()),
             files: Files::new(Box::new(LocalDisk)),
             watching: Mutex::default(),
+            acting: Acting::default(),
             settings: Settings::new(Box::new(TomlFile(settings_path.clone()))),
             settings_path,
             language: Mutex::default(),
@@ -421,23 +426,47 @@ impl Core {
         Ok(fronts.into_iter().filter_map(|(id, front)| Some((id.task, front.status?))).collect())
     }
 
-    /// 全部のペインと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
+    /// 印と知らせを調べるターミナルと、その中で前面にあるもの。分からなければ None（何も動いていないのとは違う）。
     pub(crate) fn fronts(&self) -> Result<Option<Vec<(TerminalId, Front)>>, Message> {
-        let ids = self.panes()?;
+        let board = self.board()?;
+        // 今の接続だけを確かめる。まだつながっていなければ、並びを読まず、ホストも探しに行かない。
+        if self.terminals.fronts(&[], &[]).is_none() {
+            return Ok(None);
+        }
+        // running はもう 1 本つなぐので、タスクが少なければ今の接続でそのまま聞く。
+        // ソケットだけが消えたときも空で返る。空か失敗なら、今の接続で確かめる（前の知らせを消さない）。
+        let running = if board.tasks.len() > 16 { self.terminals.running::<()>().unwrap_or_default() } else { vec![] };
+        let ids = self.panes_to_watch(board, &running);
         Ok(self.terminals.fronts(&ids, &[]).map(|fronts| ids.into_iter().zip(fronts).collect()))
     }
 
-    /// 全部のペイン。
-    fn panes(&self) -> Result<Vec<TerminalId>, Message> {
-        let ids = |(task, _, pane): (TaskId, bool, Pane)| TerminalId { task, number: pane.id };
-        Ok(self.all_panes()?.into_iter().map(ids).collect())
+    /// 一覧とタブの順で、まだ並びにあるターミナルだけ。動いているものが分かれば、そのタスクの並びだけを読む。
+    fn panes_to_watch(&self, board: Board, running: &[TerminalId]) -> Vec<TerminalId> {
+        let mut by_task = BTreeMap::<_, BTreeSet<_>>::new();
+        for id in running {
+            by_task.entry(id.task).or_default().insert(id.number);
+        }
+        let mut ids = vec![];
+        for task in board.tasks {
+            let here = by_task.get(&task.id);
+            if !running.is_empty() && here.is_none() {
+                continue;
+            }
+            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
+            let Ok(layout) = self.layout(task.id) else { continue };
+            for pane in layout.panes() {
+                if pane.kind == TERMINAL && here.is_none_or(|numbers| numbers.contains(&pane.id)) {
+                    ids.push(TerminalId { task: task.id, number: pane.id });
+                }
+            }
+        }
+        ids
     }
 
     /// 全部のタスクのペインと、そのタスクで使っているものか。
     fn all_panes(&self) -> Result<Vec<(TaskId, bool, Pane)>, Message> {
         let mut all = vec![];
         for task in self.board()?.tasks {
-            // 読めないものがあっても、ほかのタスクの印と知らせは止めない。読めないことは、開いたときに知らせる
             let Ok(layout) = self.layout(task.id) else { continue };
             let used = commands::focused(&layout);
             all.extend(layout.panes().into_iter().map(|pane| (task.id, Some(pane.id) == used, pane.clone())));
@@ -694,8 +723,43 @@ mod tests {
         let edited = std::process::Command::new("/usr/bin/sqlite3").arg(data.path().join("state.db")).arg(cut).status();
         assert!(edited.unwrap().success());
         assert!(core.layout(broken).is_err());
-        let seen = core.panes().unwrap();
-        assert!(!seen.is_empty() && seen.iter().all(|id| id.task == fine));
+        let [a, b] = [broken, fine].map(|task| TerminalId { task, number: 1 });
+        assert_eq!(core.panes_to_watch(core.board().unwrap(), &[a, b]), [b]);
+        let tabs = core.tabs().unwrap();
+        assert!(!tabs.is_empty() && tabs.iter().all(|tab| tab.task == fine));
+    }
+
+    #[test]
+    fn only_shells_still_in_the_board_and_layout_are_watched_in_tab_order() {
+        use layout::LayoutRepository;
+
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [first, idle, last] = ["a", "b", "c"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let layout = core
+            .arrange(first, |l| {
+                l.add("example.page");
+                l.add(TERMINAL);
+                l.add(TERMINAL);
+                l.move_group(l.groups[3].id, 0);
+            })
+            .unwrap();
+        let ids = layout.panes().into_iter().map(|p| TerminalId { task: first, number: p.id }).collect::<Vec<_>>();
+        let [moved, original, page, closed] = ids[..] else { panic!() };
+        core.arrange(first, |l| l.close(closed.number)).unwrap();
+        let [other, orphan] = [last, TaskId(99)].map(|task| TerminalId { task, number: 1 });
+        let watch = |running: &[TerminalId]| core.panes_to_watch(core.board().unwrap(), running);
+        assert_eq!(core.fronts().unwrap(), None);
+        assert_eq!(watch(&[other, closed, page, original, orphan, moved]), [moved, original, other]);
+        assert_eq!(watch(&[original]), [original]);
+        assert!(watch(&[orphan, closed]).is_empty());
+        // 並びは初めて読むと保存される。シェルの無いタスクには触らない
+        let db = Database::open(&data.path().join("state.db")).unwrap();
+        assert_eq!(db.load(idle).unwrap(), None);
+        // 動いているものを調べられないときも、ターミナルだけを聞く。タブの一覧には全部出す
+        assert_eq!(watch(&[]), [moved, original, TerminalId { task: idle, number: 1 }, other]);
+        assert_eq!(core.tabs().unwrap().len(), 5);
     }
 
     #[test]
