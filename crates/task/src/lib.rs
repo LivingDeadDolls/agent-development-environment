@@ -23,6 +23,7 @@ pub enum TaskError {
     BlankTitle,
     UnknownTask,
     UnknownProject(ProjectId),
+    ProjectNotEmpty(i64),
     /// 一覧に出せない画像
     UnusableImage(String),
     /// 作業する所を、まだ用意している
@@ -128,7 +129,13 @@ impl Tasks {
         let title = named(title).or_else(|_| named(&first))?;
         self.worktrees.check_place(Path::new(&self.project_path(project)?), &plan.place)?;
         let plan = Some(plan).filter(|plan| !plan.is_done());
-        let id = self.repository.add_task(project, title, plan.as_ref())?;
+        let id = self.repository.add_task(project, title, plan.as_ref()).map_err(|error| {
+            // 追加するまでに、空のプロジェクトが消されたことがある
+            match self.repository.project(project) {
+                Ok(None) => TaskError::UnknownProject(project),
+                _ => TaskError::Store(error),
+            }
+        })?;
         Ok(Task { making: plan.map(Into::into), ..Task::new(id, project, title.into(), None) })
     }
 
@@ -222,6 +229,13 @@ impl Tasks {
         let removed = self.repository.remove_project(project)?;
         removed.iter().for_each(|task| self.forget(*task));
         Ok(removed.into_iter().map(Event::TaskRemoved).collect())
+    }
+
+    pub fn remove_empty_project(&self, project: ProjectId) -> Result<(), TaskError> {
+        match self.repository.remove_empty_project(project)? {
+            0 => Ok(()),
+            count => Err(TaskError::ProjectNotEmpty(count)),
+        }
     }
 
     /// タスクの作業フォルダ。まだ決まっていなければ断る（プロジェクトのフォルダで、別の作業に混ざって動いてしまう）。
@@ -347,6 +361,15 @@ mod tests {
             let place = |p: &Project| order.iter().position(|id| *id == p.id).unwrap_or(order.len());
             self.0.lock().unwrap().projects.sort_by_key(place);
             Ok(())
+        }
+
+        fn remove_empty_project(&self, project: ProjectId) -> Result<i64, StoreError> {
+            let mut board = self.0.lock().unwrap();
+            let count = board.tasks.iter().filter(|t| t.project == project).count() as i64;
+            if count == 0 {
+                board.projects.retain(|p| p.id != project);
+            }
+            Ok(count)
         }
 
         fn remove_project(&self, project: ProjectId) -> Result<Vec<TaskId>, StoreError> {

@@ -193,6 +193,7 @@ impl Core {
 
 /// すぐに使えるタスク。
 #[cfg(test)]
+#[derive(Debug)]
 pub struct Added {
     pub task: Task,
 }

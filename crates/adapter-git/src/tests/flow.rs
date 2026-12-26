@@ -58,6 +58,27 @@ fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file(
 }
 
 #[test]
+fn simultaneous_merges_of_the_same_path_do_not_share_inputs() {
+    let places = ["left", "right"].map(|name| {
+        let place = clashing();
+        place.write("a", format!("1\n{name}\n3\n"));
+        place.commit(name);
+        assert_eq!(place.does(|hand| hand.update(true)), Err(ChangeError::Conflicted));
+        (place, name)
+    });
+    let start = &std::sync::Barrier::new(places.len());
+    std::thread::scope(|scope| {
+        for (place, name) in &places {
+            scope.spawn(move || {
+                start.wait();
+                place.does(|hand| hand.resolve("a", Take::Both)).unwrap();
+                assert_eq!(place.git(&["show", ":a"]), format!("1\n{name}\nmain\n3"));
+            });
+        }
+    });
+}
+
+#[test]
 fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     let place = clashing();
     let update = || place.does(|hand| hand.update(true));

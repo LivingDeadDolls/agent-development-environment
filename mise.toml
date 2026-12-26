@@ -45,7 +45,11 @@ run = "node ui/scripts/shots.mjs"
 [tasks.check]
 description = "すべての検証（push の前に通す）"
 # depends だと、1 つ落ちたときに、ほかの検査が途中で止められて、落ちたように見える
-run = "mise run --continue-on-error check:rust ::: check:ui ::: check:plugins"
+run = "mise run --continue-on-error check:rust ::: check:ui ::: check:plugins ::: check:dist"
+
+[tasks."check:dist"]
+hide = true
+run = "node --test scripts/release-url.test.mjs"
 
 [tasks."check:plugins"]
 hide = true

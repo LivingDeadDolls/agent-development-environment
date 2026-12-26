@@ -5,6 +5,7 @@ mod git;
 mod include;
 mod safe;
 mod scripts;
+mod shelf;
 mod source;
 
 use std::{
@@ -249,7 +250,8 @@ impl Worktrees for GitWorktrees {
         // 隣に移してから、登録を外す
         let aside = here.then(|| set_aside(path)).transpose().map_err(|e| stuck(e.to_string()))?;
         // 登録は、この 1 件だけを外す（prune は、今見えていないほかの worktree の登録まで消す）
-        if let Err(detail) = git(project, &["worktree", "remove", "--", &tree.path]) {
+        let unregister = || git(project, &["worktree", "remove", "--", &tree.path]).map(drop);
+        if let Err(detail) = shelf::pass_on(project, &tree, unregister) {
             if let Some(aside) = aside
                 && let Err(e) = std::fs::rename(&aside, path)
             {
