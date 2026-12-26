@@ -4,8 +4,22 @@ import type { TerminalPort } from '../../ports/terminal.ts';
 /** 描き終えた量を、これだけたまるごとに知らせる（1 文字ごとに呼び出さないため）。core が追いついたとみなす量より小さくする */
 const REPORT = 256 * 1024;
 
+// Tauri が送信に失敗すると postMessage で送り直す。その間に次の入力や切断が追い越さないようにする。
+const pending = new Map<string, Promise<void>>();
+
 export const tauriTerminals: TerminalPort = {
   async open(task, pane, size, restart, sink) {
+    const key = `${task}.${pane}`;
+    const previous = pending.get(key);
+    if (previous) await previous;
+    const send = (run: () => Promise<void>) => {
+      const last = pending.get(key);
+      const sent = (last ? last.then(run) : run()).catch(reportError);
+      pending.set(key, sent);
+      void sent.then(() => {
+        if (pending.get(key) === sent) pending.delete(key);
+      });
+    };
     // 出力は生のバイトで届く。描き直しは 'redraw' の後の 2 つ
     const screen = new Channel<ArrayBuffer | 'redraw' | 'exit' | 'lost'>();
     let redraw: Uint8Array[] | null = null;
@@ -34,9 +48,13 @@ export const tauriTerminals: TerminalPort = {
     const opened = invoke<number>('open_terminal', { task, pane, size, restart, screen });
     const listener = await opened;
     return {
-      write: (data, reply) => void invoke('write_terminal', { listener, data: Array.from(data), reply }),
-      resize: (size) => void invoke('resize_terminal', { listener, size }),
-      detach: () => void invoke('detach_terminal', { listener, drawn }),
+      write(data, reply) {
+        // 待つ間に書き換わらないよう、渡された範囲だけ写す。本文は生のバイトのまま送る。
+        const bytes = data.slice();
+        send(() => invoke('write_terminal', bytes, { headers: { 'x-listener': String(listener), 'x-reply': String(reply) } }));
+      },
+      resize: (size) => send(() => invoke('resize_terminal', { listener, size })),
+      detach: () => send(() => invoke('detach_terminal', { listener, drawn })),
     };
   },
   findFiles: (task, pane, texts) => invoke('find_files', { task, pane, texts }),

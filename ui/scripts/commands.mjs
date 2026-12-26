@@ -1,15 +1,22 @@
 import ts from 'typescript';
 import { lineOf } from './strings.mjs';
 
-/** 画面が名前を付けて渡すのではない引数の型（Tauri が入れるものと、バイトのまま渡す中身） */
-const INJECTED = new Set(['State', 'AppHandle', 'Request']);
+/** 画面が渡すのではなく、Tauri が入れる引数の型 */
+const INJECTED = new Set(['State', 'AppHandle']);
+/** 名前付きの引数を使わず、本文を丸ごと渡す呼び出し */
+const BODY = '[body]';
 const camel = (name) => name.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 
 /** Rust の `#[command]` の関数（名前 → 画面から渡す引数）。rustfmt で書き方がそろっている前提で読む。 */
 export function rustCommands(source) {
   const functions = source.matchAll(/#\[command[^\]]*\]\s*pub (?:async )?fn (\w+)\(([^)]*)\)/g);
   return new Map(
-    [...functions].map(([, name, args]) => [name, [...args.matchAll(/(\w+): &?(\w+)/g)].filter(([, , type]) => !INJECTED.has(type)).map(([, arg]) => camel(arg))]),
+    [...functions].map(([, name, args]) => {
+      const keys = [...args.matchAll(/(\w+): &?(\w+)/g)]
+        .filter(([, , type]) => !INJECTED.has(type))
+        .map(([, arg, type]) => (type === 'Request' ? BODY : camel(arg)));
+      return [name, keys];
+    }),
   );
 }
 
@@ -20,7 +27,8 @@ export function invocations(path, source) {
   const visit = (node) => {
     if (ts.isCallExpression(node) && node.expression.getText() === 'invoke') {
       const [name, args] = node.arguments;
-      found.push({ path, line: lineOf(source, node.getStart()), name: name.text, args: (args?.properties ?? []).map((p) => p.name.text) });
+      const keys = !args ? [] : ts.isObjectLiteralExpression(args) ? args.properties.map((p) => p.name.text) : [BODY];
+      found.push({ path, line: lineOf(source, node.getStart()), name: name.text, args: keys });
     }
     ts.forEachChild(node, visit);
   };
