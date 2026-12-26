@@ -343,6 +343,7 @@ task-delete-confirm = { $title } を削除しますか？
 | crate の依存の向き | `boundaries.toml` と `cargo metadata` の突き合わせ（optional な依存も見る） |
 | 画面の依存の向き・循環 | 層ごとに使ってよい層の表（`.dependency-cruiser.cjs`）。`.svelte` の型だけの import も見る。`import.meta.glob` は禁止 |
 | 同梱のプラグインと本体が、互いのファイルに触れない | `plugins/<id>/` の中に、本体のフォルダ・`../`・アプリが内部で使うものの名前があれば落とす。本体の製品コードに `plugins/<id>/` があっても落とす |
+| アカウントの一覧を作る処理は、個別に配っても同じ | `check:account-rows` が Claude Code と Codex の `rows.pl` を比べ、内容が違うか、シンボリックリンクなら落とす |
 | 製品名の直書きがない | `brand.toml` の値が、生成物以外のファイルにあれば落とす |
 | 文章の直書きがない（コード） | Rust・TS・Svelte の文字列に日本語があれば落とす。Rust は `#[error("…")]` などの属性も見る |
 | 文章の直書きがない（画面・ページ） | 画面に出るテキスト・式と `data-tooltip`・`aria-label`・`placeholder`・`alt` に、文字の直書きがあれば落とす（英語も見つかる。変数を通した英語は見つからない） |
