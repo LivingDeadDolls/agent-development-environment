@@ -1194,7 +1194,7 @@ test('会話を分岐し、別のタスクの worktree で任せる', async () =
   await reads(third, '|--|直して');
   assert.equal(front(1), second);
   for (const tab of [first, second, shell]) cli(['tab', 'close', tab, '--force']);
-  cli(['task', 'remove', other]);
+  cli(['task', 'remove', other, '--force']);
   assert.ok(!existsSync(folder));
 });
 
@@ -1674,7 +1674,7 @@ test('アプリを開き直しても、動いているものと並びが残る',
   cli(['tab', 'focus', tab]);
   await has(tab, 'working');
   await badge(tab, 'mine');
-  await sees('claude mine"');
+  await sees('Claude Code mine"');
   cli(['tab', 'label', tab, '']);
   await badge(tab, null);
   await reads(tab, '引数:');
@@ -2086,7 +2086,7 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     shot('紐付けた Issue');
     cli(['task', 'open', task]);
     await gone('紐付けた Issue');
-    cli(['task', 'remove', taken]);
+    cli(['task', 'remove', taken, '--force']);
     // PR が無くなると、作る画面になる。エージェントは下書きを渡せるが、作ることはできない
     const state = gitHub(gh);
     setGitHub(gh, { ...state, pulls: state.pulls.filter(({ number }) => number !== 12) });
@@ -2161,7 +2161,7 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
     assert.ok(tabs.includes('sleep') && rights.includes('apple-events'));
     await settings('一般');
     click('button', '確認');
-    await sees('バージョン 9.9.9 を使えます');
+    await sees('バージョン 9.9.9 が利用可能です。');
     shot('更新の設定');
     click('button', 'アップデート…');
     // 聞くときに確かめ直し、済むまでは押せない
@@ -2182,7 +2182,7 @@ test('新しい版は、押したときだけ入れ替わり、動いている�
     assert.equal(installed(), '9.9.9');
     assert.equal(signed(), rights);
     // 中身は同じ版なので、開いたときの確認で、また見つかる
-    await sees('バージョン 9.9.9 を使えます');
+    await sees('バージョン 9.9.9 が利用可能です。');
     shot('更新の知らせ');
     // 開いた直後は、まだ端末ホストにつながっていなくて、コマンドの名前が空のことがある
     await until(() => assert.deepEqual(list(), tabs));
