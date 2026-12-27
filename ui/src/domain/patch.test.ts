@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { changedPart, changesIn, diffData, diffRows, gapsOf, linesOf, pairsOf, type DiffRow, type Hunk, type Line, type Opened, type Patch } from './patch.ts';
+import { changedPart, changeIn, diffData, diffRows, gapsOf, isChanged, linesOf, pairsOf, type DiffRow, type Hunk, type Line, type Opened, type Patch } from './patch.ts';
 
 const hunk = (old: number, now: number, ...lines: string[]): Hunk => ({ old, new: now, title: 'f()', lines });
 const shown = (line: Line | null) => (line ? `${line.old ?? ''}|${line.new ?? ''}|${line.kind === 'same' ? ' ' : line.kind === 'add' ? '+' : '-'}${line.text}${line.open ? '⏎' : ''}` : '');
@@ -40,7 +40,8 @@ test('変わった 1 行の、違う所だけが分かる', () => {
   assert.deepEqual(part('色は赤です', '色は青です'), ['赤', '青']);
   assert.deepEqual(part('ab😀', 'ab😁'), ['😀', '😁']);
   assert.equal(part('  return a;', '  let x = 5;'), null, '別の行');
-  assert.equal(part('a'.repeat(2000), 'b'), null);
+  assert.equal(part('a'.repeat(2000), 'aab'), null);
+  assert.equal(part('aab', 'a'.repeat(2000)), null);
 });
 
 test('前後に共通する文字と数字を合わせて UTF-16 で 2 単位あれば、違う所だけを示す', () => {
@@ -66,6 +67,11 @@ test('長い行でも前後の共通部分を重ねず、どちらかが 1000 �
 test('CLI から渡された、形の違うものは、コミットしていない変更として見せる', () => {
   for (const data of [null, 'x', {}, { scope: 'staged' }, { scope: { kind: 'x' } }, { scope: { kind: 'commit' } }]) assert.deepEqual(diffData(data), { scope: { kind: 'uncommitted' }, path: null, turn: 0 });
   assert.deepEqual(diffData({ scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 }), { scope: { kind: 'commit', id: 'a' }, path: 'b', turn: 2 });
+});
+
+test('CLI で渡したブランチの起点は、文字列か指定なしだけを受け取る', () => {
+  for (const scope of [{ kind: 'branch' }, { kind: 'branch', base: null }, { kind: 'branch', base: 'main' }]) assert.deepEqual(diffData({ scope }).scope, scope);
+  for (const base of [1, true, [], {}]) assert.deepEqual(diffData({ scope: { kind: 'branch', base }, path: 'b', turn: 2 }), { scope: { kind: 'uncommitted' }, path: 'b', turn: 2 });
 });
 
 const patch = (...hunks: Hunk[]): Patch => ({ hunks, binary: false, cut: false, modes: null, version: '' });
@@ -94,9 +100,37 @@ test('隠れている行を、上からも下からも、少しずつ開ける',
   assert.deepEqual(diffRows(one, true, [{ from: 9, to: 9 }], text).slice(0, 2).map(row), ['⋯1|1|8', '9|9| 9  9|9| 9']);
 });
 
+/** どこから送っても、今の行を除いた一番近い始まりに移る。読み直す前の、もう無い行からも。 */
+function checkSteps(rows: Parameters<typeof changeIn>[0], starts: number[]) {
+  assert.equal(rows.some(isChanged), starts.length > 0);
+  for (const from of [-1, ...rows.keys(), rows.length + 10, Infinity]) {
+    assert.equal(changeIn(rows, from, 1), starts.find((i) => i > from), `${from} →`);
+    assert.equal(changeIn(rows, from, -1), starts.findLast((i) => i < from), `${from} ←`);
+  }
+}
+
 test('変更箇所の始まりが分かり、行の終わりの CR は、片方だけにあるときに見せる', () => {
   const rows = diffRows(patch(hunk(1, 1, ' a\r', '-b\r', '+B\r', ' c', '-d', '+d\r')), false);
   assert.deepEqual(rows.map(row), ['1|1| a', '2||-b', '|2|+B', '3|3| c', '4||-d', '|4|+d\r']);
-  assert.deepEqual(changesIn(rows), [1, 4]);
-  assert.deepEqual(changesIn(diffRows(patch(hunk(1, 1, ' a', '-b', '+B', ' c', '-d')), true)), [1, 3]);
+  checkSteps(rows, [1, 4]);
+  checkSteps(diffRows(patch(hunk(1, 1, ' a', '-b', '+B', ' c', '-d')), true), [1, 3]);
+});
+
+test('変更箇所を前後に移るとき、メモと書く欄は飛ばし、隠れた行で区切る', () => {
+  checkSteps([], []);
+  for (const split of [false, true]) {
+    const rows = diffRows(patch(hunk(1, 1, '+a', '+b'), hunk(10, 12, '-c')), split);
+    checkSteps(rows, [0, 3]);
+    checkSteps([{ type: 'write' }, rows[0]!, { type: 'note' }, { type: 'write' }, ...rows.slice(1)], [1, 6]);
+    checkSteps([...diffRows(patch(hunk(2, 2, ' a')), split), { type: 'note' }, { type: 'write' }], []);
+  }
+});
+
+test('近くに変更箇所があれば、ファイルの端まで探さない', () => {
+  const rows = diffRows(patch(hunk(1, 1, ' a', ' b', '+c', ' d', '+e', ' f')), false);
+  const outside = { get: () => assert.fail('移動先より遠い行を読んだ') };
+  Object.defineProperty(rows, 0, outside);
+  Object.defineProperty(rows, rows.length - 1, outside);
+  assert.equal(changeIn(rows, 2, 1), 4);
+  assert.equal(changeIn(rows, 4, -1), 2);
 });

@@ -2,7 +2,7 @@
   import { tick } from 'svelte';
   import { getSettings } from '../../app/context.ts';
   import type { Tabs } from '../../app/tabs.svelte.ts';
-  import type { Pane, Rect } from '../../domain/layout.ts';
+  import { percent, type Pane, type Rect } from '../../domain/layout.ts';
   import type { KindOf } from './kind.ts';
   import PaneHead from './PaneHead.svelte';
 
@@ -15,7 +15,6 @@
   const beside = $derived(divided && tabs.zoomed === null);
   const covered = $derived(!shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id));
   const used = $derived(tabs.front?.focused === pane.id);
-  const percent = (part: number) => `${part * 100}%`;
 
   let section: HTMLElement;
   // 中身がキーボードを受け取らなければ、ペインが受け取る。前に使っていたターミナルに、打ったものが入り続けないように。

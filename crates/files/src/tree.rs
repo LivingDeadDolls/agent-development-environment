@@ -31,8 +31,8 @@ pub struct Item {
 pub trait Folders: Send + Sync {
     /// フォルダの中のもの。順は決まっていない。
     fn list(&self, folder: &Path) -> io::Result<Vec<Item>>;
-    /// フォルダの中のものを、`most` 件だけ。`ignored` は調べない。読めなければ空。
-    fn some(&self, folder: &Path, most: usize) -> Vec<Item>;
+    /// `hidden` を除いて、リンクでないフォルダが 1 つだけなら、それを返す。読めなければ None。
+    fn only_folder(&self, folder: &Path, hidden: &[&str]) -> Option<Item>;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -65,24 +65,22 @@ pub fn listing(disk: &dyn Folders, root: &Path, folder: &str) -> Result<Listing,
         items.truncate(MOST);
     }
     let chained = items.iter().filter(|item| item.folder).count() <= CHAINED;
-    let entry = |item: Item| {
-        let name = if chained && item.folder && !item.link { chain(disk, &at, item.name) } else { item.name };
-        Entry { path: below(folder, &name), name, folder: item.folder, link: item.link, ignored: item.ignored }
+    let entry = |mut item: Item| {
+        if chained && item.folder && !item.link {
+            while let Some(child) = disk.only_folder(&at.join(&item.name), HIDDEN) {
+                item.name = below(&item.name, &child.name);
+                item.ignored |= child.ignored;
+            }
+        }
+        Entry {
+            path: below(folder, &item.name),
+            name: item.name,
+            folder: item.folder,
+            link: item.link,
+            ignored: item.ignored,
+        }
     };
     Ok(Listing { entries: items.into_iter().map(entry).collect(), more })
-}
-
-/// 中身がフォルダ 1 つだけなら、その先の名前をつなげる。
-fn chain(disk: &dyn Folders, at: &Path, mut name: String) -> String {
-    loop {
-        // 見せないものがあっても、もう 1 つあるかまで分かる数
-        let mut inside = disk.some(&at.join(&name), HIDDEN.len() + 2);
-        inside.retain(|item| !HIDDEN.contains(&item.name.as_str()));
-        match &inside[..] {
-            [only] if only.folder && !only.link => name = below(&name, &only.name),
-            _ => return name,
-        }
-    }
 }
 
 #[cfg(test)]
@@ -112,8 +110,10 @@ mod tests {
                 })
                 .collect())
         }
-        fn some(&self, folder: &Path, most: usize) -> Vec<Item> {
-            self.list(folder).unwrap_or_default().into_iter().take(most).collect()
+        fn only_folder(&self, folder: &Path, hidden: &[&str]) -> Option<Item> {
+            let mut children = self.list(folder).ok()?.into_iter().filter(|item| !hidden.contains(&item.name.as_str()));
+            let only = children.next()?;
+            (only.folder && !only.link && children.next().is_none()).then_some(only)
         }
     }
 

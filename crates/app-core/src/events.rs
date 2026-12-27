@@ -88,13 +88,19 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 impl Events {
     /// 出来事のスクリプトが、タブを作った。
     pub fn made(&self, tab: TerminalId, by: &By) {
-        if !by.is_empty() {
-            lock(&self.made).insert(tab, by.clone());
-        }
+        lock(&self.made).insert(tab, by.clone());
     }
 
     pub fn maker(&self, tab: TerminalId) -> By {
         lock(&self.made).get(&tab).cloned().unwrap_or_default()
+    }
+
+    pub fn closed(&self, tab: TerminalId) {
+        lock(&self.made).remove(&tab);
+    }
+
+    pub fn close_tasks(&self, removed: &[TaskId]) {
+        lock(&self.made).retain(|tab, _| !removed.contains(&tab.task));
     }
 }
 
@@ -172,7 +178,6 @@ impl Core {
                         let _ = running.send(());
                     }
                     *lock(&count).entry(id).or_default() -= 1;
-                    drop(running);
                 });
             }
         }

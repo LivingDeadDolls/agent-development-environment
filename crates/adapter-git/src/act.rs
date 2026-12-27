@@ -147,8 +147,7 @@ impl Hand<'_> {
         // `git reset` に任せない。途中のマージまで、無かったことになる
         let files = self.pick(paths, &[Area::Staged])?;
         // 名前を変えたものは、前の名前のほうも戻す
-        let paths: Vec<_> = files.iter().flat_map(|file| [Some(&file.path), file.old.as_ref()]).flatten().collect();
-        let paths: Vec<_> = paths.into_iter().map(String::as_str).collect();
+        let paths: Vec<_> = files.iter().flat_map(|f| [Some(f.path.as_str()), f.old.as_deref()]).flatten().collect();
         // まだコミットが無いと、戻す先が無い
         let first = self.at.commit("HEAD").is_err();
         self.with(if first { &["rm", "--cached", "-qf"] } else { &["restore", "--staged"] }, &paths)

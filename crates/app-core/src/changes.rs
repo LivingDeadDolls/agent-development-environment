@@ -63,7 +63,7 @@ impl Core {
             let shown: Vec<_> = l.panes().iter().filter(|pane| pane.kind == DIFF).filter_map(read).collect();
             let kept = shown.iter().find(|(_, data)| data.scope == scope);
             let kept = kept.or_else(|| shown.iter().find(|(_, data)| sort(&data.scope) == sort(&scope)));
-            let turn = kept.map_or(0, |(_, data)| data.turn) + 1;
+            let turn = kept.map_or(0, |(_, data)| data.turn).wrapping_add(1);
             let kept = kept.map(|(pane, _)| *pane);
             let data = json!(DiffData { scope, path: path.map(str::to_owned), turn });
             match kept {
@@ -160,7 +160,7 @@ impl Core {
 
     /// 破棄した変更の控え。
     pub fn discarded(&self, task: TaskId) -> Result<Vec<Discarded>, Message> {
-        Ok(self.repository(task)?.discarded())
+        self.repository(task)?.discarded().map_err(change_error)
     }
 
     /// 頼まれたことをする。フックや通信で、長くかかることがある。返すものは `Act` の説明にある。
@@ -190,13 +190,18 @@ impl Core {
     /// `folder` で開いたシェルと同じ環境変数。git のフックが、利用者の入れた道具を見つけられるように。
     fn shell_environment(&self, folder: &Path) -> Environment {
         let known = || self.acting.shells.lock().unwrap_or_else(PoisonError::into_inner);
-        let fresh = known().get(folder).filter(|(asked, _)| asked.elapsed() < FRESH).map(|(_, env)| env.clone());
-        fresh.unwrap_or_else(|| {
-            let shell = self.load_config().config.terminal.shell;
-            let env = Arc::new(adapter_pty::environment(folder, &shell));
-            known().insert(folder.into(), (Instant::now(), env.clone()));
-            env
-        })
+        {
+            let mut shells = known();
+            let now = Instant::now();
+            shells.retain(|_, (asked, _)| now.duration_since(*asked) < FRESH);
+            if let Some((_, env)) = shells.get(folder) {
+                return env.clone();
+            }
+        }
+        let shell = self.load_config().config.terminal.shell;
+        let env = Arc::new(adapter_pty::environment(folder, &shell));
+        known().insert(folder.into(), (Instant::now(), env.clone()));
+        env
     }
 }
 
@@ -208,7 +213,6 @@ mod tests {
 
     use super::*;
 
-    /// 1 回コミットしたリポジトリと、そこで作業するタスク。
     fn place() -> (tempfile::TempDir, PathBuf, Core, TaskId) {
         let data = tempfile::tempdir().unwrap();
         let web = data.path().canonicalize().unwrap().join("web");
@@ -217,6 +221,20 @@ mod tests {
         let project = core.add_project(web.to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         (data, web, core, task)
+    }
+
+    #[test]
+    fn asking_for_a_shell_forgets_old_environments_of_other_folders() {
+        let (_data, web, core, _) = place();
+        let env = Environment::default();
+        let now = Instant::now();
+        {
+            let mut shells = core.acting.shells.lock().unwrap();
+            shells.insert(web.join("old"), (now - FRESH, Environment::default()));
+            shells.insert(web.clone(), (now, env.clone()));
+        }
+        assert!(Arc::ptr_eq(&env, &core.shell_environment(&web)));
+        assert_eq!(core.acting.shells.lock().unwrap().len(), 1);
     }
 
     #[test]
@@ -302,6 +320,14 @@ mod tests {
         assert_eq!(data(other), json!({ "scope": { "kind": "commit", "id": "2" }, "path": null, "turn": 2 }));
         let front = layout.groups.iter().find(|group| Some(group.id) == layout.active).unwrap().focused;
         assert_eq!((front, layout.panes().len()), (first, 3), "使っているタブは、前に出したまま");
+
+        // CLI から渡されたターンが上限でも同じタブを開き直せる。
+        let mut last = data(first);
+        last["turn"] = json!(u32::MAX);
+        core.arrange(task, |l| l.set_data(first, last)).unwrap();
+        assert_eq!(show(Scope::Staged, Some("a"), true), first);
+        let updated = core.layout(task).unwrap();
+        assert_eq!(updated.panes().iter().find(|p| p.id == first).unwrap().data["turn"], 0);
     }
 
     #[test]
@@ -320,7 +346,9 @@ mod tests {
                 assert!(!done.is_finished(), "{:?}", core.changes(task));
                 thread::sleep(Duration::from_millis(20));
             }
+            let stop = core.acting.running.lock().unwrap()[0].1.clone();
             core.stop_change(TaskId(99));
+            assert!(!stop.stopped());
             core.stop_change(task);
             assert_eq!(done.join().unwrap().unwrap_err().key, "error-change-stopped");
         });

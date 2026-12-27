@@ -10,6 +10,7 @@ use kernel::{Arg, Message, TaskId};
 use layout::{Content, Layout, Pane, Side};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use task::TaskError;
 use terminal::{Front, ListenerId, Status, TerminalId};
 
 use super::{Ask, Change, DONE, OfTask};
@@ -164,10 +165,16 @@ impl Core {
         match action {
             "list" => {
                 let List { task } = ask.read()?;
-                let tasks = self.board()?.tasks.into_iter().map(|t| t.id).filter(|id| task.is_none_or(|t| t == *id));
-                let tabs = tasks.map(|task| self.tabs_of(task));
+                if let Some(task) = task {
+                    // 無いタスクでも、並びだけを聞くと最初のタブが返る。指定した 1 件だけ確かめる。
+                    return match self.tasks()?.folder(task) {
+                        Ok(_) => self.tabs_of(task).map(Value::Array),
+                        Err(TaskError::UnknownTask) => Ok(Value::Array(vec![])),
+                        Err(error) => Err(task_error(error)),
+                    };
+                }
                 // 全部の一覧では、読めないタスクを飛ばす。ほかのタスクのものまで、見えなくなる
-                let tabs: Vec<_> = tabs.filter(|tabs| task.is_some() || tabs.is_ok()).collect::<Result<_, _>>()?;
+                let tabs: Vec<_> = self.board()?.tasks.into_iter().filter_map(|t| self.tabs_of(t.id).ok()).collect();
                 Ok(tabs.into_iter().flatten().collect())
             }
             "open" => {
@@ -419,11 +426,14 @@ impl Core {
         let unknown = || phrases::error_tab_unknown(Arg::Text(name.into()));
         let (task, number) = name.split_once('.').ok_or_else(unknown)?;
         let (task, number) = task.parse().ok().zip(number.parse().ok()).ok_or_else(unknown)?;
-        let terminal = TerminalId { task: TaskId(task), number };
+        self.check_tab(TerminalId { task: TaskId(task), number }, name)
+    }
+
+    fn check_tab(&self, tab: TerminalId, name: &str) -> Result<TerminalId, Message> {
         // 無いタスクの並びを聞くと、最初のタブがあるものとして返る
-        self.tasks()?.folder(terminal.task).map_err(task_error)?;
-        let found = self.layout(terminal.task)?.panes().iter().any(|pane| pane.id == number);
-        found.then_some(terminal).ok_or_else(unknown)
+        self.tasks()?.folder(tab.task).map_err(task_error)?;
+        let found = self.layout(tab.task)?.panes().iter().any(|pane| pane.id == tab.number);
+        found.then_some(tab).ok_or_else(|| phrases::error_tab_unknown(Arg::Text(name.into())))
     }
 
     /// 名前の指す、ターミナルのタブ。
@@ -485,9 +495,16 @@ impl Core {
             added = newest(layout).filter(|_| newest(layout) != last);
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
-        let terminal = TerminalId { task, number: new };
-        self.events.made(terminal, by);
-        Ok(terminal)
+        self.record_maker(TerminalId { task, number: new }, by)
+    }
+
+    /// 作成元を覚えるより先に、タブやタスクを閉じたほうの片付けが済んでいることがある。
+    pub(crate) fn record_maker(&self, tab: TerminalId, by: &By) -> Result<TerminalId, Message> {
+        if by.is_empty() {
+            return Ok(tab);
+        }
+        self.events.made(tab, by);
+        self.check_tab(tab, &name(tab)).inspect_err(|_| self.events.closed(tab))
     }
 
     /// 足したタブのシェルを起動する。できなければ、タブを消す。
@@ -495,7 +512,7 @@ impl Core {
         let opened =
             self.join_behind(terminal, Box::new(|_| {})).map(|(listener, _)| self.terminals.detach(listener, 0));
         if opened.is_err() {
-            self.arrange(terminal.task, |layout| layout.close(terminal.number))?;
+            self.remove_pane(terminal)?;
             self.tell(Change::Layout { task: terminal.task });
         }
         opened
@@ -531,6 +548,54 @@ mod input;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn listing_one_task_keeps_the_tabs_of_an_archived_task_in_layout_order() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [other, task] = ["a", "b"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let list = |task| core.run("tab.list", json!({ "task": task })).unwrap();
+        let tab = format!("{}.1", task.0);
+        assert_eq!(list(TaskId(99)), json!([]));
+        assert_eq!(list(task)[0]["tab"], tab, "まだ並びを保存していないタスク");
+        let split = json!({ "tab": tab, "side": "left", "kind": "diff", "data": { "path": "a" } });
+        let diff = core.run("tab.split", split).unwrap();
+        core.run("task.archive", json!({ "task": task })).unwrap();
+        let tabs = list(task);
+        assert_eq!(tabs.as_array().unwrap().len(), 2);
+        assert_eq!(tabs[0]["tab"], diff);
+        assert_eq!(tabs[0]["data"]["path"], "a");
+        assert_eq!(tabs[1]["tab"], tab);
+        assert_eq!(tabs[1]["front"], true);
+        assert_eq!(core.run("tab.list", Value::Null).unwrap(), json!([list(other)[0], tabs[0], tabs[1]]));
+    }
+
+    #[test]
+    fn listing_one_task_reads_only_that_task_and_reports_read_errors() {
+        let data = tempfile::tempdir().unwrap();
+        let core = Core::open(data.path(), "/no/such/program".into(), "".into());
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [fine, broken] = ["a", "b"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let list = |task| core.run("tab.list", json!({ "task": task }));
+        let edit = |sql: &str| {
+            let mut cmd = std::process::Command::new("/usr/bin/sqlite3");
+            assert!(cmd.arg(data.path().join("state.db")).arg(sql).status().unwrap().success());
+        };
+        let expected = list(fine).unwrap();
+        core.layout(broken).unwrap();
+        edit(&format!("UPDATE layouts SET data = '{{' WHERE task = {}", broken.0));
+        assert_eq!(list(broken).unwrap_err().key, "error-store-failed");
+        assert_eq!(core.run("tab.list", Value::Null).unwrap(), expected);
+        // 別の行に文字列として読めない値を入れ、一覧全体を読んでいないことを確かめる。
+        edit(&format!("DELETE FROM layouts WHERE task = {0}; UPDATE tasks SET title = x'ff' WHERE id = {0}", broken.0));
+        assert_eq!(core.run("tab.list", Value::Null).unwrap_err().key, "error-store-failed");
+        assert_eq!(list(broken).unwrap_err().key, "error-store-failed");
+        assert_eq!(list(fine).unwrap(), expected);
+        assert_eq!(list(TaskId(99)).unwrap(), json!([]));
+        edit("PRAGMA user_version = 9999");
+        assert_eq!(list(TaskId(99)).unwrap_err().key, "error-store-newer");
+    }
 
     #[test]
     fn changing_a_group_behind_does_not_change_the_tab_used_last_in_it() {

@@ -7,7 +7,6 @@
   /** 変更を破棄する前の確認。まだ管理していないファイルは、無くなると書く。 */
   let { changes, files, onClose }: { changes: TaskChanges; files: ChangedFile[]; onClose: () => void } = $props();
   const t = getTranslate();
-  /** 並べる名前の数 */
   const LISTED = 8;
   const fresh = $derived(files.filter(({ area }) => area === 'untracked').length);
   const count = $derived(files.length);

@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 
-// ほかの試験と同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-files-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('files');
+const { FileTree, Files } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
 
 /** フォルダ → 名前の一覧で作る、偽のディスク。末尾が / ならフォルダ、- なら git が無視している。 */
 function disk(folders: Record<string, string[]>) {
@@ -30,7 +28,6 @@ const shown = (tree: { rows: { path: string; open: boolean }[] }) => tree.rows.m
 const settled = () => new Promise((done) => setTimeout(done, 20));
 
 test('開いたフォルダの中だけを読み、外で変わった所だけを読み直す', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, asked, folders } = disk({ '': ['src/', 'target/-', 'b10', 'b9'], src: ['a.rs', 'deep/'], 'src/deep': ['x'], target: ['debug/'] });
   const tree = new FileTree(1, port, everything);
   await tree.load();
@@ -51,7 +48,6 @@ test('開いたフォルダの中だけを読み、外で変わった所だけ�
   await settled();
   assert.deepEqual(asked, []);
 
-  // 開いていたフォルダが消えて、また作られた
   delete folders.src;
   folders[''] = ['b9'];
   tree.changed(null);
@@ -62,7 +58,6 @@ test('開いたフォルダの中だけを読み、外で変わった所だけ�
 });
 
 test('Object のプロパティと同じ名前のフォルダも、開くまでは未読。変更の通知と印も、普通の名前と同じ', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   for (const name of ['constructor', 'toString', '__proto__']) {
     const { port, asked } = disk({ '': [`${name}/`], [name]: ['a'] });
     const tree = new FileTree(1, { ...port, marks: async () => ({ [`${name}/a`]: 'added' }) }, everything);
@@ -80,7 +75,6 @@ test('Object のプロパティと同じ名前のフォルダも、開くまで�
 });
 
 test('まとめて届いた変更で、読み直すフォルダと git に聞くかどうかを決める', async (t) => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, asked, folders } = disk({ '': ['src/', 'target/debug/-'], src: ['deep/', 'out/-'], 'src/deep': ['a'] });
   const marks = t.mock.method(port, 'marks');
   const tree = new FileTree(1, port, everything);
@@ -111,7 +105,6 @@ test('まとめて届いた変更で、読み直すフォルダと git に聞く
 });
 
 test('1 行につながっていたフォルダは、分かれても、開いたままになる', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, folders } = disk({ '': ['src/main/java/'], 'src/main/java': ['A.java'] });
   const tree = new FileTree(1, port, everything);
   await tree.load();
@@ -126,7 +119,6 @@ test('1 行につながっていたフォルダは、分かれても、開いた
 });
 
 test('つながった行を開いたまま読み直しても、その途中に足されたものが出る', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, folders } = disk({ '': ['.github/workflows/'], '.github': ['workflows/'], '.github/workflows': ['ci.yml'] });
   const tree = new FileTree(1, port, everything);
   await tree.load();
@@ -145,7 +137,6 @@ test('つながった行を開いたまま読み直しても、その途中に�
 });
 
 test('まとめて選べて、選んだフォルダの中のものは、操作の相手に入れない', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port } = disk({ '': ['src/', 'a', 'b', 'c'], src: ['x', 'y'] });
   const tree = new FileTree(1, port, everything);
   await tree.load();
@@ -166,7 +157,6 @@ test('まとめて選べて、選んだフォルダの中のものは、操作�
 });
 
 test('作ったものは、途中のフォルダを開いて見せる', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port, folders } = disk({ '': ['src/', 'a'], src: ['x'] });
   const tree = new FileTree(1, port, everything);
   await tree.load();
@@ -179,7 +169,6 @@ test('作ったものは、途中のフォルダを開いて見せる', async ()
 });
 
 test('. で始まるものと、git が無視しているものは、設定で隠れる', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port } = disk({ '': ['.github/workflows/', '.env-', 'target/-', 'src/', 'a.b'], src: ['.x', 'y'] });
   const rows = async (hidden: boolean, ignored: boolean) => {
     const tree = new FileTree(1, port, () => ({ hidden, ignored }));
@@ -192,7 +181,6 @@ test('. で始まるものと、git が無視しているものは、設定で�
 });
 
 test('作業フォルダを読めなければ、理由を出し、戻ったら直る', async () => {
-  const { FileTree } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
   const { port } = disk({ '': ['a'] });
   let broken = true;
   const tree = new FileTree(1, { ...port, list: (...args: [number, string[]]) => (broken ? Promise.reject({ key: 'error-project-folder-missing' }) : port.list(...args)) }, everything);
@@ -204,8 +192,7 @@ test('作業フォルダを読めなければ、理由を出し、戻ったら�
   assert.deepEqual([tree.error, shown(tree)], [null, ['a']]);
 });
 
-test('見張るのは、受け取る側がある間だけで、タスクが替わったら相手も替える', async () => {
-  const { Files } = await vite.ssrLoadModule('/src/app/files.svelte.ts');
+test('見張るのは、受け取る側がある間だけで、タスクが替わったら相手も替える', () => {
   const log: string[] = [];
   let tell = (_: string[] | null) => {};
   const files = new Files({

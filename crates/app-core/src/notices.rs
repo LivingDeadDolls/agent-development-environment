@@ -111,9 +111,6 @@ impl Core {
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
         self.bring_back(&fronts, &new)?;
-        if fronts.is_empty() {
-            return Ok(0);
-        }
         for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
             let Some(status) = front.status else { continue };
             let (wanted, title) = match status {
@@ -224,9 +221,9 @@ mod tests {
         let [notice] = &shown("")[..] else { panic!() };
         assert_eq!((notice.title.as_str(), notice.detail.as_str(), notice.task.as_str()), ("a b", "secret", "fix"));
         assert_eq!((&notice.project, notice.status), (&project.name, None));
+        core.watch(true, |_| panic!("2 回は出さない")).unwrap();
         assert_eq!(shown("content = false")[0].detail, "");
         assert_eq!([shown("active = \"off\"").len(), shown("active = \"system\"").len()], [0, 0]);
-        core.watch(true, |_| panic!("2 回は出さない")).unwrap();
 
         core.open_notice(&notice.id).unwrap();
         assert_eq!(*told.lock().unwrap(), [Change::Layout { task }, Change::Show { task }]);

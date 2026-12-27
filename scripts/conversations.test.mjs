@@ -36,7 +36,27 @@ esac
   return { env, run, remember };
 }
 
+test('直接起動した会話を覚えるときも、-- で始まるアカウント名をそのまま表示する', (t) => {
+  const { env, run } = setup(t, 'claude');
+  env.PLUGIN_ACCOUNTS = '--work=~/work';
+  const result = run('remember.sh', 'session', '/folder', join(env.HOME, 'work'));
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.calls, '2 tab label 2.1 -- --work\n');
+});
+
 for (const plugin of ['claude', 'codex']) {
+  test(`${plugin} は -- で始まるアカウント名をタブのラベルとして渡す`, (t) => {
+    const { env } = setup(t, plugin);
+    env.PLUGIN_ACCOUNTS = '--json=~/work';
+    env.PLUGIN_CONFIG_DIR = '~/work';
+    env.TABS = `2.8\ttrue\t${plugin}\t`;
+    // open.sh が裏で始めたラベルの更新も待つ。
+    const result = spawnSync('/bin/sh', ['-c', '. "$0"; wait', join('plugins', plugin, 'open.sh')], { env, encoding: 'utf8', timeout: 5000 });
+    assert.ifError(result.error);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(readFileSync(join(env.HOME, 'calls'), 'utf8'), /^2 tab label 2\.8 -- --json$/m);
+  });
+
   test(`${plugin} は読めないタブ番号で分岐を頼み直さず、別タスクの正しい番号ならそのタスクに頼む`, (t) => {
     const { run } = setup(t, plugin);
     for (const tab of ['bad', '3.bad', '2.1.3', '3', '03.1', '9223372036854775808.1', '']) {

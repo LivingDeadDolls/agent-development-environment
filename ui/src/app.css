@@ -154,6 +154,41 @@ html.dragging * {
   cursor: grabbing !important;
 }
 
+/* 縦の並べ替え。行のすき間に合わせて、挿入線の位置を上下で調整する */
+.reorder-row {
+  position: relative;
+}
+
+.reorder-row.dragged {
+  opacity: 0.4;
+}
+
+.reorder-row.before::before,
+.reorder-row.after::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  background: var(--accent);
+  content: '';
+}
+
+.reorder-row.before::before {
+  top: var(--drop-before, 0);
+}
+
+.reorder-row.after::after {
+  bottom: var(--drop-after, 0);
+}
+
+/* 下へ送っていても、設定の失敗が見えるように */
+.sticky-alert {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-2);
+  background: var(--panel);
+}
+
 /* 窓の一番上の行。信号機ボタンと同じ高さで、つかむと窓が動く（data-tauri-drag-region を付ける） */
 .title-row {
   display: flex;

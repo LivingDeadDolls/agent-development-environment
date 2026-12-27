@@ -27,7 +27,7 @@ save() {
       # 名前の無い普段のログインは、先頭なら書かなくてよい
       { item = $2 != "" || ($1 == "" && NR > 1) ? $2 "=" $1 : $1 }
       item != "" { print item }'
-    unread
+    accounts unread
   } | awk '{ printf "%s%s", (NR > 1 ? ", " : ""), $0 }')"
 }
 

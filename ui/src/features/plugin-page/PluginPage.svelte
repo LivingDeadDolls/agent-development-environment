@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getFormat, getPlugins, getSettings, getTranslate } from '../../app/context.ts';
+  import { getFormat, getPlugins, getSettings, getTranslate, getWords } from '../../app/context.ts';
   import { toMessage } from '../../app/to-message.ts';
   import { pageOrigin } from '../../domain/plugin.ts';
   import { pageCss } from '../../domain/theme.ts';
@@ -11,6 +11,7 @@
   let { task, kind, data, focused, onData }: { task: number; kind: string; data: unknown; focused: boolean; onData: (data: unknown) => Promise<void> } = $props();
   const t = getTranslate();
   const format = getFormat();
+  const words = getWords();
   const plugins = getPlugins();
   const settings = getSettings();
   const page = $derived(plugins.pages.find((one) => one.kind === kind));
@@ -21,7 +22,7 @@
 
   const css = $derived(pageCss(settings.config, plugins.all));
   $effect(() => {
-    if (ready) say({ css, lang: document.documentElement.lang });
+    if (ready) say({ css, lang: words.locale });
   });
 
   /** キーボードが、ページの中にある。document.activeElement は、ページからページへ移ると、前のページのままになる */

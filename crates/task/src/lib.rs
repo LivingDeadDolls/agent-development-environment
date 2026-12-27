@@ -236,18 +236,19 @@ impl Tasks {
         Ok(self.worktrees.check(Path::new(&project), Path::new(&folder)).map(|()| true)?)
     }
 
-    /// タスクの worktree を消す。中のターミナルを止めてから呼ぶ。
-    pub fn remove_worktree(&self, task: TaskId) -> Result<(), TaskError> {
+    /// タスクの worktree を消し、アイコンの参照先が変わったプロジェクトを返す。中のターミナルを止めてから呼ぶ。
+    pub fn remove_worktree(&self, task: TaskId) -> Result<Option<ProjectId>, TaskError> {
         let (task, project) = self.find(task)?;
-        let Some(folder) = task.folder else { return Ok(()) };
+        let Some(folder) = task.folder else { return Ok(None) };
         self.worktrees.remove(Path::new(&project), Path::new(&folder))?;
         // 中の画像を一覧に出していたら、プロジェクトのフォルダの、同じ所のものにする
         let icon = self.repository.project(task.project)?.and_then(|project| project.icon);
         if let Some(inside) = icon.as_ref().and_then(|icon| Path::new(icon).strip_prefix(folder).ok()) {
             let image = Path::new(&project).join(inside);
-            self.repository.set_project_icon(task.project, Some(&image.to_string_lossy()))?;
+            let updated = self.repository.set_project_icon(task.project, Some(&image.to_string_lossy()))?;
+            return Ok(updated.then_some(task.project));
         }
-        Ok(())
+        Ok(None)
     }
 
     /// 一覧から消す。フォルダには触らない。
@@ -595,9 +596,9 @@ mod tests {
         images.0.lock().unwrap().push(r#"/w/web Near("a")/docs/logo.png"#);
         t.set_project_icon(web, r#"/w/web Near("a")/docs/logo.png"#).unwrap();
         let icon = || t.board().unwrap().projects.remove(0).icon.unwrap();
-        t.remove_worktree(b.id).unwrap();
+        assert_eq!(t.remove_worktree(b.id), Ok(None));
         assert_eq!(icon(), r#"/w/web Near("a")/docs/logo.png"#, "ほかのタスクのもの");
-        t.remove_worktree(a.id).unwrap();
+        assert_eq!(t.remove_worktree(a.id), Ok(Some(web)));
         assert_eq!(icon(), "/w/web/docs/logo.png");
     }
 

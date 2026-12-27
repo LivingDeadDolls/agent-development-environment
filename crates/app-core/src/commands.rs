@@ -184,6 +184,11 @@ pub enum Change {
     Layout {
         task: TaskId,
     },
+    /// 表示していないタスクでも、閉じたペインの状態は残さない
+    Closed {
+        task: TaskId,
+        pane: u32,
+    },
     /// このタスクを画面に出す
     Show {
         task: TaskId,
@@ -317,11 +322,11 @@ mod tests {
     }
 
     #[test]
-    fn every_command_in_the_table_does_something_and_refuses_unknown_arguments() {
+    fn unknown_commands_and_invalid_argument_types_are_refused() {
         let data = tempfile::tempdir().unwrap();
         let (core, told) = core(&data);
         for command in COMMANDS {
-            let key = core.run(command.id, json!({ "typo": 1 })).unwrap_err().key;
+            let key = core.run(command.id, json!(false)).unwrap_err().key;
             assert_eq!(key, "error-command-arguments", "{}: することを足す", command.id);
         }
         for id in ["tab.fly", "x.list", "x"] {
@@ -477,7 +482,7 @@ mod tests {
     #[test]
     fn a_task_with_a_worktree_works_there_with_the_settings_of_its_project() {
         let data = tempfile::tempdir().unwrap();
-        let (core, _) = core(&data);
+        let (core, told) = core(&data);
         let run = |id: &str, args: Value| core.run(id, args);
         let web = data.path().canonicalize().unwrap().join("web");
         std::fs::create_dir(&web).unwrap();
@@ -554,7 +559,9 @@ mod tests {
         let refused = run("task.remove", json!({ "task": task, "force": true }));
         assert_eq!(refused.unwrap_err().key, "error-worktree-changed");
         assert_eq!(run("task.list", Value::Null).unwrap().as_array().unwrap().len(), 2);
+        told.lock().unwrap().clear();
         run("task.remove", json!({ "task": task, "keep": true })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board]);
         assert!(folder.join("new").exists());
         std::fs::write(web.join("logo.svg"), LOGO).unwrap();
         git(&["add", "logo.svg"]);
@@ -563,7 +570,13 @@ mod tests {
         // 中の画像をアイコンに選んでいても、worktree と一緒には無くならない
         let logo = folder.with_file_name("c").join("logo.svg");
         run("project.icon", json!({ "project": project, "image": logo })).unwrap();
+        let id = ProjectId(project.as_i64().unwrap());
+        let before = core.project_image(id).unwrap().unwrap();
+        std::fs::write(web.join("logo.svg"), LOGO.replace("width='9'", "width='3'")).unwrap();
+        told.lock().unwrap().clear();
         run("task.remove", json!({ "task": other })).unwrap();
+        assert_eq!(*told.lock().unwrap(), [Change::Board, Change::Icon { project: id }]);
+        assert_ne!(core.project_image(id).unwrap().unwrap(), before);
         assert!(!folder.with_file_name("c").exists());
         assert_eq!(run("project.list", Value::Null).unwrap()[0]["icon"], json!(web.join("logo.svg")));
         assert_eq!(run("task.list", Value::Null).unwrap()[0]["id"], inside);
@@ -582,7 +595,12 @@ mod tests {
         assert_eq!(key("tab.open", json!({ "task": task })), "error-terminal-lost");
         assert_eq!(key("tab.split", json!({ "tab": tab(1), "side": "down" })), "error-terminal-lost");
         assert_eq!(core.run("tab.list", json!({ "task": task })).unwrap(), first);
-        assert_eq!(*told.lock().unwrap(), [Change::Layout { task }; 2]);
+        let changes = told.lock().unwrap().clone();
+        assert_eq!(changes.len(), 4);
+        for pair in changes.chunks(2) {
+            assert!(matches!(pair[0], Change::Closed { task: owner, pane } if owner == task && pane != 1));
+            assert_eq!(pair[1], Change::Layout { task });
+        }
         assert_eq!(key("tab.open", json!({ "task": 99 })), "error-task-unknown");
         assert_eq!(key("tab.label", json!({ "tab": tab(1), "text": "a" })), "error-tab-label", "何も動いていない");
         assert_eq!(core.run("tab.label", json!({ "tab": tab(1), "text": "" })), Ok(Value::Null));
@@ -600,7 +618,7 @@ mod tests {
     #[test]
     fn tabs_are_rearranged_without_taking_the_front() {
         let data = tempfile::tempdir().unwrap();
-        let (core, _) = core(&data);
+        let (core, told) = core(&data);
         let project = core.add_project(data.path().to_str().unwrap()).unwrap();
         let task = core.add_task(project.id, "a", None).unwrap().task.id;
         let ids = |core: &Core| core.panes_of(task).unwrap();
@@ -640,8 +658,10 @@ mod tests {
             run("tab.list", Value::Null)[1],
             json!({ "tab": tab(a), "front": true, "command": null, "label": null, "title": null, "name": null, "status": null, "message": null, "result": null, "kind": "terminal", "data": null })
         );
+        told.lock().unwrap().clear();
         run("tab.close", json!({ "tab": tab(b) }));
         assert_eq!(ids(&core), [a]);
+        assert_eq!(*told.lock().unwrap(), [Change::Closed { task, pane: b }, Change::Layout { task }]);
     }
 
     #[test]
@@ -806,8 +826,11 @@ mod tests {
         let set = |value: &str| core.run("config.set", json!({ "key": "appearance.background_image", "value": value }));
         let at = |name: &str| data.path().join(name).to_str().unwrap().to_owned();
         std::fs::write(at("text.png"), "not an image").unwrap();
-        std::fs::write(at("moving.gif"), b"GIF89a\x01\0\x01\0").unwrap();
+        std::fs::write(at("cut.gif"), b"GIF89a\0\0").unwrap();
+        let dot = b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02D\x01\0;";
+        std::fs::write(at("moving.gif"), dot).unwrap();
         assert_eq!(set(&at("text.png")).unwrap_err().key, "error-background");
+        assert_eq!(set(&at("cut.gif")).unwrap_err().key, "error-background");
         assert_eq!(core.set_background(&at("none.png")).unwrap_err().key, "error-background");
         assert_eq!(core.background(), Ok(None));
         assert!(told.lock().unwrap().is_empty());
@@ -1132,7 +1155,12 @@ mod tests {
         assert_eq!(run("command.list", Value::Null), Ok(json!([])));
         let env = || core.plugin_env(&core.load_config().config);
         assert_eq!(env(), [].into());
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        let switch = |id| {
+            told.lock().unwrap().clear();
+            run(id, json!({ "plugin": "hi" })).unwrap();
+            assert_eq!(*told.lock().unwrap(), [Change::Config]);
+        };
+        switch("plugin.enable");
         let more = folder.join("more").display().to_string();
         assert_eq!(env(), [("HI".into(), "yes".into()), ("HI_FOLDER".into(), more)].into());
         assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
@@ -1201,9 +1229,9 @@ mod tests {
         let selected = |choices: Value| choices.as_array().unwrap().iter().position(|c| c["selected"] == true);
         assert_eq!(selected(tones().unwrap()), Some(2), "今の値に、印が付く");
         run("config.reset", json!({ "key": "plugins.hi.tone" })).unwrap();
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         assert_eq!(tones(), Ok(json!([unset, low])), "有効にしていないものは、動かさない");
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.enable");
         assert_eq!(key("plugin.choices", json!({ "plugin": "hi", "key": "x" })), "error-config-unknown");
         std::fs::write(folder.join("tones.sh"), "#!/bin/sh\nprintf '\\tUsual\\tme\\t7d=85=85%%=warning\\nmid\\n'\n")
             .unwrap();
@@ -1237,7 +1265,7 @@ mod tests {
         assert_eq!(said, Ok(format!("hello you true {other} {task}.1").into()));
 
         // 配色は、有効にしなくても選べる。無いものと、逆の明るさのものは断る
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         let theme = |key: &str, value: &str| run("config.set", json!({ "key": key, "value": value }));
         assert_eq!(theme("appearance.dark_theme", "hi.night"), Ok(json!("hi.night")));
         assert_eq!(theme("appearance.light_theme", "hi.night").unwrap_err().key, "error-config-value");
@@ -1245,7 +1273,7 @@ mod tests {
         let listed = run("plugin.list", Value::Null).unwrap();
         let night = json!([{ "id": "night", "title": "Night", "base": "dark", "colors": { "panel": "#000000" } }]);
         assert_eq!(listed[0]["themes"], night);
-        run("plugin.enable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.enable");
 
         // 設定で選んだシェルも渡る
         run("config.set", json!({ "key": "terminal.shell", "value": "/bin/sh" })).unwrap();
@@ -1259,11 +1287,10 @@ mod tests {
         assert_eq!((broken.key.as_str(), &broken.args["plugin"]), ("error-plugin-broken", &Arg::Text("hi".into())));
         assert_eq!(key("plugin.enable", json!({ "plugin": "hi" })), "error-plugin-broken");
         assert!(run("plugin.list", Value::Null).unwrap()[0]["problem"].as_str().unwrap().contains("folder"));
-        run("plugin.disable", json!({ "plugin": "hi" })).unwrap();
+        switch("plugin.disable");
         assert_eq!(run("plugin.list", Value::Null).unwrap()[0]["enabled"], false);
         assert_eq!(theme("terminal.font", "x"), Ok(json!("x")), "配色が無くなっても、ほかの設定は変えられる");
         assert_eq!(theme("appearance.dark_theme", ""), Ok(json!("")));
         assert_eq!(key("plugin.enable", json!({ "plugin": "typo" })), "error-plugin-unknown");
-        assert!(told.lock().unwrap().contains(&Change::Config));
     }
 }

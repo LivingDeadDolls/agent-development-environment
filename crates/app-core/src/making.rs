@@ -138,7 +138,10 @@ impl Core {
 
     /// 出来事のスクリプトが作ったタスクなら、初めからあるタブも、スクリプトが作ったもの。
     fn made_by(&self, task: TaskId, layout: &Layout, by: &By) {
-        layout.panes().iter().for_each(|pane| self.events.made(TerminalId { task, number: pane.id }, by));
+        // もう閉じられたものは飛ばす
+        for pane in layout.panes() {
+            let _ = self.record_maker(TerminalId { task, number: pane.id }, by);
+        }
     }
 
     /// 残っていることを、終わるまで行う。止まったら、その理由を一覧に残す。

@@ -229,6 +229,8 @@ export interface Rect {
   height: number;
 }
 
+export const percent = (part: number) => `${part * 100}%`;
+
 export interface Arranged {
   panes: { pane: Pane; at: Rect }[];
   /** 分割の境目。at は 2 つを合わせた範囲 */

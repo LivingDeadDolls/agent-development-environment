@@ -76,7 +76,12 @@ const KINDS = ['uncommitted', 'staged', 'unstaged', 'branch', 'commit'];
 /** CLI からは何でも渡せるので、形を確かめる。 */
 export function diffData(data: unknown): DiffData {
   const { scope, path, turn } = (typeof data === 'object' && data !== null ? data : {}) as Partial<DiffData>;
-  const known = typeof scope === 'object' && scope !== null && KINDS.includes(scope.kind) && (scope.kind !== 'commit' || typeof scope.id === 'string');
+  const known =
+    typeof scope === 'object' &&
+    scope !== null &&
+    KINDS.includes(scope.kind) &&
+    (scope.kind !== 'commit' || typeof scope.id === 'string') &&
+    (scope.kind !== 'branch' || scope.base == null || typeof scope.base === 'string');
   return { scope: known ? scope : { kind: 'uncommitted' }, path: typeof path === 'string' ? path : null, turn: typeof turn === 'number' ? turn : 0 };
 }
 
@@ -238,14 +243,16 @@ export function diffRows(patch: Patch, split: boolean, opened: Opened[] = [], te
   return rows;
 }
 
-const isChanged = (row: DiffRow): boolean => (row.type === 'line' ? row.line.kind !== 'same' : row.type === 'pair' && row.pair.left !== row.pair.right);
-/** 変更箇所の、始まりの行の番号（rows の中での）。間に入ったメモでは、分けない */
-export function changesIn(rows: (DiffRow | { type: 'note' } | { type: 'write' })[]): number[] {
-  let before = false;
-  return rows.flatMap((row, i) => {
-    if (row.type === 'note' || row.type === 'write') return [];
-    const starts = isChanged(row) && !before;
-    before = isChanged(row);
-    return starts ? [i] : [];
-  });
+type Row = DiffRow | { type: 'note' | 'write' };
+export const isChanged = (row: Row): boolean => (row.type === 'line' ? row.line.kind !== 'same' : row.type === 'pair' && row.pair.left !== row.pair.right);
+
+/** from を含めず、次か前の変更箇所の始まりを探す。間に入ったメモでは分けない。 */
+export function changeIn(rows: Row[], from: number, by: 1 | -1): number | undefined {
+  const start = by === 1 ? Math.max(0, from + 1) : Math.min(rows.length - 1, from - 1);
+  for (let i = start; i >= 0 && i < rows.length; i += by) {
+    if (!isChanged(rows[i]!)) continue;
+    let before = i - 1;
+    while (rows[before]?.type === 'note' || rows[before]?.type === 'write') before--;
+    if (before < 0 || !isChanged(rows[before]!)) return i;
+  }
 }

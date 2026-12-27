@@ -1,9 +1,9 @@
 <script lang="ts">
-  /** 割合の円。ratio は 0〜100。label は、読み上げと、乗せたときの説明。 */
+  /** 割合の円。ratio は 0〜100。label は読み上げ用。 */
   let { ratio, tone = null, label }: { ratio: number; tone?: 'warning' | 'error' | null; label: string } = $props();
 </script>
 
-<span role="img" aria-label={label} data-tooltip={label}>
+<span role="img" aria-label={label}>
   <svg class={tone} width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
     <circle cx="7" cy="7" r="5" />
     <!-- 0 のときに、線の端の丸みだけが点で残らないように、線を描かない。上から右回り -->

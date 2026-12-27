@@ -17,6 +17,8 @@ use tempfile::TempDir;
 
 use crate::{Hand, Repository, Stop};
 
+const COMMIT_CONFIG: &[&str] = &["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
+
 /// 試験のためのリポジトリ。
 struct Place {
     root: TempDir,
@@ -42,6 +44,10 @@ impl Place {
     fn write(&self, path: &str, text: impl AsRef<[u8]>) {
         fs::create_dir_all(self.at(path).parent().unwrap()).unwrap();
         fs::write(self.at(path), text).unwrap();
+    }
+
+    fn read(&self, path: &str) -> String {
+        fs::read_to_string(self.at(path)).unwrap()
     }
 
     fn git(&self, args: &[&str]) -> String {

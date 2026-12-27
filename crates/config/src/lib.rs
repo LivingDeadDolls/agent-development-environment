@@ -90,8 +90,7 @@ fn merge(
 ) {
     let text = |item: Option<&Item>| item.map(Item::to_string);
     let gone = before.into_iter().flat_map(|t| t.iter()).filter(|(key, _)| after.get(key).is_none());
-    let keys: Vec<_> = after.iter().chain(gone).map(|(key, _)| key.to_owned()).collect();
-    for key in &keys {
+    for (key, _) in after.iter().chain(gone) {
         let (old, new) = (before.and_then(|t| t.get(key)), after.get(key));
         let usual = default.and_then(|t| t.get(key));
         if text(old) == text(new) {

@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 
-// ほかの試験と同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-documents-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('documents');
 Object.assign(globalThis, { window: globalThis });
 
 const FORMAT = { encoding: 'UTF-8', bom: false, crlf: false };

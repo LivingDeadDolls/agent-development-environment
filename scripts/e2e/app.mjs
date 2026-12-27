@@ -4,9 +4,8 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, copyFileSync, existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-export const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
+export const root = join(import.meta.dirname, '../..');
 export const work = join(root, 'target/verify');
 export const home = join(work, 'home');
 const output = join(work, 'e2e');
@@ -46,7 +45,11 @@ export function cli(words, { cwd = home, from, tab } = {}) {
 /** 一覧を、列の配列で。タスクの一覧では、画面に並ばない、プロジェクトの元のフォルダ（場所が home）を除く。 */
 export const rows = (...words) => cli(words).split('\n').filter(Boolean).map((line) => line.split('\t')).filter((row) => words[0] !== 'task' || row[4] !== 'home');
 /** タブの状態（working など。無ければ空）。 */
-export const statusOf = (tab) => rows('tab', 'list').find(([name]) => name === tab)?.[3];
+export function statusOf(tab) {
+  const row = rows('tab', 'list').find(([name]) => name === tab);
+  assert.ok(row, `タブ ${tab} が無い`);
+  return row[3] ?? '';
+}
 
 function driver(tool, args) {
   // 操作に失敗すると、結果を出してから、終了コード 1 で終わる

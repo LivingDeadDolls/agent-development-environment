@@ -212,6 +212,7 @@ fn main() {
             commands::move_pane,
             commands::detach_pane,
             commands::close_pane,
+            commands::close_panes_together,
             commands::focus_pane,
             commands::move_group,
             commands::equalize_panes,

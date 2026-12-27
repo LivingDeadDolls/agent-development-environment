@@ -42,9 +42,9 @@ async function shoot(tree, name) {
       const chrome = spawn(CHROME, [...flags, `--screenshot=${join(out, `${name}-${scene}-${mode}.png`)}`, `http://127.0.0.1:${port}/shot?${scene}`], { timeout: 40_000, stdio: ['ignore', 'ignore', 'pipe'] });
       let said = '';
       chrome.stderr.on('data', (data) => (said += data));
+      // 残った補助プロセスが標準エラー出力を持っていると close が届かない。Chrome 本体の終了時に止める。
+      chrome.once('exit', () => spawnSync('pkill', ['-f', profile]));
       await new Promise((done, fail) => chrome.on('close', done).on('error', fail));
-      // 時間切れで止めると、補助のプロセスが残る
-      spawnSync('pkill', ['-f', profile]);
       rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
       // 撮れていても、画面の中では落ちていることがある（描き直しが終わらないなど）
       const [problem] = said.match(/"Uncaught[^\n]*/) ?? [];

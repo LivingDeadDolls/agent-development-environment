@@ -23,6 +23,7 @@ impl Core {
         }
         self.terminals.close_tasks(&removed);
         self.browser.close_tasks(&removed);
+        self.events.close_tasks(&removed);
     }
 
     /// タスクを作った。worktree を作るなら、できた後。待たない。返すものは、`run_hooks` と同じ。
@@ -54,6 +55,10 @@ impl Core {
             Status::Done => On::TabDone,
             Status::Error => On::TabError,
         };
-        drop(self.run_hooks(on, tab.task, Some(tab), &self.events.maker(tab), true));
+        // 閉じると作成元を忘れる。先に控えてから、状態を聞いた後で閉じられたタブを除く。
+        let by = self.events.maker(tab);
+        if self.has_terminal_pane(tab).unwrap_or(false) {
+            drop(self.run_hooks(on, tab.task, Some(tab), &by, true));
+        }
     }
 }

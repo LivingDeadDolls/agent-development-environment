@@ -10,7 +10,7 @@
   import IconButton from '../../../components/IconButton.svelte';
   import MenuList, { type MenuItem } from '../../../components/MenuList.svelte';
   import { samePath, type Commit } from '../../../domain/changes.ts';
-  import { changesIn, diffData, sameScope, type Scope } from '../../../domain/patch.ts';
+  import { changeIn, diffData, isChanged, sameScope, type Scope } from '../../../domain/patch.ts';
   import { placeOf, type Note } from '../../../domain/review.ts';
   import FileSection from './FileSection.svelte';
   import { holdPlace, nearbyIn, type Nearby } from './nearby.ts';
@@ -109,16 +109,18 @@
 
   /** 前か次の変更箇所へ。折りたたんだファイルは飛ばす */
   async function step(by: 1 | -1) {
-    const open = view.files.filter((one) => !one.folded && !one.large);
+    const files = view.files;
     const top = topRow();
-    const from = open.findIndex(({ key }) => key === (spot?.key ?? top.key));
+    const from = files.findIndex(({ key }) => key === (spot?.key ?? top.key));
     // 送ってあれば、見えている一番上の行から
     let [i, row] = [Math.max(from, 0), spot ? (spot.row ?? -1) : by === 1 ? top.row - 1 : top.row];
-    for (; open[i]; i += by, row = by === 1 ? -1 : Infinity) {
-      const one = open[i]!;
-      const all = changesIn(await rowsOf(one));
-      const next = by === 1 ? all.find((start) => start > row) : all.findLast((start) => start < row);
-      if (next === undefined && (all.length || spot?.key === one.key)) continue;
+    for (; files[i]; i += by, row = by === 1 ? -1 : Infinity) {
+      const one = files[i]!;
+      if (one.folded || one.large) continue;
+      const rows = await rowsOf(one);
+      const next = changeIn(rows, row, by);
+      // 変わった行が無いファイルは、見出しに一度だけ止まる
+      if (next === undefined && (spot?.key === one.key || rows.some(isChanged))) continue;
       spot = { key: one.key, row: next ?? null };
       if (next === undefined) sections[one.key]?.show();
       else await sections[one.key]?.reveal(next);

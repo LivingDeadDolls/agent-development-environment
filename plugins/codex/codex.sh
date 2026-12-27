@@ -1,6 +1,4 @@
-# 入っている codex を探し、$codex に入れる。タブを開かずに codex に聞くスクリプトが、初めに読み込む
-. "$(dirname "$0")/accounts.sh"
-
+# accounts.sh を読み込んだ後で、タブを開かずに使う codex を探す
 codex=$(home "$PLUGIN_COMMAND")
 # スクリプトの PATH には、利用者が .zshrc などで足した場所が無い
 [ -n "$codex" ] || codex=$(PATH="$HOME/.local/bin:$PATH" && command -v codex) || {

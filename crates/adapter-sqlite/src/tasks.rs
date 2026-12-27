@@ -282,11 +282,12 @@ mod tests {
     fn looking_up_one_entry_does_not_read_the_rest_of_the_board() {
         let folder = tempfile::tempdir().unwrap();
         let db = Database::open(&folder.path().join("state.db")).unwrap();
+        let web = db.add_project("/w/web").unwrap();
         let other = db.add_project("/w/other").unwrap();
         let broken = db.add_task(other, "a", None).unwrap();
-        let web = db.add_project("/w/web").unwrap();
         let task = db.add_task(web, "b", None).unwrap();
         db.settle_task(task, Some("/w/tree"), Some(&unknown())).unwrap();
+        assert_ne!(task.0, web.0);
         db.rename_project(web, Some("site")).unwrap();
         db.set_project_icon(web, Some("/w/icon.png")).unwrap();
         let board = db.load().unwrap();
@@ -301,7 +302,7 @@ mod tests {
         assert!(matches!(db.load(), Err(StoreError::Failed(_))));
         assert!(matches!(db.project(other), Err(StoreError::Failed(_))));
         assert!(matches!(db.task_with_project_folder(broken), Err(StoreError::Failed(_))));
-        assert_eq!(db.project(web), Ok(Some(board.projects[1].clone())));
+        assert_eq!(db.project(web), Ok(Some(board.projects[0].clone())));
         assert_eq!(db.task_with_project_folder(task), Ok(Some((board.tasks[1].clone(), "/w/web".into()))));
 
         db.remove_project(web).unwrap();

@@ -203,7 +203,6 @@ pub(crate) fn added(path: String) -> File {
     }
 }
 
-/// 文字のファイルではない。
 pub(crate) fn binary(bytes: &[u8]) -> bool {
     bytes[..bytes.len().min(HEAD)].contains(&0)
 }

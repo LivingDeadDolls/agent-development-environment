@@ -44,16 +44,6 @@
     min-width: 0;
   }
 
-  /* キーの名前 */
-  .control :global(kbd) {
-    padding: 2px var(--space-2);
-    border: 1px solid var(--line);
-    border-radius: var(--radius-s);
-    background: var(--raised);
-    font: inherit;
-    font-size: var(--text-m);
-  }
-
   b {
     font-weight: 600;
   }

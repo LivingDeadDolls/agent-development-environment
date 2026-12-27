@@ -6,7 +6,7 @@ use std::{
     sync::PoisonError,
 };
 
-use adapter_files::{LocalDisk, changes, watch};
+use adapter_files::{LocalDisk, Watch, changes, watch};
 use files::{FileError, Listing, Mark, Moved, listing, marks};
 use kernel::{Arg, Message, TaskId};
 use serde_json::json;
@@ -20,6 +20,13 @@ use crate::{
 
 /// 設定の `general.editor` に書く、既定のアプリ。
 pub(crate) const DEFAULT_APP: &str = "default";
+
+#[derive(Default)]
+pub(crate) struct Watching {
+    /// 開始と停止のうち、いちばん新しい番号。開始より先に停止が届いても覚えておく。
+    latest: Option<u64>,
+    active: Option<(u64, Watch)>,
+}
 
 impl Core {
     pub fn work_folder(&self, task: TaskId) -> Result<PathBuf, Message> {
@@ -51,7 +58,7 @@ impl Core {
     }
 
     /// 作業フォルダの中で変わったもののパスを、`tell` に渡し続ける（多すぎれば None、git の状態は `.git`）。
-    /// 見張るのは、画面に出ている 1 つだけ。次に呼ぶと入れ替わる。`id` は、やめるときに渡す番号。
+    /// 見張るのは、画面に出ている 1 つだけ。`id` は頼む順に増やし、やめるときに同じ番号を渡す。
     pub fn watch_files(
         &self,
         id: u64,
@@ -61,17 +68,18 @@ impl Core {
         // 見張れなくても、読み直せば使える。つながらないフォルダでは長く待つので、鍵を持たずに行う
         let new = watch(&self.work_folder(task)?, tell).map_err(|e| log::warn!("could not watch files: {e}"));
         let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
-        // 待つ間に、新しい頼みが先に始まっていれば、そちらを残す（番号は、頼んだ順に増える）
-        if watching.as_ref().is_none_or(|(newer, _)| *newer < id) {
-            *watching = new.ok().map(|watch| (id, watch));
+        if watching.latest.is_none_or(|latest| latest < id) {
+            watching.latest = Some(id);
+            watching.active = new.ok().map(|watch| (id, watch));
         }
         Ok(())
     }
 
-    /// もうほかのものに入れ替わっていれば、何もしない（頼みは、順に届くとは限らない）。
+    /// この番号の見張りだけをやめる。頼みは、順に届くとは限らない。
     pub fn unwatch_files(&self, id: u64) {
         let mut watching = self.watching.lock().unwrap_or_else(PoisonError::into_inner);
-        *watching = watching.take().filter(|(watched, _)| *watched != id);
+        watching.latest = watching.latest.max(Some(id));
+        watching.active = watching.active.take().filter(|(watched, _)| *watched != id);
     }
 
     /// 空のファイルかフォルダを作る。
@@ -166,7 +174,11 @@ fn short(folder: &Path, home: Option<&Path>) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs, sync::mpsc::channel, time::Duration};
+    use std::{
+        fs,
+        sync::mpsc::{RecvTimeoutError, channel},
+        time::{Duration, Instant},
+    };
 
     use super::*;
 
@@ -200,12 +212,20 @@ mod tests {
         while told.recv_timeout(Duration::from_secs(10)).expect("知らせが届く") != Some(vec!["src/b.rs".into()]) {
         }
         core.unwatch_files(1);
-        while told.recv_timeout(Duration::from_secs(5)).is_ok() {}
-        assert!(told.recv().is_err(), "やめたら、届かない");
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Some(wait) = end.checked_duration_since(Instant::now())
+            && told.recv_timeout(wait).is_ok()
+        {}
+        assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+
+        // 7 の見張りは、やめる頼みの後で始まった。
+        let (send, told) = channel();
+        core.watch_files(7, task, move |paths| drop(send.send(paths))).unwrap();
+        assert_eq!(told.recv_timeout(Duration::from_secs(5)), Err(RecvTimeoutError::Disconnected));
 
         fs::remove_dir_all(&work).unwrap();
         assert_eq!(core.list_files(task, &[String::new()]).unwrap_err().key, "error-project-folder-missing");
         assert_eq!(core.list_files(TaskId(99), &[]).unwrap_err().key, "error-task-unknown");
-        assert!(core.watch_files(2, task, |_| {}).is_ok(), "見張れなくても、続ける");
+        assert!(core.watch_files(8, task, |_| {}).is_ok(), "見張れなくても、続ける");
     }
 }

@@ -288,6 +288,7 @@ CLI（アプリと同じ実行ファイルの引数 cli） → Unix ソケット
 | タスクの整理（ピン留め・並べ替え・アーカイブ・元に戻す） | 標準（済み） | 4。一覧そのもののデータ |
 | プロジェクトのフォルダそのものを、タスクと同じように開く | 標準（済み。`Task::home`） | 4。プロジェクトを選ぶと開く。タスクと同じ番号で扱うので、タブ・サイドパネル・通知は、どこも分けずに動く。一覧には並べない |
 | 新しいタスクに、ほかのサービスのもの（Issue など）を取り込む | 口は標準（済み。宣言の `[import]`）、探すことと覚えることはプラグイン（GitHub は済み） | 4 と 2。標準は、値と題を受け取って渡すだけで、それが何かは知らない |
+| 複数のペインをまとめて閉じる | 標準（済み） | 4。並びを保存する前に、止める必要のあるターミナルを見落とさないようにする |
 | `.worktreeinclude` のコピー | 標準（済み） | 4。書き方が決まっていて、どのプロジェクトでも同じ動き |
 | 新しいタスクで、エージェントを最初の指示で始める | 口は標準（済み。コマンドの `prompt`）、始め方はプラグイン（済み） | 4 と 2。worktree ができるのを待って始めるのは、作っている側にしかできない |
 | 状態の印と通知 | 標準（済み） | 4。決まった形（OSC 7501）で知らせるプログラムなら、どれでも出る |
@@ -406,7 +407,6 @@ task-delete-confirm = { $title } を削除しますか？
 | サイドパネルの中身を足す（標準） | `ui/src/features/<名前>/` に部品（受け取るのは `features/panel/view.ts` の `PanelProps`） → `App.svelte` の `views` → `app-core/src/commands/panel.rs` の `VIEWS`（CLI の `panel open`） ＋ 文言の表 |
 | ペインの中身の種類を足す（標準） | `app-core/src/panes.rs` の `KINDS` → `ui/src/features/<名前>/` に部品（受け取るのは `features/tabs/kind.ts` の `PaneProps`） → `App.svelte` の表 → 開く所（画面は `tabs.add({ kind, data })`、CLI は `tab open --kind`） |
 | タスクに整理の項目を足す | `task` の `Task` と `TaskChange` → `adapter-sqlite` の `STEPS` と `tasks.rs` → `ui/src/domain/workspace.ts` → CLI（`app-core/src/commands/board.rs`） |
-| 設定の項目を足す | `config` の `model.rs` ＋ `ui/src/domain/config.ts` ＋ `features/settings/` ＋ 文言の表 ＋ 使う側（見た目だけ先にある分類は、`features/settings/planned.ts` から外して置き換える） |
 | 探す画面で見つかるものを足す | 元を作る関数（`features/<機能>/`） → `ui/src/App.svelte` の `sources` ＋ 文言の表 |
 | 言語を足す | `messages/<言語>.ftl` ＋ `config` の `Language`（と、設定の画面） ＋ `app-core/src/language.rs` の表の一覧 ＋ `apps/desktop/Info.plist` と `<言語>.lproj`（macOS が出すもの） ＋ 複数形の境目（`crates/message/tests/cases.json`） |
 | 外から頼めることを足す | その責務の crate → `app-core/src/commands.rs`（表）と `commands/`（すること） → `messages/` の `ja.ftl` と `en.ftl` の `cli-usage`。数で渡す引数があれば `apps/cli/src/args.rs` の `NUMBERS` |

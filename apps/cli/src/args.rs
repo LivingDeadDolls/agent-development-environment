@@ -251,10 +251,16 @@ mod tests {
             json!({ "tab": "3.8", "text": "npm test", "enter": true, "if-idle": true }),
         );
         ok("tab send 3.8 -- --enter", "tab.send", json!({ "tab": "3.8", "text": "--enter" }));
+        ok("tab label 3.7 -- --json", "tab.label", json!({ "tab": "3.7", "text": "--json" }));
         ok("tab send 3.8 12", "tab.send", json!({ "tab": "3.8", "text": "12" }));
         ok("note send --agent x", "note.send", json!({ "task": 3, "agent": "x", "from": "3.7" }));
         ok("notice show a_b", "notice.show", json!({ "title": "a b", "tab": "3.7", "task": 3 }));
         ok("notice show a --detail b --task 4", "notice.show", json!({ "title": "a", "detail": "b", "task": 4 }));
+        ok(
+            "notice show a --detail --help",
+            "notice.show",
+            json!({ "title": "a", "detail": "--help", "tab": "3.7", "task": 3 }),
+        );
         ok("notice show a --tab 4.1", "notice.show", json!({ "title": "a", "tab": "4.1" }));
         let called = json!({ "args": ["--json", "a b"], "folder": "/w/web", "tab": "3.7", "task": 3 });
         ok("claude start --json a_b", "claude.start", called);
@@ -284,6 +290,7 @@ mod tests {
             "tab read 1 2",
             "tab read --lines x",
             "notice show",
+            "notice show a --detail -- --help",
             "tab open --kind x.main --data {",
             "run a.b no",
         ] {

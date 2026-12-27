@@ -1,8 +1,3 @@
-<script module lang="ts">
-  /** ほかのタブへ移る前に、下から何行さかのぼって読んでいたか（ペインごと） */
-  const readings = new Map<string, number>();
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
   import { getHost, getOpenLink, getPages, getPlugins, getSettings, getTerminals, getTranslate, getWorkspace } from '../../app/context.ts';
@@ -110,8 +105,9 @@
     const opened = performance.now();
     /** 利用者が打った */
     let used = false;
+    const position = workspace.terminalPosition(task, pane);
     const screen = createScreen(host, {
-      reading: restart ? 0 : (readings.get(name) ?? 0),
+      reading: restart ? 0 : position.reading,
       label: t('terminal-input'),
       config: settings.config.terminal,
       seeThrough: isSeeThrough(settings.config.appearance),
@@ -144,7 +140,7 @@
     shown = screen;
     close = () => {
       closed = true;
-      readings.set(name, screen.reading());
+      position.reading = screen.reading();
       screen.dispose();
       session?.detach();
     };

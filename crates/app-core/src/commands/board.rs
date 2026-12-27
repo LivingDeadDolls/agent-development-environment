@@ -356,7 +356,6 @@ impl Core {
                 }
                 let cleanup = if skip_cleanup { Cleanup::Skip } else { Cleanup::Run };
                 self.remove_task_by(task, keep, &cleanup, by)?;
-                self.tell(Change::Board);
                 DONE
             }
             _ => ask.unknown(),

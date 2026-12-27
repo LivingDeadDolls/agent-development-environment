@@ -96,7 +96,7 @@
 {/snippet}
 
 <div bind:this={top}></div>
-{#if error ?? unread}<p role="alert">{error ?? unread}</p>{/if}
+{#if error ?? unread}<p class="sticky-alert" role="alert">{error ?? unread}</p>{/if}
 
 {#if project !== null}
   {#each changeable as { plugin, settings } (plugin.id)}
@@ -163,15 +163,6 @@
     font-size: var(--text-m);
     overflow-wrap: anywhere;
     user-select: text;
-  }
-
-  /* 下へ送っていても、失敗が見えるように */
-  [role='alert'] {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    padding-block: var(--space-2);
-    background: var(--panel);
   }
 
   p.none {

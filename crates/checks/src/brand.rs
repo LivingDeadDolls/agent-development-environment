@@ -73,6 +73,8 @@ mod tests {
     fn name_is_reported_outside_its_source() {
         let file = |path: &str, text: &str| File { path: path.into(), text: text.into() };
         let files = [file("brand.toml", "Zeta"), file("messages/brand.ftl", "Zeta"), file("a.md", "x\nzeta-app")];
-        assert_eq!(written_elsewhere(&files, "Zeta").len(), 1);
+        let violations = written_elsewhere(&files, "Zeta");
+        assert_eq!(violations.len(), 1);
+        assert!(violations[0].starts_with("a.md:2:"), "{violations:?}");
     }
 }

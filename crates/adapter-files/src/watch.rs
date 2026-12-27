@@ -8,12 +8,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use notify::{Event, RecommendedWatcher, RecursiveMode, Watcher, recommended_watcher};
+use notify::{
+    Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher,
+    event::{CreateKind, ModifyKind},
+    recommended_watcher,
+};
 
 /// 続けて起きるものを、まとめて待つ時間。
 const GATHER: Duration = Duration::from_millis(150);
-/// これより多ければ、1 つずつは知らせない（ブランチの切り替え、依存のインストールなど）
+/// 別々のフォルダの変更を 1 つずつ知らせる上限。
 const MOST: usize = 500;
+/// 変更が 1 か所に集まっていても、画面に送る件数とパスの合計バイト数を抑える。
+const ONE_FOLDER: usize = 2048;
+const PATH_BYTES: usize = 64 * 1024;
 /// git の状態が変わったことを知らせる名前。
 const GIT: &str = ".git";
 
@@ -41,28 +48,18 @@ pub fn watch(root: &Path, tell: impl Fn(Option<Vec<String>>) + Send + 'static) -
         }
     }
     std::thread::spawn(move || {
-        let read = |event: notify::Result<Event>, found: &mut Found| match event {
-            Ok(event) if !event.need_rescan() => {
-                event.paths.iter().for_each(|path| found.add(name(&root, git.as_ref(), path)));
-            }
-            _ => found.all = true,
-        };
         while let Ok(first) = receive.recv() {
             let mut found = Found::default();
-            read(first, &mut found);
+            found.read(&root, git.as_ref(), first);
             let end = Instant::now() + GATHER;
             loop {
                 match receive.recv_timeout(end.saturating_duration_since(Instant::now())) {
-                    Ok(event) => read(event, &mut found),
+                    Ok(event) => found.read(&root, git.as_ref(), event),
                     Err(RecvTimeoutError::Timeout) => break,
                     Err(RecvTimeoutError::Disconnected) => return,
                 }
             }
-            if found.all {
-                tell(None);
-            } else if !found.paths.is_empty() {
-                tell(Some(found.paths.into_iter().collect()));
-            }
+            found.tell(&tell);
         }
     });
     Ok(Watch(watcher))
@@ -71,14 +68,59 @@ pub fn watch(root: &Path, tell: impl Fn(Option<Vec<String>>) + Send + 'static) -
 #[derive(Default)]
 struct Found {
     paths: BTreeSet<String>,
+    bytes: usize,
+    may_shrink: bool,
     all: bool,
 }
 
 impl Found {
-    fn add(&mut self, path: Option<String>) {
-        // 無視の規則が変わると、どのフォルダの見え方も変わる
-        self.all |= self.paths.len() > MOST || path.as_ref().is_some_and(|path| path.ends_with(".gitignore"));
-        self.paths.extend(path.filter(|_| !self.all));
+    fn read(&mut self, root: &Path, git: Option<&Git>, event: notify::Result<Event>) {
+        if self.all {
+            return;
+        }
+        let Some(event) = event.ok().filter(|event| !event.need_rescan() && !event.paths.is_empty()) else {
+            self.all = true;
+            return;
+        };
+        // 削除や移動で子がフォルダ 1 つになると、親とつながって 1 行になる。大量なら親から読み直す。
+        self.may_shrink |= !matches!(
+            event.kind,
+            EventKind::Create(CreateKind::File) | EventKind::Modify(ModifyKind::Data(_) | ModifyKind::Metadata(_))
+        );
+        for path in event.paths.iter().filter_map(|path| name(root, git, path)) {
+            // 無視の規則が変わると、どのフォルダの見え方も変わる
+            let bytes = path.len();
+            if path.ends_with(".gitignore") {
+                self.all = true;
+                break;
+            }
+            if self.paths.insert(path) {
+                self.bytes += bytes;
+                if self.paths.len() > ONE_FOLDER || self.bytes > PATH_BYTES {
+                    self.all = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    fn tell(mut self, tell: impl FnOnce(Option<Vec<String>>)) {
+        if self.all {
+            return tell(None);
+        }
+        let Some(first) = self.paths.first() else { return };
+        if self.paths.len() > MOST {
+            // ビルドの出力など、一番上の 1 フォルダの直下だけなら、開いているかを画面で判断できる。
+            let Some((folder, _)) = first.split_once('/') else { return tell(None) };
+            if self.may_shrink
+                || !self.paths.iter().all(|path| path.rsplit_once('/').is_some_and(|(parent, _)| parent == folder))
+            {
+                return tell(None);
+            }
+            // 無視するフォルダの中にも追跡中のファイルがありうる。印は従来どおり聞き直し、差分には全パスを渡す。
+            self.paths.insert(GIT.into());
+        }
+        tell(Some(self.paths.into_iter().collect()));
     }
 }
 
@@ -139,6 +181,59 @@ mod tests {
 
     use super::*;
 
+    fn outputs(n: usize) -> Event {
+        let paths = (0..n).map(|i| PathBuf::from(format!("/w/build/{i:04}.js"))).collect();
+        Event { paths, ..Event::new(EventKind::Create(CreateKind::File)) }
+    }
+
+    fn batch(events: impl IntoIterator<Item = notify::Result<Event>>) -> Option<Vec<String>> {
+        let mut found = Found::default();
+        let git = Git { top: "/w".into(), own: "/w/.git".into(), shared: "/w/.git".into() };
+        for event in events {
+            found.read(&git.top, Some(&git), event);
+        }
+        let mut notified = None;
+        found.tell(|paths| notified = Some(paths));
+        notified.expect("個別か全件のどちらかが届く")
+    }
+
+    #[test]
+    fn a_large_build_keeps_every_path_and_refreshes_git_even_for_tracked_outputs() {
+        let files = outputs(800).add_path("/w/build/tracked".into());
+        let paths = batch([Ok(files.clone()), Ok(files)]).unwrap();
+        let mut expected = vec![GIT.to_owned()];
+        expected.extend((0..800).map(|i| format!("build/{i:04}.js")));
+        expected.push("build/tracked".into());
+        assert_eq!(paths, expected);
+        assert_eq!(batch([Ok(outputs(MOST))]).unwrap().len(), MOST);
+        assert_eq!(batch([Ok(outputs(ONE_FOLDER))]).unwrap().len(), ONE_FOLDER + 1);
+    }
+
+    #[test]
+    fn mixed_changes_and_incomplete_events_force_a_full_refresh() {
+        for extra in ["/w/lib.rs", "/w/build2/a", "/w/build/sub/a", "/w/.git/index", "/w/build/.gitignore"] {
+            assert_eq!(batch([Ok(outputs(800).add_path(extra.into()))]), None, "{extra}");
+        }
+        for event in [
+            Ok(outputs(1).set_kind(EventKind::Remove(notify::event::RemoveKind::File))),
+            Ok(outputs(1).set_kind(EventKind::Modify(ModifyKind::Name(notify::event::RenameMode::Any)))),
+            Ok(outputs(1).set_flag(notify::event::Flag::Rescan)),
+            Ok(Event::default()),
+            Err(notify::Error::generic("watch")),
+        ] {
+            assert_eq!(batch([Ok(outputs(800)), event, Ok(outputs(1))]), None);
+        }
+    }
+
+    #[test]
+    fn oversized_batches_fall_back_without_sending_a_partial_list() {
+        assert_eq!(batch([Ok(outputs(ONE_FOLDER + 1))]), None);
+        assert_eq!(batch([Ok(outputs(30_000))]), None);
+        let paths = (0..400).map(|i| PathBuf::from(format!("/w/build/{}-{i}", "x".repeat(200)))).collect();
+        let long = Event { paths, ..Event::default() };
+        assert_eq!(batch([Ok(long)]), None);
+    }
+
     fn next(told: &Receiver<Option<Vec<String>>>, wanted: &str) {
         let end = Instant::now() + Duration::from_secs(10);
         let mut seen = vec![];
@@ -166,8 +261,11 @@ mod tests {
         fs::write(root.join(".git/HEAD"), "a").unwrap();
         next(&told, ".git");
         drop(watching);
-        while told.recv_timeout(Duration::from_secs(5)).is_ok() {}
-        assert!(told.recv().is_err(), "手放したら、止まる");
+        let end = Instant::now() + Duration::from_secs(5);
+        while let Some(wait) = end.checked_duration_since(Instant::now())
+            && told.recv_timeout(wait).is_ok()
+        {}
+        assert_eq!(told.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
     }
 
     #[test]
@@ -197,12 +295,25 @@ mod tests {
     }
 
     #[test]
+    fn the_first_path_over_the_limit_refreshes_everything() {
+        let mut files = Event::new(EventKind::Create(CreateKind::File));
+        for n in 0..MOST {
+            files.paths.push(PathBuf::from(format!("/w/{n}")));
+        }
+        assert_eq!(batch([Ok(files.clone())]).unwrap().len(), MOST);
+        files.paths.push("/w/0".into());
+        assert_eq!(batch([Ok(files.clone())]).unwrap().len(), MOST);
+        files.paths.push(PathBuf::from(format!("/w/{MOST}")));
+        assert_eq!(batch([Ok(files)]), None);
+    }
+
+    #[test]
     fn changes_to_ignore_rules_in_ancestors_refresh_every_open_folder() {
         let git = Git { top: "/w/web".into(), own: "/w/web/.git".into(), shared: "/w/web/.git".into() };
         let root = Path::new("/w/web/apps/api");
         for path in [".gitignore", "apps/.gitignore", "apps/api/.gitignore"] {
             let mut found = Found::default();
-            found.add(name(root, Some(&git), &git.top.join(path)));
+            found.read(root, Some(&git), Ok(Event::default().add_path(git.top.join(path))));
             assert!(found.all, "{path}");
         }
         assert_eq!(name(root, Some(&git), &git.top.join("apps/ui/.gitignore")).as_deref(), Some(".git"));

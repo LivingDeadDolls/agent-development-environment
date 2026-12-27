@@ -17,4 +17,4 @@ printf '%s\n' "$1" "$2" "$3" > "$TASK_TAB"
 # 前に付けた、会話の短い名前（title.sh）。新しい会話に移ったのなら、外す
 "$TASK_CLI" tab name "$TASK_TAB" "$(cat "$TASK_PLUGIN_DATA/names/$1" 2> /dev/null || :)"
 name=$(name_of "$3")
-[ -z "$name" ] || "$TASK_CLI" tab label "$TASK_TAB" "$name"
+[ -z "$name" ] || "$TASK_CLI" tab label "$TASK_TAB" -- "$name"

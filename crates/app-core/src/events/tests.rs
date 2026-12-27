@@ -77,6 +77,35 @@ impl App {
 }
 
 #[test]
+fn only_tabs_still_open_keep_their_maker() {
+    let app = App::new();
+    let by = "a/tab-done";
+    let (task, _) = app.task("x", json!({ "by": by }));
+    let (other, _) = app.task("y", json!({ "by": by }));
+    let first = TerminalId { task, number: 1 };
+    let kept = TerminalId { task: other, number: 1 };
+    let tabs = || lock(&app.core.events.made).keys().copied().collect::<Vec<_>>();
+    let tab = app.run("tab.open", json!({ "task": task, "kind": "diff", "by": by }));
+    assert_eq!(tabs().len(), 3);
+    app.run("tab.close", json!({ "tab": tab }));
+    assert_eq!(tabs(), [first, kept]);
+    let failed = app.core.run("tab.open", json!({ "task": task, "by": by }));
+    assert_eq!(failed.unwrap_err().key, "error-terminal-lost");
+    assert_eq!(tabs(), [first, kept]);
+    app.run("task.remove", json!({ "task": task }));
+    assert_eq!(tabs(), [kept]);
+    // tab.open が作業フォルダを確かめた後に、タスクの削除が先に済んだ。
+    let by = By::take(&mut json!({ "by": by }));
+    let late = app.core.add_behind(task, "", crate::panes::DIFF.into(), &by, layout::Layout::add);
+    assert_eq!(tabs(), [kept]);
+    assert_eq!(late.unwrap_err().key, "error-task-unknown");
+    assert_eq!(app.core.record_maker(first, &by).unwrap_err().key, "error-task-unknown");
+    assert_eq!(tabs(), [kept]);
+    app.run("project.remove", json!({ "project": app.project, "force": true }));
+    assert!(tabs().is_empty());
+}
+
+#[test]
 fn an_enabled_plugin_is_told_what_happened_and_where() {
     let app = App::new();
     let told = "echo \"$TASK_EVENT $TASK_ID ${TASK_TAB-} ${TASK_WORKTREE-no} $PLUGIN_WORD $(pwd -P)\" >> \"$LOG\"";
@@ -120,8 +149,13 @@ fn what_a_script_did_does_not_run_the_same_script_again_and_does_not_switch_the_
     let (last, _) = app.task("z", json!({ "by": "a/tab-done b/tab-done a/task-added b/task-added" }));
     done(last, 1);
     assert_eq!(app.log(), [""; 0]);
+    let new =
+        app.core.add_behind(last, "", crate::panes::TERMINAL.into(), &By::default(), layout::Layout::add).unwrap();
+    app.core.close_pane(last, 1).unwrap();
+    done(last, 1);
+    assert!(app.log().is_empty(), "閉じた後で届いた完了では、スクリプトを動かさない");
     // 後から利用者が開いたタブと、利用者のタスクのこと
-    for (task, number) in [(last, 2), (users, 1)] {
+    for (task, number) in [(last, new.number), (users, 1)] {
         done(task, number);
         assert_eq!(app.log(), ["a/tab-done", "b/tab-done"]);
     }

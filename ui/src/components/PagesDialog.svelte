@@ -58,6 +58,7 @@
   export async function reveal(names: string[]) {
     for (let i = 0; i < 60; i++) {
       await new Promise(requestAnimationFrame);
+      if (!dialog?.open || !scroll) return;
       const all = [...scroll.querySelectorAll<HTMLElement>('[data-item]')];
       const item = names.map((name) => all.find((one) => one.dataset.item === name)).find(Boolean);
       if (!item) continue;
@@ -172,7 +173,6 @@
   }
 
   .group {
-    margin: 0;
     padding: var(--space-3) var(--space-2) var(--space-1);
     color: var(--muted);
     font-size: var(--text-s);
@@ -199,8 +199,7 @@
     color: var(--fg);
   }
 
-  nav :global(button[aria-current]),
-  nav :global(button[aria-current]:hover) {
+  nav :global(button[aria-current]) {
     background: var(--raised);
     color: var(--fg);
   }

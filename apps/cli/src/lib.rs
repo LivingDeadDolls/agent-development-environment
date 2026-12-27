@@ -145,19 +145,6 @@ mod tests {
         }
         for command in COMMANDS {
             let data = tempfile::tempdir().unwrap();
-            let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
-            let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
-            core.run("project.add", json!({ "folder": web.path() })).unwrap();
-            // project.find で見つかるもの
-            std::fs::create_dir_all(data.path().join("a/.git")).unwrap();
-            core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
-            core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
-            core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
-            // この Mac に入っている本物を、動かさない
-            core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
-            // 差分に付けたメモ
-            std::fs::write(web.path().join("1"), "1").unwrap();
-            core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
             let sample = |name: &&str| match *name {
                 "tab" | "to" => "1.1",
                 "side" => "left",
@@ -174,9 +161,41 @@ mod tests {
             let words = command.id.split('.').chain(command.words.iter().map(sample)).map(str::to_owned);
             let here = Here { folder: data.path(), tab: Some("1.1"), task: Some("1") };
             let request = args::parse(&words.collect::<Vec<_>>(), here).expect(command.id).unwrap();
+            assert_eq!(request.id, command.id);
+            let written = |usage: &String| usage.contains(&command.id.replace('.', " "));
+            assert!(
+                usages.iter().all(written) || command.id == "command.list",
+                "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
+                command.id
+            );
             // 利用者のフォルダに書くものと、そこにあるかで結果の変わるものは、書き方だけを見る
-            let outside = command.id.starts_with("skills.");
-            let done = if outside { Ok(Value::Null) } else { core.run(&request.id, Value::Object(request.args)) };
+            if command.id.starts_with("skills.") {
+                continue;
+            }
+
+            let bundled = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+            let core = app_core::Core::open(data.path(), "/no/such/program".into(), bundled);
+            core.run("project.add", json!({ "folder": web.path() })).unwrap();
+            // project.find で見つかるもの
+            std::fs::create_dir_all(data.path().join("a/.git")).unwrap();
+            core.run("task.add", json!({ "title": "a", "project": 1 })).unwrap();
+            core.run("tab.open", json!({ "task": 1, "kind": "browser" })).unwrap();
+            core.run("plugin.enable", json!({ "plugin": "claude" })).unwrap();
+            // この Mac に入っている本物を、動かさない
+            core.run("config.set", json!({ "key": "plugins.claude.command", "value": "/usr/bin/false" })).unwrap();
+            // 差分に付けたメモ
+            std::fs::write(web.path().join("1"), "1").unwrap();
+            core.run("note.add", json!({ "task": 1, "path": "1", "range": "1", "text": "x" })).unwrap();
+
+            // 必須の引数が足りなくても同じエラーになる。CLI から渡す引数に、余分なものだけを足して比べる。
+            let args = Value::Object(request.args);
+            let mut extra = args.clone();
+            extra["typo"] = json!(1);
+            assert_eq!(
+                core.run(command.id, extra),
+                Err(phrases::error_command_arguments(Arg::Text(command.id.into())))
+            );
+            let done = core.run(command.id, args);
             let refused = done.as_ref().err().map(|e| e.key.as_str());
             assert_ne!(
                 refused,
@@ -184,16 +203,10 @@ mod tests {
                 "{}: 数で渡す引数は args.rs の NUMBERS に足す",
                 command.id
             );
-            let written = |usage: &String| usage.contains(&command.id.replace('.', " "));
-            assert!(
-                usages.iter().all(written) || command.id == "command.list",
-                "{}: messages/ の ja.ftl と en.ftl の cli-usage に足す",
-                command.id
-            );
             // 動いていないページでは、空か、断られる。列は app-core の試験（web.rs）が見る
             let empty =
                 ["browser.history", "browser.profiles", "browser.sites", "browser.downloads", "browser.servers"];
-            for column in command.columns.iter().filter(|_| !outside && !empty.contains(&command.id)) {
+            for column in command.columns.iter().filter(|_| !empty.contains(&command.id)) {
                 assert!(done.as_ref().unwrap()[0].get(column).is_some(), "{}: {column}", command.id);
             }
         }

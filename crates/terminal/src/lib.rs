@@ -445,12 +445,13 @@ mod tests {
         let (t, started) = terminals();
         let (gone, seen) = screen();
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, gone).unwrap();
+        (started.lock().unwrap()[0].out)(b"before");
         t.detach(FIRST, id, usize::MAX);
         (started.lock().unwrap()[0].out)(b"later");
-        assert_eq!(*seen.lock().unwrap(), ["<redraw>|"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>|", "before"]);
         let (next, seen) = screen();
         t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, next).unwrap();
-        assert_eq!(*seen.lock().unwrap(), ["<redraw>|later"]);
+        assert_eq!(*seen.lock().unwrap(), ["<redraw>before|later"]);
     }
 
     #[test]
@@ -612,8 +613,7 @@ mod tests {
 
     #[test]
     fn a_change_of_the_scheme_is_not_typed_at_a_prompt() {
-        let started = Started::default();
-        let t = Terminals::new(Box::new(FakePty(started.clone())));
+        let (t, started) = terminals();
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
         let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);

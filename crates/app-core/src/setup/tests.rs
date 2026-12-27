@@ -197,16 +197,12 @@ fn a_cleanup_file_can_be_allowed_while_deleting_but_only_as_it_was_shown() {
     let remove = |cleanup| app.core.remove_task(task, false, &cleanup);
     let refused = remove(Cleanup::Run).unwrap_err();
     assert_eq!(refused.args["content"], Arg::Text("touch ../cleaned\n".into()));
-    // 見ている間に変わった。git には、変わっていないと答えさせる
-    let git =
-        |args: &[&str]| assert!(Command::new("git").arg("-C").arg(&folder).args(args).status().unwrap().success());
-    git(&["update-index", "--assume-unchanged", CLEANUP]);
     std::fs::write(folder.join(CLEANUP), "touch ../other\n").unwrap();
-    git(&["update-index", "--no-assume-unchanged", CLEANUP]);
     app.core.clean_up(task, &Cleanup::Allow("touch ../cleaned\n".into()), &By::default()).unwrap_err();
     let ran = |name: &str| folder.parent().unwrap().join(name).exists();
     assert!(!ran("cleaned") && !ran("other"));
-    git(&["checkout", "-q", CLEANUP]);
+    let restored = Command::new("git").current_dir(&folder).args(["checkout", "-q", CLEANUP]).status().unwrap();
+    assert!(restored.success());
     remove(Cleanup::Allow("touch ../cleaned\n".into())).unwrap();
     assert!(ran("cleaned") && !folder.exists());
     // 許可は、次のタスクでも残る
@@ -223,6 +219,7 @@ fn the_end_of_a_setup_is_told_to_who_waits() {
     assert_eq!(app.core.run("task.add", args).unwrap_err().key, "error-task-unprepared");
     let task = app.core.board().unwrap().tasks[0].id;
     assert_eq!(app.core.layout(task).unwrap().panes().len(), 1);
+    assert!(app.core.setups.starting.lock().unwrap().is_empty());
 
     let tab = TerminalId { task, number: 9 };
     let watch = || {

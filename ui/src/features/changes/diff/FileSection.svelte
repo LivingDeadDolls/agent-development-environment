@@ -67,7 +67,6 @@
   const notes = $derived(review.notesFor(file, view.live ? null : diff.places));
   const rows = $derived(withNotes(lines, notes, diff.places, diff.writing));
   const parts = $derived(Array.from({ length: Math.ceil(rows.length / PART) }, (_, i) => ({ from: i * PART, rows: rows.slice(i * PART, (i + 1) * PART) })));
-  /** 行の番号の桁の数 */
   const digits = $derived(Math.max(3, String(patch?.hunks.reduce((most, hunk) => Math.max(most, hunk.old + hunk.lines.length, hunk.new + hunk.lines.length), 0) ?? 0).length));
   const { name, folder } = $derived(splitPath(file.path));
   /** まだ読んでいないときの、おおよその高さ */

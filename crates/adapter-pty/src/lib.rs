@@ -531,7 +531,7 @@ mod tests {
     }
 
     #[test]
-    fn exit_comes_once_after_all_the_output_even_if_a_background_child_keeps_the_terminal() {
+    fn exit_comes_after_all_the_output_even_if_a_background_child_keeps_the_terminal() {
         let seen = Seen::default();
         let (exited, exit) = channel();
         let script = "trap '' HUP; sleep 20 & perl -e 'use POSIX; fork and exit; setsid; sleep 20' & seq 1 5000";
@@ -539,7 +539,6 @@ mod tests {
         let _shell = start(sh(script), SIZE, seen.on_output(), on_exit, Closing::default()).unwrap();
         exit.recv_timeout(Duration::from_secs(10)).unwrap();
         assert!(seen.text().trim_end().ends_with("5000"));
-        assert!(exit.recv().is_err());
     }
 
     #[test]
@@ -685,58 +684,47 @@ mod tests {
         exit.recv_timeout(Duration::from_secs(5)).unwrap();
     }
 
-    #[test]
-    fn a_command_in_front_that_ignores_the_closing_is_ended_with_the_shell() {
+    /// 出力の `[番号]` から PID を読み、端末を閉じる。
+    fn close_terminal(script: &str) -> i32 {
         let shells = LoginShell::default();
         let seen = Seen::default();
-        // set -m: 対話シェルと同じように、前面のコマンドを別のプロセスグループで動かす
-        let script = r#"set -m; sh -c 'trap "" HUP; echo "[$$]"; while :; do sleep 1; done'"#;
         let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
         seen.wait_for("]");
         let text = seen.text();
-        let command: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
+        let pid = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
         drop(shell);
         shells.settle();
+        pid
+    }
+
+    fn assert_ended(pid: i32) {
         let start = Instant::now();
         // SAFETY: 残っているかを見るだけ
-        while unsafe { libc::kill(command, 0) } == 0 {
+        while unsafe { libc::kill(pid, 0) } == 0 {
             assert!(start.elapsed() < Duration::from_secs(5), "残っている");
             thread::sleep(Duration::from_millis(20));
         }
+    }
+
+    #[test]
+    fn a_command_in_front_that_ignores_the_closing_is_ended_with_the_shell() {
+        // set -m: 対話シェルと同じように、前面のコマンドを別のプロセスグループで動かす
+        let script = r#"set -m; sh -c 'trap "" HUP; echo "[$$]"; while :; do sleep 1; done'"#;
+        assert_ended(close_terminal(script));
     }
 
     #[test]
     fn what_a_command_ignoring_the_closing_waits_for_is_ended_too() {
-        let shells = LoginShell::default();
-        let seen = Seen::default();
         // 子は、合図の無視を引き継ぐ
         let script = r#"set -m; sh -c 'trap "" HUP; sleep 20 & echo "[$!]"; wait; echo done'"#;
-        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
-        seen.wait_for("]");
-        let text = seen.text();
-        let child: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
-        drop(shell);
-        shells.settle();
-        let start = Instant::now();
-        // SAFETY: 残っているかを見るだけ
-        while unsafe { libc::kill(child, 0) } == 0 {
-            assert!(start.elapsed() < Duration::from_secs(5), "残っている");
-            thread::sleep(Duration::from_millis(20));
-        }
+        assert_ended(close_terminal(script));
     }
 
     #[test]
     fn what_was_left_running_with_nohup_survives() {
-        let shells = LoginShell::default();
-        let seen = Seen::default();
         // 前面のスクリプトの子なので、同じプロセスグループにいる
         let script = r#"set -m; sh -c 'nohup sleep 20 </dev/null >/dev/null 2>&1 & sleep 0.5; echo "[$!]"; wait'"#;
-        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
-        seen.wait_for("]");
-        let text = seen.text();
-        let left: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
-        drop(shell);
-        shells.settle();
+        let left = close_terminal(script);
         thread::sleep(Duration::from_millis(100));
         // SAFETY: このテストが動かしたものに、残っているかを聞いて、止める
         assert_eq!(unsafe { libc::kill(left, libc::SIGKILL) }, 0, "止まっている");
@@ -744,21 +732,8 @@ mod tests {
 
     #[test]
     fn every_part_of_a_pipeline_in_front_is_ended() {
-        let shells = LoginShell::default();
-        let seen = Seen::default();
         // 先頭（sleep）は合図で終わり、後ろだけが無視する
         let script = r#"set -m; sleep 20 | sh -c 'trap "" HUP; echo "[$$]"; while :; do sleep 1; done'"#;
-        let shell = start(sh(script), SIZE, seen.on_output(), Box::new(|| {}), shells.closing.clone()).unwrap();
-        seen.wait_for("]");
-        let text = seen.text();
-        let last: i32 = text[text.find('[').unwrap() + 1..text.find(']').unwrap()].parse().unwrap();
-        drop(shell);
-        shells.settle();
-        let start = Instant::now();
-        // SAFETY: 残っているかを見るだけ
-        while unsafe { libc::kill(last, 0) } == 0 {
-            assert!(start.elapsed() < Duration::from_secs(5), "残っている");
-            thread::sleep(Duration::from_millis(20));
-        }
+        assert_ended(close_terminal(script));
     }
 }

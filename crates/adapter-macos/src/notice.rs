@@ -115,7 +115,6 @@ pub fn on_open(act: impl Fn(String) + 'static) {
     std::mem::forget(delegate);
 }
 
-/// 出す。
 pub fn show(notice: &Notice) {
     let Some(center) = center() else { return };
     let content = UNMutableNotificationContent::new();

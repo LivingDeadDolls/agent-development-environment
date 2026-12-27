@@ -217,8 +217,7 @@ export class DiffView {
 }
 
 /** touched に、path か、それが入っているフォルダがあるか（まとめて知らされることがある）。 */
-function touches(touched: ReadonlySet<string> | null, from: string): boolean {
-  if (!touched) return true;
+function touches(touched: ReadonlySet<string>, from: string): boolean {
   // 濁点の分かれた名前は、知らせと git で、書き方が違う
   const path = from.normalize('NFC');
   for (let at = path.length; at > 0; at = path.lastIndexOf('/', at - 1)) if (touched.has(path.slice(0, at))) return true;

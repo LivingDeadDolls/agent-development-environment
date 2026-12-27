@@ -9,7 +9,7 @@ use std::{
 };
 
 use adapter_config_fs::TomlFile;
-use adapter_files::{Finder, LocalDisk, Watch};
+use adapter_files::{Finder, LocalDisk};
 use adapter_git_worktree::GitWorktrees;
 use adapter_image::FolderImages;
 use adapter_macos::MacOs;
@@ -36,8 +36,9 @@ use crate::{
     control::Control,
     errors::{host_error, open_error, open_store_error, settings_error, stop_error, store_error, task_error},
     events::{By, Events},
+    files::Watching,
     notices::Notices,
-    panes::TERMINAL,
+    panes::{DIFF, TERMINAL},
     phrases,
     projects::Cloning,
     setup::{Cleanup, Setups},
@@ -109,7 +110,7 @@ pub struct Core {
     pub(crate) files: Files,
     pub(crate) finder: Finder,
     /// 画面に出しているタスクの、作業フォルダの見張りと、頼んだものの番号
-    pub(crate) watching: Mutex<Option<(u64, Watch)>>,
+    pub(crate) watching: Mutex<Watching>,
     pub(crate) browser: Browser,
     pub(crate) webkit: WebKit,
     /// ページで起きたことが届く口。画面に知らせ始めるときに、取り出す
@@ -372,15 +373,22 @@ impl Core {
             self.clean_up(task, cleanup, by)?;
         }
         self.route_removing(&[task], with_worktree, by);
-        if with_worktree {
+        let icon = if with_worktree {
             // 動いたままだと、消している途中のフォルダに書き足す
             let running = self.terminals.running().map_err(host_error)?;
             for terminal in running.into_iter().filter(|terminal| terminal.task == task) {
                 self.terminals.close(terminal).map_err(host_error)?;
             }
-            tasks.remove_worktree(task).map_err(task_error)?;
+            tasks.remove_worktree(task).map_err(task_error)?
+        } else {
+            None
+        };
+        self.route(tasks.remove_task(task).map_err(task_error)?);
+        self.tell(Change::Board);
+        if let Some(project) = icon {
+            self.tell(Change::Icon { project });
         }
-        tasks.remove_task(task).map(|events| self.route(events)).map_err(task_error)
+        Ok(())
     }
 
     pub fn remove_project(&self, project: ProjectId) -> Result<(), Message> {
@@ -432,11 +440,39 @@ impl Core {
             self.terminals.close(terminal).map_err(host_error)?;
         }
         let lost = self.unsaved(task, &[pane], vec![]).unwrap_or_default();
-        let left = self.arrange(task, |l| l.close(pane))?;
+        let left = self.remove_pane(TerminalId { task, number: pane })?;
         // 閉じてよいと確かめた後なので、残さない。残すと、次に開いたときに、捨てたはずの直しが出る
         lost.iter().for_each(|path| drop(self.keep_draft(task, path, None)));
         self.browser.close(PageId { task, pane });
         Ok(left)
+    }
+
+    /// 個別の終了処理が不要なものだけなら、まとめて閉じる。None なら close_pane で 1 つずつ閉じる。
+    pub fn close_panes_together(&self, task: TaskId, panes: &[u32]) -> Result<Option<Layout>, Message> {
+        // 差分とプラグインのページだけ。シェルを止めたり、下書きを捨てたり、ブラウザーを閉じたりするのは close_pane。
+        let simple = |pane: &Pane| {
+            pane.kind == DIFF
+                || pane.kind.split_once('.').is_some_and(|(plugin, page)| !plugin.is_empty() && !page.is_empty())
+        };
+        let left = self.layouts()?.close_together(task, panes, simple).map_err(store_error)?;
+        if left.is_some() {
+            for &number in panes {
+                self.pane_closed(TerminalId { task, number });
+            }
+        }
+        Ok(left)
+    }
+
+    /// 並びから消せたら、作ったスクリプトも忘れる。シェルを起動できなかったときも同じ。
+    pub(crate) fn remove_pane(&self, tab: TerminalId) -> Result<Layout, Message> {
+        let left = self.arrange(tab.task, |layout| layout.close(tab.number))?;
+        self.pane_closed(tab);
+        Ok(left)
+    }
+
+    fn pane_closed(&self, tab: TerminalId) {
+        self.events.closed(tab);
+        self.tell(Change::Closed { task: tab.task, pane: tab.number });
     }
 
     /// ペインのうち、ターミナルのもの。並びを読めなければ、全部をターミナルとみなす（動いているものを、見落とさない）。
@@ -619,11 +655,15 @@ impl Core {
         self.terminals.open(terminal, || self.start(terminal), size, restart, listener).map_err(host_error)
     }
 
+    pub(crate) fn has_terminal_pane(&self, terminal: TerminalId) -> Result<bool, Message> {
+        let here = |pane: &&layout::Pane| pane.id == terminal.number && pane.kind == TERMINAL;
+        Ok(self.layout(terminal.task)?.panes().iter().any(here))
+    }
+
     fn start(&self, terminal: TerminalId) -> Result<Start, Message> {
         let folder = self.tasks()?.folder(terminal.task).map_err(task_error)?;
         // 使おうとしている間に閉じられたタブのシェルは、どこからも見えないまま残る
-        let here = |pane: &&layout::Pane| pane.id == terminal.number && pane.kind == TERMINAL;
-        if !self.layout(terminal.task)?.panes().iter().any(here) {
+        if !self.has_terminal_pane(terminal)? {
             return Err(phrases::error_tab_unknown(Arg::Text(commands::name(terminal))));
         }
         let config = self.load_config().config;
@@ -829,6 +869,66 @@ mod tests {
         let start = |number| core.start(TerminalId { task, number }).map(|_| ()).map_err(|e| e.key);
         let pane = core.layout(task).unwrap().panes()[0].id;
         assert_eq!((start(pane), start(pane + 1)), (Ok(()), Err("error-tab-unknown".into())));
+    }
+
+    #[test]
+    fn closing_together_checks_the_current_layout_without_contacting_the_host() {
+        let data = tempfile::tempdir().unwrap();
+        let open = || Core::open(data.path(), "/no/such/program".into(), "".into());
+        let core = open();
+        let project = core.add_project(data.path().to_str().unwrap()).unwrap();
+        let [task, other] = ["a", "b"].map(|title| core.add_task(project.id, title, None).unwrap().task.id);
+        let setup = |l: &mut Layout| {
+            l.add("example.page");
+            l.add("diff");
+        };
+        let untouched = core.arrange(other, setup).unwrap();
+        core.arrange(task, setup).unwrap();
+        assert!(!core.panes_busy(task, &[3, 5]).unwrap());
+        let mut expected = core
+            .arrange(task, |l| {
+                l.split(3, layout::Side::Left, TERMINAL);
+                l.move_group(l.groups[2].id, 0);
+                l.add("example.page");
+                l.set_data(9, json!("draft"));
+            })
+            .unwrap();
+        std::fs::create_dir(data.path().join("terminals")).unwrap();
+        std::fs::write(data.path().join("terminals/socket"), "").unwrap();
+        let (send, told) = channel();
+        let _ = core.changed.set(Box::new(move |change| send.send(change).unwrap()));
+        let tab = |number| TerminalId { task, number };
+        let by = By::take(&mut json!({ "by": "a/tab-done" }));
+        for id in [3, 5, 9] {
+            core.events.made(tab(id), &by);
+        }
+        assert_eq!(core.close_panes_together(task, &[3, 7, 5]).unwrap(), None);
+        assert_eq!(core.events.maker(tab(3)), by);
+        assert_eq!(core.events.maker(tab(5)), by);
+        assert!(told.try_recv().is_err());
+        assert_eq!(core.close_pane(task, 7).unwrap_err().key, "error-terminal-lost");
+        assert_eq!(core.layout(task).unwrap(), expected);
+        expected.close(3);
+        expected.close(5);
+        assert_eq!(core.close_panes_together(task, &[3, 5]).unwrap().as_ref(), Some(&expected));
+        assert_eq!(core.close_panes_together(task, &[3, 9]).unwrap(), None);
+        for pane in [3, 5] {
+            assert!(core.events.maker(tab(pane)).is_empty());
+            assert_eq!(told.try_recv().unwrap(), Change::Closed { task, pane });
+        }
+        assert!(told.try_recv().is_err());
+        assert_eq!(core.events.maker(tab(9)), by);
+        drop(core);
+        let reopened = open();
+        assert_eq!(reopened.layout(task).unwrap(), expected);
+        assert_eq!(reopened.layout(other).unwrap(), untouched);
+
+        for kind in [crate::panes::FILE, crate::panes::BROWSER, "unknown", "."] {
+            let before = reopened.arrange(task, |l| l.add(kind)).unwrap();
+            let pane = before.panes().into_iter().find(|p| p.kind == kind).unwrap().id;
+            assert_eq!(reopened.close_panes_together(task, &[9, pane]).unwrap(), None);
+            assert_eq!(reopened.layout(task).unwrap(), before);
+        }
     }
 
     #[test]

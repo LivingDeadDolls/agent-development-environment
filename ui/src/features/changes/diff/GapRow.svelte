@@ -6,7 +6,6 @@
   /** 隠れている、変わっていない行。押すと開く。多ければ、上と下から少しずつも開ける。sealed なら、大きすぎて開けない。 */
   let { gap, row, sealed, onOpen }: { gap: Gap; row: number; sealed: boolean; onOpen: (gap: Gap, from: number, to: number) => void } = $props();
   const t = getTranslate();
-  /** 1 回に開く行の数 */
   const STEP = 20;
   const last = $derived(gap.count === null ? Infinity : gap.new + gap.count - 1);
   const long = $derived(!sealed && (gap.count === null || gap.count > STEP));

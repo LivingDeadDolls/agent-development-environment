@@ -27,16 +27,24 @@ pub struct Found {
     pub manifest: Result<String, String>,
 }
 
-/// `places` の中のプラグイン（フォルダの名前 → 中身）。同じ名前なら、後の場所のものを使う。
-pub fn find(places: &[PathBuf]) -> BTreeMap<String, Found> {
+/// `places` の中のプラグイン（フォルダの名前 → 中身）。`only` があれば、その名前のものだけを読む。
+/// 同じ名前なら、後の場所のものを使う。
+pub fn find(places: &[PathBuf], only: Option<&str>) -> BTreeMap<String, Found> {
     let mut all = BTreeMap::new();
     for place in places {
         // まだ無い場所は、空とみなす
         for entry in std::fs::read_dir(place).into_iter().flatten().flatten() {
+            // 外から来た名前はパスにせず、一覧にある名前と大文字・小文字まで比べる。
+            let name = entry.file_name();
+            let id = name.to_string_lossy();
+            if only.is_some_and(|wanted| wanted != id) {
+                continue;
+            }
             let folder = entry.path();
-            if folder.join(MANIFEST).exists() {
-                let manifest = std::fs::read_to_string(folder.join(MANIFEST)).map_err(|e| e.to_string());
-                all.insert(entry.file_name().to_string_lossy().into_owned(), Found { folder, manifest });
+            let path = folder.join(MANIFEST);
+            if path.exists() {
+                let manifest = std::fs::read_to_string(path).map_err(|e| e.to_string());
+                all.insert(id.into_owned(), Found { folder, manifest });
             }
         }
     }
@@ -197,8 +205,36 @@ mod tests {
             std::fs::write(folder.join(MANIFEST), text).unwrap();
         }
         std::fs::create_dir_all(places[1].join("not-a-plugin")).unwrap();
-        let found: Vec<_> = find(&places).into_iter().map(|(id, found)| (id, found.manifest.unwrap())).collect();
+        let found: Vec<_> = find(&places, None).into_iter().map(|(id, found)| (id, found.manifest.unwrap())).collect();
         assert_eq!(found, [("a".into(), "1".into()), ("b".into(), "3".into())]);
+        let one = find(&places, Some("b"));
+        assert_eq!(one.len(), 1);
+        assert_eq!(one["b"].folder, places[1].join("b"));
+        for id in ["B", "./b", "b/", "../own/b", "not-a-plugin", ""] {
+            assert!(find(&places, Some(id)).is_empty(), "{id}");
+        }
+    }
+
+    #[test]
+    fn a_missing_manifest_allows_the_bundled_plugin_but_an_unreadable_one_hides_it() {
+        let root = tempfile::tempdir().unwrap();
+        let places = ["bundled", "own"].map(|name| root.path().join(name));
+        let bundled = places[0].join("sample");
+        let linked = root.path().join("work");
+        std::fs::create_dir_all(&bundled).unwrap();
+        std::fs::write(bundled.join(MANIFEST), "1").unwrap();
+        std::fs::create_dir(&places[1]).unwrap();
+        std::fs::create_dir(&linked).unwrap();
+        std::os::unix::fs::symlink(&linked, places[1].join("sample")).unwrap();
+
+        let sample = || find(&places, Some("sample")).remove("sample").unwrap();
+        assert_eq!(sample().folder, bundled);
+        std::fs::write(linked.join(MANIFEST), [0xff]).unwrap();
+        assert!(sample().manifest.is_err());
+        std::fs::write(linked.join(MANIFEST), "2").unwrap();
+        assert_eq!(sample().manifest.unwrap(), "2");
+        std::fs::remove_file(linked.join(MANIFEST)).unwrap();
+        assert_eq!(sample().folder, bundled);
     }
 
     #[test]

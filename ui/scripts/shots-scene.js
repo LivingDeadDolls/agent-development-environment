@@ -73,8 +73,7 @@ const terminals = {
   async open(...args) {
     const sink = args.at(-1);
     sink.redraw(new TextEncoder().encode('$ echo 日本語 \x1b[31mred \x1b[33myellow \x1b[37mwhite\x1b[m'), new Uint8Array(), () => {});
-    // 前の版には lost が無い
-    (sink.lost ?? sink.exit)();
+    sink.lost();
     return { write() {}, resize() {}, detach() {} };
   },
 };
@@ -87,30 +86,21 @@ const page = { split: { id: 95, direction: 'right', ratio: 0.5, children: [pane(
 const web = (data) => ({ split: { id: 95, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'browser', number: 1, data } }] } });
 const split = { id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.6, children: [pane(1), { split: { id: 98, direction: 'down', ratio: 0.5, children: [pane(3), pane(4)] } }] } }, focused: 1 };
 const pair = { id: 97, root: { split: { id: 96, direction: 'right', ratio: 0.5, children: [pane(5), pane(6)] } }, focused: 5 };
+const forScenes = (names, layout) => Object.fromEntries(names.map((name) => [name, layout]));
 const layout = {
-  stopped: { groups: [single(1)], active: 101 },
-  files: { groups: [single(1), single(2)], active: 101 },
-  find: { groups: [single(1), single(2)], active: 101 },
-  'quick-open': { groups: [single(1), single(2)], active: 101 },
+  ...forScenes(['stopped', 'changes-branch', 'changes-discard', 'changes-menu', 'changes-replace-moved', 'arranged', 'palette'], { groups: [single(1)], active: 101 }),
+  ...forScenes(['files', 'find', 'quick-open'], { groups: [single(1), single(2)], active: 101 }),
+  ...forScenes(['split', 'symbols', 'theme', 'icons', 'status', 'background'], { groups: [split, single(2), pair], active: 100 }),
+  ...forScenes(['zoom', 'tab-menu', 'plugin-menu', 'plugin-menu-more', 'plugin-menu-picks', 'close-tab', 'hidden'], { groups: [split, single(2)], active: 100 }),
+  ...forScenes(['changes', 'changes-split', 'changes-doing', 'changes-notes'], { groups: [single(1), diff()], active: 109 }),
   // 左にターミナル、右に開いたファイル
   file: { groups: [{ id: 100, root: { split: { id: 99, direction: 'right', ratio: 0.4, children: [pane(1), { pane: { id: 2, kind: 'file', number: 1, data: { path: 'src/greeting.ts', line: 4, turn: 1 } } }] } }, focused: 2 }, { id: 98, root: { pane: { id: 3, kind: 'file', number: 2, data: { path: 'README.md', preview: true } } }, focused: 3 }], active: 100 },
-  split: { groups: [split, single(2), pair], active: 100 },
-  symbols: { groups: [split, single(2), pair], active: 100 },
-  theme: { groups: [split, single(2), pair], active: 100 },
-  icons: { groups: [split, single(2), pair], active: 100 },
-  status: { groups: [split, single(2), pair], active: 100 },
   heading: { groups: [single(3), single(2)], active: 103 },
   'heading-tip': { groups: [single(3), single(2)], active: 103 },
   'heading-name': { groups: [single(3), single(2)], active: 103 },
-  background: { groups: [split, single(2), pair], active: 100 },
-  zoom: { groups: [split, single(2)], active: 100 },
   'terminal-find': { groups: [split, single(2)], active: 100 },
   'terminal-menu': { groups: [split, single(2)], active: 100 },
-  'tab-menu': { groups: [split, single(2)], active: 100 },
   'split-menu': { groups: [split, single(2)], active: 100 },
-  'plugin-menu': { groups: [split, single(2)], active: 100 },
-  'plugin-menu-more': { groups: [split, single(2)], active: 100 },
-  'plugin-menu-picks': { groups: [split, single(2)], active: 100 },
   'tab-list': { groups: [single(2), split, pair, ...[7, 8, 9, 10, 11, 12].map(single)], active: 100 },
   page: { groups: [{ id: 100, root: page, focused: 1 }], active: 100 },
   browser: { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/login', title: 'ログイン' }), focused: 2 }], active: 100 },
@@ -123,20 +113,8 @@ const layout = {
   'browser-menu': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ' }), focused: 2 }], active: 100 },
   'browser-size': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/', title: 'はじめ', look: { size: [390, 844], mobile: true, scheme: 'dark' } }), focused: 2 }], active: 100 },
   'browser-problem': { groups: [{ id: 100, root: web({ url: 'http://localhost:3000/' }), focused: 2 }], active: 100 },
-  changes: { groups: [single(1), diff()], active: 109 },
-  'changes-split': { groups: [single(1), diff()], active: 109 },
-  'changes-doing': { groups: [single(1), diff()], active: 109 },
-  'changes-branch': { groups: [single(1)], active: 101 },
-  'changes-discard': { groups: [single(1)], active: 101 },
-  'changes-menu': { groups: [single(1)], active: 101 },
-  'changes-replace-moved': { groups: [single(1)], active: 101 },
-  'changes-notes': { groups: [single(1), diff()], active: 109 },
   project: { groups: [split, single(2)], active: 100 },
   'no-tabs': { groups: [], active: null },
-  'close-tab': { groups: [split, single(2)], active: 100 },
-  hidden: { groups: [split, single(2)], active: 100 },
-  arranged: { groups: [single(1)], active: 101 },
-  palette: { groups: [single(1)], active: 101 },
 }[scene.split('-')[0] === 'palette' ? 'palette' : scene];
 if (layout && scene !== 'project') workspace.task = 1;
 if (['dialog', 'fold', 'project'].includes(scene)) workspace.project = 1;
@@ -160,7 +138,7 @@ const info = (name, model, used, ...limits) => JSON.stringify({
   more: [{ title: own('トークン数', 'Tokens'), text: '184,300 / 1,000,000' }, { title: own('キャッシュのヒット率', 'Cache hit rate'), text: '96%' }, { title: own('セッション ID', 'Session ID'), text: '3f2b8c1e-5a47-4d0c-9e6b-7a1d20c4f583' }, { title: own('バージョン', 'Version'), text: '2.1.358' }],
 });
 const infos = { 3: info('コスト・レイテンシ削減', 'Opus 5.6 / medium', '18%', '42%', '26%'), 5: info('調査', 'Sonnet 5.6 / high', '61%', '42%', '26%') };
-const layouts = { tabs: async () => opened, active: async () => active, statuses: async () => statuses, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneFolder: async () => 'web-app', paneStarted: async () => Math.floor(seconds) - 3900, paneCommands: async (_, panes) => panes.map((id) => commands[id] ?? null), paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, info: (scene === 'status' || scene.startsWith('heading') ? infos[id] : null) ?? null, name: scene.startsWith('heading') ? ({ 3: own('コスト削減', 'Cost cuts'), 5: own('調査', 'Research') }[id] ?? null) : null, run: (scene.startsWith('heading') && { 3: { start: seconds * 1000 - 65_000, end: null, result: null, nth: 2 }, 5: { start: seconds * 1000 - 200_000, end: seconds * 1000 - 70_000, result: 'done', nth: 1 } }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) || scene.startsWith('heading') ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
+const layouts = { tabs: async () => opened, active: async () => active, statuses: async () => statuses, running: async () => running, layout: async () => layout, panesBusy: async () => true, paneFolder: async () => 'web-app', paneStarted: async () => Math.floor(seconds) - 3900, paneFronts: async (_, panes) => panes.map((id) => ({ command: commands[id] ?? null, title: (scene === 'status' && { 3: 'ログイン後のリダイレクトを直して、試験を足す', 5: '調査' }[id]) || null, label: (scene === 'status' && { 3: '仕事', 5: '個人' }[id]) || null, info: (scene === 'status' || scene.startsWith('heading') ? infos[id] : null) ?? null, name: scene.startsWith('heading') ? ({ 3: own('コスト削減', 'Cost cuts'), 5: own('調査', 'Research') }[id] ?? null) : null, run: (scene.startsWith('heading') && { 3: { start: seconds * 1000 - 65_000, end: null, result: null, nth: 2 }, 5: { start: seconds * 1000 - 200_000, end: seconds * 1000 - 70_000, result: 'done', nth: 1 } }[id]) || null, status: ['status', 'symbols', 'icons', 'theme'].includes(scene) || scene.startsWith('heading') ? ({ 2: 'done', 3: 'working', 4: 'blocked', 5: 'error' }[id] ?? null) : null, message: null })) };
 const backed = scene === 'background' || scene.endsWith('-idle');
 const settings = { config: { worktree: { folder: '', naming: '', branch_naming: '' }, browser: { search: 'https://www.google.com/search?q=%s', home: '', links: 'tab', link_menu: true, link_preview: false, automation: true, zoom: 100, profile: '', profiles: { A1: '仕事' } }, general: { language: 'ja', confirm_close: true, check_updates: true, editor: '' }, appearance: { theme: scene !== 'theme' ? 'system' : matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', light_theme: scene === 'theme' ? 'colors.cream' : '', dark_theme: scene === 'theme' ? 'colors.blue-gray' : '', background_image: backed ? '/work/山.jpg' : '', background_strength: 40, transparency: 0, zoom: 100, animation: false, dim_unused: true, tab_names: scene !== 'icons', status_marks: scene === 'symbols' ? 'symbol' : 'dot' }, editor: { autosave: false, autosave_delay: 1000, wrap: true, whitespace: false, font: '', font_size: 0 }, files: { hidden: true, ignored: true }, notifications: { blocked: true, done: true, error: true, active: 'app', inactive: 'system', sound: false, content: true, badge: false }, changes: { tree: scene === 'changes-doing', split: scene === 'changes-split', wrap: true, spaces: true, base: '' }, terminal: { shell: '', font: '', font_size: 12, line_height: 1, padding: 8, cursor: 'block', cursor_blink: false, scrollback: 5000, shift_enter_newline: true, option_as_alt: false, yen_as_backslash: true, copy_on_select: false, paste_on_right_click: false, paste_on_middle_click: false, trim_indent_on_copy: false, program_can_copy: false }, themes: scene.startsWith('settings-theme') ? { 'custom-1': { title: '夜の海', base: 'dark', colors: { panel: '#10202c', accent: '#f59e0b' } }, 'custom-2': { title: 'カスタム 2', base: 'light', colors: {} } } : {}, projects: { '/work/web-app': { worktree: { setup: 'pnpm install', cleanup: 'docker compose down' } } } }, error: null, background: backed ? `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 10"><rect width="16" height="10" fill="#f5a25d"/><path fill="#2b5876" d="M0 8l5-5 4 4 3-3 4 4v2H0z"/></svg>')}` : null, set: async () => {}, reload: async () => {} };
 const phrase = (key, args) => ({ key, args });
@@ -222,9 +200,9 @@ export function greeting(name: string, times = 3): string {
   return words.filter((word) => /^\\d/.test(word)).join('\\n') ?? null;
 }
 `;
-const texts = { read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : '# 題\n', format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
+const texts = { unsaved: async () => [], read: async (_, path) => ({ text: path.endsWith('.ts') ? greeting : '# 題\n', format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '1', size: 1, locked: null }), draft: async (_, path) => (path.endsWith('.ts') ? { path, text: greeting.replace('times = 3', 'times = 5'), format: { encoding: 'Shift_JIS', bom: false, crlf: true }, version: '0' } : null), draftPaths: async () => ['src/greeting.ts'], keepDraft: async () => {} };
 const documents = new Documents(texts, () => settings.config.editor);
-const files = new Files({ list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {}, place: async () => '~/Projects/web-app.worktrees/fix-login', folder: async () => '/work/web-app', show: async () => {} }, () => settings.config.files);
+const files = new Files({ draftPaths: async () => [], list: async (_, folders) => folders.map((one) => lists[one] ?? null), marks: async () => ({ src: 'changed', 'src/lib.rs': 'changed', 'src/parser.rs': 'conflicted', 'README.md': 'added' }), watch: () => () => {}, place: async () => '~/Projects/web-app.worktrees/fix-login', folder: async () => '/work/web-app', show: async () => {} }, () => settings.config.files);
 const hit = (line, text, word) => ({ line, column: text.indexOf(word) + 1, text, marks: [[text.indexOf(word), text.indexOf(word) + word.length]] });
 const searches = new Searches({
   names: async () => ({ found: [{ text: 'src/greeting.ts', ignored: false, marks: [[4, 9]] }, { text: 'src/components/GreetingPanel.svelte', ignored: false, marks: [[15, 20]] }, { text: 'docs/テスト用の greeting.md', ignored: false, marks: [[11, 16]] }, { text: 'dist/greeting.js', ignored: true, marks: [[5, 10]] }], more: false }),
@@ -261,8 +239,6 @@ const hunk = (old, now, title, ...lines) => ({ old, new: now, title, lines });
 const patchOf = {
   'src/lib.rs': [hunk(12, 12, 'pub fn login(user: &User) -> Result<Session>', '     let session = Session::new(user);', '-    redirect("/home")', '+    redirect(session.next.unwrap_or("/home"))', ' }', ' '), hunk(40, 40, 'impl Session', '     /// 次に開く画面', '-    pub fn next(&self) -> &str {', '-        "/"', '+    pub fn next(&self) -> Option<&str> {', '+        // とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする。とても長い行は、折り返して、終わりまで見えるようにする', '+        self.next.as_deref()', '+    }', '     }', ' }', ' ')],
   'src/new.rs': [hunk(0, 1, '', '+fn main() {', '+\tprintln!("こんにちは");', '+}', '\\ No newline at end of file')],
-  'docs/日本語 の名前.md': [hunk(1, 1, '', '-# 前の題', '+# 新しい題', ' ', ' 本文', ' ')],
-  'src/main/java/Login.java': [hunk(0, 1, '', ...Array.from({ length: 12 }, (_, i) => `+  line ${i + 1};`))],
 };
 const difference = {
   read: async () => now,
@@ -292,7 +268,7 @@ const pagePort = { focus() {}, history: async () => visits, servers: async () =>
 const savings = scene === 'browser-size' ? [{ id: 1, file: '/work/report.csv', percent: 40, now: 'going' }] : [];
 const pages = { holes: [], savings, acted: null, hovered: null, focused: null, covered: false, over: () => {}, open: () => () => {}, opened: () => [], start: () => () => {}, port: pagePort, of: (tab, data) => ({ tab, url: '', title: '', loading: scene === 'browser', progress: 40, back: true, forward: false, problem, asking: null, sound: false, muted: false, zoom: 100, apart: false, ...data }) };
 const readings = { all: new Map(), learn: async () => {} };
-mount(App, { target: document.getElementById('app'), props: { app: { format: t, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, host } } });
+mount(App, { target: document.getElementById('app'), props: { app: { format: t, words: { locale }, workspace, settings, plugins, pages, files, documents, searches, changes, diffs, reviews, panel, updates, readings, layouts, terminals, host } } });
 const called = { running: 'terminals', palette: 'palette', quick: 'file-open' }[scene.split('-')[0]];
 if (called) {
   await wait(100);
@@ -348,7 +324,6 @@ if (scene === 'updating') {
   document.querySelector('dialog form')?.requestSubmit();
 }
 
-// 設定の画面。前の版では押せないので、何も起きない
 if (scene.startsWith('settings')) {
   await wait(100);
   document.querySelector(`[aria-label="${t('settings-open')}"]`).click();
