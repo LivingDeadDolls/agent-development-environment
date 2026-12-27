@@ -3,6 +3,7 @@
 # 引数は、タスクの名前と、利用者の決めた命名規則（ワークツリー、ブランチ。無ければ空）
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/accounts.sh"
 . "$here/codex.sh"
 
 cd /

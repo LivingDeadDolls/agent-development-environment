@@ -12,7 +12,7 @@ test('タブの前面にいる claude にだけ、アカウントの名前を出
   const [cli, called] = ['cli', 'called'].map((name) => join(root, name));
   mkdirSync(join(root, '.work'));
   // アプリの代わり。覚えるスクリプトに設定を渡し、タブで前面にいるもの（$FRONT）を答える
-  writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n"claude remember") shift 2; exec '${resolve('plugins/claude/remember.sh')}' "$@" ;;\n"tab list") printf '1.2\\ttrue\\t%s\\t\\n' "$FRONT" ;;\n"tab label") echo "$3 $4" > '${called}' ;;\nesac\n`);
+  writeFileSync(cli, `#!/bin/sh\ncase "$1 $2" in\n"claude remember") shift 2; exec '${resolve('plugins/claude/remember.sh')}' "$@" ;;\n"tab list") printf '1.2\\ttrue\\t%s\\t\\n' "$FRONT" ;;\n"tab label") echo "$3 $5" > '${called}' ;;\nesac\n`);
   chmodSync(cli, 0o755);
   const label = (front, more) => {
     rmSync(called, { force: true });

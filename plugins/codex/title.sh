@@ -3,6 +3,7 @@
 # 指示は、codex がタブの題にするので、それを読む。hook は、利用者が信頼するまで動かないので使わない
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/accounts.sh"
 . "$here/codex.sh"
 [ "$PLUGIN_GENERATE_NAMES" = true ] && [ "$(running "$TASK_TAB")" = "$program" ] || exit 0
 # もう名前があれば、何も出さない。題に並ぶフォルダの名前は除く

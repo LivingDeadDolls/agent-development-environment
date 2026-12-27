@@ -24,7 +24,7 @@ esac
     HOME: home, PATH: '/usr/bin:/bin', TASK_CLI: cli, TASK_PLUGIN_DATA: home, TASK_LANGUAGE: 'en',
     TASK_ID: '2', TASK_TAB: '2.1', PLUGIN_COMMAND: '', PLUGIN_ACCOUNTS: '', PLUGIN_CONFIG_DIR: '',
     PLUGIN_ARGS: '', PLUGIN_MODEL: '', PLUGIN_EFFORT: '', PLUGIN_PERMISSION_MODE: '',
-    PLUGIN_SANDBOX: '', PLUGIN_APPROVAL: '', PLUGIN_REVIEWER: '', PLUGIN_REMEMBER: 'false',
+    PLUGIN_SANDBOX: '', PLUGIN_APPROVAL: '', PLUGIN_REVIEWER: '', PLUGIN_REMEMBER: 'false', PLUGIN_ACCOUNT_SETTINGS: 'separate', PLUGIN_SESSION_INFO: 'false',
   };
   function run(script, ...args) {
     writeFileSync(calls, '');
@@ -39,9 +39,10 @@ esac
 test('直接起動した会話を覚えるときも、-- で始まるアカウント名をそのまま表示する', (t) => {
   const { env, run } = setup(t, 'claude');
   env.PLUGIN_ACCOUNTS = '--work=~/work';
+  env.TABS = '2.1\ttrue\tclaude\t';
   const result = run('remember.sh', 'session', '/folder', join(env.HOME, 'work'));
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.calls, '2 tab label 2.1 -- --work\n');
+  assert.match(result.calls, /^2 tab label 2\.1 -- --work$/m);
 });
 
 for (const plugin of ['claude', 'codex']) {
