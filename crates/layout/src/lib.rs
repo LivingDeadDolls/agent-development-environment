@@ -45,6 +45,34 @@ impl Layouts {
         self.apply(task, None, act)
     }
 
+    /// 全部をそのまま閉じられるときだけ、指定の順で閉じて一度だけ保存する。
+    /// 番号が見つからない、重なる、先にすることがある場合は、何も閉じずに None を返す。
+    pub fn close_together(
+        &self,
+        task: TaskId,
+        panes: &[u32],
+        can_close: impl Fn(&Pane) -> bool,
+    ) -> Result<Option<Layout>, StoreError> {
+        let mut closed = false;
+        // 確かめてから保存するまで、ほかの変更を挟まない。
+        let layout = self.change(task, |layout| {
+            let mut by_id = BTreeMap::new();
+            for pane in layout.panes() {
+                if by_id.insert(pane.id, pane).is_some() {
+                    return;
+                }
+            }
+            if !panes.iter().all(|id| by_id.remove(id).is_some_and(&can_close)) {
+                return;
+            }
+            for &pane in panes {
+                layout.close(pane);
+            }
+            closed = true;
+        })?;
+        Ok(closed.then_some(layout))
+    }
+
     /// ペインを前に出す。保存できなくても（ディスクがいっぱいなど）、変えた後の並びを返す。動いているものへ移れないと困る。
     pub fn focus(&self, task: TaskId, pane: u32) -> Result<Layout, StoreError> {
         self.apply(task, Some(pane), |_| {})
@@ -131,6 +159,37 @@ mod tests {
         memory.0.lock().unwrap().1 = 0;
         layouts.get(TaskId(1)).unwrap();
         assert_eq!(memory.0.lock().unwrap().0[&TaskId(1)], shown, "空きができたら、保存する");
+    }
+
+    #[test]
+    fn closing_together_saves_once_or_leaves_every_pane_in_place() {
+        let memory = Memory::default();
+        let layouts = Layouts::new(Box::new(memory.clone()), "t");
+        let task = TaskId(1);
+        let initial = layouts
+            .change(task, |l| {
+                l.add("p");
+                l.split(3, Side::Left, "p");
+                l.add("p");
+                l.set_data(7, "draft".into());
+            })
+            .unwrap();
+        let close = |ids: &[u32]| layouts.close_together(task, ids, |pane| pane.kind == "p");
+        for ids in [[5, 1], [5, 99], [5, 5]] {
+            assert_eq!(close(&ids), Ok(None));
+            assert_eq!(layouts.get(task).unwrap(), initial);
+        }
+        assert_eq!(memory.0.lock().unwrap().1, 1);
+
+        memory.0.lock().unwrap().1 = FULL;
+        let mut expected = layouts.focus(task, 1).unwrap();
+        assert_eq!(close(&[5, 3]), Err(StoreError::Full));
+        assert_eq!(layouts.get(task).unwrap(), expected, "保存できていないフォーカスも残る");
+        memory.0.lock().unwrap().1 = 0;
+        expected.close(5);
+        expected.close(3);
+        assert_eq!(close(&[5, 3]).unwrap().as_ref(), Some(&expected));
+        assert_eq!(*memory.0.lock().unwrap(), (BTreeMap::from([(task, expected)]), 1));
     }
 
     #[test]
