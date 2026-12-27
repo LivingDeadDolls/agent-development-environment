@@ -12,10 +12,8 @@ home() { expand_home "$1"; printf %s "$expanded"; }
 # 設定には「仕事=~/.claude-work, ~/.claude-home, 自宅=」のように、並べる順に書いてある。最後のものは普段のログインで、名前が無ければ
 # 「=」だけ。書いてなければ、普段のログインを先頭にする。
 # 相対パスのものは出さない（動かしたフォルダごとに、別の設定ディレクトリになる）
-accounts() { listed; }
-# 設定に書いてあるが、フォルダとして読めない項目を、1 行に 1 つ、書いてあるまま出す（書き戻すときに消さないため）
-unread() { listed unread; }
-listed() {
+# 引数が unread なら、書き戻すときに消さないよう、フォルダとして読めない項目だけを元の形で出す
+accounts() {
   printf '%s\n' "$PLUGIN_ACCOUNTS" | tr , '\n' | awk -v unread="${1-}" '
     function trim(text) { gsub(/^ +| +$/, "", text); return text }
     { name = ""; written = folder = trim($0) }

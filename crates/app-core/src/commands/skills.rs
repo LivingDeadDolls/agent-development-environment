@@ -34,13 +34,9 @@ impl Core {
         let name = skill_name();
         let skill = self.cli_skill(&home, &name);
         match action {
-            "install" => {
+            "install" | "update" => {
                 let Install { force } = ask.read()?;
-                place(&skill, force)
-            }
-            "update" => {
-                let Install { force } = ask.read()?;
-                if state(&skill)? == State::Missing {
+                if action == "update" && state(&skill)? == State::Missing {
                     return Err(phrases::error_skill_missing(Arg::Text(name)));
                 }
                 place(&skill, force)

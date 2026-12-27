@@ -358,20 +358,7 @@ fn a_submodule_is_told_without_running_git_inside_it() {
     let commit = |text: &str| {
         fs::write(inner.join("x"), text).unwrap();
         git(&inner, &["add", "."]);
-        git(
-            &inner,
-            &[
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@example.com",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-qm",
-                text,
-            ],
-        );
+        git(&inner, &[COMMIT_CONFIG, &["commit", "-qm", text]].concat());
     };
     commit("1");
     place.git(&["-c", "advice.addEmbeddedRepo=false", "add", "inner"]);

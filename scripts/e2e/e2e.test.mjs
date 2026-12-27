@@ -28,6 +28,7 @@ const config = () => readFileSync(join(data(), 'config.toml'), 'utf8');
 const read = (tab) => cli(['tab', 'read', tab]);
 const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
+const tabCount = (task) => rows('tab', 'list', '--task', task).length;
 const has = (tab, status) => until(() => assert.equal(statusOf(tab), status));
 /** worktree を作れるプロジェクト（2 番目）。 */
 const project = join(home, 'work/日本語 フォルダ');
@@ -516,12 +517,12 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   cli(['task', 'open', 1]);
   await sees('Terminal');
   key('t', 'cmd');
-  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 2));
+  await until(() => assert.equal(tabCount(1), 2));
   menu('AXRadioButton', 'Terminal 2');
   await sees('タブを分割');
   click('menuitem', 'タブを分割');
   click('menuitem', '右');
-  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 3));
+  await until(() => assert.equal(tabCount(1), 3));
   await sees('このタブだけを広げる');
   act({ click: { role: 'button', name: 'このタブだけを広げる', nth: 0 } });
   await sees('元の大きさに戻す');
@@ -531,7 +532,7 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
   await gone('このタブだけを広げる');
   menu('AXRadioButton', 'Terminal 3');
   click('menuitem', 'その他を閉じる');
-  await until(() => assert.equal(rows('tab', 'list', '--task', 1).length, 1));
+  await until(() => assert.equal(tabCount(1), 1));
   cli(['tab', 'open', '--task', 1]);
   // 隣のタブへ。ターミナルには届かない
   const [first, second] = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
@@ -544,12 +545,11 @@ test('タブを足し、分割し、そろえ、広げ、外し、閉じる', as
 
 test('キーで分割し、使うペインを閉じる', async () => {
   cli(['task', 'open', 1]);
-  const count = () => rows('tab', 'list', '--task', 1).length;
-  const before = count();
+  const before = tabCount(1);
   key('d', 'cmd');
-  await until(() => assert.equal(count(), before + 1));
+  await until(() => assert.equal(tabCount(1), before + 1));
   key('w', 'cmd');
-  await until(() => assert.equal(count(), before));
+  await until(() => assert.equal(tabCount(1), before));
 });
 
 test('タブを、番号のキーで選ぶ', async () => {
@@ -600,25 +600,21 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
     await sees('移動先・操作を検索');
     if (text) type(text);
   };
-  // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
-  const typed = async (task, letter) => {
-    await gone('移動先・操作を検索');
-    type(letter);
-    await reads(front(task), `% ${letter}`);
-    key('u', 'ctrl');
-  };
   cli(['task', 'open', 1]);
   cli(['task', 'open', 3]);
   await palette();
   shot('コマンドパレット');
   key('return');
-  await typed(1, 'x');
-  const count = () => rows('tab', 'list', '--task', 1).length;
-  const before = count();
+  await gone('移動先・操作を検索');
+  // 打った文字が届くターミナルで、どのタスクが前に出ているかが分かる
+  type('x');
+  await reads(front(1), '% x');
+  key('u', 'ctrl');
+  const before = tabCount(1);
   await palette('migi');
   await sees('右に分割');
   key('return');
-  await until(() => assert.equal(count(), before + 1));
+  await until(() => assert.equal(tabCount(1), before + 1));
   key('w', 'cmd');
   // どれとも違う名前なら、一番下に、作る行が出る
   await palette('xyz');
@@ -626,7 +622,7 @@ test('コマンドパレットで、前のタスクに戻り、ローマ字で�
   await sees('キャンセル');
   key('return');
   await until(() => assert.equal(rows('task', 'list').at(-1)[2], 'xyz'));
-  assert.equal(count(), before);
+  assert.equal(tabCount(1), before);
   cli(['task', 'remove', rows('task', 'list').at(-1)[0], '--force']);
   cli(['task', 'open', 1]);
 });
@@ -856,10 +852,7 @@ test('背景の画像は、開いてあるターミナルでも透けて見え�
   assert.throws(() => cli(['config', 'set', 'appearance.background_image', join(home, '.zshrc')]), /背景画像に使えません: .*\/\.zshrc/);
   await settings('表示');
   await sees('背景.gif');
-  click('textfield', 'ウィンドウの透明度');
-  key('a', 'cmd');
-  type('20');
-  key('return');
+  fill('ウィンドウの透明度', '20');
   await until(() => assert.match(config(), /transparency = 20/));
   shot('背景の設定');
   cli(['config', 'reset', 'appearance.transparency']);
@@ -914,7 +907,7 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   cli(['task', 'open', 2]);
   click('popupbutton', '種類を選んでタブを開く');
   click('menuitem', 'Claude Code');
-  await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 2));
+  await until(() => assert.equal(tabCount(2), 2));
   await reads(front(2), '引数: --model|haiku');
   click('popupbutton', '種類を選んでタブを開く');
   // キーで横の一覧だけを閉じ、親の行からもう一度開ける
@@ -925,7 +918,7 @@ test('プラグインを有効にし、メニューから開くと、設定し�
   await gone('会話を再開');
   click('menuitem', 'Claude Code のほかの項目');
   click('menuitem', '会話を再開');
-  await until(() => assert.equal(rows('tab', 'list', '--task', 2).length, 3));
+  await until(() => assert.equal(tabCount(2), 3));
   await reads(front(2), '引数: --model|haiku|--resume');
 });
 
@@ -1035,7 +1028,6 @@ test('アカウントを名前で選んで起動し、分岐と再開も、元�
   cli(['config', 'set', 'plugins.claude.usage', 'false']);
   await gone('使用済み');
   cli(['config', 'reset', 'plugins.claude.usage']);
-  await sees('42% 使用済み');
   await sees('42% 使用済み');
   // 追加は、途中でやめれば、何も残さない
   const added = () => (existsSync(join(data(), 'plugin-data/claude/accounts')) ? readdirSync(join(data(), 'plugin-data/claude/accounts')) : []);
@@ -1610,7 +1602,6 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
 
 test('言語を変えると、開き直さずに、画面・メニュー・CLI・プラグインの文が替わる', async () => {
   const wrong = () => cli(['config', 'set', 'terminal.font_sise', 1]);
-  const tabs = () => rows('tab', 'list', '--task', 1).length;
   cli(['task', 'open', 1]);
   try {
     await settings('一般');
@@ -1626,9 +1617,9 @@ test('言語を変えると、開き直さずに、画面・メニュー・CLI�
     await gone('Settings categories');
     await sees('Search projects and tasks');
     await sees('Terminal input');
-    const before = tabs();
+    const before = tabCount(1);
     choose('File', 'New Tab');
-    await until(() => assert.equal(tabs(), before + 1));
+    await until(() => assert.equal(tabCount(1), before + 1));
     assert.throws(wrong, /Setting not found/);
     assert.match(cli(['help']), /^Usage: /);
     cli(['plugin', 'enable', 'claude']);
@@ -1636,7 +1627,7 @@ test('言語を変えると、開き直さずに、画面・メニュー・CLI�
     restart();
     await sees('Search projects and tasks');
     choose('File', 'Close Tab');
-    await until(() => assert.equal(tabs(), before));
+    await until(() => assert.equal(tabCount(1), before));
   } finally {
     cli(['config', 'set', 'general.language', 'ja']);
   }
@@ -1936,7 +1927,6 @@ test('設定ファイルを直に書き換えても、CLI からも画面から�
   await sees('"フォントサイズ" = "15"');
   close();
   cli(['config', 'reset', 'terminal.font_size']);
-  assert.throws(() => cli(['config', 'set', 'terminal.font_sise', 1]), /見つかりません/);
 });
 
 test('新しい版は、押したときだけ入れ替わり、動いているものは続く。書き換えられたものは断る', async () => {

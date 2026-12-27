@@ -49,7 +49,6 @@
   /** 切り替え先に持っていくもの */
   const dirty = $derived(now.files.some(({ area }) => area !== 'untracked'));
 
-  // 選べる最初のもの。打った名前と同じものが無ければ、新しく作る
   $effect(() => {
     const first = found.findIndex(usable);
     at = first < 0 && fresh ? found.length : Math.max(first, 0);

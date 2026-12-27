@@ -4,7 +4,7 @@
   import type { Tabs } from '../../app/tabs.svelte.ts';
   import Badge from '../../components/Badge.svelte';
   import IconButton from '../../components/IconButton.svelte';
-  import type { Pane, Rect } from '../../domain/layout.ts';
+  import { percent, type Pane, type Rect } from '../../domain/layout.ts';
   import type { KindOf } from './kind.ts';
   import TabIcon from './TabIcon.svelte';
 
@@ -18,7 +18,6 @@
   const covered = $derived(!shown || (tabs.zoomed !== null && tabs.zoomed !== pane.id));
   const used = $derived(tabs.front?.focused === pane.id);
   const badge = $derived(tabs.badge(pane));
-  const percent = (part: number) => `${part * 100}%`;
 
   let section: HTMLElement;
   // 中身がキーボードを受け取らなければ、ペインが受け取る。前に使っていたターミナルに、打ったものが入り続けないように。

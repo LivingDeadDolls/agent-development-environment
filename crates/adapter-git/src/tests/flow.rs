@@ -24,10 +24,6 @@ fn clashing() -> Place {
     place
 }
 
-fn read(place: &Place, path: &str) -> String {
-    fs::read_to_string(place.at(path)).unwrap()
-}
-
 #[test]
 fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file() {
     let place = clashing();
@@ -48,7 +44,7 @@ fn the_new_commits_of_the_base_are_taken_in_and_a_clash_is_settled_file_by_file(
     assert_eq!(resolve("a", Take::Now), Err(ChangeError::Conflicted), "印が残っている");
     // リベースでは、ours が取り込む先
     resolve("a", Take::Ours).unwrap();
-    assert_eq!(read(&place, "a"), "1\nmain\n3\n");
+    assert_eq!(place.read("a"), "1\nmain\n3\n");
     resolve("b", Take::Theirs).unwrap();
     assert!(!place.at("b").exists(), "消したほうを選ぶと、消える");
     step(Step::Continue).unwrap();
@@ -62,7 +58,7 @@ fn resolving_checks_for_markers_even_beyond_the_preview_limit() {
     let place = clashing();
     assert_eq!(place.does(|hand| hand.update(true)), Err(ChangeError::Conflicted));
     let large = "x".repeat((2 << 20) + 1);
-    place.write("a", format!("{large}\n{}", read(&place, "a")));
+    place.write("a", format!("{large}\n{}", place.read("a")));
     let resolve = || place.does(|hand| hand.resolve("a", Take::Now));
     assert_eq!(resolve(), Err(ChangeError::Conflicted));
     assert!(!place.git(&["ls-files", "-u", "--", "a"]).is_empty());
@@ -129,16 +125,16 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     assert_eq!(update(), Err(ChangeError::Conflicted));
     fs::set_permissions(place.at("a"), PermissionsExt::from_mode(0o755)).unwrap();
     resolve("a", Take::Both).unwrap();
-    assert_eq!(read(&place, "a"), "1\nfix\nmain\n3\n");
+    assert_eq!(place.read("a"), "1\nfix\nmain\n3\n");
     assert_eq!(place.at("a").metadata().unwrap().permissions().mode() & 0o777, 0o755);
     assert_eq!(resolve("b", Take::Both), Err(ChangeError::Binary), "消した側には、中身が無い");
     // 手で直したものを、やめるときに控える
     place.write("a", "by hand\n");
     place.does(|hand| hand.step(Step::Abort)).unwrap();
-    assert_eq!((read(&place, "a").as_str(), place.changes().doing), ("1\nfix\n3\n", None));
+    assert_eq!((place.read("a").as_str(), place.changes().doing), ("1\nfix\n3\n", None));
     let kept = place.repository().discarded().unwrap().remove(0);
     place.does(|hand| hand.restore(&kept.id)).unwrap();
-    assert_eq!(read(&place, "a"), "by hand\n");
+    assert_eq!(place.read("a"), "by hand\n");
 
     place.git(&["restore", "."]);
     place.git(&["clean", "-fdq"]);
@@ -148,7 +144,7 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
     resolve("b", Take::Theirs).unwrap();
     place.does(|hand| hand.step(Step::Continue)).unwrap();
     assert_eq!(place.git(&["log", "-1", "--format=%s"]), "Merge branch 'main' into fix");
-    assert_eq!((read(&place, "a").as_str(), read(&place, "b").as_str()), ("by hand\n", "main\n"));
+    assert_eq!((place.read("a").as_str(), place.read("b").as_str()), ("by hand\n", "main\n"));
 }
 
 #[test]
@@ -159,17 +155,17 @@ fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     place.does(|hand| hand.step(Step::Skip)).unwrap();
     assert_eq!((place.changes().doing, all(&place.changes().files)), (None, vec![]));
     pick("HEAD", true).unwrap();
-    assert_eq!((read(&place, "a").as_str(), read(&place, "b").as_str()), ("1\n2\n3\n", "1\n"));
+    assert_eq!((place.read("a").as_str(), place.read("b").as_str()), ("1\n2\n3\n", "1\n"));
     assert_eq!(place.git(&["log", "-1", "--format=%s"]), "Revert \"fix\"");
     pick("main", false).unwrap();
-    assert_eq!(read(&place, "a"), "1\nmain\n3\n");
+    assert_eq!(place.read("a"), "1\nmain\n3\n");
     // マージしたコミットも打ち消せる
     place.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
     place.write("side", "x");
     place.commit("side");
     place.git(&["merge", "-q", "--no-edit", "fix"]);
     pick("HEAD", true).unwrap();
-    assert_eq!(read(&place, "a"), "1\n2\n3\n");
+    assert_eq!(place.read("a"), "1\n2\n3\n");
     assert_eq!(pick("none", false), Err(ChangeError::Unknown("none".into())));
     assert_eq!(place.does(|hand| hand.step(Step::Abort)), Err(ChangeError::Moved));
 }
@@ -215,7 +211,7 @@ fn links_are_not_written_through_and_a_name_only_one_side_has_is_settled() {
     clashed(&place, || change("target2", "ours"), || change("target3", "theirs"));
     let resolve = |path: &str, take: Take| place.does(|hand| hand.resolve(path, take));
     assert_eq!(resolve("link", Take::Both), Err(ChangeError::Binary));
-    assert_eq!(read(&place, "target"), "keep\n");
+    assert_eq!(place.read("target"), "keep\n");
     resolve("link", Take::Theirs).unwrap();
     assert_eq!(fs::read_link(place.at("link")).unwrap(), Path::new("target3"));
 
@@ -229,7 +225,7 @@ fn links_are_not_written_through_and_a_name_only_one_side_has_is_settled() {
     for path in ["ours", "theirs", "same"] {
         resolve(path, Take::Theirs).unwrap();
     }
-    assert_eq!((place.at("ours").exists(), read(&place, "theirs").as_str()), (false, "1\n2\n3\n"));
+    assert_eq!((place.at("ours").exists(), place.read("theirs").as_str()), (false, "1\n2\n3\n"));
     assert!(place.changes().files.iter().all(|file| file.area == Area::Staged));
 }
 
@@ -238,8 +234,7 @@ fn the_commit_of_a_submodule_is_taken_from_the_chosen_side() {
     let place = Place::new();
     let inner = place.at("inner");
     git(place.root.path(), &["init", "-q", "-b", "main", inner.to_str().unwrap()]);
-    let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];
-    let commit = |message: &str| git(&inner, &[&who[..], &["commit", "-q", "--allow-empty", "-m", message]].concat());
+    let commit = |text: &str| git(&inner, &[COMMIT_CONFIG, &["commit", "-q", "--allow-empty", "-m", text]].concat());
     commit("0");
     place.git(&["-c", "advice.addEmbeddedRepo=false", "add", "inner"]);
     clashed(

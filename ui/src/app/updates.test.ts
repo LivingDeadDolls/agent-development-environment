@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 
-// ほかのテストと同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-updates-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('updates');
 
 test('開いたときの確認は、頼まれたビルドだけで行い、失敗は知らせない。押して確認したときは、結果を知らせる', async () => {
   const { Updates } = await vite.ssrLoadModule('/src/app/updates.svelte.ts');

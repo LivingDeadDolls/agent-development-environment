@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 
-// ほかのテストと同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-reorder-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('reorder');
+const { Reorder } = await vite.ssrLoadModule('/src/components/reorder.svelte.ts');
 
 // ドラッグは窓で受ける
 const listeners = new Map<string, (event: object) => void>();
@@ -13,8 +11,7 @@ Object.assign(globalThis, { addEventListener: (name: string, act: (event: object
 const send = (name: string, event: object) => listeners.get(name)?.(event);
 
 for (const axis of ['x', 'y'] as const) {
-  test(`ドラッグした場所に入れ、押しただけなら動かさない（${axis}）`, async () => {
-    const { Reorder } = await vite.ssrLoadModule('/src/components/reorder.svelte.ts');
+  test(`ドラッグした場所に入れ、押しただけなら動かさない（${axis}）`, () => {
     // 100 ずつの幅で並んだ 3 つ
     const elements = [0, 100, 200].map((at) => ({ getBoundingClientRect: () => ({ left: at, width: 100, top: at, height: 100 }) }));
     const drops: [number, number][] = [];
@@ -54,8 +51,7 @@ for (const axis of ['x', 'y'] as const) {
   });
 }
 
-test('並びの外に持っていくと、外に落ちる', async () => {
-  const { Reorder } = await vite.ssrLoadModule('/src/components/reorder.svelte.ts');
+test('並びの外に持っていくと、外に落ちる', () => {
   const done: string[] = [];
   const outside = { over: (event: { clientY: number }) => event.clientY > 50, drop: (id: number) => done.push(`外 ${id}`), leave: () => {} };
   const elements = [0, 100].map((left) => ({ getBoundingClientRect: () => ({ left, width: 100, top: 0, height: 20 }) }));

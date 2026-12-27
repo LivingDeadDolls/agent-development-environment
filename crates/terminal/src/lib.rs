@@ -583,8 +583,7 @@ mod tests {
 
     #[test]
     fn a_change_of_the_scheme_is_not_typed_at_a_prompt() {
-        let started = Started::default();
-        let t = Terminals::new(Box::new(FakePty(started.clone())));
+        let (t, started) = terminals();
         let id = t.open(&t.reserve(FIRST), folder("/w"), SIZE, false, Box::new(|_| {})).unwrap();
         let typed = || String::from_utf8(started.lock().unwrap()[0].typed.lock().unwrap().clone()).unwrap();
         let scheme = || t.write(FIRST, id, b"\x1b[?997;1n", true);

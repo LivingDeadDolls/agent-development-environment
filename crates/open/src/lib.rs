@@ -50,15 +50,12 @@ impl Links {
 
     /// 出力に書かれた `text` が指す、本当にあるもの。相対パスは `folders` から順に見る。
     pub fn find(&self, folders: &[PathBuf], text: &str) -> Option<PathBuf> {
-        folders.iter().filter_map(|folder| self.path(folder, text)).find(|path| self.system.exists(path))
-    }
-
-    fn path(&self, folder: &Path, text: &str) -> Option<PathBuf> {
-        Some(match (file_url(text), text.strip_prefix("~/")) {
+        let path = |folder: &PathBuf| match (file_url(text), text.strip_prefix("~/")) {
             (Some(path), _) => path,
             (None, Some(rest)) => self.home.join(rest),
             (None, None) => folder.join(text),
-        })
+        };
+        folders.iter().map(path).find(|path| self.system.exists(path))
     }
 
     /// `chosen` は、利用者が決めたアプリで、ファイルを開くもの。開けなければ（決めていないときも）false を返し、既定のアプリで開く。

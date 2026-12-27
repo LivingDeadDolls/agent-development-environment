@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 import type { Panel } from '../domain/layout.ts';
 
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-panel-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('panel');
 const { SidePanel } = await vite.ssrLoadModule('/src/app/panel.svelte.ts');
 
 test('保存できなければ中身に失敗を返し、その後の幅や別の中身の保存に失敗した値を混ぜない', async () => {

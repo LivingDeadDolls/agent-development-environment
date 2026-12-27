@@ -212,7 +212,6 @@ mod tests {
 
     use super::*;
 
-    /// 1 回コミットしたリポジトリと、そこで作業するタスク。
     fn place() -> (tempfile::TempDir, PathBuf, Core, TaskId) {
         let data = tempfile::tempdir().unwrap();
         let web = data.path().canonicalize().unwrap().join("web");

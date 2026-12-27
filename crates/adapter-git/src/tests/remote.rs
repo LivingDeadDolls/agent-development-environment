@@ -314,7 +314,7 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     // 重なる変更があれば、何も変えずに断る
     place.write("a", "3\n");
     assert_eq!(switch("fix/a", false), Err(ChangeError::Overlaps("a".into())));
-    assert_eq!(fs::read_to_string(place.at("a")).unwrap(), "3\n");
+    assert_eq!(place.read("a"), "3\n");
     place.git(&["restore", "."]);
     assert!(matches!(switch("other", false), Err(ChangeError::Failed(_))), "ほかの作業ツリーで使っている");
     place.git(&["update-ref", "refs/heads/--detach", "HEAD"]);
@@ -368,11 +368,11 @@ fn a_local_branch_created_after_listing_is_checked_before_switching() {
     place.write(".env", "mine\n");
     let switch = || place.does(|hand| hand.switch(&remote.name, remote.remote));
     assert_eq!(switch(), Err(ChangeError::Overlaps(".env".into())));
-    assert_eq!(fs::read_to_string(place.at(".env")).unwrap(), "mine\n");
+    assert_eq!(place.read(".env"), "mine\n");
     assert_eq!(place.git(&["branch", "--show-current"]), "main");
     fs::remove_file(place.at(".env")).unwrap();
     switch().unwrap();
-    assert_eq!(fs::read_to_string(place.at(".env")).unwrap(), "theirs\n");
+    assert_eq!(place.read(".env"), "theirs\n");
 }
 
 #[test]
@@ -381,7 +381,6 @@ fn a_file_that_is_ignored_here_is_not_overwritten() {
     place.write("a", "1\n");
     place.commit("first");
     place.publish();
-    let own = || fs::read_to_string(place.at(".env")).unwrap();
     // 相手のブランチでは、管理している
     place.git(&["switch", "-q", "-c", "theirs"]);
     place.write(".env", "theirs\n");
@@ -397,7 +396,7 @@ fn a_file_that_is_ignored_here_is_not_overwritten() {
         assert_eq!(place.does(|hand| hand.update(merge)), refused);
     }
     assert_eq!(place.does(|hand| hand.pull()), refused);
-    assert_eq!(own(), "mine\n");
+    assert_eq!(place.read(".env"), "mine\n");
 
     // こちらで管理をやめただけなら、取り込んでも触られない
     fs::remove_file(place.at(".env")).unwrap();
@@ -407,7 +406,7 @@ fn a_file_that_is_ignored_here_is_not_overwritten() {
     place.write(".env", "mine\n");
     place.someone_pushes("main", "b");
     place.does(|hand| hand.pull()).unwrap();
-    assert_eq!((own().as_str(), place.at("b").exists()), ("mine\n", true));
+    assert_eq!((place.read(".env").as_str(), place.at("b").exists()), ("mine\n", true));
 }
 
 #[test]

@@ -148,7 +148,7 @@
       options={[{ value: null, label: t('settings-scope-all') }, ...projects.map(({ id }) => ({ value: id, label: labels.get(id)! }))]}
     />
   {/snippet}
-  {#if settings.error}<p role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
+  {#if settings.error}<p class="sticky-alert" role="alert">{format(settings.error.key, settings.error.args)}</p>{/if}
   {#key moves}
   {#if page === 'general'}
     <!-- 英語を出すのはリリースのとき。それまでは見た目だけ -->
@@ -295,14 +295,8 @@
     user-select: text;
   }
 
-  /* 下へ送っていても、保存の失敗が見えるように */
   [role='alert'] {
-    position: sticky;
-    top: 0;
-    z-index: 1;
     white-space: pre-wrap;
-    padding-block: var(--space-2);
-    background: var(--panel);
   }
 
   p.note[role='status'] {

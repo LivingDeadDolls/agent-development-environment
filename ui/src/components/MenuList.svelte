@@ -226,7 +226,6 @@
         class="close"
         tabindex="-1"
         aria-label={close.label}
-        data-tooltip={close.label}
         onclick={(event) => {
           list.focus();
           close.onclick(event);

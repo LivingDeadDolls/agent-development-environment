@@ -111,9 +111,6 @@ impl Core {
         let News { new, gone } = self.notices.watch.lock().unwrap_or_else(PoisonError::into_inner).step(now, &seen);
         notice::withdraw(&gone.into_iter().map(commands::name).collect::<Vec<_>>());
         self.bring_back(&fronts, &new)?;
-        if fronts.is_empty() {
-            return Ok(0);
-        }
         for (id, front) in fronts.iter().filter(|(id, _)| new.contains(id)) {
             let Some(status) = front.status else { continue };
             let (wanted, title) = match status {

@@ -94,7 +94,6 @@
     display: flex;
   }
 
-  /* どの行にもあるので、使うときだけ見せる */
   .clear {
     opacity: 0;
   }

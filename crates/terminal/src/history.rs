@@ -699,6 +699,8 @@ mod tests {
     }
 
     const SIZE: Size = Size { cols: 20, rows: 5 };
+    // 右下の隅の「⚠️」（異体字セレクタ付き）の後、1 行上がったその行の右端に書く。vt100 0.18.1 は、ここで panic する
+    const BREAKING: &str = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H";
 
     fn history(chunks: &[&[u8]]) -> History {
         let mut history = History::default();
@@ -717,9 +719,7 @@ mod tests {
 
     #[test]
     fn output_that_vt100_cannot_take_does_not_stop_the_terminal() {
-        // 右下の隅の「⚠️」（異体字セレクタ付き）の後、1 行上がったその行の右端に書く。vt100 0.18.1 は、ここで panic する
-        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H".as_bytes();
-        let replayed = replay(&[breaking, &vec![b'y'; TAIL + 1], b"after"]);
+        let replayed = replay(&[BREAKING.as_bytes(), &vec![b'y'; TAIL + 1], b"after"]);
         assert!(replayed.ends_with(b"after"));
     }
 
@@ -901,10 +901,9 @@ mod tests {
     #[test]
     fn blank_lines_of_the_output_are_kept_when_nothing_was_there_to_come_back() {
         let blank = "\r\n".repeat(20) + "end\r\n";
-        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H";
         // 全画面の中で流れたものと、vt100 が落ちる前に流れたものは、画面に戻らない
         for before in
-            [format!("\x1b[?1049h{}\x1b[?1049l", numbered(1..=50)), numbered(1..=50) + breaking + "\x1b[H\x1b[2J"]
+            [format!("\x1b[?1049h{}\x1b[?1049l", numbered(1..=50)), numbered(1..=50) + BREAKING + "\x1b[H\x1b[2J"]
         {
             let mut log = history(&[before.as_bytes()]);
             // 捨てさせてから広げる
@@ -928,8 +927,7 @@ mod tests {
         // 最後に流れた行が空
         let mut log = history(&[b"a\r\n\r\nb\r\nc\r\nd\r\ne\r\nf"]);
         assert_eq!(flowed(&mut log)[..4], ["a", "", "b", "c"]);
-        let breaking = "\x1b[5;20H\u{26a0}\u{fe0f}\x1b[4;20Hx\x1b[5;1H";
-        let mut log = history(&[numbered(1..=20).as_bytes(), breaking.as_bytes()]);
+        let mut log = history(&[numbered(1..=20).as_bytes(), BREAKING.as_bytes()]);
         assert_eq!(flowed(&mut log)[..10], (1..=10).map(|n| n.to_string()).collect::<Vec<_>>());
     }
 

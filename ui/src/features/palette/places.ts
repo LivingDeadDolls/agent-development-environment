@@ -51,7 +51,6 @@ export function tasks({ format, workspace, layouts }: AppContext): Source {
   };
 }
 
-/** プロジェクト。 */
 export function projects({ format, workspace }: AppContext): Source {
   const t = format as Translate;
   return {

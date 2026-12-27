@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { arrange, type Front, half, labelOf, type LayoutNode, mostUrgent, neighbor, panesOf, resized, sameFronts, sideAt, type Status, statusByTask } from './layout.ts';
 
+const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
+
 test('入れ子の分割を、すき間なく並べる', () => {
-  const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
   const root: LayoutNode = {
     split: { id: 1, direction: 'right', ratio: 0.25, children: [pane(2), { split: { id: 3, direction: 'down', ratio: 0.5, children: [pane(4), pane(5)] } }] },
   };
@@ -34,7 +35,6 @@ test('入れ子の分割を、すき間なく並べる', () => {
 });
 
 test('隣のペインは、向きの側で、真ん中に接しているもの', () => {
-  const pane = (id: number): LayoutNode => ({ pane: { id, kind: 'x', number: 1 } });
   const split = (direction: 'right' | 'down', ratio: number, ...children: [LayoutNode, LayoutNode]): LayoutNode => ({ split: { id: 9, direction, ratio, children } });
   // 左に 1、右の上に 2、右の下に 3 と 4
   const { panes } = arrange(split('right', 0.3, pane(1), split('down', 0.6, pane(2), split('right', 0.5, pane(3), pane(4)))));

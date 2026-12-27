@@ -1,15 +1,13 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 import { labelOf, type Pane } from '../domain/layout.ts';
 
-// untranslated.test.ts と同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-workspace-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('workspace');
+const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
+const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
 
 test('ターミナルを隠すと位置が残り、ペインやタスクを消すと忘れる', async () => {
-  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const workspace = new Workspace({ removeTask: async () => {} });
   workspace.board = { tasks: [{ id: 1 }, { id: 2 }], projects: [], opened: null };
   const old = workspace.terminalPosition(1, 2);
@@ -25,7 +23,6 @@ test('ターミナルを隠すと位置が残り、ペインやタスクを消�
 });
 
 test('選んでいるプロジェクトは、開いているタスクに付いていき、タスクを消しても残る', async () => {
-  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const opened: number[] = [];
   let board = {
     opened: 3,
@@ -63,7 +60,6 @@ test('選んでいるプロジェクトは、開いているタスクに付い�
 });
 
 test('作ったタスクは、返事より先に一覧を読み直しても、1 つだけ並ぶ', async () => {
-  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const task = { id: 3, project: 1, title: 'a', folder: null };
   const board = { opened: null, projects: [{ id: 1, name: '1', path: '/1' }], tasks: [task] };
   const workspace = new Workspace({
@@ -78,7 +74,6 @@ test('作ったタスクは、返事より先に一覧を読み直しても、1 
 });
 
 test('worktree を作るとき、取得とコピーの両方が失敗したら、両方の警告を出す', async () => {
-  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   for (const stale of [false, true]) for (const incomplete of [false, true]) {
     const workspace = new Workspace({ addTask: async () => ({ task: { id: 1 }, stale, incomplete }) });
     assert.equal(await workspace.addTask(1, 'a', 'topic'), 1);
@@ -88,7 +83,6 @@ test('worktree を作るとき、取得とコピーの両方が失敗したら�
 });
 
 test('プロジェクトの画像は、選び直すと読み直し、待つ間に変わっていたら、後のほうを出す', async () => {
-  const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const board = (icon: string | null) => ({ opened: null, projects: [{ id: 1, name: 'a', path: '/a', folder_name: 'a', icon }], tasks: [] });
   let [chosen, asked]: [object | null, number] = [null, 0];
   const workspace = new Workspace({ projectImage: async () => `image ${++asked}`, chooseProjectIcon: async () => chosen, resetProjectIcon: async () => board(null) });
@@ -111,7 +105,6 @@ test('プロジェクトの画像は、選び直すと読み直し、待つ間�
 });
 
 test('前後のタブは、使っているペインを一度だけ調べ、分割も含めて端から端へ移る', async (t) => {
-  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
   const split = { split: { id: 9, direction: 'right', ratio: 0.5, children: [pane(3), pane(1)] } };
   const groups = [{ id: 10, root: split, focused: 3 }, { id: 11, root: pane(2), focused: 2 }];
@@ -128,7 +121,6 @@ test('前後のタブは、使っているペインを一度だけ調べ、分�
 });
 
 test('ペインに覚えさせられなければ、画面に出してから、頼んだほうにも返す', async () => {
-  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const layout = { groups: [], active: null };
   const failed: unknown[] = [];
   const setPaneData = async (_task: number, _pane: number, data: unknown) => (data === 'large' ? Promise.reject({ key: 'error-tab-data' }) : layout);
@@ -140,7 +132,6 @@ test('ペインに覚えさせられなければ、画面に出してから、�
 });
 
 test('その他を閉じるは、選んだペインだけを残し、何かが動いていれば先に確かめる', async () => {
-  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const pane = (id: number) => ({ pane: { id, kind: 'x', number: id } });
   const split = { split: { id: 9, direction: 'right', ratio: 0.5, children: [pane(1), pane(2)] } };
   const layout = {
@@ -181,7 +172,6 @@ test('その他を閉じるは、選んだペインだけを残し、何かが�
 });
 
 test('グループをまとめて閉じる。保存できなければ個別には閉じず、読み直して次の操作に進む', async () => {
-  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   const group = { id: 10, root: { split: { id: 9, direction: 'right', ratio: 0.5, children: [3, 1].map((id) => ({ pane: { id, kind: 'x', number: id } })) } }, focused: 1 };
   const layout = { groups: [group], active: 10 };
   const empty = { groups: [], active: null };
@@ -220,7 +210,6 @@ test('設定は、変えた項目だけを渡し、読めない間は今の設�
 });
 
 test('タブの題や並びが変わっても、同名の番号は自分より小さい番号だけを数える', async (t) => {
-  const { Tabs } = await vite.ssrLoadModule('/src/app/tabs.svelte.ts');
   Object.assign(globalThis, { document: { hidden: false } });
   t.after(() => Reflect.deleteProperty(globalThis, 'document'));
   const pane = (id: number, number: number, kind = 'terminal') => ({ id, number, kind });

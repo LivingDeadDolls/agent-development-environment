@@ -278,7 +278,6 @@
           {#if workspace.board.projects.length}
             <p>{t('sidebar-search-none')}</p>
           {:else}
-            <!-- プロジェクトが 1 つもないときは、追加のボタンだけを出す -->
             <Button icon="folder-plus" size="wide" label={t('project-add')} data-tooltip={t('project-add-hint')} disabled={workspace.adding} onclick={addProject} />
           {/if}
         {/each}

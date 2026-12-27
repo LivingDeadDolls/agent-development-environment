@@ -173,7 +173,6 @@
   }
 
   .group {
-    margin: 0;
     padding: var(--space-3) var(--space-2) var(--space-1);
     color: var(--muted);
     font-size: var(--text-s);
@@ -200,8 +199,7 @@
     color: var(--fg);
   }
 
-  nav :global(button[aria-current]),
-  nav :global(button[aria-current]:hover) {
+  nav :global(button[aria-current]) {
     background: var(--raised);
     color: var(--fg);
   }

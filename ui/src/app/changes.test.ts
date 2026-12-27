@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 import type { ChangedFile } from '../domain/changes.ts';
 import { notesByPath, type Note } from '../domain/review.ts';
 
-// ほかの試験と同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-changes-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('changes');
 // 見えている窓のふり
 Object.assign(globalThis, { document: Object.assign(new EventTarget(), { hidden: false }) });
 

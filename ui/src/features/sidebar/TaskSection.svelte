@@ -45,8 +45,8 @@
   onMount(() => void (project && workspace.loadImage(project.id)));
 </script>
 
-<section class={[{ current: chosen }, project && projects.classes(project.id)]} data-project={project?.id}>
-  <div class={['head', { into: acts.marksOf(spot).after }]} data-spot={spot}>
+<section class={['reorder-row', { current: chosen }, project && projects.classes(project.id)]} data-project={project?.id}>
+  <div class={['head', 'reorder-row', acts.marksOf(spot)]} data-spot={spot}>
     {#if project}
       <h2 onpointerdown={(event) => !searching && projects.press(event, project.id)} onclickcapture={projects.swallow}>
         <button aria-current={chosen && workspace.task === null} data-tooltip={project.path} onclick={() => (workspace.project = project.id)}>
@@ -79,7 +79,8 @@
 <style>
   /* 中のすき間は、タスクの側（TaskRow）だけが持つ。タスクが無いときに開いても閉じても、高さが変わらないように */
   section {
-    position: relative;
+    --drop-before: calc(-1 * var(--space-1));
+    --drop-after: calc(-1 * var(--space-1));
     margin-block-end: var(--space-2);
     border-radius: var(--radius-l);
   }
@@ -89,7 +90,7 @@
   }
 
   .head {
-    position: relative;
+    --drop-after: -1px;
     display: flex;
     align-items: center;
     padding: var(--space-1);
@@ -98,34 +99,6 @@
 
   section:not(.current) .head:hover {
     background: color-mix(in srgb, var(--raised) 40%, transparent);
-  }
-
-  .dragged {
-    opacity: 0.4;
-  }
-
-  /* ドラッグしたプロジェクトが入る場所 */
-  .before::before,
-  .after::after,
-  .into::after {
-    position: absolute;
-    inset-inline: 0;
-    height: 2px;
-    background: var(--accent);
-    content: '';
-  }
-
-  .before::before {
-    top: calc(-1 * var(--space-1));
-  }
-
-  .after::after {
-    bottom: calc(-1 * var(--space-1));
-  }
-
-  /* ドラッグしたタスクが、この段に入る */
-  .into::after {
-    bottom: -1px;
   }
 
   h2 {

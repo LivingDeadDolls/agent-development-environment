@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 import { readingOf, search } from '../domain/search.ts';
 
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-readings-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('readings');
 const { Readings } = await vite.ssrLoadModule('/src/app/readings.svelte.ts');
 
 test('同じ単語が何度も出るときも、違う単語ばかりのときも、1 件ずつの読みと同じ', async () => {

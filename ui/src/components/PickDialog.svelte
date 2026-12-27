@@ -311,10 +311,6 @@
     white-space: nowrap;
   }
 
-  .label {
-    flex: 0 1 auto;
-  }
-
   /* 先に、場所のほうを縮める */
   .detail {
     flex: 0 1000 auto;

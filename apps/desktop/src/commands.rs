@@ -694,7 +694,6 @@ pub async fn change(handle: AppHandle, task: TaskId, act: Act) -> Result<Option<
     spawn_blocking(move || handle.state::<Core>().change(task, &act)).await.expect("change panicked")
 }
 
-/// 動いている `change` を、途中でやめる。
 #[command]
 pub fn stop_change(core: State<Core>, task: TaskId) {
     core.stop_change(task);

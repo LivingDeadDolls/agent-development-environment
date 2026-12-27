@@ -1,12 +1,9 @@
 import assert from 'node:assert/strict';
-import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { test } from 'node:test';
+import { testServer } from '../../scripts/test-server.mjs';
 import type { Board, Task, TaskChange } from '../domain/workspace.ts';
 
-// ほかのテストと同時に動くので、キャッシュを分ける
-const vite = await createServer({ root: fileURLToPath(new URL('../..', import.meta.url)), cacheDir: 'node_modules/.vite-tidy-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-after(() => vite.close());
+const vite = await testServer('tidy');
 
 /** core のふり。タスクは 1〜5 で、どれも同じプロジェクトのもの */
 async function start(more: Record<number, Partial<Task>> = {}) {

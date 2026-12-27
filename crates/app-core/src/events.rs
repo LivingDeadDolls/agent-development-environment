@@ -168,7 +168,6 @@ impl Core {
                         let _ = running.send(());
                     }
                     *lock(&count).entry(id).or_default() -= 1;
-                    drop(running);
                 });
             }
         }

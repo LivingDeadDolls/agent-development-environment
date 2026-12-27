@@ -2,7 +2,7 @@
   import { onMount, tick, untrack } from 'svelte';
   import { getDocuments, getHost, getOpenTabs, getTranslate } from '../../app/context.ts';
   import { fileData } from '../../domain/document.ts';
-  import { arrange, half, neighbor, panesOf, type Side } from '../../domain/layout.ts';
+  import { arrange, half, neighbor, panesOf, percent, type Side } from '../../domain/layout.ts';
   import Border from './Border.svelte';
   import CloseTabDialog from './CloseTabDialog.svelte';
   import type { KindOf } from './kind.ts';
@@ -57,7 +57,6 @@
     // 枠の中からは、blur() では外れない
     if (!active && area?.contains(document.activeElement)) window.focus();
   });
-  const percent = (part: number) => `${part * 100}%`;
   /** 画面の下に敷いたものを見せるペインがある */
   const holed = $derived(drawn.some(({ pane, shown }) => shown && kindOf(pane).bare));
 

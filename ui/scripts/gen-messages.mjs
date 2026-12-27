@@ -2,11 +2,10 @@ import { writeFileSync } from 'node:fs';
 import { readFtl, rustPhrases, tsCalls } from './messages.mjs';
 import { read, root } from './repo.mjs';
 
-const SOURCE = 'messages/ja.ftl';
+export const BASE = 'messages/ja.ftl';
 
 /** 文言の表から作るファイル（パス → 中身）。 */
-export function generate() {
-  const { messages } = readFtl(SOURCE, read(SOURCE));
+export function generate(messages = readFtl(BASE, read(BASE)).messages) {
   return { 'ui/src/domain/messages.gen.ts': tsCalls(messages), 'crates/app-core/src/phrases.gen.rs': rustPhrases(messages) };
 }
 

@@ -21,7 +21,7 @@
   const programs = $derived(task.archived === null ? [] : acts.programsOf([task.id]));
 </script>
 
-<li class={acts.marksOf(task.id)} data-spot={task.id}>
+<li class={['reorder-row', acts.marksOf(task.id)]} data-spot={task.id}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class={['card', { current, pinned, away: task.archived !== null }]} data-task={task.id} onpointerdown={(event) => acts.press(event, task)} onclickcapture={acts.swallow}>
     {#if project && pinned}<span class="project"><ProjectImage src={workspace.images[project.id]} name={project.name} /></span>{/if}
@@ -45,30 +45,9 @@
 
 <style>
   li {
-    position: relative;
+    --drop-before: -3px;
+    --drop-after: 1px;
     padding-block-end: var(--space-1);
-  }
-
-  .dragged {
-    opacity: 0.4;
-  }
-
-  /* ドラッグしたものが入る場所 */
-  .before::before,
-  .after::after {
-    position: absolute;
-    inset-inline: 0;
-    height: 2px;
-    background: var(--accent);
-    content: '';
-  }
-
-  .before::before {
-    top: -3px;
-  }
-
-  .after::after {
-    bottom: 1px;
   }
 
   .card {

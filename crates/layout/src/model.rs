@@ -102,15 +102,12 @@ impl Layout {
 
     /// ペインを 2 つに分け、`side` の側に新しいペインを開く。同じ向きに並んでいるものは、同じ大きさにする。
     pub fn split(&mut self, pane: u32, side: Side, content: impl Into<Content>) {
-        if self.group_of(pane).is_none() {
-            return;
-        }
+        let Some(at) = self.groups.iter().position(|g| g.has(pane)) else { return };
         let (new, id) = (self.pane(content.into()), self.number());
-        if let Some(group) = self.group_of(pane) {
-            group.focused = new.id;
-            group.root.put_beside(pane, side, id, Node::Pane(new));
-            self.active = Some(group.id);
-        }
+        let group = &mut self.groups[at];
+        group.focused = new.id;
+        group.root.put_beside(pane, side, id, Node::Pane(new));
+        self.active = Some(group.id);
     }
 
     /// グループを、別のグループの `pane` の `side` の側に、中の分割を保ったまま入れる。入れた先を前に出す。
@@ -593,23 +590,15 @@ pub(crate) mod tests {
         assert_eq!(show(&l), "[(1! | 7)]*");
     }
 
-    impl Group {
-        fn splits(&self) -> Vec<u32> {
-            fn ids(node: &Node) -> Vec<u32> {
-                match node {
-                    Node::Pane(_) => vec![],
-                    Node::Split(split) => [vec![split.id], split.children.iter().flat_map(ids).collect()].concat(),
-                }
-            }
-            ids(&self.root)
-        }
+    fn splits(node: &Node) -> Vec<&Split> {
+        let Node::Split(split) = node else { return vec![] };
+        let mut all = vec![split];
+        all.extend(split.children.iter().flat_map(splits));
+        all
     }
 
     fn ratios(node: &Node) -> Vec<f64> {
-        match node {
-            Node::Pane(_) => vec![],
-            Node::Split(split) => [vec![split.ratio], split.children.iter().flat_map(ratios).collect()].concat(),
-        }
+        splits(node).iter().map(|split| split.ratio).collect()
     }
 
     #[test]
@@ -622,7 +611,7 @@ pub(crate) mod tests {
         assert_eq!(show(&l), "[(1 | (3 | (5 | 7!)))]*");
         assert_eq!(ratios(&l.groups[0].root), [1.0 / 4.0, 1.0 / 3.0, 0.5]);
         // 縦に分けても、横の並びは変わらない。その中を横に分けたら、その中だけ
-        let outer = l.groups[0].splits()[0];
+        let outer = splits(&l.groups[0].root)[0].id;
         l.resize(outer, 0.4);
         l.split(3, Side::Down, "t");
         l.split(3, Side::Right, "t");
@@ -645,8 +634,9 @@ pub(crate) mod tests {
         l.split(3, Side::Right, "t");
         l.split(3, Side::Right, "t");
         l.split(3, Side::Down, "t");
-        for split in l.groups[1].splits() {
-            l.resize(split, 0.9);
+        let ids: Vec<_> = splits(&l.groups[1].root).iter().map(|split| split.id).collect();
+        for id in ids {
+            l.resize(id, 0.9);
         }
         l.equalize();
         // ((a / b) | c) | d: 横は 3 つで 3 分の 1 ずつ、縦は 2 つで半分ずつ

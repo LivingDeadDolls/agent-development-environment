@@ -3,6 +3,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Change, HostPort, MenuCommand, Notice, SkillState } from '../../ports/host.ts';
 
+function on<T>(event: string, act: (payload: T) => void) {
+  const listening = listen<T>(event, ({ payload }) => act(payload));
+  return () => void listening.then((stop) => stop());
+}
+
 export const tauriHost: HostPort = {
   messages: () => invoke('messages'),
   version: getVersion,
@@ -11,22 +16,13 @@ export const tauriHost: HostPort = {
   logError: (message) => invoke<void>('log_error', { message }).catch(() => {}),
   copy: (text) => invoke('copy_text', { text }),
   paste: () => void invoke('paste_clipboard'),
-  onMenu(act) {
-    const listening = listen<MenuCommand>('menu', ({ payload }) => act(payload));
-    return () => void listening.then((stop) => stop());
-  },
+  onMenu: (act) => on<MenuCommand>('menu', act),
   act: (id) => void invoke('act', { id }),
   nextKeys: () => invoke('next_keys'),
   stopKeys: () => void invoke('stop_keys'),
   composing: (on) => void invoke('composing', { on }),
-  onChange(act) {
-    const listening = listen<Change>('changed', ({ payload }) => act(payload));
-    return () => void listening.then((stop) => stop());
-  },
-  onNotice(act) {
-    const listening = listen<Notice>('notice', ({ payload }) => act(payload));
-    return () => void listening.then((stop) => stop());
-  },
+  onChange: (act) => on<Change>('changed', act),
+  onNotice: (act) => on<Notice>('notice', act),
   onNoticeOpened(act) {
     const listening = listen('notice-opened', act);
     return () => void listening.then((stop) => stop());

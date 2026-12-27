@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { createServer } from 'vite';
+import { testServer } from '../../../scripts/test-server.mjs';
 import type { AppContext } from '../../app/context.ts';
 import type { Found, Source } from '../../app/sources.ts';
 import type { Opened } from '../../domain/layout.ts';
@@ -59,9 +58,8 @@ test('タスクは、最近開いた順。打つ前は、開いているもの�
   assert.deepEqual((await load(projects(context))).map(({ label, detail }) => [label, detail]), [['web', '/w/web'], ['cli', '/w/cli']]);
 });
 
-test('パレットを開いた後で消えたタスクやプロジェクトを選んでも、元のタスクのまま', async (t) => {
-  const vite = await createServer({ root: fileURLToPath(new URL('../../..', import.meta.url)), cacheDir: 'node_modules/.vite-places-test', server: { middlewareMode: true, ws: false }, appType: 'custom', logLevel: 'error' });
-  t.after(() => vite.close());
+test('パレットを開いた後で消えたタスクやプロジェクトを選んでも、元のタスクのまま', async () => {
+  const vite = await testServer('places');
   const { Workspace } = await vite.ssrLoadModule('/src/app/workspace.svelte.ts');
   const opened: number[] = [];
   const workspace = new Workspace({ board: async () => board, view: async () => null, openTask: async (task: number) => void opened.push(task) });

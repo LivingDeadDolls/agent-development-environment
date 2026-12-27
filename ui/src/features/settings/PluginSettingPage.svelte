@@ -29,7 +29,7 @@
   const reorder = new Reorder(
     'y',
     () => (rows ?? []).map((_, i) => i),
-    () => list.querySelectorAll('.movable'),
+    () => list.querySelectorAll('.reorder-row'),
     (from, index) => {
       const [action, row] = [mover, rows?.[from]];
       if (action && row) void act(() => plugins.moveRow(plugin.id, page.id, action, row, index));
@@ -58,7 +58,7 @@
     {#each rows ?? [] as row, i (row.value)}
       {const more = $derived(placed('more', row))}
       <!-- svelte-ignore a11y_no_static_element_interactions（キーボードでは、CLI の plugin page で並べ替える） -->
-      <div class={['row', 'movable', mover && reorder.classes(i)]} onpointerdown={(event) => press(event, i)}>
+      <div class={['row', 'reorder-row', mover && reorder.classes(i)]} onpointerdown={(event) => press(event, i)}>
         <div class="text">
           <div class="line">
             <b>{row.title}</b>
@@ -119,32 +119,6 @@
     gap: var(--space-2);
     align-items: center;
     padding: var(--space-3) var(--space-4);
-  }
-
-  .movable {
-    position: relative;
-  }
-
-  .dragged {
-    opacity: 0.4;
-  }
-
-  /* ドラッグした行が入る場所 */
-  .before::before,
-  .after::after {
-    position: absolute;
-    inset-inline: 0;
-    height: 2px;
-    background: var(--accent);
-    content: '';
-  }
-
-  .before::before {
-    top: 0;
-  }
-
-  .after::after {
-    bottom: 0;
   }
 
   .text {
