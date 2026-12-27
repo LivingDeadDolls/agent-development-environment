@@ -13,6 +13,7 @@ test('URL の終わりを見分ける', () => {
   assert.deepEqual(urls('see https://a.example/x?q=1#y.'), ['https://a.example/x?q=1#y']);
   assert.deepEqual(urls('(http://a.example/b_(c)) [x](https://b.example/), 「https://c.example/」を開く'), ['http://a.example/b_(c)', 'https://b.example/', 'https://c.example/']);
   assert.deepEqual(urls('http://localhost:5173を開いてください https://ja.example/wiki/東京'), ['http://localhost:5173', 'https://ja.example/wiki/東京']);
+  assert.deepEqual(urls('{https://a.example/x} https://b.example/%7D'), ['https://a.example/x', 'https://b.example/%7D']);
   assert.deepEqual(urls('ftp://a.example file.rs'), []);
 });
 
@@ -76,6 +77,8 @@ test('空白の入ったパスを、長いほうから選ぶ', () => {
 
 test('URL の中と、ただの記号や数は、パスとして調べない', () => {
   assert.deepEqual(findPaths('https://a.example/src/a.rs ... / ~ // -- ok'), []);
+  const text = 'https://a.example/src/a.rs  src/a.rs';
+  assert.deepEqual(findPaths(text, text.indexOf('src'), text.length, findUrls(text)), [{ start: text.lastIndexOf('src'), end: text.length, target: 'src/a.rs', at: [] }]);
 });
 
 test('進捗の点や整数の並びは、折り返してもパスにならない', () => {

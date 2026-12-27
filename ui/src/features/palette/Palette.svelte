@@ -101,5 +101,5 @@
   none={t('palette-none')}
   inside={inside && { title: inside.title, back: t('palette-back'), onBack: back }}
   onPick={pick}
-  onClose={() => onClose()}
+  {onClose}
 />

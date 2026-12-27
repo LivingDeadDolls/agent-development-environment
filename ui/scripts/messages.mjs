@@ -118,4 +118,4 @@ export function rustPhrases(messages) {
   return [HEADER, `use kernel::${imports};\n`, ...functions].join('\n');
 }
 
-export const phraseName = (key) => key.replaceAll('-', '_');
+const phraseName = (key) => key.replaceAll('-', '_');

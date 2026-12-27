@@ -11,7 +11,7 @@
   import IconButton from '../../../components/IconButton.svelte';
   import { split as splitPath } from '../../../domain/changes.ts';
   import { shownName } from '../../../domain/files.ts';
-  import { diffRows, type Gap } from '../../../domain/patch.ts';
+  import { diffRows } from '../../../domain/patch.ts';
   import { pickedIn, placeOf, withNotes, type Note, type ShownRow } from '../../../domain/review.ts';
   import type { Nearby } from './nearby.ts';
   import NoteCard from './NoteCard.svelte';
@@ -78,7 +78,7 @@
     await tick();
     if (diff.folded) el?.scrollIntoView({ block: 'nearest' });
   }
-  const open = (gap: Gap, from: number, to: number) => void view.open(diff, { from: Math.max(from, gap.new), to });
+  const open = (from: number, to: number) => void view.open(diff, { from, to });
 
   /** 行の中に出ていないメモ */
   const absent = $derived.by(() => {

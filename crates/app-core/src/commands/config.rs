@@ -153,7 +153,7 @@ impl Core {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
                 } else {
                     let usual = json!(Config::default()).pointer(&pointer(&key)).cloned();
-                    return self.set_standard(&key, usual.unwrap_or_default()).map(drop).and(DONE);
+                    return self.set_standard(&key, usual.unwrap_or_default()).and(DONE);
                 }
                 self.save_config(config)?;
                 self.tell(Change::Config);

@@ -95,13 +95,13 @@ mod tests {
     impl Folders for Paper {
         fn list(&self, folder: &Path) -> io::Result<Vec<Item>> {
             let under = format!("{}/", folder.display().to_string().trim_end_matches('/'));
-            let names: BTreeSet<_> = self.0.iter().filter_map(|path| path.strip_prefix(&under)).collect();
-            if names.is_empty() {
-                return Err(io::ErrorKind::NotFound.into());
-            }
+            let names = self.0.iter().filter_map(|path| path.strip_prefix(&under));
             let first =
                 |path: &str| path.split_once('/').map_or((path.to_owned(), false), |(name, _)| (name.into(), true));
-            let items: BTreeSet<_> = names.into_iter().map(first).collect();
+            let items: BTreeSet<_> = names.map(first).collect();
+            if items.is_empty() {
+                return Err(io::ErrorKind::NotFound.into());
+            }
             Ok(items
                 .into_iter()
                 .map(|(name, folder)| {

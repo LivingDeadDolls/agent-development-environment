@@ -144,6 +144,100 @@ test('差分は、見えたものだけをまとめて読み、書き換えら�
   assert.notEqual(diffs.of(1, { kind: 'staged' }), view);
 });
 
+test('差分を開くとき、一覧を 1 度だけ読んで指定のファイルへ移り、再選択では一覧を更新する', async () => {
+  const { diffs, port, state } = await place();
+  const view = diffs.of(1, { kind: 'unstaged' });
+  const files = port.files;
+  let count = 0;
+  port.files = () => (++count, files());
+  const { signal } = new AbortController();
+  const a = await view.select('a', signal);
+  assert.equal(a.file.path, 'a');
+  assert.equal(count, 1);
+  assert.equal(await view.select('a', signal), a);
+  assert.equal(count, 2);
+  state.files = [file('b')];
+  assert.equal((await view.select('b', signal)).file.path, 'b');
+  assert.equal(count, 3);
+});
+
+test('一覧が読めなかったときと、対象のファイルがまだ無いときは、1 度だけ読み直す', async () => {
+  const { diffs, port, state } = await place();
+  const view = diffs.of(1, { kind: 'unstaged' });
+  const files = port.files;
+  let count = 0;
+  port.files = async () => {
+    if (++count === 1) throw { key: 'error-change-failed' };
+    if (count === 4) state.files = [file('b')];
+    return files();
+  };
+  const { signal } = new AbortController();
+  assert.equal((await view.select('a', signal)).file.path, 'a');
+  assert.equal(view.error, null);
+  assert.equal(count, 2);
+  assert.equal((await view.select('b', signal)).file.path, 'b');
+  assert.equal(count, 4);
+  assert.equal(await view.select('missing', signal), undefined);
+  assert.equal(count, 6);
+});
+
+test('一覧の取得に失敗して画面から消えたファイルは、一覧が復旧してから選ぶ', async () => {
+  const { diffs, port } = await place();
+  const view = diffs.of(1, { kind: 'unstaged' });
+  const files = port.files;
+  await view.load(null);
+  port.files = async () => {
+    throw { key: 'error-change-failed' };
+  };
+  await view.load(null);
+  assert.ok(view.error);
+  const { signal } = new AbortController();
+  assert.equal(await view.select('a', signal), undefined, '古い一覧だけで移動しない');
+  port.files = files;
+  assert.equal((await view.select('a', signal)).file.path, 'a');
+  assert.equal(view.error, null);
+});
+
+/** 最初の一覧だけ、要求したときの内容を後から返す。 */
+async function delayedListing() {
+  const { diffs, port, state } = await place();
+  const view = diffs.of(1, { kind: 'unstaged' });
+  const files = port.files;
+  const first = await files();
+  const pending = Promise.withResolvers<typeof first>();
+  let count = 0;
+  port.files = () => (++count === 1 ? pending.promise : files());
+  return { view, state, release: () => pending.resolve(first), count: () => count };
+}
+
+test('差分の一覧を待つ間に作業フォルダが変わったら、通知で読み直した一覧を使う', async () => {
+  const { view, state, release, count } = await delayedListing();
+  const selected = view.select('a', new AbortController().signal);
+  state.files = [file('b')];
+  const updated = view.load(new Set(['a', 'b']));
+  release();
+  await updated;
+  assert.equal(await selected, undefined, '変更が無くなったファイルに移動しない');
+  assert.equal(view.files[0].file.path, 'b');
+  assert.equal(count(), 2);
+});
+
+test('差分の一覧を待つ間に選び直したら、前の選択で移動も再試行もしない', async () => {
+  for (const path of ['a', 'missing']) {
+    const { view, state, release, count } = await delayedListing();
+    const old = new AbortController();
+    const before = view.select(path, old.signal);
+    await Promise.resolve();
+    old.abort();
+    state.files = [file('b')];
+    const next = view.select('b', new AbortController().signal);
+    release();
+    assert.equal(await before, undefined);
+    assert.equal((await next).file.path, 'b');
+    assert.equal(count(), 2);
+  }
+});
+
 test('コミットを開き直すときは、失敗した一覧を再取得し、成功した一覧を使い回す', async () => {
   const { diffs, port } = await place();
   const files = port.files;

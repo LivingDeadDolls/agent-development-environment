@@ -1,5 +1,5 @@
 /** 打ち込むパス。シェルが特別に扱う文字の前に \ を付ける（macOS のターミナルに落としたときと同じ形）。 */
-export function shellPath(path: string): string {
+function shellPath(path: string): string {
   return path.replace(/[^\w@%+=:,./\u0080-\uffff-]/g, '\\$&');
 }
 

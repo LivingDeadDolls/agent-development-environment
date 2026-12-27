@@ -105,14 +105,14 @@ export function linesOf(hunk: Hunk): Line[] {
 const AROUND = 3;
 
 /** まとまりの前（最後は、後ろ）にある、変わっていない行。after は、後の側のファイルの行の数。分からなければ null */
-export function gapsOf(hunks: Hunk[], after: number | null): (Gap | null)[] {
+export function gapsOf(hunks: Hunk[], after: number | null, groups = hunks.map(linesOf)): (Gap | null)[] {
   let [old, now] = [1, 1];
   let ended = false;
   const gaps: (Gap | null)[] = [];
-  for (const hunk of hunks) {
+  for (const [i, hunk] of hunks.entries()) {
     const count = Math.max(hunk.new - now, hunk.old - old, 0);
     gaps.push(count ? { old, new: now, count, title: hunk.title } : null);
-    const lines = linesOf(hunk);
+    const lines = groups[i]!;
     old = Math.max(hunk.old, 1) + lines.filter((line) => line.old !== null).length;
     now = Math.max(hunk.new, 1) + lines.filter((line) => line.new !== null).length;
     ended = lines.slice(-AROUND).some(({ kind, open }) => kind !== 'same' || open) || lines.length < AROUND;
@@ -225,19 +225,19 @@ export function diffRows(patch: Patch, split: boolean, opened: Opened[] = [], te
     }
     rest(last);
   };
-  const gaps = gapsOf(patch.hunks, text?.length ?? null);
-  patch.hunks.forEach((hunk, i) => {
+  const groups = patch.hunks.map(linesOf);
+  const gaps = gapsOf(patch.hunks, text?.length ?? null, groups);
+  groups.forEach((all, i) => {
     hidden(gaps[i] ?? null);
-    const lines = new Map<Line, { line: Line; part: Part }>();
-    const all = linesOf(hunk);
+    const lines = split ? null : new Map<Line, { line: Line; part: Part }>();
     for (const pair of pairsOf(all)) {
       const { left, right } = trimEnds(pair);
       const part = left?.kind === 'remove' && right?.kind === 'add' ? changedPart(left.text, right.text) : null;
       if (split) rows.push({ type: 'pair', pair: { left, right }, left: part?.before ?? null, right: part?.after ?? null });
-      if (pair.left) lines.set(pair.left, { line: left!, part: part?.before ?? null });
-      if (pair.right && pair.right !== pair.left) lines.set(pair.right, { line: right!, part: part?.after ?? null });
+      if (pair.left) lines?.set(pair.left, { line: left!, part: part?.before ?? null });
+      if (pair.right && pair.right !== pair.left) lines?.set(pair.right, { line: right!, part: part?.after ?? null });
     }
-    if (!split) for (const line of all) rows.push({ type: 'line', ...lines.get(line)! });
+    if (lines) for (const line of all) rows.push({ type: 'line', ...lines.get(line)! });
   });
   hidden(gaps[patch.hunks.length] ?? null);
   return rows;

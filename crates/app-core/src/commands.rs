@@ -1111,6 +1111,7 @@ mod tests {
         assert_eq!(env(), [("HI".into(), "yes".into()), ("HI_FOLDER".into(), more)].into());
         assert_eq!(run("command.list", Value::Null), Ok(json!([{ "command": "hi say", "title": "Say" }])));
         assert_eq!(say(json!({})), Ok(json!("hello you false")));
+        assert_eq!(say(json!({ "task": 99, "folder": data.path() })).unwrap_err().key, "error-task-unknown");
         assert_eq!(key("hi.fly", Value::Null), "error-command-unknown");
         let failed = run("hi.say", Value::Null).unwrap_err();
         assert_eq!((failed.key.as_str(), &failed.args["detail"]), ("error-plugin-failed", &Arg::Text("why".into())));

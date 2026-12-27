@@ -224,7 +224,7 @@ export function prepare() {
   *stream-json*)
     read -r request
     case $request in
-      *get_usage*) echo asked >> "$HOME/bin/asked-usage"; echo '${reply({ rate_limits_available: true, rate_limits: { limits } })}' ;;
+      *get_usage*) echo '${reply({ rate_limits_available: true, rate_limits: { limits } })}' ;;
       *) echo asked >> "$HOME/bin/asked"; echo '${reply({ models })}' ;;
     esac
     exit ;;
@@ -283,7 +283,10 @@ done
   setVersion('1');
 }
 export const setVersion = (version) => writeFileSync(join(home, 'bin/version'), `${version}\n`);
-/** claude に、モデルの一覧（what なら使用量など）を聞いた回数。 */
-export const asked = (what = 'asked') => (existsSync(join(home, 'bin', what)) ? readFileSync(join(home, 'bin', what), 'utf8').trim().split('\n').length : 0);
+/** claude にモデルの一覧を聞いた回数。 */
+export function asked() {
+  const file = join(home, 'bin/asked');
+  return existsSync(file) ? readFileSync(file, 'utf8').trim().split('\n').length : 0;
+}
 /** 偽の claude のタブに、状態を知らせさせる。title なら、題を付けさせる。 */
 export const say = (tab, state, message = '') => cli(['tab', 'send', tab, '--enter', '--', `${state} ${message}`]);

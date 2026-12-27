@@ -12,7 +12,7 @@ use kernel::Message;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-/// 名前と引数を受け取り、することをする口。
+/// JSON-RPC の `method` と `params` を受け取る。失敗したら、返した `Message` が `error.data` に入る。
 pub type Runner = Arc<dyn Fn(&str, Value) -> Result<Value, Message> + Send + Sync>;
 
 #[derive(Deserialize)]

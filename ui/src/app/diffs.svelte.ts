@@ -139,6 +139,26 @@ export class DiffView {
     return this.#turn;
   }
 
+  /** 一覧を更新する。指定のファイルが既にあれば、更新を待たずに移れる。 */
+  async select(path: string | null | undefined, signal: AbortSignal): Promise<FileDiff | undefined> {
+    const reading = this.load(null);
+    if (!path) return;
+    // エラーの間は前回の一覧が残っていても、画面に移動先は無い。
+    const find = () => (this.error ? undefined : this.files.find(({ file }) => file.path === path));
+    const known = find();
+    if (known) return known;
+    await reading;
+    if (signal.aborted) return;
+    // 途中で変更の通知が来ていれば、その結果を待つ。読めなかったか、まだ一覧に無いときだけ、もう一度聞く。
+    if (reading !== this.#turn) await this.#turn;
+    else {
+      const one = find();
+      if (one) return one;
+      await this.load(null);
+    }
+    if (!signal.aborted) return find();
+  }
+
   /** 全部を読み直させる（見せ方を変えたとき）。 */
   refresh(): void {
     this.#spaced = this.#spaces();

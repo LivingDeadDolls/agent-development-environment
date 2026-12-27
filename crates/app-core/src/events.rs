@@ -126,9 +126,10 @@ impl Core {
         worktree: bool,
     ) -> Receiver<()> {
         let (running, ended) = channel();
-        let folders = |tasks: &task::Tasks| Some((tasks.folder(task).ok()?, tasks.project_folder(task).ok()?));
         // もう無いタスクのことは、伝えない
-        let Some((folder, project)) = self.tasks().ok().and_then(folders) else { return ended };
+        let Some((folder, project)) = self.tasks().ok().and_then(|tasks| tasks.folders(task).ok()) else {
+            return ended;
+        };
         let event = json!(on).as_str().unwrap_or_default().to_owned();
         let failed = |plugin: &str, why: &str| {
             log::error!("the event {event} failed in the plugin {plugin}: {why}");

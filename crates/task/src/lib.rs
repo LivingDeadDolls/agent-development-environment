@@ -243,6 +243,12 @@ impl Tasks {
         self.find(task).map(|(task, project)| task.folder.unwrap_or(project))
     }
 
+    /// タスクの作業フォルダと、設定を引くプロジェクトのフォルダを一緒に読む。
+    pub fn folders(&self, task: TaskId) -> Result<(String, String), TaskError> {
+        let (task, project) = self.find(task)?;
+        Ok((task.folder.unwrap_or_else(|| project.clone()), project))
+    }
+
     /// タスクの入っているプロジェクトのフォルダ。プロジェクトごとの設定は、これで引く。
     pub fn project_folder(&self, task: TaskId) -> Result<String, TaskError> {
         self.find(task).map(|(_, project)| project)
@@ -443,6 +449,7 @@ mod tests {
         let task = made.task.id;
         assert_eq!(t.folder(task).unwrap(), r#"/w/web Near("a")"#);
         assert_eq!(t.project_folder(task).unwrap(), "/w/web");
+        assert_eq!(t.folders(task), Ok((r#"/w/web Near("a")"#.into(), "/w/web".into())));
         let dirty = t.add_task(web, "b", Some(" dirty "), || panic!("決めた名前があれば聞かない")).unwrap().task;
         assert_eq!(dirty.folder.as_deref(), Some(r#"/w/web Exact("dirty")"#));
         assert_eq!(t.add_task(ProjectId(99), "c", Some(""), || None), Err(TaskError::UnknownProject(ProjectId(99))));
@@ -551,9 +558,11 @@ mod tests {
         assert_eq!(t.board().unwrap().tasks, std::slice::from_ref(&task));
         assert_eq!(t.folder(task.id).unwrap(), "/w/api");
         assert_eq!(t.project_folder(task.id), t.project_path(api));
+        assert_eq!(t.folders(task.id), Ok(("/w/api".into(), "/w/api".into())));
         t.remove_project(api).unwrap();
         assert_eq!(t.folder(task.id), Err(TaskError::UnknownTask));
         assert_eq!(t.project_folder(task.id), Err(TaskError::UnknownTask));
+        assert_eq!(t.folders(task.id), Err(TaskError::UnknownTask));
         assert_eq!(t.project_path(api), Err(TaskError::UnknownProject(api)));
         assert_eq!(t.project_image(api), Ok(None));
     }

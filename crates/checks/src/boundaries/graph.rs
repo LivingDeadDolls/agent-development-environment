@@ -16,7 +16,9 @@ pub struct Graph {
 
 impl Graph {
     pub fn from_metadata(meta: &Value) -> Result<Self, String> {
-        let list = |v: &Value, what: &str| v.as_array().cloned().ok_or(format!("{what} がない"));
+        fn list<'a>(v: &'a Value, what: &str) -> Result<&'a [Value], String> {
+            v.as_array().map(Vec::as_slice).ok_or_else(|| format!("{what} がない"))
+        }
         let id = |v: &Value| v.as_str().map(String::from);
         let names: BTreeMap<String, String> = list(&meta["packages"], "packages")?
             .iter()

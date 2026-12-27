@@ -9,7 +9,7 @@ pub use model::{
 pub use toml::Value;
 
 use kernel::StoreError;
-use toml_edit::{DocumentMut, Item, Table, TableLike, TomlError};
+use toml_edit::{DocumentMut, Item, Table, TableLike};
 
 /// 設定ファイル。
 pub trait ConfigFile: Send + Sync {
@@ -66,7 +66,7 @@ fn editor_from_plugin(mut config: Config) -> Config {
 
 /// 変わった項目だけを書き換える。既定に戻した項目は消す。
 fn rewrite(text: &str, config: &Config) -> Result<String, Box<dyn std::error::Error>> {
-    let mut document: DocumentMut = text.parse().map_err(|e: TomlError| e.to_string())?;
+    let mut document: DocumentMut = text.parse()?;
     // 移す前の、書いてあるとおりのもの（parse だと、移した分が「変わっていない」になり、書かれない）
     let written: Config = toml_edit::de::from_str(text)?;
     let [before, after, default] = [&written.checked(), config, &Config::default()]
@@ -158,7 +158,7 @@ mod tests {
 
     use super::*;
 
-    #[derive(Clone, Default)]
+    #[derive(Clone)]
     struct Memory(Arc<Mutex<String>>);
 
     impl ConfigFile for Memory {
@@ -257,7 +257,7 @@ mod tests {
         config.projects.clear();
         config.plugins.settings.clear();
         config.plugins.enabled.clear();
-        settings.save(config.clone()).unwrap();
+        settings.save(config).unwrap();
         assert_eq!(settings.get().unwrap(), Config::default());
     }
 

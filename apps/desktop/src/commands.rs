@@ -47,7 +47,7 @@ pub fn log_error(message: &str) {
 }
 
 /// 画面の外のもの（窓・メニュー・ダイアログ）にも及ぶ設定を反映する。画面の CSS も、この外観に付いてくる。
-pub fn apply(app: &AppHandle, config: &Config) {
+fn apply(app: &AppHandle, config: &Config) {
     if let Err(e) = menu::translate(app) {
         log::error!("could not translate the menu: {e}");
     }

@@ -29,12 +29,12 @@ const [MOST, LONGEST] = [1000, 400];
 
 const count = (text: string, char: string) => text.split(char).length - 1;
 
-/** 文の終わりの記号と、対になっていない閉じかっこを除いた長さ。 */
+/** URL の末尾から、文末の記号と対になっていない閉じかっこを取り除く。 */
 function trimmed(text: string): string {
   let rest = text;
   for (;;) {
     const last = rest.at(-1) ?? '';
-    const pair = { ')': '(', ']': '[', '}': '{' }[last];
+    const pair = { ')': '(', ']': '[' }[last];
     if (pair ? count(rest, last) <= count(rest, pair) : !/[.,;:!?]/.test(last)) return rest;
     rest = rest.slice(0, -1);
   }
@@ -50,12 +50,12 @@ export function findUrls(text: string): FoundLink[] {
 }
 
 /** `from` から `to` までに掛かる、パスかもしれないもの。重なりうる。本当にあるかは、呼ぶ側が確かめる。 */
-export function findPaths(text: string, from = 0, to = text.length): FoundLink[] {
+export function findPaths(text: string, from = 0, to = text.length, urls?: readonly FoundLink[]): FoundLink[] {
   // パスは見ている範囲の前後 LONGEST 文字まで。そこにフォルダの区切りも拡張子の始まりもなければ、探さずに済む
   const first = Math.max(0, from - LONGEST);
   const last = to < text.length ? to + LONGEST : text.length;
   if (!/\/|\.\w/.test(text.slice(first, last))) return [];
-  const urls = findUrls(text);
+  urls ??= findUrls(text);
   const ends = Array.from(text.matchAll(ENDS), ({ index }) => index);
   const found: FoundLink[] = [];
   for (const { index: start } of text.matchAll(STARTS)) {

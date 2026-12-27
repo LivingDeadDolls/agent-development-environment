@@ -174,7 +174,7 @@ export function createScreen(host: HTMLElement, { label, config, seeThrough, cli
     // 渡すと Esc が送られ、中のエージェントが中断と受け取る。ふつうの Esc は keydown で送るので、こちらは要らない
     if (event.type === 'keypress' && event.key === 'Escape') return false;
     // 変換を確定する Enter は、そのまま渡す（WebKit では、isComposing が先に false になり、keyCode の 229 だけが残る）
-    if (event.isComposing || event.keyCode === 229) return true;
+    if (event.keyCode === 229) return true;
     const sent = replacedKey(event, config);
     if (sent === null) return true;
     // 止めないと、入力欄に改行などが入り、変換の位置がずれる

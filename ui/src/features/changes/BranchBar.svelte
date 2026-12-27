@@ -13,7 +13,7 @@
   import UpdateDialog from './UpdateDialog.svelte';
 
   /** 今いるブランチと、起点との差。リモートとのやりとりと、見せ方を選ぶメニュー。 */
-  let { changes, now, filtering, onFilter, onDiscardAll }: { changes: TaskChanges; now: Changes; filtering: boolean; onFilter: () => void; onDiscardAll: () => void } = $props();
+  let { changes, now, filtering, onFilter, onDiscardAll }: { changes: TaskChanges; now: Changes; filtering: boolean; onFilter: () => void; onDiscardAll?: () => void } = $props();
   const t = getTranslate();
   const settings = getSettings();
   const id = $props.id();
@@ -68,9 +68,8 @@
       label: t('change-kept', { time: timeOf(time), file: split(paths[0] ?? '').name, count: paths.length - 1 }),
       onclick: () => void changes.act({ do: 'restore', id }),
     }));
-    const loose = now.files.some(({ area }) => area === 'unstaged' || area === 'untracked');
-    if (loose) items.push({ label: t('change-discard-all'), lined: true, onclick: onDiscardAll });
-    if (restore.length) items.push({ label: t('change-restore-kept'), lined: !loose, submenu: restore });
+    if (onDiscardAll) items.push({ label: t('change-discard-all'), lined: true, onclick: onDiscardAll });
+    if (restore.length) items.push({ label: t('change-restore-kept'), lined: !onDiscardAll, submenu: restore });
     return items;
   });
 </script>

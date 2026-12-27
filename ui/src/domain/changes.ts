@@ -163,7 +163,7 @@ function branchOf(files: ChangedFile[]): Folder {
 }
 
 /** パスに typed を含むもの。大文字と小文字は区別しない */
-export function matching(files: ChangedFile[], typed: string): ChangedFile[] {
+function matching(files: ChangedFile[], typed: string): ChangedFile[] {
   const word = typed.trim().toLowerCase();
   return word ? files.filter(({ path, old }) => path.toLowerCase().includes(word) || old?.toLowerCase().includes(word)) : files;
 }

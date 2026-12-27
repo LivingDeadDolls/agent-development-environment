@@ -11,15 +11,18 @@ Object.assign(globalThis, { addEventListener: (name: string, act: (event: object
 const send = (name: string, event: object) => listeners.get(name)?.(event);
 
 for (const axis of ['x', 'y'] as const) {
-  test(`ドラッグした場所に入れ、押しただけなら動かさない（${axis}）`, () => {
+  test(`ドラッグした場所に入れ、押しただけなら動かさない（${axis}）`, (t) => {
     // 100 ずつの幅で並んだ 3 つ
     const elements = [0, 100, 200].map((at) => ({ getBoundingClientRect: () => ({ left: at, width: 100, top: at, height: 100 }) }));
     const drops: [number, number][] = [];
-    const reorder = new Reorder(axis, () => [1, 2, 3], () => elements, (id: number, index: number) => drops.push([id, index]));
+    const ids = t.mock.fn(() => [1, 2, 3]);
+    const reorder = new Reorder(axis, ids, () => elements, (id: number, index: number) => drops.push([id, index]));
     const at = (place: number, buttons = 1) => ({ button: 0, buttons, clientX: axis === 'x' ? place : 0, clientY: axis === 'y' ? place : 0, currentTarget: { setPointerCapture() {} } });
 
     reorder.press(at(10), 1);
     send('pointermove', at(12));
+    assert.equal(reorder.classes(1), null);
+    assert.equal(ids.mock.callCount(), 0);
     send('pointerup', {});
     assert.deepEqual(drops, []);
 
@@ -34,6 +37,7 @@ for (const axis of ['x', 'y'] as const) {
     assert.equal(reorder.classes(3).before, true);
     send('pointerup', {});
     assert.deepEqual(drops, [[1, 1]]);
+    assert.equal(reorder.classes(1), null);
 
     // 外で放した
     reorder.press(at(10), 1);

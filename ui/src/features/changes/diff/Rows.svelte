@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import { getTranslate } from '../../../app/context.ts';
-  import type { Gap, Line } from '../../../domain/patch.ts';
+  import type { Line } from '../../../domain/patch.ts';
   import type { ShownRow } from '../../../domain/review.ts';
   import GapRow from './GapRow.svelte';
   import type { Nearby } from './nearby.ts';
@@ -22,7 +22,7 @@
     picked: [number, number] | null;
     /** 行の番号を押した。left は、左右に並べたときの、左の側 */
     onPick: (event: PointerEvent, row: number, left: boolean) => void;
-    onOpen: (gap: Gap, from: number, to: number) => void;
+    onOpen: (from: number, to: number) => void;
     /** 行の下に入れるもの（メモと、書く欄） */
     below: Snippet<[ShownRow]>;
   }

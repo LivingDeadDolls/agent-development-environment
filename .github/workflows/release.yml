@@ -1,6 +1,6 @@
 name: Release
 
-# v1.2.3 の形のタグを push したときだけ動く。できた Release は下書きで、公開は人が行う（公開すると、使っている人に更新が届く）
+# v で始まるタグの push で動き、mise run dist が版の形式を確かめる。Release の下書きを人が公開すると、使っている人に更新が届く
 on:
   push:
     tags: ['v*']
