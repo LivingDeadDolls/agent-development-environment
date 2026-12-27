@@ -196,15 +196,15 @@ mod tests {
     fn only_files_that_can_be_read_go_to_the_chosen_application() {
         let system = Fake::default();
         let links = Links::new(Box::new(system.clone()), "/h".into());
-        let asked = Mutex::new(vec![]);
+        let mut asked = Vec::new();
         for link in ["src/a.rs", "run.sh", "~/メモ 1.md", "src", "X.app", "https://a.example"] {
             let chosen = |path: &Path| {
-                asked.lock().unwrap().push(path.display().to_string());
+                asked.push(path.display().to_string());
                 true
             };
             links.open(&["/w".into()], link, chosen).unwrap();
         }
-        assert_eq!(*asked.lock().unwrap(), ["/w/src/a.rs", "/w/run.sh", "/h/メモ 1.md"]);
+        assert_eq!(asked, ["/w/src/a.rs", "/w/run.sh", "/h/メモ 1.md"]);
         assert_eq!(*system.0.lock().unwrap(), ["open /w/src", "reveal /w/X.app", "open https://a.example"]);
     }
 

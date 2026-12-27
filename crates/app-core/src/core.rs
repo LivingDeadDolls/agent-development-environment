@@ -127,7 +127,7 @@ pub struct Core {
     /// 設定やパネルを読んで、変えて、書き終えるまで持つ
     pub(crate) changing: Mutex<()>,
     /// 文字と、続く Enter を打ち終えるまで持つ（同時に頼まれた、ほかの文字が間に入らないように）
-    // shortcut: 全部のタブで 1 つなので、別々のタブへ同時に送ると 100ms ずつ並ぶ。遅くて困ったら、タブごとに持つ
+    // shortcut: 全タブで共有するので、文字の後の Enter を待つ間は別のタブへの送信も待たせる。遅くて困ったら、タブごとに持つ
     pub(crate) typing: Mutex<()>,
     pub(crate) notices: Notices,
     pub(crate) cloning: Cloning,
@@ -169,6 +169,7 @@ fn folders(task: PathBuf, now: Option<PathBuf>) -> Vec<PathBuf> {
     let named = |folder: &Path| folder.strip_prefix(&real).map_or(folder.into(), |inside| task.join(inside));
     let top = now.ancestors().take_while(|folder| *folder != real).find(|folder| folder.join(".git").exists());
     match top {
+        Some(top) if top == now => vec![named(&now), task],
         Some(top) => vec![named(&now), named(top), task],
         None if now.starts_with(&real) => vec![task.clone(), named(&now)],
         None => vec![now, task],
@@ -750,7 +751,7 @@ impl Core {
     }
 
     /// もう一覧に無いタスクのターミナルを止める。削除の途中でアプリが落ちると、戻れないまま裏に残る。
-    /// 確かめられなかったら false。
+    /// 後で再試行するときだけ false を返す。
     pub fn close_orphans(&self) -> bool {
         if self.saved.is_err() {
             return true;
@@ -844,9 +845,11 @@ mod tests {
         assert_eq!(at(&other), [other.clone(), link.clone()]);
         // 中と、隣にある worktree。git が出すパスのために、その一番上も見る
         let fix = Path::new(".trees/fix");
+        assert_eq!(at(&real.join(fix)), [link.join(fix), link.clone()]);
         assert_eq!(at(&real.join(fix).join("src")), [link.join(fix).join("src"), link.join(fix), link.clone()]);
         std::fs::create_dir_all(other.join("src")).unwrap();
         std::fs::write(other.join(".git"), "gitdir: x").unwrap();
+        assert_eq!(at(&other), [other.clone(), link.clone()]);
         assert_eq!(at(&other.join("src")), [other.join("src"), other.clone(), link.clone()]);
         assert_eq!([at(&real), folders(link.clone(), None)], [[link.clone()], [link]]);
     }

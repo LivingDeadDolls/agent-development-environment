@@ -492,7 +492,7 @@ impl Core {
             let last = newest(layout);
             keeping_front(layout, |layout| open(layout, content));
             // 番号は増えていくだけなので、一番大きいものが、今足したもの。分けるタブがその間に閉じられたら、足されていない
-            added = newest(layout).filter(|_| newest(layout) != last);
+            added = newest(layout).filter(|id| Some(*id) != last);
         })?;
         let new = added.ok_or_else(|| phrases::error_tab_unknown(Arg::Text(from.into())))?;
         self.record_maker(TerminalId { task, number: new }, by)

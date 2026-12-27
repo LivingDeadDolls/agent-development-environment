@@ -35,7 +35,7 @@
   const lit = $derived.by(() => {
     const { dropAt, zoomed, pointed } = tabs;
     if (!dropAt) return arranged.panes.length > 1 && zoomed === null ? arranged.panes.find(({ pane }) => pane.id === pointed)?.at : undefined;
-    const target = arranged.panes.find(({ pane }) => pane.id === dropAt?.pane);
+    const target = arranged.panes.find(({ pane }) => pane.id === dropAt.pane);
     return target && half(zoomed ? WHOLE : target.at, dropAt.side);
   });
   /** 残す中身のうち、もう出したもの */

@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(LayoutRepository::load(&db, a), Ok(None));
         assert_eq!(LayoutRepository::load(&db, b), Ok(Some(layout)));
         db.remove_project(project).unwrap();
-        assert_eq!(LayoutRepository::load(&db, TaskId(b.0)), Ok(None));
+        assert_eq!(LayoutRepository::load(&db, b), Ok(None));
     }
 
     #[test]

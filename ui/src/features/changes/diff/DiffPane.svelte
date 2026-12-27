@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { getAbortSignal, onMount, tick, untrack } from 'svelte';
   import { scopeLabel } from '../../../app/change-label.ts';
   import { getChanges, getDiffs, getFormat, getHost, getReviews, getSettings, getTerminals, getTranslate, getWorkspace } from '../../../app/context.ts';
   import type { DiffView, FileDiff } from '../../../app/diffs.svelte.ts';
@@ -47,7 +47,7 @@
   const added = $derived(view.files.reduce((all, { file }) => all + (file.added ?? 0), 0));
   const deleted = $derived(view.files.reduce((all, { file }) => all + (file.deleted ?? 0), 0));
 
-  onMount(() => changes.follow());
+  onMount(changes.follow);
   // 範囲が替わったら、その範囲で見ていた所に戻る
   $effect.pre(() => {
     const { scope } = at;
@@ -56,7 +56,6 @@
         view = store.of(task, scope);
         spot = null;
       }
-      void view.load(null);
     });
   });
   $effect(() => {
@@ -88,20 +87,19 @@
     untrack(() => view.refresh());
   });
   $effect(() => void view.locate(review));
-  // 一覧でファイルを押した。変わったばかりで、まだ読んでいないものなら、読んでから
+  // 選び直したりペインを閉じたりしたら、前の選択では移動しない
   $effect(() => {
     const [now, wanted] = [view, at];
-    untrack(() => goto(wanted.path) || void now.load(null).then(() => at === wanted && goto(wanted.path)));
+    const signal = getAbortSignal();
+    void untrack(async () => {
+      const one = await now.select(wanted.path, signal);
+      if (!one || signal.aborted) return;
+      one.folded = false;
+      one.wanted = !one.patch;
+      await tick();
+      if (!signal.aborted) sections[one.key]?.show();
+    });
   });
-  /** ファイルへ移る。無ければ false */
-  function goto(path: string | null | undefined): boolean {
-    const one = view.files.find(({ file }) => file.path === path);
-    if (!one) return !path;
-    one.folded = false;
-    one.wanted = !one.patch;
-    void tick().then(() => sections[one.key]?.show());
-    return true;
-  }
   $effect(() => {
     // もう中にいれば、そのまま（メモを書く欄を押して、ここに来たなど）
     if (focused && !box?.contains(document.activeElement)) box?.focus({ preventScroll: true });

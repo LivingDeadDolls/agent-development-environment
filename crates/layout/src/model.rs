@@ -133,7 +133,7 @@ impl Layout {
 
     /// ペインを、すぐ右の新しいグループにして、前に出す。分割していなければ、何もしない。
     pub fn detach(&mut self, pane: u32) {
-        let Some(at) = self.groups.iter().position(|g| g.panes().len() > 1 && g.has(pane)) else { return };
+        let Some(at) = self.split_position(pane) else { return };
         if let Some(pane) = self.take(pane) {
             self.insert(at + 1, pane);
         }
@@ -167,7 +167,7 @@ impl Layout {
 
     /// グループの中から取り出し、残りと合わせて組み直す。分割していなければ、何もしない。
     fn rearrange(&mut self, pane: u32, build: impl FnOnce(Node, u32, Node) -> Node) {
-        let Some(at) = self.groups.iter().position(|g| g.panes().len() > 1 && g.has(pane)) else { return };
+        let Some(at) = self.split_position(pane) else { return };
         let split = self.number();
         let Group { id, root, .. } = self.groups.remove(at);
         let mut taken = None;
@@ -277,6 +277,10 @@ impl Layout {
 
     fn position(&self, group: u32) -> Option<usize> {
         self.groups.iter().position(|g| g.id == group)
+    }
+
+    fn split_position(&self, pane: u32) -> Option<usize> {
+        self.groups.iter().position(|g| matches!(g.root, Node::Split(_)) && g.has(pane))
     }
 
     fn group_of(&mut self, pane: u32) -> Option<&mut Group> {

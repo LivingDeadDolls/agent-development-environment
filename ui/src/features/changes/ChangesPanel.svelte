@@ -20,12 +20,13 @@
   const changes = untrack(() => store.of(task));
   const { now } = $derived(changes);
   const conflicts = $derived(now?.files.filter(({ area }) => area === 'conflicted').length ?? 0);
+  const loose = $derived(now?.files.filter(({ area }) => area === 'unstaged' || area === 'untracked') ?? []);
   /** 絞り込む欄。出していなければ null */
   let typed = $state<string | null>(null);
   let discarding = $state.raw<ChangedFile[] | null>(null);
   let error = $state<string | null>(null);
 
-  onMount(() => changes.follow());
+  onMount(changes.follow);
 
   async function start() {
     error = await attempt(() => changes.port.start(task));
@@ -42,7 +43,7 @@
     {#if error}<p role="alert">{error}</p>{/if}
   </div>
 {:else if now}
-  <BranchBar {changes} {now} filtering={typed !== null} onFilter={() => (typed = typed === null ? '' : null)} onDiscardAll={() => (discarding = now.files.filter(({ area }) => area === 'unstaged' || area === 'untracked'))} />
+  <BranchBar {changes} {now} filtering={typed !== null} onFilter={() => (typed = typed === null ? '' : null)} onDiscardAll={loose.length ? () => (discarding = loose) : undefined} />
   {#if now.doing}<DoingBand {changes} doing={now.doing} {conflicts} />{/if}
   <CommitBox {changes} {now} />
   {#if typed !== null}

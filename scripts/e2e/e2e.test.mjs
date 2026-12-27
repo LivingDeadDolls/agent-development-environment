@@ -26,8 +26,18 @@ const test = (name, body) =>
   });
 const config = () => readFileSync(join(data(), 'config.toml'), 'utf8');
 const read = (tab) => cli(['tab', 'read', tab]);
-const reads = (tab, text) => until(() => assert.ok(read(tab).includes(text), `「${text}」が無い:\n${read(tab)}`));
+const reads = (tab, text) =>
+  until(() => {
+    const output = read(tab);
+    assert.ok(output.includes(text), `「${text}」が無い:\n${output}`);
+  });
 const front = (task) => rows('tab', 'list', '--task', task).find(([, is]) => is === 'true')?.[0];
+const nextFront = (task, before) =>
+  until(() => {
+    const tab = front(task);
+    assert.ok(tab && tab !== before, 'タブが開かない');
+    return tab;
+  });
 const tabCount = (task) => rows('tab', 'list', '--task', task).length;
 const has = (tab, status) => until(() => assert.equal(statusOf(tab), status));
 /** worktree を作れるプロジェクト（2 番目）。 */
@@ -458,8 +468,7 @@ test('サイドパネルのファイルの一覧は、外で変わるとすぐ�
   click('row', 'src/main');
   await sees('a10.txt');
   writeFileSync(join(web, 'src/main/a9.txt'), '');
-  await sees('a9.txt');
-  assert.ok(screen().indexOf('a9.txt') < screen().indexOf('a10.txt'), '数字は、大きさの順');
+  await until(() => assert.match(screen(), /a9\.txt.*a10\.txt/s, '数字は、大きさの順'));
   menu('AXRow', 'a10.txt');
   await sees('Finder で表示');
   shot('ファイルの一覧');
@@ -1128,7 +1137,13 @@ test('プラグインのコマンドにも、ショートカットを付けら�
   for (const [id, keys] of [['start', 'ctrl+alt+c'], ['fork', 'ctrl+alt+f']]) cli(['config', 'set', `shortcuts.claude.${id}`, keys]);
   cli(['task', 'open', 1]);
   const before = rows('tab', 'list', '--task', 1).map(([tab]) => tab);
-  const opened = (text) => until(() => assert.ok(!before.includes(front(1)) && read(front(1)).includes(text), read(front(1))));
+  const opened = (text) =>
+    until(() => {
+      const tab = front(1);
+      assert.ok(tab && !before.includes(tab), 'タブが開かない');
+      const output = read(tab);
+      assert.ok(output.includes(text), output);
+    });
   await wait(500);
   key('c', 'ctrl', 'option');
   await opened('引数: --model|haiku');
@@ -1152,7 +1167,7 @@ async function openFrom(task, ...items) {
   const before = front(task);
   click('popupbutton', '種類を選んでタブを開く');
   for (const item of items) click('menuitem', item);
-  return until(() => (front(task) === before ? assert.fail('タブが開かない') : front(task)));
+  return nextFront(task, before);
 }
 
 test('会話を分岐し、別のタスクの worktree で任せる', async () => {
@@ -1557,10 +1572,7 @@ test('アプリの中のブラウザーで、ページを開き、進み、戻�
     '/aside': '<title>脇</title><h1>脇のページ</h1>',
   });
   cli(['task', 'open', 1]);
-  const before = front(1);
-  click('popupbutton', '種類を選んでタブを開く');
-  click('menuitem', 'ブラウザー');
-  web = await until(() => (front(1) === before ? assert.fail('タブが開かない') : front(1)));
+  web = await openFrom(1, 'ブラウザー');
   act({ set_value: { role: 'textfield', name: 'アドレス', value: site.url('/') } });
   key('return');
   await sees('最初のページ');
@@ -1633,7 +1645,7 @@ test('後ろのブラウザーを CLI で操作し、見え方を変えて撮り
     await sees('cat を閉じる');
     await openLinkAtCursor(() => sees(`クリックで開く: ${shop.url('/')}`));
     await sees('注文 を閉じる');
-    const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+    const opened = await nextFront(1, shell);
     assert.equal(rows('browser', 'list').find(([tab]) => tab === opened)[1], shop.url('/'));
     for (const tab of [opened, shell]) cli(['tab', 'close', tab, '--force']);
   } finally {
@@ -1687,12 +1699,15 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   assert.deepEqual(choices('effort'), ['', 'low']);
   cli(['config', 'set', 'plugins.codex.effort', 'low']);
   // 権限は、まとめて選ぶ。個別に変えるとカスタムになり、同じ組み合わせに戻すと名前に戻る
-  const permissions = () => ['sandbox', 'approval', 'reviewer'].map((key) => rows('config', 'list').find(([name]) => name === `plugins.codex.${key}`)[1]);
   await settings('プラグイン');
   click('button', 'Codex バージョン');
   click('popupbutton', '権限 指定なし');
   click('statictext', '自動で承認');
-  await until(() => assert.deepEqual(permissions(), ['workspace-write', 'on-request', 'auto_review']));
+  await until(() => {
+    const list = new Map(rows('config', 'list'));
+    const permissions = ['sandbox', 'approval', 'reviewer'].map((key) => list.get(`plugins.codex.${key}`));
+    assert.deepEqual(permissions, ['workspace-write', 'on-request', 'auto_review']);
+  });
   await sees('権限 自動で承認');
   shot('権限');
   cli(['config', 'set', 'plugins.codex.approval', 'never']);
@@ -1778,7 +1793,7 @@ test('ターミナルに出たファイルを ⌘ を押しながらクリック
     await sees('⌘ を押しながらクリックで開く: メモ a.md:12:5');
     shot('リンク');
   });
-  const opened = await until(() => (front(1) === shell ? assert.fail('開かない') : front(1)));
+  const opened = await nextFront(1, shell);
   await until(() => assert.equal(read(opened).normalize().split('\n').at(-1), `引数: +call cursor(12, 5)|${file}`.normalize()));
   // エディターを終えると、シェルも終わり、タブが閉じる。開いて 5 秒のうちなら、閉じずに知らせる。
   // 裏からマウスを使った直後は、キーが届かないことがあるので、CLI から打つ
@@ -1903,7 +1918,7 @@ if (before) kept.textContent = '前に覚えた: ' + before.count;
   act({ click: { role: 'textfield', name: '書く所', nth: 1 } });
   await until(() => assert.equal(front(1), other));
   // 別のタスクに移っても、書きかけのものが残る。移った先にタブが無くても、隠れたページには打てない
-  const [empty] = cli(['task', 'add', '空', '--project', 1]).split('\t');
+  const empty = cli(['task', 'add', '空', '--project', 1]);
   for (const [tab] of rows('tab', 'list', '--task', empty)) cli(['tab', 'close', tab]);
   cli(['task', 'open', empty]);
   await sees('タブがありません');
@@ -1983,7 +1998,7 @@ document.querySelector('button').onclick = async () => {
   await wait(500);
   key('x');
   await wait(500);
-  assert.ok(!read(beside).includes('x'), read(beside));
+  assert.doesNotMatch(read(beside), /x/);
   key('w', 'cmd');
   await until(() => assert.equal(tabs().length, before + 1));
   for (const tab of [beside, shell]) cli(['tab', 'close', tab]);
@@ -2028,8 +2043,8 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
   const gh = join(home, 'gh');
   cli(['config', 'set', 'plugins.github.command', prepareGh(gh)]);
   const app = repository(join(home, 'work/github'));
-  const [added] = cli(['project', 'add', app.folder]).split('\t');
-  const [task] = cli(['task', 'add', 'login', '--project', added]).split('\t');
+  const added = cli(['project', 'add', app.folder]);
+  const task = cli(['task', 'add', 'login', '--project', added]);
   // タスクの中のターミナルから呼んだときと同じ
   const inside = { cwd: app.folder, from: task };
   try {

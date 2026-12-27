@@ -87,6 +87,12 @@ test('長い行の途中の絵文字を、上下でも左右でも途中で切�
   assert.deepEqual(pair.type === 'pair' && [pair.left, pair.right], ranges);
 });
 
+test('まとまりをまたいでも、単一列では元の順番を保ち、左右では増減の違う行を揃える', () => {
+  const one = patch(hunk(1, 1, '-a\r', '-b', '+A\r'), hunk(5, 4, ' c\r', '-d', '+D\r', '\\ No newline'));
+  assert.deepEqual(diffRows(one, false).map(row), ['1||-a', '2||-b', '|1|+A', '⋯3|2|2', '5|4| c', '6||-d', '|5|+D\r⏎']);
+  assert.deepEqual(diffRows(one, true).map(row), ['1||-a  |1|+A', '2||-b  ', '⋯3|2|2', '5|4| c  5|4| c', '6||-d  |5|+D\r⏎']);
+});
+
 test('隠れている行を、上からも下からも、少しずつ開ける', () => {
   const text = Array.from({ length: 30 }, (_, i) => `${i + 1}`);
   const one = patch(hunk(10, 10, ' 10', ' 11', ' 12', '+x', ' 13', ' 14', ' 15'));

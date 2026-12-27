@@ -53,21 +53,23 @@
   /** 1 つずつのタブに出すもの */
   const tabsOf = (group: Group) =>
     panesOf(group).map((pane) => {
-      const [title, badge] = [kindOf(pane).title(tabs.label(pane)), tabs.badge(pane)];
+      const [kind, label] = [kindOf(pane), tabs.label(pane)];
+      const [title, badge] = [kind.title(label), tabs.badge(pane)];
       return {
         pane,
         title,
         badge,
         // アイコンだけのときの、乗せたときの説明と読み上げ
         full: badge ? `${title} ${badge}` : title,
-        command: tabs.label(pane).command,
-        icon: kindOf(pane).icon,
-        passing: kindOf(pane).passing,
+        command: label.command,
+        icon: kind.icon,
+        passing: kind.passing,
         status: tabs.status(pane),
         message: tabs.message(pane),
         active: group.id === tabs.layout?.active && pane.id === group.focused,
       };
     });
+  const sections = $derived(groups.map((group) => ({ group, entries: tabsOf(group) })));
 
   let row: HTMLDivElement;
   let strip: HTMLDivElement;
@@ -81,7 +83,7 @@
   };
   $effect(() => {
     // 名前が変わると、並びの大きさは同じでも、中身の幅が変わる
-    void groups.map(tabsOf);
+    void sections;
     measure();
   });
   $effect(() => {
@@ -92,7 +94,7 @@
   /** つかんだタブ */
   let held = 0;
   /** グループの中で動かしているタブ。グループごと動かしているときは null */
-  let inside = $state.raw<Dragging>(null);
+  let inside = $state.raw<Dragging | null>(null);
   const reorder = new Reorder(
     'x',
     () => groups.map((group) => group.id),
@@ -162,7 +164,7 @@
     inside = null;
   }
 
-  const menu = (group: Group, pane: Pane): MenuItem[] => [
+  const menu = (group: Group, pane: Pane, command: string | null): MenuItem[] => [
     { label: t('tab-split'), icon: 'split-right', submenu: opening.splits(task, pane.id) },
     ...(divided(group)
       ? ([
@@ -170,14 +172,14 @@
           { label: t('pane-detach'), icon: 'box-out', onclick: () => tabs.detach(pane.id) },
         ] satisfies MenuItem[])
       : []),
-    ...opening.commands(task, plugins.actionsOf(tabs.label(pane).command), [`${task}.${pane.id}`]).map((item, i) => ({ ...item, lined: i === 0 })),
+    ...opening.commands(task, plugins.actionsOf(command), [`${task}.${pane.id}`]).map((item, i) => ({ ...item, lined: i === 0 })),
     { label: t('pane-close'), icon: 'close', lined: true, onclick: () => tabs.closePane(pane) },
     ...(groups.length > 1 || divided(group) ? [{ label: t('pane-close-others'), icon: 'close', onclick: () => tabs.closeOthers(pane) } satisfies MenuItem] : []),
     ...(divided(group) ? [{ label: t('group-close'), icon: 'close', onclick: () => tabs.closeGroup(group) } satisfies MenuItem] : []),
   ];
 
   /** 名前が後から届くと、幅が変わって、見える所から外れる */
-  const titles = $derived(groups.flatMap(tabsOf).flatMap(({ title, badge }) => [title, badge]).join('\n'));
+  const titles = $derived(sections.flatMap(({ entries }) => entries).flatMap(({ title, badge }) => [title, badge]).join('\n'));
   /** 前に出ているタブを、手で送って見えなくした。その間は、名前や並びが変わっても、列を戻さない */
   let away = false;
   const reveal = (el: HTMLElement) => {
@@ -216,7 +218,7 @@
     onpointerdown={() => (tabs.pointed = null)}
     onpointerleave={() => (tabs.pointed = null)}
   >
-    {#each groups as group (group.id)}
+    {#each sections as { group, entries } (group.id)}
       <div
         class={['group', { framed: divided(group), front: group.id === tabs.layout?.active }, !inside && reorder.classes(group.id)]}
         role="presentation"
@@ -224,8 +226,8 @@
         onpointerdown={(event) => (event.target as Element).closest('.tab') && reorder.press(event, group.id)}
         onclickcapture={reorder.swallow}
       >
-        {#each tabsOf(group) as { pane, title, badge, full, command, icon, passing, status, message, active } (pane.id)}
-          <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane)}>
+        {#each entries as { pane, title, badge, full, command, icon, passing, status, message, active } (pane.id)}
+          <ContextMenu label={t('tab-menu', { tab: title })} items={menu(group, pane, command)}>
             <!-- 閉じるボタンはタブの外に置く。中に置くと、WebKit の読み上げの操作でタブを押したときに、閉じるほうが押される -->
             <div class={['tab', { active, bare, target: tabs.dropAt?.pane === pane.id }, inside && ids(group).includes(inside.id) && marks(inside, ids(group), pane.id)]} role="presentation" data-tab={pane.id} {@attach active && reveal} onpointerdown={() => (held = pane.id)}>
               <button type="button" role="tab" aria-selected={active} data-tooltip={bare ? full : undefined} onclick={() => tabs.pick(pane.id)}>

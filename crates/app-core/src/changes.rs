@@ -14,7 +14,7 @@ use layout::Content;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::{Change, Core, errors::change_error, panes::DIFF, phrases};
+use crate::{Change, Core, commands::focused, errors::change_error, panes::DIFF, phrases};
 
 /// 聞いたシェルの環境変数を使う時間。`.zshrc` などを直したら、このうちに効く。
 const FRESH: Duration = Duration::from_secs(10 * 60);
@@ -56,7 +56,7 @@ impl Core {
         self.managed_folder(task)?;
         let mut used = 0;
         self.arrange(task, |l| {
-            let before = l.groups.iter().find(|group| Some(group.id) == l.active).map(|group| group.focused);
+            let before = focused(l);
             let read = |pane: &&layout::Pane| -> Option<(u32, DiffData)> {
                 Some((pane.id, serde_json::from_value(pane.data.clone()).ok()?))
             };
@@ -74,7 +74,7 @@ impl Core {
                 }
                 None => {
                     l.add(Content { kind: DIFF.into(), data });
-                    used = l.panes().iter().map(|pane| pane.id).max().unwrap_or_default();
+                    used = focused(l).unwrap_or_default();
                 }
             }
             if let Some(before) = before.filter(|_| !front) {

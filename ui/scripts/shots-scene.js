@@ -175,7 +175,7 @@ const grouped = {
 };
 const memo = { themes_only: false, id: 'memo', import: null, programs: [], version: '0.3.0', author: 'example', name: own('メモ', 'Memo'), detail: own('思いついたことを、1 つのファイルに書き足します。', 'Adds what comes to mind to a single file.'), enabled: false, problem: null, commands: [], events: [], settings: [], pages: [], setting_groups: [], setting_pages: [], themes: [] };
 const broken = { themes_only: false, id: 'mine', programs: [], version: '', author: '', name: 'mine', detail: '', enabled: false, problem: 'TOML parse error at line 3, column 1', commands: [], events: [], settings: [], pages: [], setting_groups: [], setting_pages: [], themes: [] };
-const dot = (color) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${color}"/></svg>`)}`;
+const dot = (color) => drawing(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4" fill="${color}"/></svg>`);
 const accounts = signedIn.map(({ value, title, label, meters }) => ({ value, title, label: label || null, meter: meters.filter((one) => one.title !== 'Fable').sort((a, b) => b.ratio - a.ratio)[0] ?? null, selected: value === 'a' }));
 const agent = (plugin, name, color) => [{ command: 'start', title: name, picks: null }, { command: 'pick', title: own('アカウント選択', 'Choose an Account'), picks: accounts }, { command: 'resume', title: own('会話を再開', 'Resume a Conversation'), picks: null }].map((one) => ({ ...one, plugin, icon: dot(color) }));
 const openers = [...agent('claude', 'Claude Code', 'orange'), ...agent('codex', 'Codex', 'cornflowerblue'), { plugin: 'memo', command: 'open', title: own('項目が 1 つのもの', 'With a single item'), icon: null, picks: null }];
@@ -210,7 +210,7 @@ const searches = new Searches({
   contents: async (_, query, act) => (act([{ path: 'src/greeting.ts', hits: [hit(4, 'export function greeting(name: string, times = 3): string {', 'greeting'), hit(9, 'export const again = greeting;', 'greeting')] }, { path: 'src/components/GreetingPanel.svelte', hits: [hit(12, "import { greeting } from '../greeting.ts'; // とても長い行は、末尾が切れる", 'greeting')] }]), { names: ['src/greeting.ts', 'docs/greeting.md'], more: false }),
   stop() {},
 });
-const panel = Object.assign(new SidePanel({ setPanel: async () => {} }), {});
+const panel = new SidePanel({ setPanel: async () => {} });
 if (scene === 'files') panel.show('files');
 if (scene === 'find') {
   panel.show('search');

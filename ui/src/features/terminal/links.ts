@@ -65,9 +65,10 @@ export function installLinks(term: Terminal, { findFiles, open, onClick, onHover
     async provideLinks(y, callback) {
       const { text, cells } = readLine(term, y);
       const here = (cell: { y: number }) => cell.y === y;
-      const paths = findPaths(text, cells.findIndex(here), cells.findLastIndex(here) + 1);
+      const urls = findUrls(text);
+      const paths = findPaths(text, cells.findIndex(here), cells.findLastIndex(here) + 1, urls);
       const there = paths.length ? await findFiles(paths.map(({ target }) => target)).catch(() => []) : [];
-      const links = [...findUrls(text), ...longest(paths.filter((_, i) => there[i]))].map(({ start, end, target, at }: FoundLink): ILink => {
+      const links = [...urls, ...longest(paths.filter((_, i) => there[i]))].map(({ start, end, target, at }: FoundLink): ILink => {
         const [from, to] = [cells[start], cells[end - 1]];
         const range: IBufferRange = { start: { x: from.left, y: from.y }, end: { x: to.right, y: to.y } };
         return { range, text: [target, ...at].join(':'), activate: (event) => activate(event, target, at), hover, leave };

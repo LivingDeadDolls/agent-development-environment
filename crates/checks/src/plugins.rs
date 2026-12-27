@@ -1,6 +1,8 @@
 //! 同梱のプラグインと本体が、互いのファイルに触れていないか。フォルダごと別のリポジトリに移せる状態を保つ。
 //! プラグインの文が、日本語と英語の両方にあるか（文言の表を使わないので、表の検査では見つからない）。
 
+use std::collections::HashSet;
+
 use crate::repo::{File, is_handwritten_product};
 
 /// 同梱のプラグインが動かすコマンドの名前。宣言の直下の programs だけを読む。
@@ -27,10 +29,14 @@ pub fn programs(files: &[File]) -> Vec<String> {
 const INSIDE: &[&str] = &["crates/", "ui/src", "apps/", "plugins/", "TASK_SOCKET", "state.db", "config.toml"];
 
 pub fn entangled(files: &[File]) -> Vec<String> {
-    let bundled: Vec<_> =
-        files.iter().filter_map(|f| Some((f, f.path.strip_prefix("plugins/")?.split_once('/')?.0))).collect();
+    let mut seen = HashSet::new();
+    let mut bundled = vec![];
     let mut out = vec![];
-    for (f, _) in &bundled {
+    for f in files {
+        let Some((id, _)) = f.path.strip_prefix("plugins/").and_then(|p| p.split_once('/')) else { continue };
+        if seen.insert(id) {
+            bundled.push((id, format!("plugins/{id}/")));
+        }
         // 宣言では、値の途中の ../ は、説明の中の例のことがある
         let outside = if f.path.ends_with(".toml") { "\"../" } else { "../" };
         for (i, line) in f.text.lines().enumerate() {
@@ -51,7 +57,7 @@ pub fn entangled(files: &[File]) -> Vec<String> {
     };
     for f in files.iter().filter(product) {
         for (i, line) in f.text.lines().enumerate() {
-            if let Some((_, id)) = bundled.iter().find(|(_, id)| line.contains(&format!("plugins/{id}/"))) {
+            if let Some((id, _)) = bundled.iter().find(|(_, folder)| line.contains(folder)) {
                 out.push(format!(
                     "{}:{}: 本体が同梱のプラグイン（{id}）のファイルに触れている。どのプラグインでも使える口を足す",
                     f.path,

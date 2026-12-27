@@ -140,9 +140,7 @@ impl Setups {
 impl Core {
     /// タスクだけの worktree があれば、そのフォルダと、プロジェクトの設定。
     fn worktree_of(&self, task: TaskId, config: &Config) -> Result<Option<(PathBuf, Worktree)>, Message> {
-        let tasks = self.tasks()?;
-        let folder = tasks.folder(task).map_err(task_error)?;
-        let project = tasks.project_folder(task).map_err(task_error)?;
+        let (folder, project) = self.tasks()?.folders(task).map_err(task_error)?;
         let own = || config.projects.get(&project).map(|own| own.worktree.clone()).unwrap_or_default();
         Ok((folder != project && Path::new(&folder).is_dir()).then(|| (folder.into(), own())))
     }

@@ -11,15 +11,15 @@ interface Outside {
 }
 
 /** ドラッグしているものと、放したときの場所（自分を除いた並びでの番号。並びの外なら null） */
-export type Dragging = { id: number; index: number | null } | null;
+export type Dragging = { id: number; index: number | null };
 
 /** 入る場所の印。ids は、並びの全部。 */
 export function marks(dragging: Dragging, ids: number[], id: number) {
-  const others = ids.filter((other) => other !== dragging?.id);
+  const others = ids.filter((other) => other !== dragging.id);
   return {
-    dragged: dragging?.id === id,
-    before: !!dragging && dragging.index !== null && others[dragging.index] === id,
-    after: !!dragging && dragging.index !== null && dragging.index >= others.length && others.at(-1) === id,
+    dragged: dragging.id === id,
+    before: dragging.index !== null && others[dragging.index] === id,
+    after: dragging.index !== null && dragging.index >= others.length && others.at(-1) === id,
   };
 }
 
@@ -34,7 +34,7 @@ export function slotAt(axis: 'x' | 'y', others: Element[], at: number): number {
  * 入る場所の印は、項目の要素に `class={classes(id)}` で付ける。
  */
 export class Reorder {
-  dragging = $state.raw<Dragging>(null);
+  dragging = $state.raw<Dragging | null>(null);
   readonly #axis: 'x' | 'y';
   readonly #ids: () => number[];
   readonly #elements: () => Iterable<Element>;
@@ -62,7 +62,7 @@ export class Reorder {
   }
 
   classes(id: number) {
-    return marks(this.dragging, this.#ids(), id);
+    return this.dragging && marks(this.dragging, this.#ids(), id);
   }
 
   press(event: PointerEvent, id: number) {

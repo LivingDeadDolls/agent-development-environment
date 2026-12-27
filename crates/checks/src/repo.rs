@@ -17,9 +17,10 @@ pub fn root() -> PathBuf {
 
 /// git が無視しない、文字として読めるファイルの全部（まだ add していないものも含む）。
 pub fn files() -> Vec<File> {
+    let root = root();
     let out = Command::new("git")
         .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
-        .current_dir(root())
+        .current_dir(&root)
         .output()
         .expect("git ls-files を実行できない");
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
@@ -27,7 +28,7 @@ pub fn files() -> Vec<File> {
         .expect("パスが UTF-8 でない")
         .split_terminator('\0')
         // 画像と、消したがまだ add していないファイルは読めないので飛ばす
-        .filter_map(|p| Some(File { path: p.into(), text: std::fs::read_to_string(root().join(p)).ok()? }))
+        .filter_map(|p| Some(File { path: p.into(), text: std::fs::read_to_string(root.join(p)).ok()? }))
         .collect()
 }
 

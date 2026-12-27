@@ -15,9 +15,9 @@
     /** 状態の説明。乗せたときに出す */
     message?: string | null;
     corner?: boolean;
-    size?: number;
+    size: number;
   }
-  let { icon, command, status = null, message = null, corner = false, size = 13 }: Props = $props();
+  let { icon, command, status = null, message = null, corner = false, size }: Props = $props();
   const t = getTranslate();
   const plugins = getPlugins();
   const settings = getSettings();

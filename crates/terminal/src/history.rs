@@ -750,7 +750,7 @@ mod tests {
         assert!(!read(&mut log).contains("line 1") && !read(&mut log).contains("full\nfull\nfull\nfull\nfull\nfull"));
     }
 
-    /// `chunks` の後に、同じ行の描き直しで全部を捨てさせてから、遡れる行を読む。
+    /// 同じ行を描き直して、それまでの出力を `TAIL` の範囲から追い出し、遡れる行を読む。
     fn flowed(log: &mut History) -> Vec<String> {
         log.push("\r\x1b[2K* working".repeat(TAIL / 8).as_bytes(), true);
         let size = log.size().unwrap();

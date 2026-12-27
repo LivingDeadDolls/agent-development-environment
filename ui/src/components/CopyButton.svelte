@@ -3,7 +3,7 @@
   import IconButton from './IconButton.svelte';
 
   /** クリップボードに写すボタン。写せたら、少しの間、チェックと copied の文に変わる。 */
-  let { label, copied, size = 14, onclick }: { label: string; copied: string; size?: number; onclick: () => Promise<void> } = $props();
+  let { label, copied, onclick }: { label: string; copied: string; onclick: () => Promise<void> } = $props();
   /** 印を変えておく時間（ミリ秒） */
   const SHOWN = 1500;
   let done = $state(false);
@@ -19,4 +19,4 @@
 </script>
 
 <!-- tabindex: 書かないと、WebKit は Tab でボタンに止まらない -->
-<IconButton icon={done ? 'check' : 'copy'} label={done ? copied : label} {size} tabindex={0} onclick={() => void copy()} />
+<IconButton icon={done ? 'check' : 'copy'} label={done ? copied : label} tabindex={0} onclick={() => void copy()} />

@@ -479,9 +479,8 @@ impl Core {
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
         let task = task.or(tab.map(|tab| tab.task));
-        let place = task.map(|task| self.tasks()?.folder(task).map_err(task_error)).transpose()?;
         // worktree の中でも、設定は元のプロジェクトのもの
-        let project = task.map(|task| self.tasks()?.project_folder(task).map_err(task_error)).transpose()?;
+        let (place, project) = task.map(|task| self.tasks()?.folders(task).map_err(task_error)).transpose()?.unzip();
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in settings {
             if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
