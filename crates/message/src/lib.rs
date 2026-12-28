@@ -6,7 +6,7 @@ use kernel::{Arg, Message};
 use serde::Serialize;
 
 /// 1 つの言語の、文言の表。足りない文と読めない文が無いことは、検査で確かめてある。
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Serialize)]
 pub struct Table {
     /// 言語の名前（`ja` など）
     pub locale: String,
@@ -19,8 +19,8 @@ pub struct Messages {
 }
 
 impl Messages {
-    pub fn new(table: &Table) -> Self {
-        let resource = FluentResource::try_new(table.source.clone()).unwrap_or_else(|(readable, _)| readable);
+    pub fn new(table: Table) -> Self {
+        let resource = FluentResource::try_new(table.source).unwrap_or_else(|(readable, _)| readable);
         let mut bundle = FluentBundle::new_concurrent(vec![table.locale.parse().unwrap_or_default()]);
         // 入れると、コピーした文字やターミナルの出力に見えない制御文字が混ざる
         bundle.set_use_isolating(false);

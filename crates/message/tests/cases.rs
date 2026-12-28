@@ -25,7 +25,7 @@ struct Case {
 fn shared_cases() {
     let shared: Shared = serde_json::from_str(include_str!("cases.json")).unwrap();
     for Case { why, locale, message, text } in shared.cases {
-        let messages = Messages::new(&Table { source: shared.tables[&locale].clone(), locale });
+        let messages = Messages::new(Table { source: shared.tables[&locale].clone(), locale });
         assert_eq!(messages.format(&message), text, "{why}");
     }
 }

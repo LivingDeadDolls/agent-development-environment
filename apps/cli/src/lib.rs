@@ -28,7 +28,7 @@ pub fn run(words: &[String]) -> i32 {
     let say = |message: Message| {
         // 設定ファイルは、アプリの受け口と同じフォルダにある。アプリが動いていなくても、設定した言語で答えられる
         let language = app_core::language(socket.parent().unwrap_or(Path::new("/")));
-        Messages::new(&app_core::table(language)).format(&message)
+        Messages::new(app_core::table(language)).format(&message)
     };
     let [tab, task] = [app_core::TAB, app_core::TASK].map(|name| std::env::var(name).ok());
     let folder = std::env::current_dir().unwrap_or_default();
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn the_table_matches_what_each_command_takes_and_returns() {
         let usage =
-            |language| Messages::new(&app_core::table(language)).format(&phrases::cli_usage(Arg::Text("x".into())));
+            |language| Messages::new(app_core::table(language)).format(&phrases::cli_usage(Arg::Text("x".into())));
         let usages = ["ja", "en"].map(usage);
         let web = tempfile::tempdir().unwrap();
         let who = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"];

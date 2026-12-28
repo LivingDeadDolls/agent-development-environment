@@ -12,11 +12,11 @@ const PASSED: usize = 500;
 impl Repository {
     /// 手元とリモートのブランチ。新しいものから。
     pub fn branches(&self) -> Result<Vec<Branch>, ChangeError> {
-        let format = "%(refname)%00%(HEAD)%00%(worktreepath)%00%(committerdate:unix)%00%(symref)%00%(contents:subject)";
+        let format = "%(refname)%00%(HEAD)%00%(worktreepath)%00%(symref)%00%(contents:subject)";
         let args = ["for-each-ref", "--sort=-committerdate", &format!("--count={MOST}"), &format!("--format={format}")];
         let found = self.look.text(&[&args[..], &["refs/heads", "refs/remotes"]].concat());
         let one = |line: &str| {
-            let [name, head, tree, time, link, subject] = line.split('\0').collect::<Vec<_>>()[..] else { return None };
+            let [name, head, tree, link, subject] = line.split('\0').collect::<Vec<_>>()[..] else { return None };
             let local = name.strip_prefix("refs/heads/");
             // origin/HEAD は、ほかのブランチの別の名前
             let name = local.or(name.strip_prefix("refs/remotes/").filter(|_| link.is_empty()))?;
@@ -26,7 +26,6 @@ impl Repository {
                 remote: local.is_none(),
                 current,
                 elsewhere: (!current && !tree.is_empty()).then(|| tree.into()),
-                time: time.parse().unwrap_or_default(),
                 subject: subject.into(),
             })
         };

@@ -30,13 +30,4 @@ pub struct CrateEntry {
     /// 直接依存してよい workspace の crate。これ以外が入ったら落とす
     #[serde(default)]
     pub uses: Vec<String>,
-    /// 役割の規則に反するが、理由があって許している依存。理由は表のコメントに書く
-    #[serde(default)]
-    pub exceptions: Vec<String>,
-}
-
-impl Table {
-    pub fn parse(text: &str) -> Result<Self, toml::de::Error> {
-        toml::from_str(text)
-    }
 }

@@ -22,7 +22,7 @@ static SYSTEM: LazyLock<&str> = LazyLock::new(|| {
     adapter_macos::language(&names).unwrap_or(TABLES[0].0)
 });
 
-fn name(language: Language) -> &'static str {
+pub(crate) fn name(language: Language) -> &'static str {
     // いつも先に調べる。アプリは、この後で macOS に頼む言語を変えるので、後から調べると、変えたものが返る
     let system = *SYSTEM;
     match language {
@@ -59,7 +59,7 @@ impl Core {
 
     /// 今の言語の文にする。
     pub fn text(&self, message: &Message) -> String {
-        Messages::new(&table(self.language())).format(message)
+        Messages::new(table(self.language())).format(message)
     }
 }
 

@@ -98,7 +98,7 @@ pub fn command_name() -> String {
 }
 
 fn english(message: &Message) -> String {
-    Messages::new(&table("en")).format(message)
+    Messages::new(table("en")).format(message)
 }
 
 impl Core {

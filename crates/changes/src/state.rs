@@ -156,14 +156,11 @@ pub struct Discarded {
     pub paths: Vec<String>,
 }
 
-/// コミット 1 つ。
+/// 一覧に出すコミット。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Commit {
     pub id: String,
-    pub parents: Vec<String>,
     pub author: String,
-    /// 1970 年からの秒
-    pub time: i64,
     pub subject: String,
 }
 
@@ -177,8 +174,7 @@ pub struct Branch {
     pub current: bool,
     /// ほかの作業ツリーで使っていれば、その場所。そこでは切り替えられない
     pub elsewhere: Option<String>,
-    /// 先端のコミットの時刻（1970 年からの秒）と、題
-    pub time: i64,
+    /// 先端のコミットの題
     pub subject: String,
 }
 

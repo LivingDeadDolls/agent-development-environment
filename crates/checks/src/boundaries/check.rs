@@ -26,7 +26,7 @@ pub fn check(table: &Table, graph: &Graph) -> Vec<String> {
                 continue;
             }
             let dep_role = table.crates.get(dep).map(|e| e.role.as_str()).unwrap_or("?");
-            if !role.may_use.iter().any(|r| r == dep_role) && !entry.exceptions.contains(dep) {
+            if !role.may_use.iter().any(|r| r == dep_role) {
                 out.push(format!("{name}（{}）→ {dep}（{dep_role}）: 役割の規則で禁止。直接呼ばず、port か出来事でつなぐ（ARCHITECTURE.md §1）", entry.role));
             }
         }
@@ -77,13 +77,13 @@ mod tests {
 
     #[test]
     fn allowed_edges_pass() {
-        let t = Table::parse(TABLE).unwrap();
+        let t = toml::from_str(TABLE).unwrap();
         assert_eq!(check(&t, &graph(&[("a", "k"), ("b", "k")])), Vec::<String>::new());
     }
 
     #[test]
     fn an_external_namesake_neither_needs_nor_satisfies_a_workspace_edge() {
-        let t = Table::parse(TABLE).unwrap();
+        let t = toml::from_str(TABLE).unwrap();
         let mut g = graph(&[("a", "external-b"), ("a", "external-k"), ("b", "k")]);
         g.names.insert("external-b".into(), "b".into());
         g.names.insert("external-k".into(), "k".into());
@@ -94,17 +94,15 @@ mod tests {
 
     #[test]
     fn responsibility_crates_may_not_depend_on_each_other() {
-        let t = Table::parse(TABLE).unwrap();
+        let t = toml::from_str(TABLE).unwrap();
         let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "b")]));
         assert_eq!(v, ["a → b: 表の uses にない依存。要らなければ消す。要るなら boundaries.toml に足す"]);
     }
 
     #[test]
     fn listing_a_forbidden_edge_in_uses_is_not_enough() {
-        let t = Table::parse(
-            &TABLE.replace("uses = [\"k\"]\n        [crates.b]", "uses = [\"k\", \"b\"]\n        [crates.b]"),
-        )
-        .unwrap();
+        let mut t: Table = toml::from_str(TABLE).unwrap();
+        t.crates.get_mut("a").unwrap().uses.push("b".into());
         let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "b")]));
         assert_eq!(
             v,
@@ -115,15 +113,22 @@ mod tests {
     }
 
     #[test]
+    fn a_crate_cannot_opt_out_of_its_role() {
+        let text = format!("{TABLE}\nexceptions = [\"a\"]");
+        let error = toml::from_str::<Table>(&text).unwrap_err();
+        assert!(error.message().contains("unknown field `exceptions`"), "{error}");
+    }
+
+    #[test]
     fn forbidden_external_crates_are_caught_transitively() {
-        let t = Table::parse(TABLE).unwrap();
+        let t = toml::from_str(TABLE).unwrap();
         let v = check(&t, &graph(&[("a", "k"), ("b", "k"), ("a", "x"), ("x", "tauri")]));
         assert_eq!(v, ["a: tauri が（推移的に）入っている。役割 responsibility では禁止。I/O は adapter に移す"]);
     }
 
     #[test]
     fn unregistered_crates_and_stale_uses_are_reported() {
-        let t = Table::parse(TABLE).unwrap();
+        let t = toml::from_str(TABLE).unwrap();
         let mut g = graph(&[("a", "k")]);
         g.members.insert("new".into(), "new".into());
         let v = check(&t, &g);

@@ -150,21 +150,21 @@ fn both_sides_can_be_kept_and_giving_up_brings_everything_back() {
 #[test]
 fn a_commit_is_added_from_elsewhere_undone_or_skipped() {
     let place = clashing();
-    let pick = |name: &str, undo| place.does(|hand| hand.pick_commit(name, undo));
+    let pick = |name: &str, undo| place.change(json!({ "do": "pick", "commit": name, "undo": undo }));
     assert_eq!(pick("main", false), Err(ChangeError::Conflicted));
-    place.does(|hand| hand.step(Step::Skip)).unwrap();
+    assert_eq!(place.change(json!({ "do": "step", "step": "skip" })), Ok(None));
     assert_eq!((place.changes().doing, all(&place.changes().files)), (None, vec![]));
-    pick("HEAD", true).unwrap();
+    assert_eq!(pick("HEAD", true), Ok(None));
     assert_eq!((place.read("a").as_str(), place.read("b").as_str()), ("1\n2\n3\n", "1\n"));
     assert_eq!(place.git(&["log", "-1", "--format=%s"]), "Revert \"fix\"");
-    pick("main", false).unwrap();
+    assert_eq!(pick("main", false), Ok(None));
     assert_eq!(place.read("a"), "1\nmain\n3\n");
     // マージしたコミットも打ち消せる
     place.git(&["switch", "-q", "-c", "side", "HEAD~1"]);
     place.write("side", "x");
     place.commit("side");
     place.git(&["merge", "-q", "--no-edit", "fix"]);
-    pick("HEAD", true).unwrap();
+    assert_eq!(pick("HEAD", true), Ok(None));
     assert_eq!(place.read("a"), "1\n2\n3\n");
     assert_eq!(pick("none", false), Err(ChangeError::Unknown("none".into())));
     assert_eq!(place.does(|hand| hand.step(Step::Abort)), Err(ChangeError::Moved));

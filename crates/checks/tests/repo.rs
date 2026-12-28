@@ -3,7 +3,7 @@
 use std::process::Command;
 
 use checks::{
-    boundaries::{check::check, graph::Graph, table::Table},
+    boundaries::{check::check, graph::Graph},
     brand, plugins,
     repo::{files, root},
 };
@@ -22,10 +22,9 @@ fn crates_follow_the_dependency_table() {
         .unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let graph = Graph::from_metadata(&serde_json::from_slice(&out.stdout).unwrap()).unwrap();
-    pass(check(
-        &Table::parse(&std::fs::read_to_string(root().join("crates/checks/boundaries.toml")).unwrap()).unwrap(),
-        &graph,
-    ));
+    let text = std::fs::read_to_string(root().join("crates/checks/boundaries.toml")).unwrap();
+    let table = toml::from_str(&text).unwrap_or_else(|e| panic!("boundaries.toml を直す\n{e}"));
+    pass(check(&table, &graph));
 }
 
 #[test]

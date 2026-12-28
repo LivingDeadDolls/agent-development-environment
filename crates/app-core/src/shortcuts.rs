@@ -128,7 +128,7 @@ impl Core {
             let [group, title] = [one.menu, one.title].map(|phrase| Label::Phrase(phrase()));
             (one.id.to_owned(), group, title)
         });
-        let language = self.language();
+        let language = crate::language::name(config.general.language);
         let text = |text: &Text| Label::Text(text.of(language).into());
         let on = self.installed().into_iter().filter(|plugin| config.plugins.enabled.contains(&plugin.id));
         let own = on.filter_map(|plugin| plugin.manifest.ok()).flat_map(|Manifest { id, name, commands, .. }| {
