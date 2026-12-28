@@ -27,7 +27,7 @@ use crate::{
 };
 
 /// 消す前のコマンドを待つ時間。超えたら止めて、消すのもやめる。
-const LIMIT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
+const LIMIT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 120 });
 
 /// タスクと一緒に worktree を消すときの、消す前のコマンドの扱い。
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]

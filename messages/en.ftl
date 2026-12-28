@@ -454,7 +454,7 @@ task-remove-submit = Delete
 task-removing = Deleting…
 task-stopped-title = Couldn’t delete “{ $task }”
 task-stopped-failed = The cleanup command failed.
-task-stopped-late = The cleanup command timed out after 1 minute.
+task-stopped-late = The cleanup command timed out after 2 minutes.
 task-stopped-refused = { $file } needs your permission to run.
 task-stopped-submit = Force Delete
 task-stopped-allow = Allow and Run
@@ -1078,7 +1078,7 @@ cli-usage =
                                         Delete a task along with its worktree. Refused if there are uncommitted
                                         changes and the like. Files excluded by .gitignore, such as .env, are
                                         deleted without asking. With --keep, the worktree is kept.
-                                        Not deleted if the cleanup command fails or takes over 1 minute.
+                                        Not deleted if the cleanup command fails or takes over 2 minutes.
                                         With --skip-cleanup, delete without running that command
 
     tab list [--task number]            List tabs (number, whether it's in front, running command,
@@ -1372,7 +1372,7 @@ error-cleanup-failed =
     { $detail }
     To delete without running it, add --skip-cleanup
 error-cleanup-late =
-    Not deleted because the cleanup command didn’t finish within 1 minute: { $command }
+    Not deleted because the cleanup command didn’t finish within 2 minutes: { $command }
     { $detail }
     To delete without running it, add --skip-cleanup
 error-cleanup-refused = { $file } must be allowed in the app before it can run. To delete without running it, add --skip-cleanup

@@ -448,7 +448,7 @@ task-remove-submit = 削除
 task-removing = 削除中…
 task-stopped-title = 「{ $task }」を削除できませんでした
 task-stopped-failed = クリーンアップコマンドが失敗しました。
-task-stopped-late = クリーンアップコマンドが 1 分でタイムアウトしました。
+task-stopped-late = クリーンアップコマンドが 2 分でタイムアウトしました。
 task-stopped-refused = { $file } の実行には許可が必要です。
 task-stopped-submit = 強制削除
 task-stopped-allow = 許可して実行
@@ -1041,7 +1041,7 @@ cli-usage =
                                         タスクを、専用のワークツリーと一緒に削除。コミットしていない変更などが
                                         残っていると断る。.env など、.gitignore で除いたファイルは
                                         断らずに消える。--keep を付けると、ワークツリーは残す。
-                                        クリーンアップコマンドが失敗するか、1 分で終わらないと、消さない。
+                                        クリーンアップコマンドが失敗するか、2 分で終わらないと、消さない。
                                         --skip-cleanup を付けると、そのコマンドを動かさずに消す
 
     tab list [--task 番号]              タブの一覧（番号、前に出ているか、動いているコマンド、
@@ -1316,7 +1316,7 @@ error-cleanup-failed =
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
 error-cleanup-late =
-    クリーンアップコマンドが 1 分でタイムアウトしたため、削除できませんでした: { $command }
+    クリーンアップコマンドが 2 分でタイムアウトしたため、削除できませんでした: { $command }
     { $detail }
     このコマンドを動かさずに削除するには、--skip-cleanup を付けます
 error-cleanup-refused = { $file } の実行には、アプリでの許可が必要です。実行せずに削除するには、--skip-cleanup を付けます
