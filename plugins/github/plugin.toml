@@ -104,6 +104,13 @@ default = true
 project = true
 
 [[settings]]
+key = "issue_repo"
+title = { ja = "Issue の検索先（任意）", en = "Issue repository (optional)" }
+detail = { ja = "「所有者/名前」またはリポジトリの URL を指定します。", en = "Enter owner/name or a repository URL." }
+default = ""
+project = true
+
+[[settings]]
 key = "command"
 title = { ja = "実行ファイルのパス", en = "Path to the executable" }
 detail = { ja = "未設定の場合は、PATH にある gh を使用します。", en = "If not set, gh on your PATH is used." }

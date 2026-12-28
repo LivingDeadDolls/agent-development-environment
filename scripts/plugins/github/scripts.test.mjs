@@ -403,6 +403,33 @@ test('Issue を、題の言葉か番号で探して、タスクに紐付ける�
   assert.ok(refused.code === 1 && refused.error, refused.error);
 });
 
+test('新しいタスクの Issue だけ、プロジェクトで指定したリポジトリを探す', async () => {
+  const one = fresh({ settings: { PLUGIN_ISSUE_REPO: ` ${REPO} ` } });
+  one.work.git('remote', 'set-url', 'origin', 'https://github.com/example/code.git');
+  const list = (words, repo, cwd) => one.run('issues.pl', ['list', words], { cwd, more: repo === undefined ? {} : { PLUGIN_ISSUE_REPO: repo } });
+  const seven = `https://github.com/${REPO}/issues/7\tログインすると、いつもトップページに戻る\t${REPO}#7\n`;
+  assert.ok((await list('')).out.startsWith(seven));
+  assert.equal(askedOf(one.gh).at(-1).variables.words.trim(), `repo:${REPO} is:issue is:open sort:updated-desc`);
+  assert.equal((await list('ログイン', `https://github.com/${REPO}/`)).out, seven);
+  assert.equal(askedOf(one.gh).at(-1).variables.words, `repo:${REPO} is:issue is:open sort:updated-desc ログイン in:title`);
+  assert.equal((await list('#7')).out, seven);
+  assert.equal((await list('7', REPO, one.folder)).out, seven, 'リモートのないフォルダでも指定できる');
+  await list('https://github.com/example/code/issues/7');
+  assert.equal(askedOf(one.gh).at(-1).variables.name, 'code', '直接入力した Issue の URL を優先する');
+  await list('', '  ');
+  assert.match(askedOf(one.gh).at(-1).variables.words, /^repo:example\/code /);
+  assert.equal((await one.load(0, 'side')).here.repo, 'example/code', 'PR は元のリポジトリのまま');
+  const queries = () => askedOf(one.gh).filter(({ query }) => query).length;
+  const before = queries();
+  assert.match((await list('', 'example/code OR repo:example/other')).error, /Issue の検索先/);
+  assert.match((await list('', 'https://github.com/example/.git')).error, /Issue の検索先/);
+  assert.equal((await list('7', 'https://unknown.example.com/a/b')).code, 1);
+  one.work.git('remote', 'set-url', 'origin', 'https://unknown.example.com/example/code.git');
+  assert.equal((await list('7')).code, 1, '今いるホストにログインしていないときは github.com に転送しない');
+  assert.equal(queries(), before, '書式が違うときやログインしていないホストには問い合わせない');
+  assert.deepEqual(writtenTo(one.gh), []);
+});
+
 test('番号と URL から、PR か Issue のタブを開く。もう開いていれば、それを前に出す', async () => {
   const data = { view: 'pull', host: 'github.com', repo: REPO, number: 12, title: '#12 前の題' };
   const one = fresh({ answers: { 'tab list': [{ tab: '1.4', kind: 'github.main', data }, { tab: '1.5', kind: 'terminal', data: null }] } });

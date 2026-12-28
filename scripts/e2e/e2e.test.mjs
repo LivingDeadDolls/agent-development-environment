@@ -9,7 +9,7 @@ import { after, beforeEach, test as run } from 'node:test';
 import { act, asked, choose, cli, click, colorOf, coveredBy, data, gone, home, key, mainColor, menu, openLinkAtCursor, prepare, reopened, restart, root, rows, say, screen, sees, setVersion, shot, statusOf, type, until, wait } from './app.mjs';
 import { serve } from './site.mjs';
 import { distribute, installed, signed } from './update.mjs';
-import { gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
+import { askedOf, gitHub, prepareGh, setGitHub, writtenTo } from '../plugins/github/gh.mjs';
 import { repository } from '../plugins/github/world.mjs';
 
 /** 落ちたら、そのときの画面を残す。 */
@@ -2071,14 +2071,30 @@ test('GitHub の PR と CI をサイドパネルで見て、PR を作ると、�
     await sees('#12 ログインの後に、開いていたページへ戻す');
     assert.ok(!screen().includes('右から左\u202e'), '並びを逆にする文字');
     shot('GitHub の PR');
-    // 新しいタスクに Issue を取り込むと、題がタスクの名前になり、サイドパネルに出る
+    // コードとは別のリポジトリから Issue を取り込む。PR とほかのプロジェクトの設定は変わらない
+    await projectSettings('github');
+    click('button', 'プラグイン');
+    await sees('Issue の検索先（任意）');
+    fill('Issue の検索先（任意）', 'example/issues');
+    const repo = (id) => new Map(rows('config', 'list', '--project', id)).get('plugins.github.issue_repo') ?? '';
+    await until(() => assert.equal(repo(added), 'example/issues'));
+    assert.equal(repo(1), '');
+    close();
+    await gone('設定の分類');
+    const source = gitHub(gh);
+    for (const issue of source.issues) {
+      issue.repository.nameWithOwner = 'example/issues';
+      issue.url = `https://github.com/example/issues/issues/${issue.number}`;
+    }
+    setGitHub(gh, source);
     click('button', '新しいタスク');
     await sees('GitHub の Issue から取り込む');
     click('button', 'GitHub の Issue から取り込む');
     await sees('ログインすると、いつもトップページに戻る');
+    assert.ok(askedOf(gh).some(({ variables }) => variables?.words?.startsWith('repo:example/issues is:issue ')));
     shot('Issue の取り込み');
     key('return');
-    await sees('紐付け: #7 ログインすると、いつもトップページに戻る');
+    await sees('紐付け: example/issues#7 ログインすると、いつもトップページに戻る');
     click('radiobutton', '作成しない');
     act({ click: { role: 'button', name: '作成' } });
     const taken = await until(() => rows('task', 'list').find(([, , title]) => title === 'ログインすると、いつもトップページに戻る')?.[0] ?? assert.fail('まだ無い'));
