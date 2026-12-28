@@ -123,6 +123,15 @@ choices_run = "./choices.sh"
 page = "accounts"
 project = true
 
+# ログインと会話は、どちらでもアカウントごと。タブを開くときに share.pl で切り替える
+[[settings]]
+key = "account_settings"
+title = { ja = "各アカウントの設定", en = "Account settings" }
+detail = { ja = "共通にすると ~/.codex を使用します。ログインは個別です。", en = "When shared, accounts use ~/.codex. Sign-ins stay separate." }
+default = "shared"
+choices = ["shared", "separate"]
+choices_run = "./choices.sh"
+
 # 追加したアカウント。子ページで書き換える。形は accounts.sh の accounts
 [[settings]]
 key = "accounts"

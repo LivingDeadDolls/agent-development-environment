@@ -1,9 +1,16 @@
 #!/bin/sh
-# 設定の選択肢を出す。引数は、設定の項目（config_dir・reviewer・model・effort と、名前の生成に使う names_model・names_effort）。
+# 設定の選択肢を出す。引数は、設定の項目（config_dir・account_settings・reviewer・model・effort と、名前の生成に使う names_model・names_effort）。
 # モデルと effort は、入っている codex に聞く。/model の一覧と同じもの。
 # 一覧は codex が保存していて、すぐ返る。つながらないときは、codex に入っている一覧が返る
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
+[ "$1" != account_settings ] || {
+  case $TASK_LANGUAGE in
+    ja) printf 'shared\t共通\nseparate\t個別\n' ;;
+    *) printf 'shared\tShared\nseparate\tSeparate\n' ;;
+  esac
+  exit
+}
 [ "$1" != reviewer ] || {
   case $TASK_LANGUAGE in
     ja) printf 'user\t自分\nauto_review\t自動（Codex が審査）\n' ;;

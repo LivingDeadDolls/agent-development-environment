@@ -1701,6 +1701,12 @@ test('Codex も、設定した引数を付けて開き、会話を再開でき�
   // 権限は、まとめて選ぶ。個別に変えるとカスタムになり、同じ組み合わせに戻すと名前に戻る
   await settings('プラグイン');
   click('button', 'Codex バージョン');
+  await sees('各アカウントの設定 共通');
+  click('popupbutton', '各アカウントの設定 共通');
+  click('statictext', '個別');
+  await until(() => assert.equal(new Map(rows('config', 'list')).get('plugins.codex.account_settings'), 'separate'));
+  cli(['config', 'reset', 'plugins.codex.account_settings']);
+  await sees('各アカウントの設定 共通');
   click('popupbutton', '権限 指定なし');
   click('statictext', '自動で承認');
   await until(() => {

@@ -13,7 +13,13 @@ command=codex
 dir=$(home "$PLUGIN_CONFIG_DIR")
 if [ -n "$dir" ]; then
   # 無いフォルダを渡すと、codex は起動しない。登録したばかりのアカウントでも、開いてログインできるように作る
-  case $dir in /*) mkdir -p -m 700 "$dir" ;; esac
+  case $dir in
+    /*)
+      mkdir -p -m 700 "$dir"
+      # 入力欄の下に何を表示するかも、切り替えた後の設定で決める
+      perl "$(dirname "$0")/share.pl" "$dir"
+      ;;
+  esac
   command="CODEX_HOME=$(quote "$dir") $command"
 fi
 # 付けないと、どのタブの codex も、最初のタブの環境変数でコマンドを動かす（裏の 1 つのサーバーが、まとめて動かすため）。
