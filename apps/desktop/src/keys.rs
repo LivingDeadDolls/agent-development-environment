@@ -106,7 +106,7 @@ pub fn set(app: &AppHandle, config: &Config) {
     if state.now == now {
         return;
     }
-    let messages = Messages::new(&app_core::table(now.0));
+    let messages = Messages::new(app_core::table(now.0));
     let mut shown = HashMap::new();
     state.operations.clear();
     for Shortcut { id, title, keys, .. } in &now.1 {

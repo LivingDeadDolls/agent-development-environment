@@ -88,10 +88,7 @@ export interface Discarded {
 
 export interface Commit {
   id: string;
-  parents: string[];
   author: string;
-  /** 1970 年からの秒 */
-  time: number;
   subject: string;
 }
 
@@ -101,12 +98,10 @@ export interface Branch {
   current: boolean;
   /** ほかの作業ツリーで使っていれば、その場所 */
   elsewhere: string | null;
-  /** 1970 年からの秒 */
-  time: number;
   subject: string;
 }
 
-/** 変更にすること。意味は crates/changes の Act。paths が null なら全部、末尾が / のものはフォルダの中の全部 */
+/** change が受け付ける操作（crates/changes の Act）。paths が null なら全部、末尾が / のものはフォルダの中の全部 */
 export type ChangeAct =
   | { do: 'stage' | 'unstage' | 'discard'; paths: string[] | null }
   | { do: 'restore'; id: string }

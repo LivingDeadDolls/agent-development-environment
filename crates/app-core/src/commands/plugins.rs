@@ -4,7 +4,7 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
     sync::PoisonError,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use config::Config;
@@ -320,7 +320,10 @@ impl Core {
         let [for_folder, for_branch] = config.naming(&path);
         let args = [title.trim(), for_folder, for_branch];
         let said = adapter_plugin_folder::read_within(NAMING, &script, &args, &folder, &env);
-        let said = said.inspect_err(|why| log::warn!("{plugin} could not name a task: {why}")).ok()?;
+        let Some(said) = said.inspect_err(|why| log::warn!("{plugin} could not name a task: {why}")).ok()? else {
+            log::warn!("{plugin} timed out naming a task");
+            return None;
+        };
         let mut lines = said.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned);
         let (Some(worktree), Some(branch), None) = (lines.next(), lines.next(), lines.next()) else {
             log::warn!("{plugin} could not name a task: {said}");
@@ -346,16 +349,12 @@ impl Core {
         if !folder.is_dir() {
             return Err(phrases::error_project_folder_missing(Arg::Text(folder.display().to_string())));
         }
-        let start = Instant::now();
-        adapter_plugin_folder::read_within(IMPORTING, &script, args, folder, &env).map_err(|detail| {
-            log::warn!("{plugin} could not {} what to import", args[0]);
-            // 時間切れの理由は、プラグインの言葉ではない
-            if start.elapsed() < IMPORTING {
-                phrases::error_import_failed(Arg::Text(detail))
-            } else {
-                phrases::error_import_late()
-            }
-        })
+        match adapter_plugin_folder::read_within(IMPORTING, &script, args, folder, &env) {
+            Ok(Some(said)) => Ok(said),
+            Ok(None) => Err(phrases::error_import_late()),
+            Err(detail) => Err(phrases::error_import_failed(Arg::Text(detail))),
+        }
+        .inspect_err(|_| log::warn!("{plugin} could not {} what to import", args[0]))
     }
 
     /// プラグインが見つけた、新しいタスクの元にできるもの。`words` が空なら、新しいもの。
@@ -440,7 +439,9 @@ impl Core {
     /// プラグインのコマンドを動かし、終わるまで待つ。返すのは、スクリプトの出力。`page` は、そのプラグインのページが頼んだか。
     pub(super) fn call_plugin(&self, id: &str, action: &str, ask: Ask, page: bool) -> Result<Value, Message> {
         let Some(Installed { folder, manifest, .. }) = self.plugin(id) else { return ask.unknown() };
-        if !self.config_now()?.plugins.enabled.iter().any(|enabled| enabled == id) {
+        // 有効かどうかと渡す値は同じ設定で決める。この後の変更は、次の呼び出しから。
+        let config = self.config_now()?;
+        if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
             return Err(phrases::error_plugin_off(Arg::Text(id.into())));
         }
         let manifest = manifest.map_err(|problem| broken(id, problem))?;
@@ -452,7 +453,7 @@ impl Core {
         let mut call: Call = ask.read()?;
         let args = std::mem::take(&mut call.args);
         let beside = call.beside.take().map(|beside| (BESIDE.into(), beside));
-        let (cwd, mut env) = self.prepare(id, &folder, &manifest.settings, call)?;
+        let (cwd, mut env) = self.prepare(&config, id, &folder, &manifest.settings, call)?;
         env.extend(beside);
         env.extend(by.env());
         let said = adapter_plugin_folder::run(&folder.join(&command.run), &args, &cwd, &env);
@@ -466,15 +467,12 @@ impl Core {
     /// 有効なプラグインのスクリプトを、`call` の所で動かすための、フォルダと環境変数。
     fn prepare(
         &self,
+        config: &Config,
         id: &str,
         folder: &Path,
         settings: &[Setting],
         call: Call,
     ) -> Result<(PathBuf, BTreeMap<String, String>), Message> {
-        let config = self.config_now()?;
-        if !config.plugins.enabled.iter().any(|enabled| enabled == id) {
-            return Err(phrases::error_plugin_off(Arg::Text(id.into())));
-        }
         let Call { tab, task, folder: from, settings: chosen, .. } = call;
         // もう閉じたタブから呼ばれたら、タブを知らないものとして動かす
         let tab = tab.and_then(|tab| self.tab(&tab).ok());
@@ -483,12 +481,12 @@ impl Core {
         let (place, project) = task.map(|task| self.tasks()?.folders(task).map_err(task_error)).transpose()?.unzip();
         // 黙って既定の値で動かさない（権限を絞ったつもりのエージェントが、絞らずに動く）
         for setting in settings {
-            if let Some((key, value)) = misused(&config, project.as_deref(), id, setting) {
+            if let Some((key, value)) = misused(config, project.as_deref(), id, setting) {
                 return Err(wrong(&key, &json!(value), setting.default.is_bool(), &setting.choices));
             }
         }
         let mut env = self.control.env(task, tab);
-        env.extend(self.given(&config, project.as_deref(), id, settings));
+        env.extend(self.given(config, project.as_deref(), id, settings));
         choose(&mut env, id, settings, chosen)?;
         let cwd = from.filter(|from| Path::new(from).is_dir()).or(place).map_or(folder.into(), PathBuf::from);
         if !cwd.is_dir() {
@@ -517,7 +515,8 @@ impl Core {
         if let Err(e) = std::fs::create_dir_all(&data) {
             log::error!("cannot make the data folder of the plugin {plugin}: {e}");
         }
-        let more = [(PLUGIN_DATA, data.display().to_string()), (LANGUAGE, self.language().into())];
+        let language = crate::language::name(config.general.language);
+        let more = [(PLUGIN_DATA, data.display().to_string()), (LANGUAGE, language.into())];
         // 設定で選んだシェル。タブで使えるコマンドが、スクリプトでも見つかるように
         let shell = Some(("SHELL", config.terminal.shell.clone())).filter(|(_, shell)| !shell.is_empty());
         settings

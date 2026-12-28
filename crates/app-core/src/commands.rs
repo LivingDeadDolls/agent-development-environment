@@ -551,6 +551,8 @@ mod tests {
         let id = TaskId(task.as_i64().unwrap());
         core.link_import(id, "x", "u", "a b").unwrap();
         assert_eq!(std::fs::read_to_string(plugin.join("linked")).unwrap(), format!("{} link u a b\n", id.0));
+        std::fs::write(plugin.join("go.sh"), "#!/bin/sh\nsleep 10 & printf 'u\\tpartial\\n'\n").unwrap();
+        assert_eq!(core.importables(of, "x", "").unwrap_err().key, "error-import-late");
         run("plugin.disable", json!({ "plugin": "x" })).unwrap();
         assert_eq!(core.importables(of, "x", "").unwrap_err().key, "error-plugin-off");
         assert_eq!(core.link_import(id, "x", "u", "a").unwrap_err().key, "error-plugin-off");
@@ -664,6 +666,54 @@ mod tests {
         assert_eq!(*told.lock().unwrap(), [Change::Closed { task, pane: b }, Change::Layout { task }]);
     }
 
+    /// 読むごとに外から設定が変わる。書き込みは、実際の設定ファイルに残す。
+    struct Edits {
+        reads: Mutex<std::vec::IntoIter<&'static str>>,
+        file: adapter_config_fs::TomlFile,
+    }
+
+    impl ::config::ConfigFile for Edits {
+        fn read(&self) -> Result<String, kernel::StoreError> {
+            Ok(self.reads.lock().unwrap().next().expect("unexpected read").into())
+        }
+
+        fn write(&self, text: &str) -> Result<(), kernel::StoreError> {
+            self.file.write(text)
+        }
+    }
+
+    fn edits(data: &tempfile::TempDir, texts: Vec<&'static str>) -> ::config::Settings {
+        ::config::Settings::new(Box::new(Edits {
+            reads: Mutex::new(texts.into_iter()),
+            file: adapter_config_fs::TomlFile(data.path().join("config.toml")),
+        }))
+    }
+
+    #[test]
+    fn reset_reads_the_settings_once_then_checks_the_file_again_before_writing() {
+        let data = tempfile::tempdir().unwrap();
+        let (mut core, told) = core(&data);
+        let path = data.path().join("config.toml");
+        for (key, before) in [
+            ("terminal.font", "[terminal]\nfont = 'abc'"),
+            ("themes.night", "[themes.night]\ntitle = 'Night'\nbase = 'dark'\ncolors = {}"),
+            ("shortcuts.find", "[shortcuts]\nfind = ''"),
+        ] {
+            let args = json!({ "key": key });
+            std::fs::write(&path, before).unwrap();
+            core.settings = edits(&data, vec![before, "[broken"]);
+            assert_eq!(core.run("config.reset", args.clone()).unwrap_err().key, "error-settings");
+            assert!(told.lock().unwrap().is_empty());
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+            core.settings = edits(&data, vec![before, before]);
+            assert_eq!(core.run("config.reset", args), Ok(Value::Null));
+            assert_eq!(*told.lock().unwrap(), [Change::Config]);
+            told.lock().unwrap().clear();
+            let saved = std::fs::read_to_string(&path).unwrap();
+            assert!(!saved.contains('='), "{saved}");
+        }
+    }
+
     #[test]
     fn settings_are_changed_by_name_and_kept_in_range() {
         let data = tempfile::tempdir().unwrap();
@@ -696,6 +746,16 @@ mod tests {
         // どちらも文字なので、取り違えてもコンパイルは通る
         let shown = |name: &str| if let Arg::Text(text) = &args[name] { text.clone() } else { String::new() };
         assert!(shown("path").ends_with("config.toml") && shown("detail").contains("line 1"), "{args:?}");
+        for id in ["config.set", "config.reset"] {
+            let mut args = json!({ "key": "themes.night.title" });
+            if id == "config.set" {
+                args["value"] = json!("test");
+            }
+            assert_eq!(core.run(id, args).unwrap_err().key, "error-settings");
+        }
+        let shared = json!({ "key": "terminal.font", "project": 1 });
+        assert_eq!(core.run("config.reset", shared).unwrap_err().key, "error-settings");
+        assert_eq!(std::fs::read_to_string(data.path().join("config.toml")).unwrap(), "[terminal");
     }
 
     #[test]
@@ -1071,6 +1131,37 @@ mod tests {
             "setting_pages = [{ id = 'p', title = 'P', run = 'list.sh' }]",
         ] {
             assert!(!listed(&format!("{theme}\n{feature}")), "{feature}");
+        }
+    }
+
+    #[test]
+    fn a_plugin_uses_the_same_settings_for_permission_values_and_language() {
+        let data = tempfile::tempdir().unwrap();
+        let (mut core, _) = core(&data);
+        let folder = data.path().join("plugins/hi");
+        std::fs::create_dir_all(&folder).unwrap();
+        let manifest = "
+            id = 'hi'
+            commands = [{ id = 'say', title = 'Say', run = 'say.sh' }]
+            settings = [{ key = 'mode', title = 'Mode', default = 'all', choices = ['all', 'read'] }]
+        ";
+        std::fs::write(folder.join("plugin.toml"), manifest).unwrap();
+        let script = folder.join("say.sh");
+        std::fs::write(&script, "#!/bin/sh\necho \"$PLUGIN_MODE $TASK_LANGUAGE\"\n").unwrap();
+        std::fs::set_permissions(script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        core.settings = edits(
+            &data,
+            vec![
+                "general.language = 'en'\nplugins.enabled = ['hi']\nplugins.hi.mode = 'read'",
+                "plugins.enabled = ['hi']\nplugins.hi.mode = 'typo'",
+                "plugins.enabled = []",
+                "[broken",
+            ],
+        );
+        let run = || core.run("hi.say", Value::Null).map_err(|error| error.key);
+        assert_eq!(run(), Ok(json!("read en")));
+        for why in ["error-config-choice", "error-plugin-off", "error-settings"] {
+            assert_eq!(run(), Err(why.into()));
         }
     }
 

@@ -60,7 +60,7 @@ impl Core {
     }
 
     fn cli_skill(&self, home: &Path, name: &str) -> Skill {
-        let app = Messages::new(&table("en")).format(&phrases::app_name());
+        let app = Messages::new(table("en")).format(&phrases::app_name());
         // 利用者の名前の入ったパスを、なるべく書かない
         let cli = self.control.command();
         let cli = match cli.strip_prefix(home) {

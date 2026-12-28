@@ -74,7 +74,7 @@ pub fn translate(app: &AppHandle) -> Result<()> {
 
 pub fn build(app: &AppHandle, language: &'static str) -> Result<Menu<Wry>> {
     *SHOWN.lock().unwrap_or_else(PoisonError::into_inner) = language;
-    let messages = Messages::new(&app_core::table(language));
+    let messages = Messages::new(app_core::table(language));
     let t = |message: Message| messages.format(&message);
     let line = || Item::separator(app);
     // キーは、この後に付ける（keys.rs）

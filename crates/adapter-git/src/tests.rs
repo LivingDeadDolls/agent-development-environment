@@ -13,6 +13,7 @@ use std::{
 };
 
 use changes::{Area, ChangeError, Changes, File, Kind};
+use serde_json::json;
 use tempfile::TempDir;
 
 use crate::{Hand, Repository, Stop};
@@ -90,6 +91,12 @@ impl Place {
         let env = [("PATH", std::env::var("PATH").unwrap()), ("GIT_CONFIG_GLOBAL", "/dev/null".into())];
         let env = env.map(|(name, value)| (name.into(), value)).into();
         act(&self.repository().by(None, &env, &Stop::default()))
+    }
+
+    /// `change` の `act` に渡す JSON から操作を実行する。
+    fn change(&self, request: serde_json::Value) -> Result<Option<String>, ChangeError> {
+        let act = serde_json::from_value(request).unwrap();
+        self.does(|hand| hand.run(&act))
     }
 
     fn changes(&self) -> Changes {

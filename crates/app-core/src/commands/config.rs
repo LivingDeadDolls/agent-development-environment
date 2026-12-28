@@ -145,7 +145,7 @@ impl Core {
                         self.set_base(value.as_str().unwrap_or_default(), project)
                     }
                     None if project.is_some() => Err(phrases::error_config_shared(Arg::Text(key))),
-                    None => self.set_standard(&key, value),
+                    None => self.set_standard(self.config_now()?, &key, value),
                 }
             }
             "reset" => {
@@ -169,7 +169,7 @@ impl Core {
                     return Err(phrases::error_config_shared(Arg::Text(key)));
                 } else {
                     let usual = json!(Config::default()).pointer(&pointer(&key)).cloned();
-                    return self.set_standard(&key, usual.unwrap_or_default()).and(DONE);
+                    return self.set_standard(config, &key, usual.unwrap_or_default()).and(DONE);
                 }
                 self.save_config(config)?;
                 self.tell(Change::Config);
@@ -212,14 +212,14 @@ impl Core {
         Ok(value.unwrap_or_default())
     }
 
-    fn set_standard(&self, key: &str, value: Value) -> Result<Value, Message> {
+    fn set_standard(&self, config: Config, key: &str, value: Value) -> Result<Value, Message> {
         if let Some(id) = key.strip_prefix("themes.") {
-            return self.set_theme(key, id, &value);
+            return self.set_theme(config, key, id, &value);
         }
         if let Some(id) = key.strip_prefix("shortcuts.") {
-            return self.set_shortcut(key, id, &value);
+            return self.set_shortcut(config, key, id, &value);
         }
-        let mut all = json!(self.config_now()?);
+        let mut all = json!(config);
         let known = key.split_once('.').is_some_and(|(section, _)| SECTIONS.contains(&section));
         let item = all.pointer_mut(&pointer(key)).filter(|item| known && !item.is_object());
         let item = item.ok_or_else(|| unknown(key))?;
@@ -253,12 +253,11 @@ impl Core {
     }
 
     /// 利用者が作った配色を、まるごと置き換える。無ければ足し、null なら消す。
-    fn set_theme(&self, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
+    fn set_theme(&self, mut config: Config, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
         // `.` は、プラグインの配色の名前と見分けるために使わない
         if id.is_empty() || id.contains('.') {
             return Err(unknown(key));
         }
-        let mut config = self.config_now()?;
         let given = typed(value, false).ok_or_else(|| wrong(key, value, false, &[]))?;
         // 色がたくさんあるので、値ではなく、どこが違うかを出す
         let theme: Option<CustomTheme> = serde_json::from_value(given.clone())
@@ -274,8 +273,7 @@ impl Core {
     }
 
     /// 操作のキーを変える。空なら外し、null なら標準に戻す。ほかの操作のキーなら断る。付けたキーを返す。
-    fn set_shortcut(&self, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
-        let mut config = self.config_now()?;
+    fn set_shortcut(&self, mut config: Config, key: &str, id: &str, value: &Value) -> Result<Value, Message> {
         let all = self.shortcuts(&config);
         if all.iter().all(|one| one.id != id) {
             return Err(unknown(key));

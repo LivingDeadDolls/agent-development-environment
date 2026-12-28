@@ -90,30 +90,29 @@ pub fn run(program: &Path, args: &[String], cwd: &Path, env: &BTreeMap<String, S
     said(program, command(program, cwd, env).args(args).output())
 }
 
-/// `run` と同じ。`limit` で終わらなければ、中で動かしたものごと止める。
+/// `run` と同じ。出力を読み終える前に `limit` を過ぎたら、中で動かしたものごと止め、途中の出力は返さない（None）。
 pub fn read_within(
     limit: Duration,
     program: &Path,
     args: &[&str],
     cwd: &Path,
     env: &BTreeMap<String, String>,
-) -> Result<String, String> {
+) -> Result<Option<String>, String> {
     let mut command = command(program, cwd, env);
     // 止めるときに、中で動かしたものを、まとめて指せるように
     command.args(args).process_group(0).stdout(Stdio::piped()).stderr(Stdio::piped());
-    let output = command.spawn().and_then(|script| {
-        let id = script.id();
-        let (ended, end) = channel::<()>();
-        thread::spawn(move || {
-            if end.recv_timeout(limit) == Err(RecvTimeoutError::Timeout) {
-                stop(id);
-            }
-        });
-        let output = script.wait_with_output();
-        drop(ended);
-        output
-    });
-    said(program, output)
+    let script = command.spawn().map_err(|e| format!("{}: {e}", program.display()))?;
+    let id = script.id();
+    let (done, output) = channel();
+    thread::spawn(move || done.send(script.wait_with_output()));
+    match output.recv_timeout(limit) {
+        Ok(output) => said(program, output).map(Some),
+        Err(RecvTimeoutError::Timeout) => {
+            stop(id);
+            Ok(None)
+        }
+        Err(e) => Err(format!("{}: {e}", program.display())),
+    }
 }
 
 fn said(program: &Path, output: std::io::Result<Output>) -> Result<String, String> {
@@ -290,12 +289,22 @@ mod tests {
         let body = "#!/bin/sh\n[ \"$1\" = bad ] && { echo no >&2; exit 3; }\n[ \"$1\" = quiet ] && exit 3\necho \"$1|$X|$CARGO_MANIFEST_DIR|$(pwd -P)\"\n";
         std::fs::write(&script, body).unwrap();
         let env = [("X".to_owned(), "y".to_owned()), ("PATH".into(), "/usr/bin:/bin".into())].into();
-        let go = |arg: &str| run(&script, &[arg.into()], root.path(), &env);
-        assert!(go("a").unwrap_err().contains("s.sh"), "実行する印が無い");
+        let go = |arg: &str, timed: bool| {
+            if timed {
+                read_within(Duration::from_secs(60), &script, &[arg], root.path(), &env).map(Option::unwrap)
+            } else {
+                run(&script, &[arg.into()], root.path(), &env)
+            }
+        };
+        for timed in [false, true] {
+            assert!(go("a", timed).unwrap_err().contains("s.sh"), "実行する印が無い");
+        }
         std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
-        assert_eq!(go("a b"), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
-        assert_eq!(go("bad"), Err("no".into()));
-        assert!(go("quiet").unwrap_err().contains('3'));
+        for timed in [false, true] {
+            assert_eq!(go("a b", timed), Ok(format!("a b|y||{}", root.path().canonicalize().unwrap().display())));
+            assert_eq!(go("bad", timed), Err("no".into()));
+            assert!(go("quiet", timed).unwrap_err().contains('3'));
+        }
     }
 
     #[test]
@@ -319,7 +328,11 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(25), "残したものを待った");
         let stopped = go("echo start >&2; sleep 600 & echo $! > pid; wait", 3000).unwrap_err();
         assert!(stopped.late && stopped.to_string().ends_with(": start"), "{stopped}");
-        let pid = std::fs::read_to_string(root.path().join("pid")).unwrap();
+        assert_stopped(root.path());
+    }
+
+    fn assert_stopped(folder: &Path) {
+        let pid = std::fs::read_to_string(folder.join("pid")).unwrap();
         let alive = || Command::new("/bin/kill").args(["-0", pid.trim()]).output().unwrap().status.success();
         // 止めたものを、親が片付けるまでは、まだあるように見える
         let start = Instant::now();
@@ -339,11 +352,11 @@ mod tests {
             std::fs::set_permissions(&script, PermissionsExt::from_mode(0o755)).unwrap();
             read_within(Duration::from_secs(limit), &script, &[], root.path(), &env)
         };
-        assert_eq!(go("echo a", 60), Ok("a".into()));
-        assert_eq!(go("echo why >&2; exit 1", 60), Err("why".into()));
-        // 中で動かしたものが出力をつかんでいるので、一緒に止めないと、終わらない
-        let start = std::time::Instant::now();
-        assert!(go("sleep 300", 1).is_err());
-        assert!(start.elapsed() < Duration::from_secs(60));
+        assert_eq!(go("exit 0", 60), Ok(Some(String::new())));
+        // 先に親が成功しても、子が出力をつかんだままなら途中の返事を使わない
+        assert_eq!(go("sleep 60 & echo $! > pid; echo partial", 1), Ok(None));
+        assert_stopped(root.path());
+        assert_eq!(go("echo $$ > pid; exec sleep 60", 1), Ok(None));
+        assert_stopped(root.path());
     }
 }

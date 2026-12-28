@@ -245,8 +245,8 @@ const difference = {
   files: async () => ({ from: 'index', to: 'work', files: listed.filter(({ area }) => area !== 'staged'), more: 0 }),
   patches: async (_, __, ___, all) => all.map(({ path }) => ({ hunks: patchOf[path] ?? [], binary: path.endsWith('.png'), cut: false, modes: null, version: path })),
   text: async () => null,
-  commits: async () => [{ id: 'abcdef1234', parents: [], author: 'example', time: 0, subject: 'ログインの後の移り先を直す' }],
-  branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, time: 0, subject: '最後のコミットの題' })),
+  commits: async () => [{ id: 'abcdef1234', author: 'example', subject: 'ログインの後の移り先を直す' }],
+  branches: async () => [['fix/login-redirect', false, true], ['main', false, false], ['feat/とても長い名前のブランチは、末尾が切れて、乗せると全部が見える', false, false, '/work/web-app.worktrees/x'], ['origin/release', true, false]].map(([name, remote, current, elsewhere = null]) => ({ name, remote, current, elsewhere, subject: '最後のコミットの題' })),
   discarded: async () => [{ id: '1', time: 0, paths: ['src/lib.rs', 'a'] }],
 };
 const changes = new ChangeStore(difference, files);

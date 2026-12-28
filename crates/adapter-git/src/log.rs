@@ -10,18 +10,12 @@ impl Repository {
         let to = self.commit(to)?;
         let from = from.map(|from| self.commit(from)).transpose()?.map(|from| format!("^{from}"));
         let most = format!("--max-count={most}");
-        let mut args = vec!["log", "--format=%H%x00%P%x00%an%x00%at%x00%s", &most, &to];
+        let mut args = vec!["log", "--format=%H%x00%an%x00%s", &most, &to];
         args.extend(from.as_deref());
         let found = self.look.text(&args).map_err(ChangeError::Failed)?;
         let one = |line: &str| {
-            let [id, parents, author, time, subject] = line.split('\0').collect::<Vec<_>>()[..] else { return None };
-            Some(Commit {
-                id: id.into(),
-                parents: parents.split_whitespace().map(str::to_owned).collect(),
-                author: author.into(),
-                time: time.parse().unwrap_or_default(),
-                subject: subject.into(),
-            })
+            let [id, author, subject] = line.split('\0').collect::<Vec<_>>()[..] else { return None };
+            Some(Commit { id: id.into(), author: author.into(), subject: subject.into() })
         };
         Ok(found.lines().filter_map(one).collect())
     }

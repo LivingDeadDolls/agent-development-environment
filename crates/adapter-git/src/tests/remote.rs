@@ -28,8 +28,9 @@ fn local_and_remote_branches_can_have_the_same_short_name() {
     place.git(&["push", "-q", "origin", "HEAD:fix"]);
     let repo = place.repository();
     let refs = repo.branches().unwrap();
-    for remote in [false, true] {
-        assert!(refs.iter().any(|b| b.name == "origin/fix" && b.remote == remote));
+    for (remote, subject) in [(false, "before"), (true, "after")] {
+        let branch = refs.iter().find(|b| b.name == "origin/fix" && b.remote == remote).unwrap();
+        assert_eq!(branch.subject, subject);
     }
     let local = "refs/heads/origin/fix";
     let remote = "refs/remotes/origin/fix";
@@ -89,8 +90,10 @@ fn a_rewritten_branch_is_replaced_only_while_nobody_else_pushed() {
     let seen = place.changes().upstream.unwrap();
     assert!(seen.rewritten);
     // 置き換えると、リモートから外れるもの
-    let lost = place.repository().commits(Some("HEAD"), seen.tip.as_deref().unwrap(), 10).unwrap();
-    assert_eq!(lost.iter().map(|one| (one.subject.as_str(), one.parents.len())).collect::<Vec<_>>(), [("first", 0)]);
+    let tip = seen.tip.as_deref().unwrap();
+    let lost = place.repository().commits(Some("HEAD"), tip, 10).unwrap();
+    assert_eq!(lost, [changes::Commit { id: tip.into(), author: "t".into(), subject: "first".into() }]);
+    assert_eq!(place.git(&["log", "-1", "--format=%P", &lost[0].id]), "", "最初のコミットに親は無い");
     assert_eq!(place.repository().commits(None, "HEAD", 10).unwrap()[0].author, "t");
     place.someone_pushes("main", "theirs");
     // 手元の記録が新しくなっても（裏で取ってきた）、見たものと違えば置き換えない
@@ -325,7 +328,7 @@ fn branches_are_listed_made_and_switched_to_with_the_changes_carried_along() {
     switch("origin/main", true).unwrap();
     assert_eq!(place.changes().branch.as_deref(), Some("main"));
     let first = place.git(&["rev-parse", "HEAD"]);
-    place.does(|hand| hand.detach(&first)).unwrap();
+    assert_eq!(place.change(json!({ "do": "detach", "commit": first })), Ok(None));
     assert_eq!((place.changes().branch, place.changes().head), (None, Some(first.clone())));
     place.does(|hand| hand.branch("again", Some(&first), true)).unwrap();
     assert_eq!(place.changes().branch.as_deref(), Some("again"));
@@ -343,7 +346,7 @@ fn commits_that_no_branch_has_are_not_left_behind() {
     place.git(&["switch", "-q", "--detach"]);
     place.commit("alone");
     assert_eq!(switch(), Err(ChangeError::Alone(1)));
-    assert_eq!(place.does(|hand| hand.detach(&first)), Err(ChangeError::Alone(1)));
+    assert_eq!(place.change(json!({ "do": "detach", "commit": first })), Err(ChangeError::Alone(1)));
     assert_eq!(place.does(|hand| hand.branch("x", Some(&first), true)), Err(ChangeError::Alone(1)));
     // 新しいブランチを作れば、残る
     place.does(|hand| hand.branch("saved", None, true)).unwrap();
